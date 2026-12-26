@@ -721,6 +721,7 @@ const OWN_EXIT_PROTOCOL = [
   "src/entries/eval.ts",
   "src/host/egress-proxy-server.io.ts",
   "src/host/egress-proxy-plan.io.ts",
+  "src/host/runner-script.io.ts",
 ];
 
 const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({

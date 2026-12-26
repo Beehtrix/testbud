@@ -1237,9 +1237,6 @@
     "max-statements": {
       "count": 1
     },
-    "no-restricted-globals": {
-      "count": 2
-    },
     "no-restricted-syntax": {
       "count": 1
     },

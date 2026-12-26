@@ -3,8 +3,7 @@
  * `src/eval-kit-tree.ts`): a throwaway directory per run, its files, the
  * project and extension copies, and `run.sh` on the host when the eval allowed it.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
 
 import { makeTmpDir, removeTrees } from "../core/tmp-root.js";
 import type { KitRunMachine, MachineFile } from "../core/eval-kit/machine.js";
@@ -16,6 +15,7 @@ import { hookDiskOf } from "../core/file-view.js";
 import { diskView } from "./disk-view.io.js";
 import { runChild } from "./child-run.io.js";
 import { textFilesUnder } from "./text-files.io.js";
+import { writeText } from "./write-text.io.js";
 import type { ChildRun } from "../core/child-run.js";
 
 /** A child that did not end on its own: why, as a spawn error. */
@@ -81,10 +81,7 @@ export const evalKitMachine: KitRunMachine = {
   makeDir: (dir) => {
     mkdirSync(dir, { recursive: true });
   },
-  writeFile: (path, text) => {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  },
+  writeFile: writeText,
   readFile,
   hookReads: (dir) => hookDiskOf(diskView(dir)),
   textFiles: textFilesUnder,

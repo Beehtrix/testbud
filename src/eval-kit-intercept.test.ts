@@ -60,7 +60,7 @@ const at = (
   launcher: { node: "/bin/node", cli: "/pkg/cli.js" },
 });
 const HOOKED = at(
-  { kind: "settings-hook", event: "Before", hooksOff: [] },
+  { kind: "settings-hook", event: "Before", hooksOff: ["off"] },
   NESTED,
 );
 
@@ -75,8 +75,13 @@ describe("withDenyHook", () => {
       HOOKED,
       "/run/list.json",
     );
-    // Guards: the user's own hooks and settings survive the merge.
-    expect(settings).toMatchObject({ keep: 1, hooks: { After: [own] } });
+    // Guards: the user's own hooks and settings survive the merge, and (#1367)
+    // no other settings file can turn the deny hook off.
+    expect(settings).toMatchObject({
+      keep: 1,
+      off: false,
+      hooks: { After: [own] },
+    });
     expect(normalizeHooks(settings["hooks"])).toEqual([
       expect.objectContaining({ event: "Before", command: "x" }),
       expect.objectContaining({
@@ -110,7 +115,9 @@ describe("withDenyHook", () => {
       ),
     ).toThrow();
   });
+});
 
+describe("denyHookMatcher", () => {
   it("matches only the intercepted tools, in the harness's matcher style", () => {
     // Guards: an unrelated tool never reaches the deny hook.
     expect(denyHookMatcher(["Bash", "mcp__a.b", "Bash"], "exact")).toBe(

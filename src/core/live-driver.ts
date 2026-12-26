@@ -325,8 +325,10 @@ export type RunStubsDefault =
  * `event` (the harness's before-a-tool-call event), written in the harness's
  * own shape by its `HookProtocol`; the harness runs it before each matching
  * call and blocks the call on its deny. Needs `settings: { kind: "passed" }`.
- * A request whose `settings` set any key of `hooksOff` to `true` is refused,
- * since the harness would then run no hook at all.
+ * A request whose `settings` set any key of `hooksOff` to `true`, or whose
+ * project does in its own settings, is refused, since the harness would then
+ * run no hook at all; the run's settings hold each key as `false`, so they
+ * must win over every other settings file.
  *
  * `refused` — the harness cannot deny a call this way, so a request that
  * names `interceptTools` is refused before any run; `why` is the sentence

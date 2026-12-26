@@ -3,6 +3,7 @@
  * root hands it, and the same options with the adapter's run defaults read
  * once, at the boundary.
  */
+import type { ConfigFile } from "./core/layout-files.js";
 import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
 import type { UnconfinedSh } from "./core/eval-kit/def.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
@@ -66,6 +67,12 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
    * own `skills/` is read.
    */
   readonly skillsHomes?: readonly string[];
+  /**
+   * The project's settings files, the one that wins first: where a project may
+   * turn hooks off, which an eval that intercepts tools refuses. Absent: none
+   * is looked at.
+   */
+  readonly settingsFiles?: readonly ConfigFile[];
   /** How the harness writes a hook: absent, a request's `interceptTools` is refused. */
   readonly hookProtocol?: DenyHookWriter;
 }
