@@ -499,7 +499,7 @@ export function sandboxCureLines(
   if (missing.length === 0) return [];
   return [
     `⚠ No sandbox here yet: ${missing.map(describeMissing).join("; ")}. ` +
-      "Hook tests run without one (with a notice) and the guardrail battery refuses. Fix:",
+      "Hook tests, the guardrail battery and local evals refuse to run until there is one. Fix:",
     ...indented(missing.flatMap((m) => cureFor(m, release))),
   ];
 }

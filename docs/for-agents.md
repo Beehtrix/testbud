@@ -48,6 +48,7 @@ The full table, including `init`, is [Exit codes](cli.md#exit-codes).
 
 ## Guides
 
+- [Is testbud safe to run?](guides/is-testbud-safe.md): what each command reads, runs, writes and sends, and how to check it.
 - [Claude skill not triggering?](guides/claude-skill-not-triggering.md): every static cause of a skill that never fires, then how to measure its trigger rate.
 - [How to test Claude skills](guides/how-to-test-claude-skills.md): lint, unit, integration, eval, and what each needs.
 - [claude plugin eval vs testbud](guides/claude-plugin-eval-vs-testbud.md): what each one loads, costs and does in CI, and when the built-in one is enough.

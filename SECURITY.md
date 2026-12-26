@@ -14,7 +14,7 @@ Use GitHub's private reporting: **[Report a vulnerability](https://github.com/ze
 (Security → Advisories → Report a vulnerability). That opens a private thread with the maintainer.
 
 Useful things to include, if you have them: the testbud version (`npx testbud --version`), your OS
-and whether `bwrap` is available, a minimal repo or fixture that reproduces it, and what you
+and whether the sandbox works there (`sandbox-exec` on macOS, `bwrap` on Linux), a minimal repo or fixture that reproduces it, and what you
 expected the boundary to do instead.
 
 ## Response
@@ -36,7 +36,7 @@ not a decision.
 The boundaries testbud actually claims. A break in any of these is a vulnerability:
 
 - **Sandbox escape** — code under test reaching the host when confinement was reported as active
-  (tier A / `bwrap`), including egress that should have been denied.
+  (Seatbelt on macOS, `bwrap` on Linux), including egress that should have been denied.
 - **Confinement misreported** — `sandboxAvailable()` reporting a capability the host cannot
   deliver, so a run claims a boundary that isn't there.
 - **`interceptTools` bypass** — a model-driven tool call proceeding despite a matching deny rule,
@@ -45,8 +45,9 @@ The boundaries testbud actually claims. A break in any of these is a vulnerabili
   spec denies. A guard that silently doesn't guard is the failure mode this project exists to find,
   so it counts double here.
 - **Code execution from parsing alone** — a malicious `CLAUDE.md`, `AGENTS.md`, `SKILL.md`,
-  subagent, plugin manifest, or MCP config causing execution during a plain `audit` or `lint`,
-  which are meant to be pure reads.
+  subagent, plugin manifest, or MCP config causing execution during a plain `audit`,
+  which runs none of the repository's code, or during `lint`, beyond what `lint` loads on purpose:
+  the repository's linter configs, its installed linters and its `.spec.ts` files.
 - **Secret disclosure** — credentials, tokens, or environment values leaking into report output,
   `--json`, or on-disk state under `.testbud/`.
 
@@ -56,7 +57,7 @@ Not vulnerabilities in testbud. Reported in good faith, these get a pointer rath
 
 - **A low grade, or a finding you disagree with.** A false positive is a bug — file it as a normal
   issue. It is not a security bug.
-- **A missed finding.** testbud' checks are deliberately precision-first and have false negatives;
+- **A missed finding.** testbud's checks are deliberately precision-first and have false negatives;
   [`docs/what-testbud-catches.md`](docs/what-testbud-catches.md) describes what is and isn't
   covered. A gap in coverage is a feature request.
 - **Vulnerabilities in the harness itself** — Claude Code, Codex, or another agent runtime. Report

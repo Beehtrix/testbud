@@ -273,7 +273,8 @@ the same result on macOS and Linux, and nothing in your repo executes.
 - **None of your repo's code executes.** It does not run your hooks, start your
   MCP servers, call a model or load your linter config: those checks wait for
   your consent ([below](#the-executing-checks-ask-first)). It only asks your own
-  `git`, `npm` and `claude` for their versions.
+  `git` about the checkout and its `origin`, and your own `npm` and `claude` about
+  the installed Claude Code. It looks these up outside the audited repository.
 - **It writes only its own files**, and keeps them out of git without touching
   your `.gitignore`:
 
