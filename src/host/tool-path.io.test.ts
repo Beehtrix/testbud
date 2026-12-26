@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 
 import { cleanupTmpDir, makeTmpDir } from "../core/test-utils.js";
 import {
@@ -14,7 +14,7 @@ import {
 
 const facts = (over: Partial<PathFacts> = {}): PathFacts => ({
   home: "/home/me",
-  exists: (p) => p === "/home/me/work/app/.git",
+  checkoutAt: (p) => (p === "/home/me/work/app" ? [p] : []),
   real: (p) => p,
   ...over,
 });
@@ -51,21 +51,47 @@ describe("pathOutside", () => {
   it("drops relative and empty entries", () => {
     expect(kept(["", ".", "bin", "/usr/bin"], [app])).toEqual(["/usr/bin"]);
   });
+});
 
+describe("pathOutside, in unusual layouts", () => {
   // Guards: an audit that no longer finds a `claude` installed under the home directory.
   it.each([
-    ["started from home", ["/home/me"], () => false],
-    ["home kept in git", ["/home/me"], (p: string) => p === "/home/me/.git"],
-    ["started from /", ["/"], () => false],
-  ])("keeps the user's own directories: %s", (_, places, exists) => {
+    ["started from home", "/home/me", {}],
+    ["started from /", "/", {}],
+    [
+      "home kept in git",
+      "/home/me/proj",
+      { checkoutAt: (p: string) => (p === "/home/me" ? [p] : []) },
+    ],
+    [
+      "home kept in git, reached through a link",
+      "/home/me/proj",
+      {
+        checkoutAt: (p: string) => (p === "/home/me" ? [p] : []),
+        real: (p: string) => p.replace("/home/me", "/data/me"),
+      },
+    ],
+  ])("keeps the user's own directories: %s", (_, place, over) => {
+    expect(kept(["/home/me/.local/bin"], [place], over)).toEqual([
+      "/home/me/.local/bin",
+    ]);
+  });
+
+  it("drops what an outer checkout holds, and a worktree's main checkout", () => {
+    const checkouts = new Map([
+      ["/outer", ["/outer"]],
+      ["/outer/tree", ["/outer/tree", "/main"]],
+    ]);
+    const checkoutAt = (p: string): readonly string[] => checkouts.get(p) ?? [];
     expect(
-      kept(["/home/me/node_modules/.bin", "/home/me/.local/bin"], places, {
-        exists,
-      }).at(-1),
-    ).toBe("/home/me/.local/bin");
+      kept(["/outer/bin", "/main/bin", "/usr/bin"], ["/outer/tree/sub"], {
+        checkoutAt,
+      }),
+    ).toEqual(["/usr/bin"]);
   });
 
   it("sees through a link, in either direction", () => {
+    const app = "/home/me/work/app";
     const real = (p: string): string =>
       p.replace("/link", app).replace(`${app}/out`, "/opt/out");
     expect(
@@ -97,10 +123,48 @@ describe("the process PATH", () => {
   });
 });
 
-describe("with nothing to narrow", () => {
+describe("a linked worktree", () => {
+  const before = process.env.PATH;
+  const dir = makeTmpDir("tool-path-worktree");
+  afterEach(() => {
+    process.env.PATH = before;
+    cleanupTmpDir(dir);
+  });
+
+  it("is one project with its main checkout", async () => {
+    const main = join(dir, "main");
+    const tree = join(dir, "tree");
+    mkdirSync(main);
+    const git = (...args: readonly string[]): void => {
+      const user = ["-c", "user.name=t", "-c", "user.email=t@t"];
+      const run = spawnSync("git", [...user, ...args], { cwd: main });
+      expect(run.status).toBe(0);
+    };
+    git("init", "-q");
+    git("commit", "-q", "--allow-empty", "-m", "init");
+    git("worktree", "add", "-q", tree);
+    vi.resetModules();
+    const fresh = await import("./tool-path.io.js");
+    const absent = join(dir, "absent");
+    process.env.PATH = [join(main, "bin"), absent].join(delimiter);
+    fresh.lookUpToolsOutside([tree]);
+    expect(process.env.PATH).toBe(absent);
+  });
+});
+
+describe("at the edges", () => {
   const before = process.env.PATH;
   afterEach(() => {
     process.env.PATH = before;
+  });
+
+  // Guards: an empty PATH, which a shell reads as the current directory.
+  it("never leaves PATH empty", async () => {
+    vi.resetModules();
+    const fresh = await import("./tool-path.io.js");
+    process.env.PATH = resolve("node_modules/.bin");
+    fresh.lookUpToolsOutside(["."]);
+    expect(process.env.PATH).toBe(dirname(process.execPath));
   });
 
   it("leaves an unset PATH unset, and the work's PATH alone", async () => {

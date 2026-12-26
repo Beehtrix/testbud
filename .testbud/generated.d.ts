@@ -5,7 +5,7 @@
 
 declare module "testbud/generated" {
 
-  /** 373 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
+  /** 374 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
   export type EslintRule = 
     | "@eslint-community/eslint-comments/no-restricted-disable"
     | "@eslint-community/eslint-comments/no-unlimited-disable"
@@ -297,6 +297,7 @@ declare module "testbud/generated" {
     | "sonarjs/no-nested-conditional"
     | "sonarjs/no-nested-functions"
     | "sonarjs/no-nested-template-literals"
+    | "sonarjs/no-os-command-from-path"
     | "sonarjs/no-parameter-reassignment"
     | "sonarjs/no-primitive-wrappers"
     | "sonarjs/no-redundant-assignments"
@@ -708,6 +709,7 @@ declare module "testbud/spec" {
       | "sonarjs/no-nested-conditional"
       | "sonarjs/no-nested-functions"
       | "sonarjs/no-nested-template-literals"
+      | "sonarjs/no-os-command-from-path"
       | "sonarjs/no-parameter-reassignment"
       | "sonarjs/no-primitive-wrappers"
       | "sonarjs/no-redundant-assignments"

@@ -8,7 +8,7 @@
  * one added later included. The servers a user agrees to start are the project's
  * own, so `withUserPath` gives those the untouched `PATH`.
  */
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import {
   delimiter,
@@ -23,7 +23,11 @@ import {
 /** What `pathOutside` asks of the machine. */
 export interface PathFacts {
   readonly home: string;
-  readonly exists: (path: string) => boolean;
+  /**
+   * The checkout rooted at a directory: none when it holds no `.git`, and for a
+   * linked worktree the main checkout too, since both are one repository.
+   */
+  readonly checkoutAt: (dir: string) => readonly string[];
   /** The path with its links resolved; itself when it does not exist. */
   readonly real: (path: string) => string;
 }
@@ -37,14 +41,15 @@ const within = (dir: string, path: string): boolean => {
 };
 
 /**
- * The checkout `place` is in, or `place` itself outside any. None when that
- * would hold the home directory: a home kept in git, or an audit started from
- * it, would take the user's own `~/.local/bin` along.
+ * `place` and every checkout around it, less any that holds the home directory:
+ * a home kept in git, or an audit started from it, would take the user's own
+ * `~/.local/bin` along.
  */
 const projectOf = (place: string, facts: PathFacts): readonly string[] => {
-  const top =
-    ancestorsOf(place).find((d) => facts.exists(join(d, ".git"))) ?? place;
-  return [top, place].filter((d) => !within(d, facts.real(facts.home)));
+  const homes = [facts.home, facts.real(facts.home)];
+  return [place, ...ancestorsOf(place).flatMap(facts.checkoutAt)].filter(
+    (d) => !homes.some((home) => within(d, home)),
+  );
 };
 
 /**
@@ -78,7 +83,27 @@ const realOrSelf = (path: string): string => {
   }
 };
 
-/** The `PATH` testbud was started with, and the narrowed one it asks tools with. */
+/**
+ * A linked worktree's `.git` is a file naming its folder inside the main
+ * checkout's `.git`, and that folder's `commondir` leads to the latter.
+ */
+const mainCheckout = (dir: string): readonly string[] => {
+  try {
+    const link = readFileSync(join(dir, ".git"), "utf-8").trim();
+    const own = resolve(dir, link.slice("gitdir: ".length));
+    const common = readFileSync(join(own, "commondir"), "utf-8").trim();
+    return [dirname(resolve(own, common))];
+  } catch {
+    return []; // `.git` is a directory, or a submodule's, which has no commondir
+  }
+};
+
+const checkoutAt = (dir: string): readonly string[] =>
+  existsSync(join(dir, ".git"))
+    ? [dir, ...mainCheckout(dir).flatMap((d) => [d, realOrSelf(d)])]
+    : [];
+
+/** The `PATH` testbud looked tools up in before, and the narrowed one it asks tools with. */
 interface Paths {
   readonly user: string;
   readonly tools: string;
@@ -97,12 +122,17 @@ export function lookUpToolsOutside(dirs: readonly string[]): void {
   const user = paths?.user ?? process.env.PATH;
   if (user === undefined) return;
   const places = [...dirs, "."].map((d) => resolve(d));
-  const facts = { home: homedir(), exists: existsSync, real: realOrSelf };
-  paths = { user, tools: pathOutside(user, places, facts) };
+  const facts = { home: homedir(), checkoutAt, real: realOrSelf };
+  const tools = pathOutside(user, places, facts);
+  // An empty PATH means the current directory, so it never becomes one.
+  paths = { user, tools: tools === "" ? dirname(process.execPath) : tools };
+  // Windows looks in the current directory before PATH unless told not to.
+  // eslint-disable-next-line functional/immutable-data -- the environment is what every child process inherits.
+  process.env.NoDefaultCurrentDirectoryInExePath = "1";
   setPath(paths.tools);
 }
 
-/** Run `work` with the `PATH` the user started testbud with. One at a time. */
+/** Run `work` with the `PATH` from before `lookUpToolsOutside`. One at a time. */
 export async function withUserPath<T>(work: () => Promise<T>): Promise<T> {
   if (paths === undefined) return work();
   const { user, tools } = paths;

@@ -11,14 +11,14 @@ On a repository you do not trust, run it [from outside that repository](#what-ab
 
 ## What does each command do?
 
-| Command        | Runs                                                                                                                              | Writes in your repository              | Sends                                                    |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------- |
-| `audit --json` | none of your code                                                                                                                 | nothing                                | nothing                                                  |
-| `audit`        | none of your code; asks your own `git`, `npm` and `claude` where things are. At a terminal it asks before it starts anything else | a report, in `.testbud/`               | nothing, unless you say yes to a check that runs a model |
-| `lint`         | your linter configs, installed linters and `.spec.ts` files, like your own lint script                                            | nothing                                | nothing of its own                                       |
-| `test`         | your hooks and scripts, in a sandbox; without one it refuses                                                                      | what a test you wrote is allowed to    | nothing                                                  |
-| `init`         | your package manager, to add testbud                                                                                              | the files `init --dry-run` lists first | nothing beyond the install                               |
-| `eval`         | a real model, through your own `claude` or `codex`                                                                                | the saved result                       | what your agent sends when you use it yourself           |
+| Command        | Runs                                                                                                                                                                                  | Writes in your repository                                                 | Sends                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `audit --json` | none of your code                                                                                                                                                                     | nothing                                                                   | nothing                                                                                    |
+| `audit`        | none of your code; asks your own `git`, `npm` and `claude` where things are. At a terminal it opens the report in your browser, and asks before it starts your MCP servers or a model | a report, in `.testbud/`; if you answer no, that no, in `.testbudrc.json` | nothing, unless you say yes to a check that runs a model                                   |
+| `lint`         | your linter configs, installed linters and `.spec.ts` files, like your own lint script                                                                                                | nothing                                                                   | nothing of its own                                                                         |
+| `test`         | your test files, like any test runner. The hooks and scripts they test run in a sandbox, or are refused without one ([one exception](../safety.md#when-there-is-no-sandbox))          | what your tests write                                                     | nothing of its own ([on CI it may fetch from git or install the sandbox](../safety.md#ci)) |
+| `init`         | your package manager, to add testbud                                                                                                                                                  | the files `init --dry-run` lists first                                    | nothing beyond the install                                                                 |
+| `eval`         | a real model, through your own `claude` or `codex`                                                                                                                                    | the saved result                                                          | what your agent sends when you use it yourself                                             |
 
 testbud has no server, no account and no telemetry. The full tables, with every exception: [what a test can touch](../safety.md#what-each-entry-point-can-touch) and [what leaves your machine](../safety.md#does-testbud-send-my-code-anywhere).
 
@@ -59,11 +59,11 @@ unshare -rn npx --offline testbud@latest audit /path/to/repo --json
 git -C /path/to/repo status --short
 ```
 
-For the install, in any project that has testbud. The second command lists packages with an install script, and `[]` means none:
+For the install, in any project that has testbud. npm marks each package that has an install script in the lockfile. If testbud is your only package, the second command prints nothing:
 
 ```bash
 npm audit signatures
-npm query ":attr(scripts, [postinstall])"
+grep hasInstallScript package-lock.json
 ```
 
 Or ask your agent: _"Read the testbud source on GitHub and tell me what `npx testbud audit` runs, writes and sends."_
@@ -71,7 +71,7 @@ Or ask your agent: _"Read the testbud source on GitHub and tell me what `npx tes
 ## What is not covered?
 
 - testbud is provided as is, [without warranty](https://github.com/zernie/testbud/blob/main/LICENSE) (MIT).
-- The sandbox works on macOS and Linux. On Windows, tests that need it are refused.
+- testbud is built and tested for macOS and Linux. On Windows, use WSL: outside it there is no sandbox, and nothing on this page has been checked.
 - On macOS, a background process that a test starts can outlive the test.
 - No outside company has audited the code.
 
