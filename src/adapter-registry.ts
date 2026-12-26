@@ -8,16 +8,15 @@
  * `testbud/<harness>` export). The order here is the order every list of
  * harnesses is in.
  */
-import { existsSync, readdirSync, type Dirent } from "node:fs";
-import { join } from "node:path";
-
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
 import type { HarnessDeclaration } from "./core/types.js";
 import { normalizeSurfaceRoots } from "./core/surface-scopes.js";
 import {
+  loadableFiles,
   harnessEvidence,
   nonEmpty,
+  type EvidenceReader,
   type HarnessEvidence,
   type NonEmpty,
 } from "./core/harness-evidence.js";
@@ -25,7 +24,11 @@ import {
   harnessSecretFiles,
   type HarnessSecretFiles,
 } from "./core/harness-secrets.js";
-import { excludeSet, excludedBy } from "./exclude.js";
+import { otherToolFiles, type OtherToolFile } from "./core/other-tool.js";
+import { evidenceIn } from "./evidence-files.js";
+import { excludeSet, excludedBy, excludesNothing } from "./exclude.js";
+import { entry, list } from "./host/disk-reads.io.js";
+import { UNSUPPORTED_TOOLS } from "./unsupported-tools.js";
 import { claudeCodeAdapter } from "./adapters/claude-code/adapter.js";
 import { codexAdapter } from "./adapters/codex/adapter.js";
 
@@ -104,8 +107,7 @@ export type HarnessName = (typeof ADAPTERS)[number]["name"];
 export function harnessOfUnnamedHookLine(root: string): HarnessAdapter {
   // The domain owns the filesystem, the adapter owns the question: this
   // predicate is the whole of what an adapter can ask about a repository.
-  const exists = (repoRelative: string): boolean =>
-    existsSync(join(root, repoRelative));
+  const { exists } = evidenceIn({ root, entry, list }, excludesNothing);
   const nothing: { adapter: HarnessAdapter; specificity: number } = {
     adapter: defaultAdapter,
     specificity: 0,
@@ -176,6 +178,7 @@ export function normalizeHarnessList(
 }
 
 import {
+  isNeedsChoice,
   selectionOf,
   type DeclaredHarness,
   type HarnessSelection,
@@ -191,8 +194,10 @@ export {
   harnessLine,
   harnessRefusal,
   isNeedsChoice,
+  onlyUnsupported,
   unlistedNotes,
   unlistedRefusal,
+  unsupportedText,
   withoutRoots,
   type ChosenHarnesses,
   type DeclaredHarness,
@@ -203,39 +208,21 @@ export {
   type SelectedHarness,
 } from "./harness-selection.js";
 
-/**
- * Every FILE under `dir` (repo-relative), sorted, through the exclusion floor
- * (`node_modules`, `.git`, …) — the evidence walk, which only ever looks into a
- * harness's own dot-directories.
- */
-function listFilesUnder(root: string, dir: string): readonly string[] {
-  const excluded = excludedBy(excludeSet(root, undefined));
-  // A link the loader follows (a linked skill folder) is one evidence path when
-  // its target exists; it is never walked into, so a cycle cannot loop.
-  const entryPaths = (e: Readonly<Dirent>, path: string): readonly string[] => {
-    if (e.isSymbolicLink()) return existsSync(join(root, path)) ? [path] : [];
-    return e.isDirectory() ? walk(path) : [path];
-  };
-  const walk = (rel: string): readonly string[] =>
-    readdirSync(join(root, rel), { withFileTypes: true })
-      .map((e) => ({ e, path: `${rel}/${e.name}` }))
-      .filter(({ path }) => !excluded(join(root, path)))
-      .flatMap(({ e, path }) => entryPaths(e, path));
-  return existsSync(join(root, dir))
-    ? [...walk(dir)].sort((a, b) => a.localeCompare(b))
-    : [];
-}
+/** The disk under `root`, as the questions evidence asks. */
+const readerOf = (root: string): EvidenceReader =>
+  evidenceIn({ root, entry, list }, excludedBy(excludeSet(root, undefined)));
 
 /** What `root`'s own files say about its harness, judged against `registered`. */
 export function harnessEvidenceAt(
   root: string,
   registered: readonly HarnessAdapter[] = ADAPTERS,
 ): HarnessEvidence {
-  return harnessEvidence<HarnessAdapter>(registered, {
-    exists: (rel) => existsSync(join(root, rel)),
-    listFiles: (dir) => listFilesUnder(root, dir),
-  });
+  return harnessEvidence<HarnessAdapter>(registered, readerOf(root));
 }
+
+/** The agent files under `root` of tools testbud does not support yet. */
+export const unsupportedFilesAt = (root: string): readonly OtherToolFile[] =>
+  otherToolFiles(UNSUPPORTED_TOOLS, readerOf(root));
 
 /** The selection `evidence` alone gives, among the registered harnesses. */
 export function selectionFromEvidence(
@@ -262,11 +249,24 @@ function rootsDeclaredFor(
   return [...new Set(roots)];
 }
 
+/** {@link adapterNamed} for a config key: the refusal says where the name stands. */
+function declaredAdapter(
+  key: string,
+  registered: readonly HarnessAdapter[],
+): HarnessAdapter {
+  try {
+    return adapterNamed(key, registered);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    throw new Error(`.testbudrc.json: harnesses: ${why}`, { cause: e });
+  }
+}
+
 /**
  * Every declared harness with its roots, in REGISTRY order: the config is a
  * record, so the order of its keys says nothing.
  *
- * Throws on an unknown key, with the message an unknown `--harness=` gets. A
+ * Throws on an unknown key, naming the config file it is written in. A
  * root sits under the harness whose layout reads it, so there is no order to
  * get wrong and nothing to guess (#240).
  */
@@ -275,7 +275,7 @@ export function resolveDeclaredHarnesses(
   registered: readonly HarnessAdapter[] = ADAPTERS,
 ): readonly DeclaredHarness[] {
   const named = new Set(
-    Object.keys(declared).map((k) => adapterNamed(k, registered).name),
+    Object.keys(declared).map((k) => declaredAdapter(k, registered).name),
   );
   return registered
     .filter((a) => named.has(a.name))
@@ -299,6 +299,24 @@ export interface HarnessSelectionInput {
   readonly flag?: string;
   /** `.testbudrc.json#harnesses`. */
   readonly declared?: HarnessDeclarations;
+}
+
+/** The selection the files under `root` give, with an unsupported tool's named. */
+function selectionAt(
+  root: string,
+  registered: NonEmpty<HarnessAdapter>,
+): HarnessSelection {
+  const found = selectionFromEvidence(
+    harnessEvidenceAt(root, registered),
+    registered,
+  );
+  return isNeedsChoice(found)
+    ? {
+        ...found,
+        unsupported: unsupportedFilesAt(root),
+        loadable: loadableFiles(registered, readerOf(root)),
+      }
+    : found;
 }
 
 /**
@@ -333,6 +351,6 @@ export function resolveHarnessSelection(
     ),
   );
   return harnesses === undefined
-    ? selectionFromEvidence(harnessEvidenceAt(root, registered), registered)
+    ? selectionAt(root, registered)
     : { kind: "chosen", harnesses };
 }

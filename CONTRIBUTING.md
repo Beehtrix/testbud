@@ -114,6 +114,7 @@ The tier table above is about how _this repository_ is tested. This one is about
 | Plugin loader — in-repo dogfood                                                                                                                                                                               | unit                     | `src/adapters/claude-code/plugin-loader.test.ts`                                       |
 | Vendored **real-plugin** conformance (`loadPlugin` invariants, pinned + offline)                                                                                                                              | unit                     | `src/adapters/claude-code/vendor.test.ts`                                              |
 | Dogfood conformance over testbud's **own** skills (every `SKILL.md` loads + has `name` + non-empty `description`; hook scripts resolve at the plugin root)                                                    | unit                     | `src/adapters/claude-code/skills-dogfood.test.ts`                                      |
+| What an agent loads: every folder a layout or an unsupported tool names, in a repository the real `claude` and `codex` start in (no model call; the newest versions nightly)                                  | unit                     | `src/loading-oracle.binary.test.ts`                                                    |
 | Untested-surface detector (`untested-skill`/`untested-subagent`/`untested-hook`/`untested-output-style` rules: colocation + content-reference coverage, `testbud:ignore-test` opt-out, hook-script discovery) | unit                     | `src/test-coverage.test.ts`                                                            |
 | `resolveHarness` — merge / passthrough / undefined                                                                                                                                                            | unit                     | `src/adapters/claude-code/plugin-loader.test.ts`                                       |
 | Eval statistics (mean / sd / n / intervals) + report formatting                                                                                                                                               | unit                     | `src/core/eval-kit/statistics.test.ts`, `src/core/eval-kit/run-report.test.ts`         |
@@ -232,8 +233,11 @@ step-by-step lives in the `add-a-linter` contributor skill
 - **Fix the class, not only the instance.** When a defect could recur elsewhere,
   say what allowed it to be written. A fix that adds one more case to a list will
   usually be asked to be reshaped so the same mistake cannot be written again.
-- **Breaking changes are allowed.** They ship as a major version. Put `!` in the PR
-  title (`feat!:`), and list the changes in the PR description. The description
+- **Breaking changes are allowed.** They ship as a major version. They are rare and
+  collected into one version: see
+  [API stability](docs/contributing/api-stability.md) for what counts as one, and
+  for how a public name is chosen. Put `!` in the PR title (`feat!:`), and list the
+  changes in the PR description. The description
   becomes the commit on `main`, and the changelog is written from that list, so
   the `PR Title` check refuses a list that would not publish as written:
 

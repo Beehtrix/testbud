@@ -60,7 +60,9 @@
       {
         "harness": {
           "name": "claude-code",
-          "pluginRootToken": "${CLAUDE_PLUGIN_ROOT}",
+          "pluginRootTokens": [
+            "${CLAUDE_PLUGIN_ROOT}"
+          ],
           "projectRootTokens": [
             "${CLAUDE_PROJECT_DIR}",
             "${CLAUDE_PROJECT}"
@@ -196,6 +198,33 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/systematic-debugging/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/test-driven-development/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
@@ -305,7 +334,11 @@
     "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
-    "deadReferences": []
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {
@@ -450,6 +483,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 4,
+      "skipped": []
+    }
   }
 }

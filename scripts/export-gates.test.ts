@@ -272,30 +272,62 @@ describe("gate 4: the entry table lists every entry", () => {
     );
   });
 
-  test("every row names an audience and one of stable / beta / internal", () => {
+  test("every row names an audience and one of stable / experimental / internal", () => {
     for (const r of rows) {
       assert.ok(r.audience.length > 0, `${r.entry}: audience`);
       assert.match(
         r.stability,
-        /^(stable|beta|internal)$/,
+        /^(stable|experimental|internal)$/,
         `${r.entry}: stability`,
       );
     }
   });
 
-  test("a beta entry's own page says so under its title", () => {
+  test("an experimental entry's own page says so under its title", () => {
     for (const r of rows) {
       const top = readFileSync(join(ROOT, "docs/api", r.page), "utf-8")
         .split("\n")
         .slice(0, 5)
         .join("\n");
-      // Guards: a reader landing on a beta entry's page from search is told it is beta.
+      // Guards: a reader landing on an experimental entry's page from search is told so.
       assert.equal(
-        top.includes("**Beta.**"),
-        r.stability === "beta",
-        `docs/api/${r.page}: a **Beta.** banner under the title iff ${r.entry} is beta`,
+        top.includes("**Experimental.**"),
+        r.stability === "experimental",
+        `docs/api/${r.page}: an **Experimental.** banner under the title iff ${r.entry} is experimental`,
       );
     }
+  });
+
+  /** The entries this table puts at one stability, sorted. */
+  const entriesAt = (stability: string): string[] =>
+    rows
+      .filter((r) => r.stability === stability)
+      .map((r) => r.entry)
+      .sort();
+  /** Every `testbud…` entry named in a code span of the text, sorted. */
+  const named = (text: string): string[] =>
+    [...text.matchAll(/`(testbud(?:\/[a-z/-]+)?)`/g)]
+      .map((m) => m[1] ?? "")
+      .sort();
+
+  test("STABILITY.md sends the reader to the table and keeps no list of its own", () => {
+    const page = readFileSync(join(ROOT, "STABILITY.md"), "utf-8");
+    // Guards: a second entry list on the page a user decides by, which drifts.
+    assert.ok(page.includes("](docs/api/README.md)"), "links the entry table");
+    assert.deepEqual(named(page), []);
+  });
+
+  test("every experimental entry has a row saying when it becomes stable", () => {
+    const page = readFileSync(join(ROOT, "docs/experimental.md"), "utf-8");
+    const section = page
+      .split("\n## ")
+      .find((s) => /^Experimental entries\n/.test(s));
+    const first = (section ?? "")
+      .split("\n")
+      .filter((l) => /^\|\s*`testbud/.test(l))
+      .map((l) => l.split("|")[1] ?? "");
+    // Guards: an experimental label with no criterion for dropping it, or a stale one.
+    assert.deepEqual(named(first.join(" ")), entriesAt("experimental"));
   });
 });
 

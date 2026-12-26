@@ -5,7 +5,7 @@
  * braced/unbraced `$CLAUDE_PLUGIN_ROOT` forms (ok / missing / unresolved),
  * command + MCP detection, and the formatted output. No model, no network.
  */
-import { test } from "vitest";
+import { expect, test } from "vitest";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ import { ADAPTERS } from "./adapter-registry.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { mapView } from "./core/map-view.js";
 import type { FileView } from "./core/file-view.js";
-import { skillsHome } from "./core/layout.js";
+import { foldersOf, projectHome } from "./core/layout-lists.js";
 import { excludeSet } from "./exclude.js";
 import { readFenceAgents } from "./host/skill-fence.io.js";
 import {
@@ -52,6 +52,12 @@ import { factsOf } from "./testing/shared-repo.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 
 const CC = { layout: claudeCodeLayout, dialect: claudeCodeDialect };
+
+/** Where a plugin keeps its agents; the project folder where it has no plugin one. */
+const agentsHome = (layout: PluginLayout): string | undefined =>
+  foldersOf(layout, "agent", "plugin").at(0)?.dir ??
+  projectHome(layout, "agent") ??
+  undefined;
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
 const shown = <S extends ScanInput>(scan: S) =>
@@ -236,7 +242,7 @@ test("sharedDirs resolve against sharedDirsRoot, not a scoped subdir (P1-4 + P0-
 // The detector is harness-neutral, but where a skill lives is a layout fact, so
 // the same repo shape runs under every registered adapter that has skills.
 for (const adapter of ADAPTERS) {
-  const skillsDir = skillsHome(adapter.layout);
+  const skillsDir = projectHome(adapter.layout, "skill");
   if (skillsDir === null) continue;
   const scan = (dir: string) => scanOne(diskView(dir), adapter);
   test(`a repo-root-only skill ref is a note, never scored (#382, ${adapter.name})`, () => {
@@ -320,8 +326,7 @@ test("subagent classification is layout-driven (ready for new harnesses)", () =>
 
   const customLayout: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { agent: "subagents" },
-    userSurfaceRoot: undefined,
+    surfaces: { agent: [{ dir: "subagents", scope: "plugin" }] },
   };
   const r = scanOne(diskView(dir), {
     layout: customLayout,
@@ -619,7 +624,7 @@ test("scanPlugin keeps a main-session agent's withheld tools out of the score (#
     const dir = makeTmpDir("scan-mainsession");
     const key = (a.dialect.mainSessionAgentKeys ?? [])[0];
     const withheld = a.dialect.neverAvailableTools[0];
-    const agentsDir = a.layout.surfaces.agent ?? "agents";
+    const agentsDir = agentsHome(a.layout) ?? "agents";
     write(
       dir,
       `${agentsDir}/main.md`,
@@ -648,7 +653,7 @@ test("scanPlugin notes a retired agent tool without scoring it (#1099)", () => {
   for (const a of exercised) {
     for (const { name } of a.dialect.subagentToolVocabulary?.retired ?? []) {
       const dir = makeTmpDir("scan-retired");
-      const agentsDir = a.layout.surfaces.agent ?? "agents";
+      const agentsDir = agentsHome(a.layout) ?? "agents";
       write(
         dir,
         `${agentsDir}/r.md`,
@@ -1747,8 +1752,7 @@ test("trifecta detector is dialect-injected — works under a non-CC layout", ()
   );
   const customLayout: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { agent: "subagents" },
-    userSurfaceRoot: undefined,
+    surfaces: { agent: [{ dir: "subagents", scope: "plugin" }] },
   };
   const r = scanOne(diskView(dir), {
     layout: customLayout,
@@ -1837,13 +1841,13 @@ const COLON_AGENT =
 
 const strictOnlyContract = ({ layout, dialect }: HarnessAdapter): void => {
   const read = loadFrontmatter(COLON_SKILL, dialect).kind === "loaded-lenient";
-  const agentDir = layout.surfaces.agent;
+  const agentDir = agentsHome(layout);
 
   test("a contract only a strict parser rejects follows the harness's load verdict", () => {
     const r = scanOne(
       mapView(
         {
-          [`${skillsHome(layout)}/colon/SKILL.md`]: COLON_SKILL,
+          [`${projectHome(layout, "skill")}/colon/SKILL.md`]: COLON_SKILL,
           ...(agentDir === undefined
             ? {}
             : { [`${agentDir}/colon.md`]: COLON_AGENT }),
@@ -2559,7 +2563,7 @@ test("weight: .claude/rules counts toward the Claude Code sum, docs/ does not", 
 });
 
 /**
- * A harness living where NO registered adapter reads is reported and GRADED,
+ * A harness living where NO registered adapter reads is reported by name,
  * instead of being graded around in silence (#240).
  *
  * Measured on the real CLI before this shipped, on a repo whose 37 skills sat
@@ -2572,7 +2576,7 @@ test("weight: .claude/rules counts toward the Claude Code sum, docs/ does not", 
  * the reporter's own warning was that an unbounded walk finds 53 vendored
  * third-party skills and grades them as this repo's machine.
  */
-test("a surface directory no harness reads is graded alone, shown beside a read one; its neighbours are not", () => {
+test("a surface directory no known harness reads is named, alone or beside a read one, and never charged; its neighbours are not", () => {
   const dir = makeTmpDir("unclaimed");
   try {
     const skill = (name: string): string =>
@@ -2608,24 +2612,23 @@ test("a surface directory no harness reads is graded alone, shown beside a read 
       JSON.stringify(structure.findings),
     );
 
-    // With nothing else read, it reaches the GRADE (#240) — the ring and the
-    // headline carry the same row on purpose, so they cannot disagree about it.
+    // With nothing else read there is no grade at all, never a clean one
+    // (#240), and the folder is still named.
     rmSync(join(dir, alpha));
-    const alone = auditScore(scan()).categories.find(
-      (c) => c.key === "Structure",
-    );
-    assert.ok(alone !== undefined);
-    assert.ok(alone.score !== null && alone.score < 100);
-    assert.ok(
-      alone.findings.some((f) => f.includes("never load")),
-      JSON.stringify(alone.findings),
-    );
+    const alone = auditScore(scan());
+    assert.equal(alone.grade, null);
+    const said = alone.categories.flatMap((c) => c.findings).join("\n");
+    assert.match(said, /testbud does not know which agent reads/);
+    assert.match(said, /\.ai\/skills \(2\)/);
 
     // …and the report NAMES the directory, so the reader can act on it.
     const text = formatScanReport(shown(r));
     assert.match(text, /unread-surface \(1\)/);
-    assert.match(text, /\.ai\/skills: 2 skills/);
-    assert.doesNotMatch(text, /no structural issues found/);
+    // Guards: an unknown folder printed as a defect (#1436). It is `⚠`, it is
+    // not counted, and the all-clear speaks only for what was checked (#240).
+    assert.match(text, /⚠ \.ai\/skills: 2 skills/);
+    assert.doesNotMatch(text, /structural issue\(s\)/);
+    assert.match(text, /no structural issues found in what was checked/);
   } finally {
     cleanupTmpDir(dir);
   }
@@ -2935,15 +2938,12 @@ function probeFork(
   write(dir, "CLAUDE.md", "# proj\n");
   write(
     dir,
-    `${skillsHome(adapter.layout)}/probe/SKILL.md`,
+    `${projectHome(adapter.layout, "skill")}/probe/SKILL.md`,
     `---\nname: probe\n${descriptionLine}\ncontext: fork\nagent: probe-fence\n---\nbody\n`,
   );
-  const { userSurfaceRoot, surfaces } = adapter.layout;
   write(
     dir,
-    [userSurfaceRoot, surfaces.agent ?? "agents", "probe-fence.md"]
-      .filter((part) => part !== undefined && part !== "")
-      .join("/"),
+    `${projectHome(adapter.layout, "agent") ?? "agents"}/probe-fence.md`,
     "---\nname: probe-fence\ndescription: fence\ntools: Read, Grep\n---\nbody\n",
   );
   const opts = forkReaderFor(adapter, dir);
@@ -3028,7 +3028,7 @@ function probeSkill(
   skillMd: string,
 ) {
   write(dir, "CLAUDE.md", "# proj\n");
-  write(dir, `${skillsHome(adapter.layout)}/probe/SKILL.md`, skillMd);
+  write(dir, `${projectHome(adapter.layout, "skill")}/probe/SKILL.md`, skillMd);
   const opts = forkReaderFor(adapter, dir);
   const skill = scanOne(diskView(dir), adapter, opts).skills.find(
     (s) => s.name === "probe",
@@ -3117,7 +3117,7 @@ for (const adapter of ADAPTERS) {
     try {
       const body =
         "---\nname: alpha\ndescription: Does alpha things\n---\nbody\n";
-      const path = `${skillsHome(adapter.layout)}/alpha/SKILL.md`;
+      const path = `${projectHome(adapter.layout, "skill")}/alpha/SKILL.md`;
       write(dir, path, body);
       // A script that names no surface: only the run record links it to alpha.
       write(dir, "test/pipeline.harness.mjs", "// builds paths at runtime\n");
@@ -3171,7 +3171,7 @@ const unreadableFile = ({ layout, dialect }: HarnessAdapter): void => {
     const map = mapView(
       {
         [layout.instructionFile]: "# rules",
-        [`${skillsHome(layout)}/demo/SKILL.md`]:
+        [`${projectHome(layout, "skill")}/demo/SKILL.md`]:
           "---\nname: demo\ndescription: Use when demoing.\n---\nbody\n",
       },
       "/repo",
@@ -3207,6 +3207,37 @@ const unreadableFile = ({ layout, dialect }: HarnessAdapter): void => {
 
 sharedSuite("scanPlugin over an unreadable file", unreadableFile);
 
+sharedSuite("scanPlugin over a harness folder it may not open", (adapter) => {
+  test.each(adapter.layout.owns.dirs)("names %s as skipped", (folder) => {
+    const map = mapView(
+      {
+        [adapter.layout.instructionFile]: "# rules",
+        [`${folder}/x.json`]: "{}",
+      },
+      "/repo",
+    );
+    const inside = (path: string): boolean =>
+      path === `/repo/${folder}` || path.startsWith(`/repo/${folder}/`);
+    const refused = { kind: "unreadable", code: "EACCES" } as const;
+    const { skippedFiles } = scanOne(
+      {
+        ...map,
+        entry: (path) =>
+          path !== `/repo/${folder}` && inside(path)
+            ? refused
+            : map.entry(path),
+        read: (path) => (inside(path) ? refused : map.read(path)),
+        list: (dir) => (inside(dir) ? refused : map.list(dir)),
+      },
+      adapter,
+    );
+    // Guards: "skipped 0" on a repository whose agent folder was never opened.
+    expect(skippedFiles).toContainEqual(
+      expect.objectContaining({ path: folder, reason: "unreadable" }),
+    );
+  });
+});
+
 /**
  * The two plugin shapes from #1098 on every harness, each expectation read off
  * that harness's layout. Measured 2026-12-08 on 055295c through the built CLI:
@@ -3219,8 +3250,16 @@ sharedSuite("scanPlugin over an unreadable file", unreadableFile);
 const shapeKit = ({ layout, dialect }: HarnessAdapter) => ({
   agent: (name: string): string =>
     `---\nname: ${name}\ndescription: Use when designing ${name} work.\ntools: Read, Grep\n---\nYou are ${name}.\n`,
-  manifest: (extra: Record<string, unknown>): string =>
-    layout.settings.render({ name: "p", version: "1.0.0", ...extra }),
+  /** The manifest as a file of the tree; none where the layout has none. */
+  manifest: (extra: Record<string, unknown>): Record<string, string> =>
+    Object.fromEntries(
+      layout.manifests
+        .slice(0, 1)
+        .map(({ path, codec }) => [
+          path,
+          codec.render({ name: "p", version: "1.0.0", ...extra }),
+        ]),
+    ),
   scan: (files: Readonly<Record<string, string>>) =>
     shown(scanOne(mapView(files, "/p"), { layout, dialect })),
 });
@@ -3233,14 +3272,14 @@ const manifestAgents = (adapter: HarnessAdapter): void => {
   const { agent, manifest, scan } = shapeKit(adapter);
   const agentKey = layout.manifestSurfaces?.agent?.key;
   const control = scan({
-    [layout.manifestPath]: manifest({}),
-    [`${layout.surfaces.agent ?? "agents"}/one.md`]: agent("one"),
-    [`${layout.surfaces.agent ?? "agents"}/two.md`]: agent("two"),
+    ...manifest({}),
+    [`${agentsHome(layout) ?? "agents"}/one.md`]: agent("one"),
+    [`${agentsHome(layout) ?? "agents"}/two.md`]: agent("two"),
   });
 
   test("agents the manifest lists load like the default folder, or not at all", () => {
     const listed = scan({
-      [layout.manifestPath]: manifest({
+      ...manifest({
         [agentKey ?? "agents"]: ["./one.md", "./two.md"],
       }),
       "one.md": agent("one"),
@@ -3269,7 +3308,7 @@ const manifestNothingChecked = (adapter: HarnessAdapter): void => {
 
   test("a plugin of only LSP servers is not scored, and never graded F", () => {
     const s = scoreOf({
-      [layout.manifestPath]: manifest({
+      ...manifest({
         [lspKey ?? "lspServers"]: { ts: { command: "tsls" } },
       }),
     });
@@ -3282,7 +3321,7 @@ const manifestNothingChecked = (adapter: HarnessAdapter): void => {
   });
 
   test("a manifest and nothing else is not scored, and empty", () => {
-    const s = scoreOf({ [layout.manifestPath]: manifest({}) });
+    const s = scoreOf(manifest({}));
     assert.equal(s.grade, null);
     assert.equal(s.empty, true);
   });
@@ -3334,21 +3373,16 @@ function chargedDocs(r: ScanReport): ScanReport["frontmatterIssues"] {
 }
 
 function unnamedAgentFiles(adapter: HarnessAdapter): void {
-  const agentDir = adapter.layout.surfaces.agent;
-  const home = adapter.layout.userSurfaceRoot;
+  const agentDir = foldersOf(adapter.layout, "agent", "plugin").at(0)?.dir;
+  const base = projectHome(adapter.layout, "agent");
   const rules = adapter.dialect.experimental_agentFiles;
   test("a layout with a project agents directory says what an unnamed file there is", () => {
     // Guards: README.md in a project agents dir charged as a broken agent.
-    assert.equal(
-      rules !== undefined,
-      agentDir !== undefined && home !== undefined,
-    );
+    assert.equal(rules !== undefined, agentDir !== undefined && base !== null);
   });
-  if (agentDir === undefined || home === undefined || rules === undefined)
-    return;
+  if (agentDir === undefined || base === null || rules === undefined) return;
 
   test("project scope: the harness's documentation files are not agents, not charged, and named as not loaded", () => {
-    const base = `${home}/${agentDir}`;
     const r = scanAgentDir(adapter, base, AGENT_DIR_DOCS);
     const alone = scanAgentDir(adapter, base, {});
     if (rules.unnamed.project !== "documentation") {
@@ -3388,17 +3422,16 @@ sharedSuite(
 );
 
 function manifestListedAgent(adapter: HarnessAdapter): void {
-  const agentDir = adapter.layout.surfaces.agent;
-  const home = adapter.layout.userSurfaceRoot;
+  const base = projectHome(adapter.layout, "agent");
+  const manifestPath = adapter.layout.manifests[0]?.path;
   const listed = adapter.layout.manifestSurfaces?.agent;
   const plugin = adapter.dialect.experimental_agentFiles?.unnamed.plugin;
   test("a project agents file the plugin manifest lists is the plugin's agent", () => {
     // Guards: scope read from the path dropped a plugin's listed agent from every check.
-    if (!agentDir || !home || !listed || plugin !== "agent") return;
-    const base = `${home}/${agentDir}`;
+    if (base === null || !manifestPath || !listed || plugin !== "agent") return;
     const r = scanAgentDir(adapter, base, {
       ...AGENT_DIR_DOCS,
-      [`../../${adapter.layout.manifestPath}`]: JSON.stringify({
+      [`../../${manifestPath}`]: JSON.stringify({
         name: "pp",
         [listed.key]: [`./${base}/desc-only.md`],
       }),

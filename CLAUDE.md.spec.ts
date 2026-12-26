@@ -174,7 +174,7 @@ BUILD + TOOLING + GENERATED:
       "Unstable exports carry an `experimental_` name, `@experimental` and `@beta`, each implying the others (this lint), and stable ones `@public`; a name has one entry bar a `@deprecated` copy (scripts/export-gates.test.ts); `paid_` marks the last name before money is spent (scripts/check-export-prefixes.mjs); verb, noun, combinator and `define…` naming is guidance only.",
       {
         render: "line",
-        details: file("STABILITY.md"),
+        details: file("docs/contributing/api-stability.md"),
         anchor: "naming",
       },
     ),
@@ -283,7 +283,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "lint-rule-calibration": guidance(
-      "Every deterministic check sits at the strongest enforcement its decidability allows, and no further.",
+      "Every deterministic check sits at the strongest enforcement its decidability allows, and no further. A new check names its three places: what finds the problem, what keeps it from coming back, and what makes it impossible to write, or why nothing can.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "lint-rule-calibration",

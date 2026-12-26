@@ -38,7 +38,7 @@ Sharded on 2026-12-20: the `macos-unit` row above is out of date. On the 2026-12
 | 4 shards | 50607827430 |       7.2 min |    ~2.3 min |  3.4 to 4.5 min |   1.5 min |                                   13.3 min |
 | 3 shards | 50609302443 |       9.1 min |    ~2.7 min |  3.9 to 6.2 min |   1.2 min |                                   13.2 min |
 
-Both wall-clock numbers include queueing: a dispatch run also starts the two macOS `sandbox-nightly` rows, and the account runs at most five macOS jobs at once. With four shards a pull request starts six macOS jobs (the shards, `macos-harness`, `macos-quickstart`), so one shard always waits. With three it starts five, so none waits by construction. Without a queue, three shards come to about 10 min: the slowest shard plus the merge job. That is still over the 5-minute goal. The remaining levers are the toolchain setup each shard repeats, and the uneven split (vitest shards by file, so one shard ran 6.2 min of tests and another 3.9).
+Both wall-clock numbers include queueing: a dispatch run also starts the two macOS sandbox rows (`sandbox-on-change` since 2026-12-25), and the account runs at most five macOS jobs at once. With four shards a pull request starts six macOS jobs (the shards, `macos-harness`, `macos-quickstart`), so one shard always waits. With three it starts five, so none waits by construction. Without a queue, three shards come to about 10 min: the slowest shard plus the merge job. That is still over the 5-minute goal. The remaining levers are the toolchain setup each shard repeats, and the uneven split (vitest shards by file, so one shard ran 6.2 min of tests and another 3.9).
 
 On 2026-12-10 the `e2e` job set `TESTBUD_EGRESS_E2E_STRICT=1` ([#904](https://github.com/zernie/testbud/issues/904)): the two egress allowlist tests in `src/run-hook.e2e.test.ts`, skipped on every run before, now run or fail. Locally, outside a container, they took 2.5 s together (vitest's `tests` time, one run), so the job stays within the goal.
 
@@ -53,6 +53,30 @@ Added on 2026-12-17: the `api-breaking` gate (`scripts/check-api-breaking.ts`), 
 Moved on 2026-12-17: the `api-breaking` gate left `npm run check` (and the `check` job lost its `PR_TITLE` variable) for a step of its own in the `validate` job of `.github/workflows/pr-title.yml`, which re-runs when a pull request's title is edited, so adding a `!` re-runs it with no push. That job's checkout now fetches full history (`fetch-depth: 0`, the repository's pack is about 52 MiB locally) to find the merge-base; the step itself measured 0.62 to 0.66 s locally (three runs against `origin/main`). No new job: the `validate` job already runs `npm ci`. The full-history fetch is not yet measured on a runner; the job's `timeout-minutes: 5` bounds it.
 
 Added on 2026-12-24 for [#1438](https://github.com/zernie/testbud/issues/1438): four test files that run the built CLI over whole repositories, `src/cli-shared-files.test.ts`, `src/cli-sync-tools.test.ts`, `src/cli-unread-surface.test.ts` and `src/cli-copied-skills.test.ts`. The second runs the real `skills`, rulesync and Ruler from pinned dev dependencies, offline. Measured locally (Linux container, one run, nothing else running): 72 tests in 11.9 s wall-clock for the four together. They add no job and no install step, but `npm ci` now fetches three more packages, and that cost is not measured. The newest floor among those packages is Node 22.22.2 (rulesync), above this package's own 22.12: a contributor on an older Node 22 can use testbud but not run that one file.
+
+Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the nightly `sandbox-nightly` job for `sandbox-on-change`, which runs when a pull request is opened or marked ready and changes what they test (`sandbox-changes` decides, with the same path-filter action as `ci.yml`). A breakage of ours now shows in the pull request, not the night after the merge. Job durations on two nights, checkout, `npm ci` and build included:
+
+| scenario  | runner       | run 51482763678 (2026-12-24) | run 51700939782 (2026-12-25) |
+| --------- | ------------ | ---------------------------: | ---------------------------: |
+| 8         | ubuntu-24.04 |                         91 s |                        156 s |
+| 8         | macos-15     |                        150 s |                        180 s |
+| 9         | ubuntu-24.04 |                        185 s |                        185 s |
+| 10-bounds | ubuntu-24.04 |                        138 s |                        128 s |
+| 10-bounds | macos-15     |                        152 s |                        171 s |
+| 10-noexec | ubuntu-24.04 |                        103 s |                        131 s |
+
+|                                           |  before |               after |
+| ----------------------------------------- | ------: | ------------------: |
+| `sandbox-nightly`                         | 12 jobs |              6 jobs |
+| pull request that changes what they test  |  0 jobs | 6 jobs + the filter |
+| any other pull request                    |  0 jobs |          the filter |
+| runner time added to a pull request (sum) |     0 s |        819 to 951 s |
+
+The six run side by side, so a pull request waits at most for the slowest (185 s), and none is a required check. By the file lists of the last 40 commits on `main`, 30 would have run them. The two macOS rows are the sixth and seventh macOS jobs of such a pull request, over the account's five at once. They wait for the filter first, so they queue behind the required ones. The time of `sandbox-on-change` in a real pull request is not measured yet.
+
+Added on 2026-12-25: `nightly-issue`, one Linux job after the nightly rows, on the schedule only, that opens or updates the issue about a red night. A few API calls, no checkout, not measured yet. No push waits for it.
+
+Added on 2026-12-26: `src/loading-oracle.binary.test.ts`, which starts the real agents five times and takes 2.3 to 3.1 s on a dev container (Linux). It runs in the Linux and macOS unit shards on the pinned versions, and in `loading-nightly`, one Linux job on the schedule only, on the newest ones. That job is not measured in CI yet. No push waits for it.
 
 ## The per-file budget
 
@@ -104,7 +128,7 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 
 | lever                                                                                                                                                                                                                                                                 | measured or estimated saving                                   | issue                                                |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
-| **Shard `test`** (done, [#1132](https://github.com/zernie/testbud/issues/1132)): four `test-shard` jobs and a merge job named `test`. See [Sharding the test job](#sharding-the-test-job).                                                                            | wall-clock only; billed minutes go up                          | [#439](https://github.com/zernie/testbud/issues/439) |
+| **Shard `test`** (done, [#1132](https://github.com/zernie/testbud/issues/1132)): six `test-shard` jobs and a merge job named `test`. See [Sharding the test job](#sharding-the-test-job).                                                                             | wall-clock only; billed minutes go up                          | [#439](https://github.com/zernie/testbud/issues/439) |
 | **`npm ci` in every job** (done, [#1133](https://github.com/zernie/testbud/issues/1133)): `.github/actions/node-deps` restores `node_modules` from a cache keyed on the OS, CPU architecture, Node version and `package-lock.json`, and runs `npm ci` only on a miss. | `npm ci` took 63 s in `check`; a restore is ~141 MB compressed | [#440](https://github.com/zernie/testbud/issues/440) |
 | **`platform.yml` triggers.** It runs when a pull request is opened or marked ready, on dispatch, and nightly, not on every push. Which of its jobs run on each event decides what a push waits for.                                                                   | not measured                                                   | [#438](https://github.com/zernie/testbud/issues/438) |
 | **Fewer jobs.** Each job repeats checkout, `npm ci` and build. Merging small jobs removes the repeats.                                                                                                                                                                | one setup per merged job                                       | [#902](https://github.com/zernie/testbud/issues/902) |
@@ -117,9 +141,9 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 
 ## Sharding the test job
 
-`ci.yml` runs the vitest suite in four `test-shard` jobs and merges them in one job named `test`, the required check ([#1132](https://github.com/zernie/testbud/issues/1132)). It cuts the wait, not the bill: every shard repeats the ~100 s toolchain setup, so a run bills more minutes than one unsharded job did (an estimated ~14 → 20 to 24 per run). This repo is public, so the minutes are free.
+`ci.yml` runs the vitest suite in six `test-shard` jobs and merges them in one job named `test`, the required check ([#1132](https://github.com/zernie/testbud/issues/1132)). It cuts the wait, not the bill: every shard repeats the ~100 s toolchain setup, so a run bills more minutes than one unsharded job did (the shard jobs alone: 27 minutes with four on 3c903ef5, 25 with six on 98d37461). This repo is public, so the minutes are free.
 
-**Why the gate moved to the merge job.** A shard loads only the files its own tests import, so its coverage is partial by construction. A shard runs with coverage collected and the thresholds set to 0, and writes a blob report; `test` downloads the four blobs and runs `vitest --merge-reports --coverage`, where the thresholds in `vitest.config.ts` apply once, to the union. A gate relaxed inside a shard and still printing green would be the failure this repo exists to catch.
+**Why the gate moved to the merge job.** A shard loads only the files its own tests import, so its coverage is partial by construction. A shard runs with coverage collected and the thresholds set to 0, and writes a blob report; `test` downloads the blobs and runs `vitest --merge-reports --coverage`, where the thresholds in `vitest.config.ts` apply once, to the union. A gate relaxed inside a shard and still printing green would be the failure this repo exists to catch.
 
 **Why it stays honest.** Each was run locally:
 
@@ -127,4 +151,18 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 - **Still bites** (2026-08-12): with `src/share-link.test.ts` removed, every shard exits 0 and the merged report shows `share-link.ts` at 0% and fails. Each shard records the whole include list and zero-fills what it never loaded. Again on 2026-12-10 with two shards: an uncovered function planted in `src/share-link.ts` fails the merged lines, functions and statements thresholds.
 - **Fails closed** (2026-12-10): merging one blob of two reports 85.91% of the same 3,734 statements and fails, so a lost or empty artifact turns the gate red rather than shrinking it.
 
-**Details that matter.** `.vitest/blob` sits under a dotdir, so the upload needs `include-hidden-files: true` or the artifact is silently empty. The merge needs no build: the v8 remap reads the TypeScript sources. `--coverage.reporter=none` on a shard drops only the partial table, not the blob. `test` runs whenever the shards ran (`!cancelled()`) and fails when any shard did not succeed, so a red shard never leaves the required check `skipped`, which a ruleset reads as a pass. vitest shards by a hash of the file path, not by duration, so the slowest shard carries more than a quarter of the time.
+**Details that matter.** `.vitest/blob` sits under a dotdir, so the upload needs `include-hidden-files: true` or the artifact is silently empty. The merge needs no build: the v8 remap reads the TypeScript sources. `--coverage.reporter=none` on a shard drops only the partial table, not the blob. `test` runs whenever the shards ran (`!cancelled()`) and fails when any shard did not succeed, so a red shard never leaves the required check `skipped`, which a ruleset reads as a pass. vitest shards by a hash of the file path, not by duration, so the slowest shard carries more than its share of the time.
+
+**Six shards since 2026-12-25.** With four, two jobs on that day were stopped at the 8-minute limit with every finished test green, and passed on a re-run or another commit. Job durations in seconds, setup included:
+
+| commit   | shard 1 | shard 2 | shard 3 |                         shard 4 |
+| -------- | ------: | ------: | ------: | ------------------------------: |
+| 4f3c48d0 |     302 |     304 |     305 | stopped at 481, re-run took 400 |
+| 5290fe6b |     265 |     364 |     310 |                             284 |
+| be7a7392 |     347 |     392 |     259 |                             280 |
+| 7d99e578 |     350 |     295 |     301 |                             385 |
+| 3c903ef5 |     364 |     288 |     323 |                  stopped at 493 |
+
+With six shards, on 98d37461: 226, 197, 200, 225, 200 and 249 seconds.
+
+The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twice, once in its own step and once inside `npm run check`, 42 s each. CI now passes `--skip-build` to the second. Its longest command is `lint`, 223 s on that run. On 98d37461 the job took 286 s.

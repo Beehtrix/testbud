@@ -32,9 +32,11 @@
  *
  *   node scripts/check.mjs               # everything, the unit suite included
  *   node scripts/check.mjs --skip-unit   # without the unit suite (CI: the `test` job runs it)
+ *   node scripts/check.mjs --skip-build  # on the dist/ already there (CI: an earlier step built it)
  *   node scripts/check.mjs --list        # print the commands, run nothing
  */
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { cpus } from "node:os";
 
 /**
@@ -68,7 +70,7 @@ export const CI_JOBS_NOT_COVERED = [
   {
     job: "test-shard",
     cmd: "",
-    why: "the four vitest shards `test` merges; `npm run coverage` above runs the same suite unsharded",
+    why: "the vitest shards `test` merges; `npm run coverage` above runs the same suite unsharded",
   },
   {
     job: "e2e",
@@ -112,10 +114,32 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml: the per-PR sandbox scenarios (#1062) — run a hook that executes its input, install packages with sudo and start Docker, so only on a machine you can throw away",
   },
   {
+    job: "sandbox-changes",
+    cmd: "",
+    why: "platform.yml: the path filter that decides whether `sandbox-on-change` runs; nothing to run locally",
+  },
+  {
+    job: "sandbox-on-change",
+    cmd: "npm run build && node test/e2e/sandbox-scenarios/run-scenario.ts --scenario 8",
+    ciOnly: true,
+    why: "platform.yml: the concurrency, air-gap and bounds sandbox rows (#1062), on a PR that changes what they test — same machine requirement as sandbox-scenarios",
+  },
+  {
     job: "sandbox-nightly",
     cmd: "npm run build && node test/e2e/sandbox-scenarios/run-scenario.ts --scenario 5-fedora",
     ciOnly: true,
-    why: "platform.yml, nightly: the distro, AppArmor, concurrency, air-gap and bounds sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
+    why: "platform.yml, nightly: the distro and AppArmor sandbox rows (#1062) — same machine requirement as sandbox-scenarios",
+  },
+  {
+    job: "loading-nightly",
+    cmd: "npx vitest run --project unit src/loading-oracle.binary.test.ts",
+    ciOnly: true,
+    why: "platform.yml, nightly: testbud's loading rules against the newest agents — the unit project runs the same file on the installed ones",
+  },
+  {
+    job: "nightly-issue",
+    cmd: "",
+    why: "platform.yml, nightly: opens or updates the one issue about a red night — acts on GitHub, checks nothing itself",
   },
   {
     job: "harness",
@@ -265,7 +289,15 @@ const UNIT = {
 /** `--skip-unit` drops stage 4 and says so on the last line of the run. */
 const SKIP_UNIT = process.argv.includes("--skip-unit");
 
-const ALL = [BUILD, ...PARALLEL, ...WRITERS, ...(SKIP_UNIT ? [] : [UNIT])];
+/** `--skip-build` drops stage 1, for a caller that has just built. */
+const SKIP_BUILD = process.argv.includes("--skip-build");
+
+const ALL = [
+  ...(SKIP_BUILD ? [] : [BUILD]),
+  ...PARALLEL,
+  ...WRITERS,
+  ...(SKIP_UNIT ? [] : [UNIT]),
+];
 
 /**
  * The command as printed. A `ciOnly` job's command is printed WITHOUT the
@@ -335,11 +367,16 @@ async function pool(items, limit) {
 const failures = [];
 const t0 = Date.now();
 
-const build = await run(BUILD);
-console.log(
-  `${build.code === 0 ? "✓" : "✗"} ${build.name} (${(build.ms / 1000).toFixed(1)}s)`,
-);
-if (build.code !== 0) {
+if (SKIP_BUILD && !existsSync("dist/cli.js")) {
+  console.error("✗ --skip-build, but dist/ is missing: npm run build");
+  process.exit(1);
+}
+const build = SKIP_BUILD ? null : await run(BUILD);
+if (build)
+  console.log(
+    `${build.code === 0 ? "✓" : "✗"} ${build.name} (${(build.ms / 1000).toFixed(1)}s)`,
+  );
+if (build && build.code !== 0) {
   // Nothing downstream can be trusted without dist/, so stop rather than emit
   // twelve derived failures that all say the same thing.
   console.error(`\n${build.out}\n✗ build failed — the rest cannot run.`);
@@ -375,6 +412,7 @@ if (failures.length)
 // The summary is the LAST line, so a skipped unit suite cannot hide above it.
 console.log(
   `\n${ALL.length - failures.length}/${ALL.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s` +
-    (SKIP_UNIT ? " · unit tests NOT run (--skip-unit): npm run coverage" : ""),
+    (SKIP_UNIT ? " · unit tests NOT run (--skip-unit): npm run coverage" : "") +
+    (SKIP_BUILD ? " · dist/ NOT rebuilt (--skip-build)" : ""),
 );
 process.exit(failures.length ? 1 : 0);

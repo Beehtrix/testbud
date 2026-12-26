@@ -79,6 +79,8 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": "agents",
@@ -130,7 +132,7 @@
     ],
     "warnings": [
       {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.",
+        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
         "harnesses": [
           "codex"
         ]
@@ -146,7 +148,11 @@
     "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
-    "deadReferences": []
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {
@@ -258,6 +264,7 @@
     "findings": [
       {
         "rule": "unread-surface",
+        "advisory": true,
         "findings": [
           {
             "kind": "finding",
@@ -313,6 +320,27 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 0,
+      "skipped": [
+        {
+          "path": "agents/ui-visual-validator.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "commands/accessibility-audit.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/screen-reader-testing/SKILL.md",
+          "reason": "unread-folder"
+        },
+        {
+          "path": "skills/wcag-audit-patterns/SKILL.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

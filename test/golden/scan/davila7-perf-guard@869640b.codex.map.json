@@ -79,10 +79,12 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.",
+        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
         "harnesses": [
           "codex"
         ]
@@ -98,7 +100,11 @@
     "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
-    "deadReferences": []
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {
@@ -231,6 +237,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 0,
+      "skipped": []
+    }
   }
 }

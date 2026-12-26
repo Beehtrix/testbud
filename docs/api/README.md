@@ -2,7 +2,7 @@
 
 testbud ships one npm package with several **entries** (the `exports` of `package.json`). Each entry serves one audience, and each public name lives in exactly one entry, so you can pick the page by what you are doing and every name on it is imported from the path in the first column.
 
-This table is the one list of entries. The Stability column is the entry's own ([STABILITY.md](../../STABILITY.md) says what each level promises): **stable** (depend on it) or **beta** (usable, may change in a minor release). A name that starts with `experimental_` can change in any release, whatever its entry.
+This table is the one list of entries. The Stability column is the entry's own ([STABILITY.md](../../STABILITY.md) says what each level promises): **stable** (depend on it) or **experimental** (usable, may change in any release). A name that starts with `experimental_` can change in any release, whatever its entry. Anything you cannot import from an entry in this table is not public and may change at any time.
 
 For signatures and option types, see the generated [API reference](https://zernie.github.io/testbud/api/). These pages say what each name is for and show the typical calls. What belongs to no single entry (picking a runner, the `Trace` model, imports and harness selection) is in the sections [below](#picking-a-runner), and the migration tables for renamed names are in [Migrating between versions](migrating.md). The task-first how-to is [Testing your harness](../harness-testing.md).
 
@@ -15,19 +15,19 @@ For signatures and option types, see the generated [API reference](https://zerni
 | `testbud/spec`                   | authors of a `.spec.ts` instruction-file spec                                | [spec.md](spec.md)                               | stable    |
 | `testbud/hook/testing`           | proving a guard blocks, and testing a compiled hook in process               | [hook-testing.md](hook-testing.md)               | stable    |
 | `testbud/harness/claude-code`    | tests that drive or read Claude Code specifically                            | [harness-claude-code.md](harness-claude-code.md) | stable    |
-| `testbud/harness/kit`            | authors of a new harness adapter                                             | [harness-kit.md](harness-kit.md)                 | stable    |
 | `testbud/vitest`, `testbud/jest` | registering the testbud matchers in vitest or jest (no names exported)       | [matchers.md](matchers.md)                       | stable    |
 
-## Beta entries
+## Experimental entries
 
-Usable, but they may change in a minor release. Each page says so under its title.
+Usable, but they may change in any release. Each page says so under its title.
 
-| Entry                   | Who it is for                                                     | Page                                 | Stability |
-| ----------------------- | ----------------------------------------------------------------- | ------------------------------------ | --------- |
-| `testbud/hook`          | authors of a compiled hook                                        | [hook.md](hook.md)                   | beta      |
-| `testbud/fixtures`      | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)           | beta      |
-| `testbud/rule-proof`    | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md)       | beta      |
-| `testbud/harness/codex` | tests that drive or read Codex                                    | [harness-codex.md](harness-codex.md) | beta      |
+| Entry                   | Who it is for                                                     | Page                                 | Stability    |
+| ----------------------- | ----------------------------------------------------------------- | ------------------------------------ | ------------ |
+| `testbud/hook`          | authors of a compiled hook                                        | [hook.md](hook.md)                   | experimental |
+| `testbud/fixtures`      | what a test runs against: tool stubs on PATH, disposable services | [fixtures.md](fixtures.md)           | experimental |
+| `testbud/rule-proof`    | proving a linter rule actually fires on a planted pair            | [rule-proof.md](rule-proof.md)       | experimental |
+| `testbud/harness/codex` | tests that drive or read Codex                                    | [harness-codex.md](harness-codex.md) | experimental |
+| `testbud/harness/kit`   | authors of a new harness adapter                                  | [harness-kit.md](harness-kit.md)     | experimental |
 
 ## Which entry do I import from?
 
@@ -43,16 +43,16 @@ Usable, but they may change in a minor release. Each page says so under its titl
 Four runners, keyed on the question you actually have. The first three are free
 and deterministic; only the last needs a model.
 
-| Your question                                                  | Runner                                                      | Result              | Cost                |
-| -------------------------------------------------------------- | ----------------------------------------------------------- | ------------------- | ------------------- |
-| does my **helper script** do what it claims?                   | `runScript`                                                 | `ScriptRunResult`   | free                |
-| does my **hook** block what it says it blocks?                 | `runHook`                                                   | `HookRunResult`     | free                |
-| does the **assembled harness** behave (hooks+settings+skills)? | `runHarnessTest`                                            | `HarnessTestResult` | free, needs the CLI |
-| does the **real model** pick my skill / do the job?            | `defineEval` with `triggerRate` / `abTest` (`testbud eval`) | reports             | **paid**            |
+| Your question                                          | Runner                                                      | Result              | Cost                |
+| ------------------------------------------------------ | ----------------------------------------------------------- | ------------------- | ------------------- |
+| does my **helper script** do what it claims?           | `runScript`                                                 | `ScriptRunResult`   | free                |
+| does my **hook** block what it says it blocks?         | `runHook`                                                   | `HookRunResult`     | free                |
+| does the **whole setup** work (hooks+settings+skills)? | `runHarnessTest`                                            | `HarnessTestResult` | free, needs the CLI |
+| does the **real model** pick my skill / do the job?    | `defineEval` with `triggerRate` / `abTest` (`testbud eval`) | reports             | **paid**            |
 
 `runHarnessTest` is deterministic and **free** despite its `model:` field — those
 are _scripted_ turns (`ModelTurn[]`) served by a mock. Nothing reaches a real
-model at that tier.
+model there. Which runner is at which level: [the three levels](../harness-testing.md#the-three-levels-unit-integration-eval).
 
 **`runScript` is the primitive; `runHook` is it plus the hook protocol** (event →
 stdin, exit code → allow/deny). A **hook** has a _decision_; a **script** has
@@ -71,8 +71,7 @@ on the former, and `assertChecks` throws instead of passing vacuously.
 
 ## The `Trace` model
 
-Every tier produces one **`Trace`**: the observable record of a run. A
-`runHarnessTest` result _is_ a `Trace`. An eval's `score` gets a `Run` instead
+A `runHarnessTest` result is a **`Trace`**: the observable record of a run. An eval's `score` gets a `Run` instead
 ([what a run carries](../eval-measurements.md#what-a-run-carries)). Its fields:
 
 | Field           | What it holds                                                                                   |
@@ -88,7 +87,7 @@ Every tier produces one **`Trace`**: the observable record of a run. A
 
 `trace.hooks` is **recorded**, not inferred: each `HookFire` comes from the CLI's
 stream events, so a test asserts a hook _actually_ fired and blocked — no marker
-file the hook had to write. The stream is always captured, on the harness and eval tiers alike; a check
+file the hook had to write. The stream is always captured, in an integration test and an eval alike; a check
 over a run that captured nothing throws instead of passing.
 
 ## Where the reference lives
@@ -108,6 +107,24 @@ imported from:
 | statistics, claims and missing runs                           | [`testbud/eval`](eval.md#stat-and-the-claims)                                 |
 | the selection-collision matrix (experimental)                 | [`testbud/eval`](eval.md#experimental_selectionmatrix-options)                |
 
+## Results that may grow
+
+A minor release may add to what testbud hands you. Two habits keep your code
+compiling.
+
+**Keep a `default` branch in a `switch` over a kind.** Some unions may gain a
+kind, such as a new way an eval can end (`EvalOutcome`) or a new reason a run was
+lost (`RunLoss`). Each has one extra arm no value can hold, `"~future"`, so a
+`switch` with no `default` fails to compile now and not on the upgrade that adds
+a kind. A kind that exists is removed or changed only in a major release.
+
+**Do not write a result by hand.** Results such as `Run`, `Sample`, `Stat` and a
+judge's verdict are sealed: a literal of one does not compile, so a release can
+add a field to them. In a test, build one with `fakeRun`, `fakeTrace`,
+`fakeSample`, `fakeContext`, `fakeIo` or `fakeJudgeResult` from
+[`testbud/eval/testing`](eval-score.md). Each gives a default to every field a
+release adds.
+
 ## Imports &amp; harness selection
 
 **One door per reader.** Every public name lives behind exactly one entry; the
@@ -118,10 +135,10 @@ imported from:
 calls one spends real money. See
 [eval files describe their eval](../evals.md#eval-files-describe-their-eval).
 
-**The testing surface splits by reader, not by test tier.** The package root is
+**The testing surface splits by reader, not by level.** The package root is
 the free testing surface; there is no `testbud/test` — the bare package name _is_
 the testing surface — and the old `testbud/unit` / `testbud/integration` /
-`testbud/e2e` / `testbud/testing` barrels are gone. Tiers were never a property
+`testbud/e2e` / `testbud/testing` barrels are gone. Levels were never a property
 of the module graph: express them where they belong, in test-file naming and
 runner config (`vitest --project integration`), the way `@playwright/test` does.
 

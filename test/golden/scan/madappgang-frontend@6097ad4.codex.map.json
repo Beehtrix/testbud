@@ -79,6 +79,8 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [],
+    "skippedFiles": [],
     "unclaimedSurfaces": [
       {
         "dir": "agents",
@@ -97,7 +99,7 @@
     ],
     "warnings": [
       {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — the deterministic harness would run an effectively empty machine.",
+        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
         "harnesses": [
           "codex"
         ]
@@ -113,7 +115,11 @@
     "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
-    "deadReferences": []
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {
@@ -225,6 +231,7 @@
     "findings": [
       {
         "rule": "unread-surface",
+        "advisory": true,
         "findings": [
           {
             "kind": "finding",
@@ -262,6 +269,15 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 0,
+      "skipped": [
+        {
+          "path": "agents/tester.md",
+          "reason": "unread-folder"
+        }
+      ]
+    }
   }
 }

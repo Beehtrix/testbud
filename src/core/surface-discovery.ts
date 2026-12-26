@@ -51,8 +51,8 @@
  * adapter could add a root we would be back to the inverted dependency above.
  *
  * ⚠️ KNOWN LIMITATION, NAMED RATHER THAN FAKED — the Codex WALK-UP is still not
- * expressed. The vendor scans `.agents/skills` in EVERY directory from the cwd up
- * to the repository root; this bound covers `<root>/.agents/skills` only, so a
+ * expressed. Codex scans its skill folders in EVERY directory from the cwd up
+ * to the repository root; this bound covers the root's only, so a
  * subdirectory's own `.agents/skills` stays invisible. Reaching it means walking
  * arbitrary directories, which is exactly what the paragraph above refuses. For
  * the normal case — `testbud audit` at the repo root — the root IS the whole
@@ -65,11 +65,16 @@
  * surface is.
  */
 import { seal } from "./future.js";
+import type { HookFile } from "./layout-files.js";
+import {
+  foldersOf,
+  projectHome,
+  rootedFolders,
+  settingsFiles,
+} from "./layout-lists.js";
 import {
   AGENT_FILE_LEAF_RE,
-  executableSourceDirs,
-  materializePrefix,
-  surfaceDirs,
+  SURFACE_KINDS,
   type PluginLayout,
 } from "./layout.js";
 
@@ -174,73 +179,71 @@ export function discoverSurfaces(
   return out;
 }
 
-/** Trim a trailing `/`, and treat `"."`/`""` as "no location at all". */
-function located(dir: string | undefined): string | null {
-  if (dir === undefined) return null;
-  const d = dir.replace(/\/+$/, "");
-  return d === "" || d === "." ? null : d;
-}
+/**
+ * Every folder a layout reads skills, agents or commands from, in the order it
+ * lists them, each once.
+ */
+export const surfaceDirs = (layout: PluginLayout): readonly string[] => [
+  ...new Set(
+    SURFACE_KINDS.flatMap((kind) => foldersOf(layout, kind).map((f) => f.dir)),
+  ),
+];
+
+/** {@link surfaceDirs} and the hook scripts directory: where an executable source belongs. */
+export const executableSourceDirs = (
+  layout: PluginLayout,
+): readonly string[] => [
+  ...surfaceDirs(layout),
+  ...(layout.hookScriptsDir === undefined ? [] : [layout.hookScriptsDir]),
+];
+
+/** The folder above a file; none for a file at the repository root. */
+const folderAbove = (path: string): readonly string[] => {
+  const at = path.lastIndexOf("/");
+  return at > 0 ? [path.slice(0, at)] : [];
+};
+
+/** The one file a hook entry names, or none for a folder of them. */
+const hookFilePathOf = (hook: HookFile): readonly string[] =>
+  hook.kind === "file" ? [hook.path] : [];
+
+/** Where a hook entry's files are. */
+const hookDirsOf = (hook: HookFile): readonly string[] =>
+  hook.kind === "file" ? folderAbove(hook.path) : [hook.dir];
 
 /**
  * Every repo-relative location a layout READS — the raw material for
- * {@link layoutClaims}.
+ * {@link layoutClaims}. Derived from the lists the layout declares, so a layout
+ * that moves a folder moves its claim with it and the two cannot drift.
  *
- * Derived from the layout rather than listed per adapter, so a layout that moves
- * (as `codexLayout` just did, `.codex/skills` → `.agents/skills`) moves its claim
- * with it and the two cannot drift.
- *
- * ⚠️ The materialize prefix goes through {@link located} because `codexLayout`
- * has none (`""`) and a directory prefix of `""` is meaningless. It is DEFENCE IN DEPTH,
- * not the load-bearing guard, and the difference was MEASURED rather than
- * assumed: removing this filter alone leaves `layoutClaims(codexLayout,
- * "src/index.ts")` at `false`, because the boundary form `path.startsWith(`${d}/`)`
- * in {@link layoutClaims} already refuses a `""` prefix (no repo-relative path
- * starts with `/`). Both have to go before Codex claims the whole repository —
- * which is the combined mutation `surface-discovery.test.ts` pins, precisely
- * because removing either one on its own is survivable and would otherwise read
- * as "this line is protecting us".
+ * A config file's own folder is claimed with it: what a harness keeps beside its
+ * settings (`.claude/`) is its own. An MCP file's folder is not, since a harness
+ * may read one another tool owns.
  */
 export function layoutLocations(layout: PluginLayout): {
   readonly dirs: readonly string[];
   readonly files: readonly string[];
 } {
-  const user = located(layout.userSurfaceRoot);
-  const dirs = new Set<string>();
-  const add = (d: string | null): void => {
-    if (d !== null) dirs.add(d);
-  };
-  add(located(materializePrefix(layout)));
-  add(user);
-  for (const s of surfaceDirs(layout)) {
-    add(located(s));
-    if (user !== null) add(located(`${user}/${s}`));
-  }
-  const rules = located(layout.rulesDir);
-  if (rules !== null) {
-    add(rules);
-    if (user !== null) add(`${user}/${rules}`);
-  }
-  for (const p of [
-    layout.manifestPath,
-    layout.settingsPath,
-    layout.hooksConventionPath,
-  ]) {
-    // `hooksConventionPath` is optional now — a harness whose hooks are code
-    // modules has none. Absent contributes no dir and no file, which is what
-    // the old `""` sentinel was filtered into below anyway.
-    if (p === undefined) continue;
-    const at = p.lastIndexOf("/");
-    if (at > 0) add(p.slice(0, at));
-  }
+  const hooks = layout.hookFiles ?? [];
+  const settings = settingsFiles(layout).filter((f) => f.scope === "repo");
+  const config = [...layout.manifests, ...settings].map((f) => f.path);
   return {
-    dirs: [...dirs],
+    dirs: [
+      ...new Set([
+        ...surfaceDirs(layout),
+        ...foldersOf(layout, "rule").map((f) => f.dir),
+        ...config.flatMap(folderAbove),
+        ...hooks.flatMap(hookDirsOf),
+      ]),
+    ],
     files: [
-      layout.instructionFile,
-      layout.mcpConfigFile,
-      layout.manifestPath,
-      layout.settingsPath,
-      layout.hooksConventionPath,
-    ].filter((f): f is string => f !== undefined && f !== ""),
+      ...new Set([
+        layout.instructionFile,
+        ...layout.mcpFiles.map((f) => f.path),
+        ...config,
+        ...hooks.flatMap(hookFilePathOf),
+      ]),
+    ],
   };
 }
 
@@ -264,14 +267,13 @@ export function layoutClaims(layout: PluginLayout, path: string): boolean {
  * layout of the harness it was declared UNDER?
  *
  * 🔴 IT CLAIMS EXACTLY WHAT IT MAKES READABLE, AND NOT ONE PATH MORE. The set is
- * `<root>/<surfaceDir>/…` for that harness's own `surfaceDirs` — which is
- * verbatim the set `materializeSurfaces` reads for a declared scope. Derived
- * from the same field rather than listed twice, so the two cannot drift.
+ * `<root>/<dir>/…` for every folder that harness lists, the set the loader reads
+ * for a declared root. Both ask `rootedFolders`, so the two cannot drift.
  *
  * The consequence is the point: a declaration silences the finding only where it
  * actually reaches. Declaring `.ai` under `"codex"` does not silence a
- * `.ai/skills/` tree, because Codex's skill dir is `.agents/skills` and
- * `.ai/skills` is still read by nobody. Under the flat `surfaceRoots` key that
+ * `.ai/skills/` tree, because Codex's skill dirs are `.agents/skills` and
+ * `.codex/skills`, and `.ai/skills` is still read by nobody. Under the flat `surfaceRoots` key that
  * was where the story ended — the tool stayed quiet about a declaration that
  * changed nothing. Now the harness is part of the declaration, so the same fact
  * is an ERROR the owner can act on ({@link unresolvedDeclaredRoots}).
@@ -291,8 +293,8 @@ export function declaredRootClaims(
 }
 
 /**
- * The repo-relative dirs a declaration REACHES: `<root>/<surfaceDir>` for every
- * declared root crossed with this layout's own surface dirs.
+ * The repo-relative dirs a declaration REACHES: `<root>/<dir>` for every
+ * declared root crossed with every surface folder of this layout.
  *
  * ONE derivation, read two ways — {@link declaredRootClaims} asks whether a
  * found path is in the set, {@link unresolvedDeclaredRoots} asks whether any
@@ -304,13 +306,12 @@ export function declaredRootDirs(
   layout: PluginLayout,
   roots: readonly string[],
 ): readonly string[] {
-  const out: string[] = [];
-  for (const r of roots)
-    for (const surface of surfaceDirs(layout)) {
-      const dir = located(`${r}/${surface}`);
-      if (dir !== null && !out.includes(dir)) out.push(dir);
-    }
-  return out;
+  const dirs = roots.flatMap((root) =>
+    SURFACE_KINDS.flatMap((kind) =>
+      rootedFolders(layout, kind, root).map((f) => f.dir),
+    ),
+  );
+  return [...new Set(dirs)];
 }
 
 /** One declared harness as this module needs it: a name and its layout + roots. */
@@ -328,8 +329,8 @@ export interface DeclaredRootScope {
  * 🔴 WHY THIS IS AN ERROR AND NOT A WARNING. A root under a harness whose layout
  * keeps that surface somewhere else is not a near-miss, it is a statement that
  * cannot be true: `{"codex": {"roots": [".ai"]}}` over a `.ai/skills/` tree makes
- * testbud look at `.ai/.agents/skills/` and `.ai/prompts/`, finds neither, reads
- * nothing, and changes not one line of the report. The owner wrote a line
+ * testbud look at `.ai/.agents/skills/`, `.ai/.codex/skills/` and
+ * `.ai/prompts/`, finds none, reads nothing, and changes not one line of the report. The owner wrote a line
  * believing their skills were now graded. Silence there is the tool agreeing.
  *
  * ⚠️ IT CHECKS THE DIRECTORY, NOT ITS CONTENTS, and the difference is
@@ -415,12 +416,7 @@ function knownHomes(
   run: readonly DeclaredRootScope[],
   kind: DiscoveredKind,
 ): readonly string[] {
-  const homes = run.flatMap(({ layout }) => {
-    const dir = located(layout.surfaces[kind]);
-    const user = located(layout.userSurfaceRoot);
-    if (dir === null) return [];
-    return [user === null ? dir : `${user}/${dir}`];
-  });
+  const homes = run.flatMap(({ layout }) => projectHome(layout, kind) ?? []);
   return [...new Set(homes)].sort((a, b) => a.localeCompare(b));
 }
 

@@ -32,6 +32,7 @@ export { onDemandLimitOptions } from "./context-truncation.js";
 import { skillResourceResolves } from "./skill-resource-resolves.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 import { instructionReferenceResolves } from "./instruction-reference-resolves.js";
+import { instructionCommandResolves } from "./instruction-command-resolves.js";
 import { unreadSurface } from "./unread-surface.js";
 
 export { RULE_GROUPS };
@@ -323,7 +324,7 @@ export const RULES = [
     surface: ["subagent", "mcp"],
     defaultSeverity: "warn",
     cure: "edit",
-    summary: "A subagent's mcp__server__tool names a declared server.",
+    summary: "A subagent's MCP tool names a declared server.",
     detector: "verifyMcpToolServers",
   }),
   defineRule({
@@ -443,6 +444,7 @@ export const RULES = [
   }),
   skillResourceResolves,
   instructionReferenceResolves,
+  instructionCommandResolves,
   skillAllowedToolsTypo,
   defineRule({
     id: "skill-missing-fence",

@@ -20,7 +20,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative } from "node:path";
 
 import {
   coverageEvidenceCounts,
@@ -35,7 +35,9 @@ import { isEvalScript } from "./coverage-evidence.js";
 import { SCRIPT_EXTS } from "./adapters/claude-code/run-scripts.js";
 import { surfaceSha } from "./coverage-artifact.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
-import { skillsHome, type PluginLayout } from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import { projectHome } from "./core/layout-lists.js";
+import { jsonSettingsCodec } from "./core/settings-codec.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
@@ -77,6 +79,18 @@ function skill(name: string, extra = ""): string {
   return `---\nname: ${name}\ndescription: A skill that does ${name} things for tests\n${extra}---\n\n# ${name}\n`;
 }
 
+/** A harness with its own folders, manifest and plugin-root token. */
+const ownFolders: PluginLayout = {
+  ...claudeCodeLayout,
+  surfaces: {
+    skill: [{ dir: "mysurf/skill", scope: "plugin" }],
+    agent: [{ dir: "mysurf/agent", scope: "plugin" }],
+    command: [{ dir: "mysurf/command", scope: "plugin" }],
+  },
+  manifests: [{ path: "my-manifest.json", codec: jsonSettingsCodec }],
+  pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
+};
+
 test("surface discovery + hook-token are layout-driven (non-CC harness)", () => {
   // A harness with its OWN surface dirs and plugin-root token — proves the
   // de-CC-ing: skills/agents are found at the layout's dirs and a hook script is
@@ -99,19 +113,10 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
     }),
   );
 
-  const layout: PluginLayout = {
-    ...claudeCodeLayout,
-    surfaces: {
-      skill: "mysurf/skill",
-      agent: "mysurf/agent",
-      command: "mysurf/command",
-    },
-    userSurfaceRoot: undefined,
-    manifestPath: "my-manifest.json",
-    pluginRootToken: "${MY_PLUGIN_ROOT}",
-  };
-
-  const r = findUntestedSurfaces(diskView(dir), { basePath: dir, layout });
+  const r = findUntestedSurfaces(diskView(dir), {
+    basePath: dir,
+    layout: ownFolders,
+  });
   const byKind = (k: string) =>
     r.untested.filter((s) => s.kind === k).map((s) => s.name);
   assert.deepEqual(
@@ -127,7 +132,11 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
   // The hook line is read from the layout's manifest. It is hand-written, so it
   // is not a surface: its coverage is not measured, and it is counted as such.
   assert.deepEqual(byKind("hook"), []);
-  assert.equal(r.unmeasuredHookLines, 1, "hook read via layout.manifestPath");
+  assert.equal(
+    r.unmeasuredHookLines,
+    1,
+    "hook read from the manifest the layout names",
+  );
 
   // The default Claude Code layout sees none of it (different dirs/manifest).
   const cc = findUntestedSurfaces(diskView(dir), {
@@ -221,7 +230,7 @@ function linkSkill(
   dir: string,
   [name, target]: readonly [name: string, target: string],
 ): void {
-  const home = join(dir, skillsHome(layout) ?? "skills");
+  const home = join(dir, projectHome(layout, "skill") ?? "skills");
   mkdirSync(home, { recursive: true });
   symlinkSync(relative(home, join(dir, target)), join(home, name), "dir");
 }
@@ -252,6 +261,23 @@ const linkedSkills = ({ layout }: HarnessAdapter): void => {
     cleanupTmpDir(dir);
   });
 
+  test("a linked skill counts when the skills folder is a link too", () => {
+    const dir = makeTmpDir("tc-linked-home");
+    const home = join(dir, projectHome(layout, "skill") ?? "skills");
+    write(dir, "shared/own/SKILL.md", skill("own"));
+    mkdirSync(join(dir, "library"));
+    mkdirSync(dirname(home), { recursive: true });
+    symlinkSync(join(dir, "library"), home, "dir");
+    symlinkSync(join(dir, "shared/own"), join(home, "own"), "dir");
+    const r = findUntestedSurfaces(diskView(dir), { layout, basePath: dir });
+    // Guards: a skill the scan reads, dropped from the untested list in silence.
+    assert.deepEqual(
+      r.untested.map((s) => s.name),
+      ["own"],
+    );
+    cleanupTmpDir(dir);
+  });
+
   test("a skill linked into node_modules stays a dependency's when the package itself is linked (npm link, file:, workspaces)", () => {
     // `node_modules/pkg` → a source checkout elsewhere: the REAL path of the
     // skill names no node_modules, the link as written does.
@@ -272,6 +298,33 @@ const linkedSkills = ({ layout }: HarnessAdapter): void => {
 };
 
 sharedSuite("a linked skill is graded where it really lives", linkedSkills);
+
+/** Skills in group folders, for a harness that looks more than one folder deep. */
+const groupedSkills: PluginLayout = {
+  ...ownFolders,
+  skillDiscovery: { minDepth: 0, maxDepth: 3, skipHidden: false },
+};
+
+test("a skill is held to the test bar as deep as the harness looks", () => {
+  const dir = makeTmpDir("tc-grouped");
+  const home = "mysurf/skill";
+  write(dir, `${home}/a/SKILL.md`, skill("a"));
+  write(dir, `${home}/group/b/SKILL.md`, skill("b"));
+  write(dir, `${home}/1/2/3/4/SKILL.md`, skill("too-deep"));
+  // `a/c` is a second link away: a scan does not read it, so nor does this.
+  write(dir, "shared/l/SKILL.md", skill("l"));
+  write(dir, "shared/c/SKILL.md", skill("c"));
+  symlinkSync(join(dir, "shared/l"), join(dir, home, "l"));
+  symlinkSync(join(dir, "shared/c"), join(dir, "shared/l/c"));
+  const names = (layout: PluginLayout) =>
+    findUntestedSurfaces(diskView(dir), { basePath: dir, layout })
+      .untested.map((u) => u.name)
+      .sort((x, y) => x.localeCompare(y));
+  // Guards: a skill the scan grades and the coverage report never mentions.
+  assert.deepEqual(names(groupedSkills), ["a", "b", "l"]);
+  assert.deepEqual(names(ownFolders), ["a", "l"]);
+  cleanupTmpDir(dir);
+});
 
 test("a command-only (disable-model-invocation) skill is NOT exempt — it still needs a test", () => {
   const dir = makeTmpDir("tc-userinvoked");
@@ -922,10 +975,7 @@ test("skillTestNudge: a NON-default harness gets its own route, never another on
   // The half that pins the reason. Same repo shape, Codex layout: the surfaces
   // live under `.agents/skills/`, the nudge finds them (that is what
   // layout-awareness bought), and the nudge must not name an eval this harness
-  // cannot run. The path moved off `.codex/skills` on 2026-09-21 because that
-  // is not a directory Codex reads — the vendor scans `.agents/skills`
-  // (learn.chatgpt.com/docs/build-skills) — so the old fixture measured
-  // layout-awareness against a location no Codex user has.
+  // cannot run.
   const dir = makeTmpDir("nudge-uneval-codex");
   write(dir, ".agents/skills/foo/SKILL.md", skill("foo"));
   write(dir, ".agents/skills/foo/foo.harness.mjs", "// deterministic only\n");
@@ -1794,7 +1844,11 @@ const unmeasuredCaps = ({ layout }: HarnessAdapter): void => {
     // a view (the browser's map) has no Node to ask.
     const dir = makeTmpDir("tc-ts-caps-unmeasured");
     write(dir, "tsconfig.json", "{}");
-    write(dir, `${skillsHome(layout) ?? "skills"}/foo/SKILL.md`, skill("foo"));
+    write(
+      dir,
+      `${projectHome(layout, "skill") ?? "skills"}/foo/SKILL.md`,
+      skill("foo"),
+    );
     asNode20(() => {
       // Guards: an absent measurement is not a measured `false`.
       assert.equal(
@@ -2116,11 +2170,14 @@ test("no skill surface in the layout → a root SKILL.md is not a skill (both en
 
   const agentsOnly: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { agent: "agents", command: "commands" },
+    surfaces: { agent: [{ dir: "agents", scope: "plugin" }] },
   };
   const withSkills: PluginLayout = {
     ...claudeCodeLayout,
-    surfaces: { skill: "skills", agent: "agents", command: "commands" },
+    surfaces: {
+      ...agentsOnly.surfaces,
+      skill: [{ dir: "skills", scope: "plugin" }],
+    },
   };
   const skillNames = (r: {
     untested: readonly { kind: string; name: string }[];
@@ -2159,4 +2216,26 @@ test("no skill surface in the layout → a root SKILL.md is not a skill (both en
     "map view control: with a skill surface the root SKILL.md is found",
   );
   cleanupTmpDir(dir);
+});
+
+test("one agents folder with two spellings: each file is one agent, by its short name", () => {
+  const layout: PluginLayout = {
+    ...ownFolders,
+    surfaces: {
+      agent: [
+        {
+          dir: ".acme/agents",
+          scope: "project",
+          suffixes: [".md", ".agent.md"],
+        },
+      ],
+    },
+  };
+  const files = {
+    ".acme/agents/one.agent.md": skill("one"),
+    ".acme/agents/two.md": skill("two"),
+  };
+  const agents = inMap(files, layout).untested.map((s) => s.name);
+  // Guards: `one.agent.md` listed twice, once per suffix, or as `one.agent`.
+  assert.deepEqual(agents, ["one", "two"]);
 });

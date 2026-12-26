@@ -2,7 +2,7 @@
 
 An agent is **Model + Harness**. The _harness_ is the machine around the model: the CLI, the hook protocol, the plugin layout, the instruction-file dialect. testbud keeps its **core harness-agnostic** — harness-specific pieces live behind a swappable **adapter**.
 
-> **Claude Code and Codex each have a built-in adapter.** Claude Code covers every surface. Codex support is **WIP (work in progress)**. Reference verification, compile, `runHook` and the deterministic harness tier (text turns and scripted shell calls) work. Of the known gaps, some are refused by name, some do not apply, and **some are silent or wrong**: testbud hooks do not run on Codex yet: the TOML shape testbud writes is ignored ([#1040](https://github.com/zernie/testbud/issues/1040)), Codex skips any hook until you approve it ([#1070](https://github.com/zernie/testbud/issues/1070)), and edit hooks get no file path ([#936](https://github.com/zernie/testbud/issues/936)). Also, a skill's `disallowedTools` and `allowedTools` are ignored, the safety ring and the mirrored instruction budget give wrong answers, and more. [Every gap, and how each one fails](#what-works-on-codex). Adding a harness never touches the core. **WIP** means testbud is built and tested on Claude Code, Codex works for what the gap table marks as working, and everything else is listed in that table.
+> **Claude Code and Codex each have a built-in adapter.** Claude Code covers every surface. Codex support is **WIP (work in progress)**. Reference verification, compile, `runHook` and integration tests (text turns and scripted shell calls) work. Of the known gaps, some are refused by name, some do not apply, and **some are silent or wrong**: testbud hooks do not run on Codex yet: the TOML shape testbud writes is ignored ([#1040](https://github.com/zernie/testbud/issues/1040)), Codex skips any hook until you approve it ([#1070](https://github.com/zernie/testbud/issues/1070)), and edit hooks get no file path ([#936](https://github.com/zernie/testbud/issues/936)). Also, a skill's `disallowedTools` and `allowedTools` are ignored, the safety ring and the mirrored instruction budget give wrong answers, and more. [Every gap, and how each one fails](#what-works-on-codex). Adding a harness never touches the core. **WIP** means testbud is built and tested on Claude Code, Codex works for what the gap table marks as working, and everything else is listed in that table.
 
 ## You pick the harness by which subpath you import
 
@@ -18,7 +18,7 @@ import { claudeCode, scriptModel } from "testbud/harness/claude-code";
 
 The `testbud` root (plus `testbud/eval` for the model-calling half) is the part that never changes when the harness changes. It includes `runHarnessTest`, `runHook`, the `check` vocabulary over a `Trace`, and its assertions.
 
-`testbud/harness/claude-code` is the adapter. It reads real Claude Code layouts (`.claude-plugin/plugin.json`, `.claude/settings.json`, `${CLAUDE_PLUGIN_ROOT}`, `skills/`, `agents/`) and provides the scriptable Anthropic Messages mock you point `claude` at.
+`testbud/harness/claude-code` is the adapter. It reads real Claude Code layouts (`.claude-plugin/plugin.json`, `.claude/settings.json`, `${CLAUDE_PLUGIN_ROOT}`, `.claude/skills/`, `skills/`, `agents/`) and provides the scriptable Anthropic Messages mock you point `claude` at.
 
 A second harness sits **beside** the first — same core, a different import. Codex already ships this way:
 
@@ -64,13 +64,13 @@ Every run says which one decided, such as `Harness: codex (from .codex/config.to
 
 ### Without a list
 
-| Command                                  | What it does                                                                                                                                                         |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lint` (and the GitHub Action's default) | exits `2`, printing the harnesses it found and the line to add (`lint --summary` prints it and exits `0`)                                                            |
-| `audit`                                  | reads every harness that has its own files here. With only shared files or none, it asks at a terminal and exits `2` with the fix when headless                      |
-| `init`                                   | uses the own files and records them. At a terminal it asks first. With none, headless exits `2` and writes nothing; `--yes` never picks a harness                    |
-| `compile`, `generate types`              | never refuse for want of a harness. `compile` stops only where it would write harness-specific files (a hook's wiring, an opted-in `harness.gen.ts`) and cannot tell |
-| `eval`                                   | exits `2` with the fix when it cannot tell, unless the eval names its `targets`                                                                                      |
+| Command                                  | What it does                                                                                                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint` (and the GitHub Action's default) | exits `2`, printing the harnesses it found and the line to add (`lint --summary` prints it and exits `0`)                                                                                             |
+| `audit`                                  | reads every harness that has its own files here. With only shared files or none, it asks at a terminal and exits `2` with the fix when headless. With only an unsupported agent's files it never asks |
+| `init`                                   | uses the own files and records them. At a terminal it asks first. With none, headless exits `2` and writes nothing; `--yes` never picks a harness                                                     |
+| `compile`, `generate types`              | never refuse for want of a harness. `compile` stops only where it would write harness-specific files (a hook's wiring, an opted-in `harness.gen.ts`) and cannot tell                                  |
+| `eval`                                   | exits `2` with the fix when it cannot tell, unless the eval names its `targets`                                                                                                                       |
 
 ```
 ✗ lint needs to know which agents this repo uses. Found: claude-code (CLAUDE.md).
@@ -83,16 +83,65 @@ Every run says which one decided, such as `Harness: codex (from .codex/config.to
 
 The compiled hook runtime never asks and never refuses, so it cannot lock a session.
 
+### Agents testbud does not support yet
+
+testbud knows where these agents keep their files. It does not check them, and it says so instead of calling them broken:
+
+| Agent                      | Files it is recognised by                                                                                                                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **GitHub Copilot**         | `.github/copilot-instructions.md`, `.github/instructions/`, `.github/agents/`, `.github/skills/`, `.github/prompts/`                                             |
+| **Cursor**                 | `.cursorrules`, `.cursor/rules/`, `.cursor/agents/`, `.cursor/skills/`, `.cursor/commands/`                                                                      |
+| **Gemini CLI**             | `GEMINI.md`, `.gemini/agents/`, `.gemini/skills/`, `.gemini/commands/`                                                                                           |
+| **OpenCode**               | `opencode.json`, `opencode.jsonc`, `.opencode/skills/`, `.opencode/skill/`, `.opencode/agents/`, `.opencode/agent/`, `.opencode/commands/`, `.opencode/command/` |
+| **Windsurf**               | `.windsurfrules`, `.windsurf/rules/`, `.windsurf/skills/`, `.windsurf/workflows/`                                                                                |
+| **Devin**                  | `.devin/rules/`, `.devin/skills/`                                                                                                                                |
+| **JetBrains Junie**        | `.junie/guidelines.md`, `.junie/AGENTS.md`, `.junie/playbook.md`, `.junie/guidelines/`, `.junie/rules/`, `.junie/skills/`, `.junie/agents/`, `.junie/commands/`  |
+| **JetBrains AI Assistant** | `.aiassistant/rules/`                                                                                                                                            |
+| **Google Antigravity**     | `.agent/rules/`, `.agent/skills/`                                                                                                                                |
+| **Kiro**                   | `.kiro/steering/`, `.kiro/skills/`, `.kiro/agents/`                                                                                                              |
+| **Amazon Q Developer**     | `.amazonq/rules/`                                                                                                                                                |
+| **Cline**                  | `.clinerules` (a file or a folder), `.cline/rules/`, `.cline/skills/`                                                                                            |
+| **Roo Code**               | `.roorules`, `.roo/rules/`, `.roo/skills/`, `.roo/commands/`                                                                                                     |
+| **Kilo Code**              | `.kilo/rules/`, `.kilo/skills/`, `.kilo/agents/`, `.kilo/commands/`, `.kilocode/rules/`, `.kilocode/workflows/`                                                  |
+| **Augment Code**           | `.augment-guidelines`, `.augment/rules/`, `.augment/skills/`                                                                                                     |
+| **Continue**               | `.continue/rules/`, `.continue/skills/`                                                                                                                          |
+| **Factory Droid**          | `.factory/skills/`, `.factory/droids/`, `.factory/commands/`                                                                                                     |
+| **Qwen Code**              | `QWEN.md`, `.qwen/skills/`, `.qwen/agents/`, `.qwen/commands/`                                                                                                   |
+| **Trae**                   | `.trae/rules/`, `.trae/skills/`                                                                                                                                  |
+| **Warp**                   | `WARP.md`, `.warp/skills/`                                                                                                                                       |
+
+An agent is recognised only by files that belong to it alone. `AGENTS.md` and `.agents/` are read by many agents, so they point to none of them, and these have no row:
+
+- **Zed and Amp** read the shared files and have no folder of their own for them.
+- **T3 Code** starts other agents and has no agent files itself.
+
+`audit` and `lint` count them and give the reason:
+
+```
+ℹ checked 2 files, skipped 5:
+  5 GitHub Copilot files: not supported yet
+```
+
+A checked file is any file `audit` reads for your agent: instructions, skills, subagents, commands, rules, output styles, settings, hooks, a plugin manifest or an MCP config.
+
+Skipped files are never a finding and never cost points. A skill that is a link to, or a copy of, one your supported agent loads was checked there, so it is not counted as skipped.
+
+A repo with **only** such files has nothing testbud can check. Both commands say that in one line and exit `2`, without asking which harness to use:
+
+```
+✗ GitHub Copilot is not supported yet (.github/copilot-instructions.md), and there are no other agent files here, so nothing was checked. Supported: claude-code, codex (`npx testbud init --harness=<name>` sets one up)
+```
+
 ### Own files count, shared files never do
 
 An **own file** is one that belongs to exactly one harness. A path has one named owner or none:
 
-| Owner       | Its own paths                              |
-| ----------- | ------------------------------------------ |
-| claude-code | `CLAUDE.md`, `.claude/`, `.claude-plugin/` |
-| codex       | `.codex/`, `AGENTS.override.md`            |
-| opencode    | `opencode.json`, `.opencode/`              |
-| nobody      | `AGENTS.md`, `.agents/`, `.mcp.json`       |
+| Owner       | Its own paths                                   |
+| ----------- | ----------------------------------------------- |
+| claude-code | `CLAUDE.md`, `.claude/`, `.claude-plugin/`      |
+| codex       | `.codex/`, `AGENTS.override.md`                 |
+| opencode    | `opencode.json`, `opencode.jsonc`, `.opencode/` |
+| nobody      | `AGENTS.md`, `.agents/`, `.mcp.json`            |
 
 A folder counts only when it holds a file. Generic plugin directories (`skills/`, `hooks/`, `commands/`) belong to nobody either. The plugins a marketplace lists are read as that marketplace's harness.
 
@@ -188,7 +237,7 @@ You can read "supported" and still have a hole. The **silent** and **wrong** row
 | Hook matcher advice                                                      | **wrong**    | Lint advises `^shell$`, but Codex hooks match `^Bash$`. A typo in a tool name is caught only as a bare token, not inside the anchored form.                                                                                                                                                                          | [#1021](https://github.com/zernie/testbud/issues/1021)                                                         |
 | Folder `AGENTS.md` chain                                                 | **silent**   | An oversized root-to-folder chain gets no finding. `audit` says "not modelled".                                                                                                                                                                                                                                      | [#561](https://github.com/zernie/testbud/issues/561), [#572](https://github.com/zernie/testbud/issues/572)     |
 | Codex plugin repo (`.codex-plugin/plugin.json` plus `skills/`)           | **silent**   | Audits as "nothing to audit", and auto-detect picks Claude Code.                                                                                                                                                                                                                                                     | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
-| Path-scoped instructions (`rulesDir`)                                    | **silent**   | The option is shaped like Claude Code, so Codex path-scoped instructions cannot be expressed.                                                                                                                                                                                                                        | [#261](https://github.com/zernie/testbud/issues/261)                                                           |
+| Path-scoped instructions (`rules`)                                       | **silent**   | The layout field is shaped like Claude Code, so Codex path-scoped instructions cannot be expressed.                                                                                                                                                                                                                  | [#261](https://github.com/zernie/testbud/issues/261)                                                           |
 | A skill's `disallowedTools` in `compile`                                 | **silent**   | Compiles to a `SKILL.md` with no deny list and no warning.                                                                                                                                                                                                                                                           | [#715](https://github.com/zernie/testbud/issues/715)                                                           |
 | Per-run `allowedTools`                                                   | **loud**     | Not an option of `codex()`: `codex exec` runs with approvals bypassed, so the list would change nothing.                                                                                                                                                                                                             | [#1037](https://github.com/zernie/testbud/issues/1037), [#1019](https://github.com/zernie/testbud/issues/1019) |
 | Same instruction file on both harnesses                                  | **silent**   | No eval mode runs one task set on Claude Code and Codex and diffs the result.                                                                                                                                                                                                                                        | [#883](https://github.com/zernie/testbud/issues/883)                                                           |
@@ -207,7 +256,7 @@ You can read "supported" and still have a hole. The **silent** and **wrong** row
 | Plugin parts that are not skills (`extensions` in a test)                | **loud**     | A plugin or a folder of skills loads. A plugin that also holds hooks, agents, commands or an MCP file is refused before the run.                                                                                                                                                                                     | [#1015](https://github.com/zernie/testbud/issues/1015)                                                         |
 | Confined runs (`sandbox: "auto"` with an extension, or `"strict"`)       | **loud**     | The codex adapter declares no `confinedRun`: refused, and an inline run goes unconfined with one line. A run with an extension needs `sandbox: { dangerouslyUnsandboxed: "<why>" }`.                                                                                                                                 | [#1014](https://github.com/zernie/testbud/issues/1014)                                                         |
 | `env: { kind: "docker" }` in evals                                       | **loud**     | Refused before any run, on every harness: a docker env "is not supported here". Use `env: { kind: "local", inherit: "none" }`, the default.                                                                                                                                                                          | [#1343](https://github.com/zernie/testbud/issues/1343)                                                         |
-| Skill firing in `runHarnessTest`                                         | **loud**     | Not observable on this tier (`codex exec` runs without `--json`). The run says so instead of reporting a miss.                                                                                                                                                                                                       | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
+| Skill firing in `runHarnessTest`                                         | **loud**     | Not observable in an integration test (`codex exec` runs without `--json`). The run says so instead of reporting a miss.                                                                                                                                                                                             | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
 | Subagents in an eval (`run.experimental_subagents`)                      | **loud**     | Not observable: testbud reads no subagent from `codex exec --json` yet. The run says so instead of reporting that none ran.                                                                                                                                                                                          | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
 | Per-reply checks (`check.output(m, { eachReply: true })`, `check.turns`) | **loud**     | The verdict is `unknown`, with "replies are not observable on codex".                                                                                                                                                                                                                                                | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
 | Trigger-rate (`triggerRate` with `--harness=codex`)                      | **loud**     | Experimental. Firing is inferred from a `SKILL.md` read, so the number can be wrong in both directions. A caveat is printed on every run.                                                                                                                                                                            | [#781](https://github.com/zernie/testbud/issues/781)                                                           |
@@ -259,7 +308,7 @@ The [context check](eval-measurements.md#the-context-check) is not a field: it i
 
 ### What the Codex probes cover
 
-`testbud/harness/codex` is **WIP**. Its surfaces marked "works" above and the text and scripted-call tiers of `runHarnessTest` are what it is built and tested for. Each capability the adapter declares absent is proven absent by a capability probe (`experimental_runCapabilityProbe` in `testbud/harness/kit`), which runs in testbud's own suite on every registered adapter (where the probe needs a binary, it runs only where that binary is installed). A probe passes only when the runner refuses the feature by name. That covers the two rows below and nothing else. The **silent** rows in [every known gap](#every-known-gap-on-codex) are not covered by a probe:
+`testbud/harness/codex` is **WIP**. Its surfaces marked "works" above and the text and scripted-call turns of `runHarnessTest` are what it is built and tested for. Each capability the adapter declares absent is proven absent by a capability probe (`experimental_runCapabilityProbe` in `testbud/harness/kit`), which runs in testbud's own suite on every registered adapter (where the probe needs a binary, it runs only where that binary is installed). A probe passes only when the runner refuses the feature by name. That covers the two rows below and nothing else. The **silent** rows in [every known gap](#every-known-gap-on-codex) are not covered by a probe:
 
 | You ask a Codex run for                                                        | What you get                                                                        |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
@@ -270,34 +319,34 @@ The [context check](eval-measurements.md#the-context-check) is not a field: it i
 
 ## Adapter capability matrix
 
-Not every harness can reach every tier. Pretending otherwise produces adapters that hang or no-op. Each adapter declares an `AdapterCapabilities` descriptor (`src/core/adapter.ts`). The conformance kit **requires a transport port only for the capability the adapter claims** — so a reference-only harness is a first-class adapter, not a broken one.
+Not every harness can reach every level. Pretending otherwise produces adapters that hang or no-op. Each adapter declares an `AdapterCapabilities` descriptor (`src/core/adapter.ts`). The conformance kit **requires a transport port only for the capability the adapter claims** — so a reference-only harness is a first-class adapter, not a broken one.
 
 | Capability                                  | Descriptor flag                         | Needs ports             | What it unlocks                                                          |
 | ------------------------------------------- | --------------------------------------- | ----------------------- | ------------------------------------------------------------------------ |
 | **Lint** (layer 1) — reference verification | `referenceVerification` (always `true`) | `dialect`, `layout`     | `compile` / `scan` / `lint` — verify refs, tools, paths                  |
-| **Test** (layer 2) — harness testing        | `harnessTesting`                        | `runtime` + `modelMock` | `runHarnessTest` (spawn binary, mock model)                              |
-| **Shell-hook tier**                         | `shellHooks`                            | `hookProtocol`          | the `runHook` unit tier (hooks as shell processes)                       |
+| **Integration tests**                       | `harnessTesting`                        | `runtime` + `modelMock` | `runHarnessTest` (spawn binary, mock model)                              |
+| **Unit tests of shell hooks**               | `shellHooks`                            | `hookProtocol`          | `runHook` (hooks as shell processes)                                     |
 | **Subagents**                               | `subagents`                             | —                       | the subagent lint rules (`subagent-tool-contract`, …); n/a where `false` |
 
 Where the harnesses land (✅ shipped · 🧪 internal prototype · ⛔ **blocked**, with why):
 
-| Harness                    | Lint | Test (mockable)        | Shell hooks              | Status                                                                      |
-| -------------------------- | ---- | ---------------------- | ------------------------ | --------------------------------------------------------------------------- |
-| **Claude Code**            | ✅   | ✅ Anthropic SSE       | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                      |
-| **Codex**                  | ✅¹  | ✅ Responses SSE       | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)² |
-| **OpenCode**               | ✅   | 🚧 openai-compat³      | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`) — `shellHooks:false`                |
-| **Cursor**                 | ✅   | ⛔ **closed, no BYOM** | ⛔                       | not built — Lint-only at best                                               |
-| **Devin / Amp / Amazon Q** | ✅   | ⛔ **un-mockable**     | varies                   | not built — Lint-only (closed backend)                                      |
+| Harness         | Lint | Integration       | Shell hooks              | Status                                                                          |
+| --------------- | ---- | ----------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| **Claude Code** | ✅   | ✅ Anthropic SSE  | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                          |
+| **Codex**       | ✅¹  | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
+| **OpenCode**    | 🧪   | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
+
+Every other agent is not built yet: testbud [counts its files as skipped](#agents-testbud-does-not-support-yet). Some can only ever reach Lint, because their model runs on a closed backend that a test cannot replace: Cursor, Devin, Amp and Amazon Q.
 
 ¹ **Codex Lint is format-correct for the surfaces that map.** References are verified against the Codex dialect, and `compile` emits Codex-shaped output — `AGENTS.md` (plain markdown) and minimal `SKILL.md` (`name`/`description` only, driven by `dialect.skillFrontmatterKeys`), with Claude Code output byte-identical (the dogfood integrity hash is the guardrail).
 
 **Codex subagents are not covered.** Codex has subagents (`.codex/agents/<name>.toml`), and a test sees their descriptions in what the model received. testbud does not lint those files and does not compile `agent()` to them: the subagent rules and tool contracts read Claude Code's format. The loader reads Codex's TOML manifest format-aware, so its `[mcp_servers]` table is detected like CC's JSON `mcpServers`.
 
-² **Codex is registered and WIP** ([what the probes cover](#what-the-codex-probes-cover)): registered in the CLI's adapter registry (the CLI picks it for a repo with a `.codex/config.toml`; an `AGENTS.md` alone is shared and does not decide; see [How the CLI picks a harness](#how-the-cli-picks-a-harness)) and exported as `testbud/harness/codex`. **The deterministic Test tier runs text turns and scripted shell calls through the public API** (see the table above) — `runHarnessTest(codex(), spec)` drives real `codex exec` against the OpenAI Responses mock (`src/adapters/codex/mock-model.ts`), keylessly. The request shape and SSE were captured from live traffic, not guessed. **Trigger-rate IS usable** through the public API: `defineEval({ ...triggerRate({ plugin: ".agents", skill, prompts }) })` run with `testbud eval --harness=codex` — but the number is **experimental** (`CODEX_TRIGGER_RATE_EXPERIMENTAL`, carried on every run): Codex has no skill-selection event, so firing is inferred from a `SKILL.md` read, which is wrong in both directions (a cached skill is not re-read → false negative; an exploratory read is not a fire → false positive). Treat it as directional, not a measurement. `paid_runEval(def, { adapter: codexAdapter })` runs an eval on Codex.
+² **Codex is registered and WIP** ([what the probes cover](#what-the-codex-probes-cover)): registered in the CLI's adapter registry (the CLI picks it for a repo with a `.codex/config.toml`; an `AGENTS.md` alone is shared and does not decide; see [How the CLI picks a harness](#how-the-cli-picks-a-harness)) and exported as `testbud/harness/codex`. **An integration test runs text turns and scripted shell calls through the public API** (see the table above) — `runHarnessTest(codex(), spec)` drives real `codex exec` against the OpenAI Responses mock (`src/adapters/codex/mock-model.ts`), keylessly. The request shape and SSE were captured from live traffic, not guessed. **Trigger-rate IS usable** through the public API: `defineEval({ ...triggerRate({ plugin: ".agents", skill, prompts }) })` run with `testbud eval --harness=codex` — but the number is **experimental** (`CODEX_TRIGGER_RATE_EXPERIMENTAL`, carried on every run): Codex has no skill-selection event, so firing is inferred from a `SKILL.md` read, which is wrong in both directions (a cached skill is not re-read → false negative; an exploratory read is not a fire → false positive). Treat it as directional, not a measurement. `paid_runEval(def, { adapter: codexAdapter })` runs an eval on Codex.
 
-³ OpenCode's mockable tier is **declared but not yet built**: it needs the openai-compat (Chat Completions) SSE renderer, and the `opencode` binary isn't wired here yet. The Codex path proves the same work generalizes.
+³ OpenCode's integration tests are **declared but not yet built**: they need the openai-compat (Chat Completions) SSE renderer, and the `opencode` binary isn't wired here yet. The Codex path proves the same work generalizes.
 
-**The key discriminator is Test, not Lint.** Everyone converges on Lint (AGENTS.md is becoming universal). The gate is _mockability_. OpenCode is the case that splits the matrix mid-row: mockable (Test is reachable) but with in-process plugin hooks instead of shell processes (`shellHooks:false`, no `hookProtocol`).
+**The key discriminator is integration tests, not Lint.** Everyone converges on Lint (AGENTS.md is becoming universal). The gate is _mockability_. OpenCode is the case that splits the matrix mid-row: mockable (integration tests are reachable) but with in-process plugin hooks instead of shell processes (`shellHooks:false`, no `hookProtocol`).
 
 ## How this is kept honest
 
@@ -321,5 +370,5 @@ What an adapter **declares** it can run is held the same way. Each key of its `h
 
 ## See also
 
-- [`docs/harness-testing.md`](harness-testing.md) — the harness-agnostic test tiers that ride on `testbud` / `testbud/eval`. Per-harness specifics: [`harness-testing-claude-code.md`](harness-testing-claude-code.md) · [`harness-testing-codex.md`](harness-testing-codex.md).
+- [`docs/harness-testing.md`](harness-testing.md) — the three levels, unit, integration and eval, on `testbud` / `testbud/eval`. Per-harness specifics: [`harness-testing-claude-code.md`](harness-testing-claude-code.md) · [`harness-testing-codex.md`](harness-testing-codex.md).
 - [`docs/install.md`](install.md#on-a-repo-that-is-not-javascript-kotlin-go-java-rust-python) — using testbud on a Kotlin/Go/Java repo with no `package.json` or Node toolchain (which checks work with zero setup, JVM/Go linter cross-referencing).

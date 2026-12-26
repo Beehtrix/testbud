@@ -11,14 +11,14 @@ import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { RULES } from "./rules/index.js";
 import { readerOf } from "./third-harness.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const homeOf = ({ name, layout }: HarnessAdapter): string => {
-  const home = skillsHome(layout);
+  const home = projectHome(layout, "skill");
   if (home === null) throw new Error(`${name} reads no skills folder`);
   return home;
 };
@@ -233,7 +233,7 @@ describe("folders of other tools", () => {
     const [found, ...more] = await linted();
     // Guards: the answer depending on which harness the repository declares.
     expect(found).toContain(`${UNKNOWN}: 1 skill`);
-    expect(found).toContain(`(${harnesses.map((h) => h.name).join(", ")})`);
+    expect(found).toContain(harnesses.map((h) => h.name).join(", "));
     expect(more).toEqual([]);
   });
 });
@@ -242,7 +242,7 @@ it("a nested plugin's unread folder is found in its own scan", async () => {
   declare([owning]);
   const bundle = "plugins/release";
   write(
-    `${bundle}/${owning.layout.manifestPath ?? ""}`,
+    `${bundle}/${owning.layout.manifests.at(0)?.path ?? ""}`,
     JSON.stringify({ name: "release", version: "1.0.0", description: "d" }),
   );
   skills(`${bundle}/${SHARED}`, ["cut"]);

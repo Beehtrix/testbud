@@ -5,6 +5,10 @@ OpenCode, or your own in-house agent runner) is **writing one
 object** against five small port interfaces, then registering it. The core never
 changes; the architecture boundary (`core ⊄ adapter`) guarantees it.
 
+> **Experimental.** The kit may change in any release until a third
+> agent's adapter ships. Pin the testbud version you build against
+> ([Stability](../STABILITY.md)).
+
 Everything you need is one import:
 
 <!-- testbud:check -->
@@ -52,7 +56,7 @@ the audit found on its own; and `advisories(read)`, which reports problems with
 your harness's install on this machine.
 
 CI type-checks this adapter against the current kit on every change. It has
-shell hooks and no test tier yet, the smallest shape that still runs your
+shell hooks and no integration tests yet, the smallest shape that still runs your
 users' hooks:
 
 <!-- testbud:check -->
@@ -66,6 +70,7 @@ import {
   type HookProtocol,
   type InstructionChain,
   type PluginLayout,
+  joinedMcpNames,
 } from "testbud/harness/kit";
 
 const dialect: HarnessDialect = {
@@ -75,10 +80,10 @@ const dialect: HarnessDialect = {
   // The effect classes `purity` reads (see "Optional: effect classes" below).
   sideEffectingTools: ["Run", "Edit"],
   unboundedTools: ["Run"],
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
+  // Spells `mcp__github__search`, and reads it back.
+  mcpTool: joinedMcpNames("mcp__", "__"),
   hookEvents: ["PreToolUse", "PostToolUse", "Stop"],
   instructionTargets: ["AGENTS.md"],
-  pluginRootToken: "${MY_PLUGIN_ROOT}",
   // The SKILL.md frontmatter keys your harness reads. `compile` writes only
   // these, so a skill compiled for your harness carries no inert keys.
   skillFrontmatterKeys: ["name", "description"],
@@ -86,23 +91,47 @@ const dialect: HarnessDialect = {
 
 const layout: PluginLayout = {
   name: "my-harness",
-  manifestPath: ".myagent/config.json",
-  settingsPath: ".myagent/settings.json",
-  // The ENCODING, as a codec. Two ship in the kit (`settingsCodecs.json`,
-  // `settingsCodecs.toml`); a harness with a third encoding supplies its own
-  // `{ label, parse, render }`. The entry SHAPE lives on
-  // `HookProtocol.registration`.
-  settings: settingsCodecs.json,
+  // Every list is ordered highest precedence first. Folders are spelled in full,
+  // from the repository root. Omit a kind your harness does not have.
+  surfaces: {
+    skill: [
+      { dir: ".myagent/skills", scope: "project" }, // <dir>/<name>/SKILL.md
+      { dir: "skills", scope: "plugin" },
+    ],
+    agent: [
+      {
+        dir: ".myagent/agents",
+        scope: "project",
+        // `review.agent.md` and `review.md` are both read as `review`.
+        suffixes: [".agent.md", ".md"],
+      },
+    ],
+    command: [{ dir: ".myagent/commands", scope: "project" }],
+  },
+  // `repo` is committed, and testbud writes the first one. `local` belongs to
+  // one machine. A codec is `{ label, parse, render }`; `settingsCodecs` has
+  // `json`, `jsonc` and `toml`.
+  settings: {
+    repo: [{ path: ".myagent/settings.json", codec: settingsCodecs.json }],
+    local: [
+      { path: ".myagent/settings.local.json", codec: settingsCodecs.json },
+    ],
+  },
+  // The first manifest that exists is the manifest. `[]`: no manifests.
+  manifests: [{ path: ".myagent/config.json", codec: settingsCodecs.json }],
+  // Expanded to the plugin's root in hook commands. `[]`: no such variable.
+  pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
+  // The files that declare MCP servers, and the keys that lead to them.
+  mcpFiles: [
+    { path: ".mcp.json", codec: settingsCodecs.json, key: ["mcpServers"] },
+  ],
+  // Executable hook SCRIPTS, distinct from where hooks are REGISTERED. Omit it
+  // when the harness has no scripts dir (in-process code-module hooks).
+  hookScriptsDir: ".myagent/hooks",
   instructionFile: "AGENTS.md",
   // What says a repository uses YOUR harness. Leave out what other tools read
   // too: `AGENTS.md`, `.agents/`, `.mcp.json`.
   owns: { files: [], dirs: [".myagent"] },
-  // Repo-relative and complete. Omit a kind your harness does not have.
-  surfaces: {
-    skill: ".myagent/skills", // <dir>/<name>/SKILL.md
-    agent: ".myagent/agents",
-    command: ".myagent/commands", // <dir>/<name>.md
-  },
   // Which of the instruction files testbud found your harness loads, in load
   // order. `files` maps each repo-relative path to its text. A harness that
   // reads only its root AGENTS.md answers like this; the API reference covers
@@ -117,12 +146,6 @@ const layout: PluginLayout = {
       redirects: [],
     };
   },
-  pluginRootToken: "${MY_PLUGIN_ROOT}",
-  mcpConfigFile: ".mcp.json",
-  mcpManifestKey: "mcpServers",
-  // Executable hook SCRIPTS, distinct from where hooks are REGISTERED. Omit it
-  // when the harness has no scripts dir (in-process code-module hooks).
-  hookScriptsDir: ".myagent/hooks",
 };
 
 const hookProtocol: HookProtocol = {
@@ -199,7 +222,142 @@ export const myHarnessAdapter = {
 } satisfies HarnessAdapter;
 ```
 
-### Optional: the test tier
+### The lists in a layout
+
+A layout names files and folders in lists. Every list is ordered **highest
+precedence first**. testbud reverses a list itself when it needs to.
+
+| List                  | What the order decides                                            |
+| --------------------- | ----------------------------------------------------------------- |
+| `surfaces.*`, `rules` | precedence; testbud puts a new file in the first `project` folder |
+| `settings.repo`       | testbud writes the first one                                      |
+| `manifests`           | the first one that exists is the manifest                         |
+| `marketplaces`        | the first one that is a marketplace is read                       |
+| `hookFiles`           | every one that exists is read, its entries in list order          |
+| `mcpFiles`            | a server name declared twice: the first file wins                 |
+| `pluginRootTokens`    | every one is expanded; put the main spelling first                |
+| a folder's `suffixes` | nothing: a name loses the longest suffix it ends with             |
+
+Hooks have one more rule. A plugin's own hooks hide the project's. Its own hooks
+are the manifest's `hooks` key, or else the `plugin` hook files. The project's
+hook files and committed settings load together.
+
+A folder and a hook file have a `scope`:
+
+| `scope`     | Where the path is                                 |
+| ----------- | ------------------------------------------------- |
+| `"project"` | in the repository a session runs in               |
+| `"plugin"`  | at the root of a plugin that the harness installs |
+
+A repository that is a plugin alone has no project files. testbud then keys the
+files of the first `plugin` folder under the first `project` folder of that kind.
+
+When your harness lacks something:
+
+| Your harness has no        | Write                                      |
+| -------------------------- | ------------------------------------------ |
+| plugin manifest            | `manifests: []`                            |
+| plugin-root variable       | `pluginRootTokens: []`                     |
+| MCP config file            | `mcpFiles: []`                             |
+| surface kind, rules folder | no key                                     |
+| settings file, hook file   | no `settings` key, no `hookFiles` key      |
+| marketplace, LSP servers   | no `marketplaces` key, no `lspServers` key |
+
+`manifests`, `pluginRootTokens` and `mcpFiles` are required, so an empty list
+says "none". Elsewhere leave the key out. The kit refuses an empty `surfaces`
+list, `rules`, `hookFiles` or `settings.repo`. The
+conformance kit also refuses:
+
+- a path with `./`, `..`, or a leading or trailing `/`;
+- one path twice in a list;
+- `""` among a folder's suffixes;
+- a `kind: "file"` hook file with no extension;
+- a codec that cannot read back what it wrote;
+- a `manifestSurfaces` key for a kind with no folder.
+
+`owns` is not one of these lists. It names only your tool's own files and
+folders, not everything your tool reads (see [Wire it up](#wire-it-up)).
+
+### Optional: skills that are not one markdown file each
+
+By default testbud reads each skill, agent and command as one markdown file with
+a YAML header, in the folders `surfaces` lists. If your harness keeps them in
+another way, tell testbud with `experimental_sources` on the layout. Each kind
+(`skill`, `agent`, `command`) takes two functions, both optional:
+
+- `discover` says which entries exist. An entry is a file, plus an `id` when one
+  file holds several.
+- `parse` turns one entry into a record: its name, description, instructions and
+  tools.
+
+This harness keeps all its skills in `.myagent/skills.json`:
+
+<!-- testbud:check -->
+
+```ts
+import type {
+  FoundSurface,
+  SkillRecord,
+  SurfaceSource,
+} from "testbud/harness/kit";
+
+const FILE = ".myagent/skills.json";
+
+interface Row {
+  about: string;
+  text: string;
+  draft?: boolean;
+}
+
+// The file may be missing or broken: then it holds no skills.
+function rowsIn(text: string | null): Record<string, Row> {
+  try {
+    return JSON.parse(text ?? "{}")?.skills ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export const skills: SurfaceSource<SkillRecord> = {
+  discover: ({ repo, listed }) => [
+    ...listed, // what the folders in `surfaces` hold
+    ...Object.entries(rowsIn(repo.read(FILE))).map(
+      ([id, row]): FoundSurface => {
+        const entry = { path: FILE, id };
+        return row.draft
+          ? { kind: "not-loaded", entry, why: "it is a draft" }
+          : { kind: "loaded", entry };
+      },
+    ),
+  ],
+  parse({ entry, text, asMarkdown }) {
+    if (entry.id === undefined) return asMarkdown(); // a file from a folder
+    const row = rowsIn(text)[entry.id];
+    return { name: entry.id, description: row?.about, body: row?.text ?? "" };
+  },
+};
+```
+
+Then add it to the layout: `experimental_sources: { skill: skills }`. Every check
+now reads these skills like any other, and the report names each one
+`.myagent/skills.json#deploy`.
+
+- **Start from the default.** `listed` and `asMarkdown()` are what testbud would
+  have done without your code. Leave out a function to keep its default.
+- **testbud reads the files.** `repo` never shows an excluded path or one outside
+  the repository. Both functions are synchronous.
+- **Say what you skip.** A `not-loaded` entry is shown in the report with your
+  reason.
+- **Do not throw.** If `discover` throws, only the listed entries are read. If
+  `parse` throws, that entry is not loaded. The report says so in both cases, and
+  the conformance kit tries both functions on an empty repository and on broken
+  files.
+- **Line numbers.** Set `linesBefore` when `body` is whole lines of the file, so a
+  finding can name the line. Leave it out otherwise.
+
+The name starts with `experimental_`, so it may still change in any release.
+
+### Optional: integration tests
 
 Set `harnessTesting: true` once testbud can spawn your binary against a mock
 model. The type then requires five more fields on the adapter: `runtime` and
@@ -245,10 +403,10 @@ export const runtime: HarnessRuntime = {
   },
   // Optional. Other files under HOME that hold your harness's login or keys,
   // beside `keepHomeFiles`. The sandbox denies them, with `keepHomeFiles`, to
-  // a confined harness test run with this adapter (harness-kit.md).
+  // a confined integration test run with this adapter (harness-kit.md).
   credentialFiles: [".myagent/config.json"],
   // Optional. Declare it once your binary, run inside the sandbox, reaches the
-  // mock through the egress proxy. Without it every harness test of this
+  // mock through the egress proxy. Without it every integration test of this
   // harness runs unconfined, and one that must be confined throws.
   // confinedRun: true,
   // Optional, read only with `confinedRun`. How the confined binary reaches the
@@ -461,7 +619,7 @@ and `SkillFencePort` in [the kit reference](api/harness-kit.md#pure-skills).
 
 Drop the conformance checks in your test suite. `conformance.assert`
 verifies every port is populated, the cross-port invariants hold (names agree,
-`instructionFile` is a declared target, the plugin-root tokens match), **and**
+`instructionFile` is a declared target, the layout's lists are well formed), **and**
 that your dialect drives the compiler. `conformance.assertLoadsHooks` is the
 behavioural one — it round-trips a real settings file through your `layout`, so
 a layout that points at the right file in the wrong format (the JSON-vs-TOML
@@ -554,7 +712,7 @@ extracted opportunistically as a second real implementation lands: the instructi
 in the compiler, the hook **decision-decode** beyond exit-code/values, and the
 model-mock **HTTP server** (the `ModelMock` descriptor names the wire format; the
 SSE renderer is per-harness). For a harness whose model can't be pointed at a
-custom endpoint (a closed, hosted agent), the mock-backed test tiers don't apply
+custom endpoint (a closed, hosted agent), integration tests don't apply
 — you still get the full **reference-verification** layer.
 
 ## See also

@@ -189,6 +189,8 @@ const PARSES_SHELL = [
   "src/core/bash-lookalikes.ts",
   // A subagent's tool contract: is a granted Bash read-only?
   "src/core/effects.ts",
+  // The commands an instruction file's code tells the agent to run (a prose model, not a hook line).
+  "src/core/documented-commands.ts",
   // Compiled hooks evaluate the agent's tool-input command, never their own line.
   "src/core/hook-program.ts",
   "src/core/hook-providers.ts",
@@ -364,12 +366,13 @@ const without = (record, key) =>
 /**
  * Each adapter may spell its own harness and no other; everything else outside
  * the root may spell none. Tests included: a test of generic code that names
- * Claude Code is testing Claude Code.
+ * Claude Code is testing Claude Code. `src/unsupported-tools.ts` is data about
+ * tools with no registered adapter, and a prototype's tool is one of them.
  */
 const harnessFences = [
   {
     files: ["src/**/*.ts"],
-    ignores: ["src/adapters/**", CLI_ROOT],
+    ignores: ["src/adapters/**", "src/unsupported-tools.ts", CLI_ROOT],
     plugins: { local },
     rules: {
       "local/no-harness-names": [
@@ -453,7 +456,13 @@ const harnessScopeFences = [
  * MODELS, facts about the loaded harness that any rule may judge. A detector's
  * finding type is not one (see the rule-port block below).
  */
-const RULE_PORT_MODELS = ["allowed-tools", "held", "surface-discovery"];
+const RULE_PORT_MODELS = [
+  "allowed-tools",
+  "held",
+  "surface-discovery",
+  "documented-commands",
+  "project-facts",
+];
 /** Verdict types the port carried before the fence; testbud#390 removes them. */
 const RULE_PORT_GRANDFATHERED = [
   "skill-resources",
@@ -541,10 +550,12 @@ const KIT_NAMES = readdirSync("src/core/rule-proof/kits")
  * What a skill file is (its name, its format) is the adapter's knowledge
  * (testbud#999): generic code outside `src/adapters/` may not spell it. Old
  * sites are grandfathered in eslint-suppressions.json and only shrink.
+ * `src/unsupported-tools.ts` is data about tools that have no adapter yet; the
+ * adapter that replaces a row takes the name with it.
  */
 const skillFormatFence = {
   files: ["src/**/*.ts"],
-  ignores: ["src/adapters/**", TEST_FILES],
+  ignores: ["src/adapters/**", "src/unsupported-tools.ts", TEST_FILES],
   plugins: { local },
   rules: {
     "local/no-skill-format": ["error", { names: ["SKILL.md"] }],
@@ -1272,6 +1283,8 @@ export default [
       "@iarna/toml",
       // Comment-keeping TOML edits (core/settings-codec.ts): text in, text out.
       "@decimalturn/toml-patch",
+      // The same for JSON with comments: text in, text out.
+      "jsonc-parser",
       "minimatch",
       "zod",
       "effect",

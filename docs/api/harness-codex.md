@@ -1,6 +1,6 @@
 # `testbud/harness/codex`
 
-> **Beta.** Usable, but may change in a minor release until
+> **Experimental.** Usable, but may change in any release until
 > [every known gap on Codex](../harnesses.md#every-known-gap-on-codex) is closed
 > or written down as permanent; see [STABILITY.md](../../STABILITY.md).
 
@@ -21,7 +21,7 @@ Signatures are in the [generated API reference](https://zernie.github.io/testbud
 
 ## Typical tasks
 
-### Run a deterministic test against real `codex exec`
+### Run an integration test against real `codex exec`
 
 Pass `codex()`. The scripted model is text turns and scripted shell calls
 (`{ tool: "shell", input: { command } }`), with no key and no network.
@@ -68,7 +68,9 @@ Some keys are refused, each with its reason
 A cases/task/score/report eval runs on Codex with `testbud eval --harness=codex`,
 or from a script with `paid_runEval(def, { adapter: codexAdapter })`. The
 `triggerRate` battery runs there too. A Codex repo keeps its skills at
-`.agents/skills/<name>/SKILL.md`, so the eval loads that folder as loose skills.
+`.agents/skills/<name>/SKILL.md` or `.codex/skills/<name>/SKILL.md`. Name the
+repo as a plugin and the eval takes the skills of both folders. Two different
+skills of one name are refused, because a run installs one skill per name.
 Each run installs the skills with stub bodies:
 Codex lists a skill from its frontmatter alone, and a fire is a read of its
 `SKILL.md`, so the body never changes what is measured.

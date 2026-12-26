@@ -284,7 +284,7 @@ import {
 } from "./skill-links.js";
 import { removeTestbudDeclaration } from "./plugin-declaration.js";
 import type { HookProtocol } from "./core/hook-protocol.js";
-import { renderSettings, type SettingsCodec } from "./core/settings-codec.js";
+import { editSettings, SettingsFileError } from "./core/settings-edit.js";
 import {
   HOOK_ENTRY_FILE,
   initHookCommands,
@@ -359,6 +359,8 @@ import {
   harnessEvidenceAt,
   unlistedNotes,
   unlistedRefusal,
+  unsupportedFilesAt,
+  unsupportedText,
 } from "./adapter-registry.js";
 import { declaredFor, type Declared } from "./declared-for.js";
 import {
@@ -371,7 +373,10 @@ import {
   type MigrateLine,
 } from "./core/migrate.js";
 import { nodeMigrateDisk } from "./host/migrate-disk.io.js";
-import { skillsHome, type PluginLayout } from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import type { ConfigFile } from "./core/layout-files.js";
+import { foldersOf, projectHome, settingsTarget } from "./core/layout-lists.js";
+import { hookSourceOf, manifestNameIn } from "./hook-blocks.js";
 import type {
   ChosenHarnesses,
   DeclaredHarness,
@@ -423,6 +428,14 @@ import { optimize, formatRecommendations } from "./optimize.js";
 import { shareLinkForRemote } from "./share-link.js";
 import { formatAuditScore } from "./audit-score.js";
 import { formatFirstScreen } from "./audit-first-screen.js";
+import {
+  checkedCoverage,
+  runCoverage,
+  type CheckedCoverage,
+} from "./checked-files.js";
+import { coverageLines, unknownFolderLines } from "./coverage-lines.js";
+import type { HarnessEvidence } from "./core/harness-evidence.js";
+import type { OtherToolFile } from "./core/other-tool.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
 import {
   autoTriggerPrompts,
@@ -652,6 +665,7 @@ import {
   pathsToFile,
 } from "./coverage-per-file.js";
 import { realFilesOf } from "./same-file.js";
+import { read } from "./host/disk-reads.io.js";
 import { diskView } from "./host/disk-view.io.js";
 import { evalHost } from "./host/workspace-host.io.js";
 import { processFacts } from "./host/process-facts.io.js";
@@ -1609,7 +1623,7 @@ async function compileSkillToFile(
         // (name + description), or the full set.
         dialect,
         fence: skillFenceFor(excludes.root, outputPath, specFile),
-        requirePurity: layout.surfaces.skill !== undefined,
+        requirePurity: foldersOf(layout, "skill").length > 0,
         trifecta: TRIFECTA_DETECTORS,
       }),
     textOf: skillText,
@@ -1667,7 +1681,7 @@ async function compileAgentToFile(
         specFile: specPath,
         dialect,
         // An agent spec must declare `purity` where the harness reads agents.
-        requirePurity: layout.surfaces.agent !== undefined,
+        requirePurity: foldersOf(layout, "agent").length > 0,
         trifecta: TRIFECTA_DETECTORS,
         catalogOnly: config.catalogOnly,
         linters: config.linters,
@@ -2341,6 +2355,8 @@ interface LintCounts {
    * that output.
    */
   contextCreepNotes: readonly string[];
+  /** What the run read, and what it did not, with the reason. */
+  readonly coverage: CheckedCoverage;
   onDemandIssues: number;
   onDemandErrors: number;
   deprecatedKeyFilesIssues: number;
@@ -2379,8 +2395,8 @@ interface LintReport extends LintCounts {
 
 /**
  * What `lint --json` and `--json-out` write: the findings, each naming its
- * rule, the fatal results, the totals folded from them, the files checked and
- * the notes `--summary` prints. The counters stay internal — a consumer filters
+ * rule, the fatal results, the totals folded from them, the files checked, the
+ * notes `--summary` prints and what was skipped. The counters stay internal — a consumer filters
  * `findings` by `rule` instead of reading one field per check.
  */
 function lintJson(report: LintReport): Readonly<{
@@ -2390,6 +2406,7 @@ function lintJson(report: LintReport): Readonly<{
   fatal: readonly FatalResult[];
   totals: FindingTotals;
   notes: readonly string[];
+  coverage: CheckedCoverage;
 }> {
   return {
     schemaVersion: LINT_SCHEMA_VERSION,
@@ -2398,6 +2415,7 @@ function lintJson(report: LintReport): Readonly<{
     fatal: report.fatal,
     totals: report.totals,
     notes: report.contextCreepNotes,
+    coverage: report.coverage,
   };
 }
 
@@ -3138,8 +3156,12 @@ export function discoverNestedBundles(
     ".testbud",
   ]);
   const isBundle = (dir: string): boolean =>
-    existsSync(join(dir, ".claude-plugin", "plugin.json")) ||
-    existsSync(join(dir, "skills"));
+    ADAPTERS.some(({ layout }) =>
+      [
+        ...layout.manifests.map((f) => f.path),
+        ...foldersOf(layout, "skill", "plugin").map((f) => f.dir),
+      ].some((path) => existsSync(join(dir, path))),
+    );
   // Root-relative to the REPO (excludes.root), not to `root`: `lint some/dir`
   // still honours a repo-root `exclude`. One predicate for every walk (#192).
   const excluded = (dir: string): boolean =>
@@ -4450,6 +4472,7 @@ async function lintChecks(
     contextCreepIssues: contextCreep.issues,
     contextCreepErrors: contextCreep.errors,
     contextCreepNotes: contextCreep.notes,
+    coverage: lintCoverage(run, lintRoots, files),
     onDemandIssues: onDemand.issues,
     onDemandErrors: onDemand.errors,
     deprecatedKeyFilesIssues: deprecatedKeyFiles.issues,
@@ -4463,6 +4486,34 @@ async function lintChecks(
     files,
   };
   return report;
+}
+
+/** The one path of a file however it is reached; the path itself when absent. */
+const realFile = (path: string): string =>
+  existsSync(path) ? realpathSync(path) : path;
+
+/** What the run covered: each bundle's scan, and the instruction files read. */
+function lintCoverage(
+  { declaredIn, ...run }: BundleRun,
+  bundles: readonly string[],
+  files: readonly string[],
+): CheckedCoverage {
+  const covered = bundles.flatMap((at) => {
+    const bundle = run.frame.bundle(at);
+    const { abs } = bundle;
+    const harnesses = declaredAt(run.harnesses, {
+      target: at,
+      config: declaredIn,
+    });
+    const report = scanned(() => bundleScan({ ...run, harnesses }, abs)());
+    const real = (p: string): string => realFile(resolve(abs, p));
+    const shown = (p: string): string => bundle.scanned(p);
+    return report === undefined ? [] : [{ report, shown, real }];
+  });
+  return runCoverage(
+    files.map((f) => realFile(resolve(run.frame.root, f))),
+    covered,
+  );
 }
 
 /**
@@ -4558,7 +4609,7 @@ function printLintResult(
     // carrying a count — so the log now states the finding total outright rather
     // than leaving the reader to infer it from line shapes.
     console.log(
-      `\n${summaryLine(reported.totals, exitCodeFor(lintEndReason(reported)))}`,
+      `\n${coverageLines(reported.coverage).join("\n")}\n\n${summaryLine(reported.totals, exitCodeFor(lintEndReason(reported)))}`,
     );
   }
 }
@@ -5932,14 +5983,12 @@ async function promptSetup(): Promise<SetupAnswers> {
 interface DetectedProject {
   /** Instruction files found (with or without specs). */
   instructionFiles: { path: string; hasSpec: boolean; isSymlink: boolean }[];
-  /** Agent tools detected. */
-  agents: string[];
+  /** The harnesses with files of their own here. A shared file names none. */
+  harnesses: readonly string[];
   /** Sync tools detected in package.json. */
   syncTools: string[];
-  /** Non-markdown agent config files. */
-  otherConfigs: string[];
-  /** Whether Claude Code project config exists. */
-  hasClaude: boolean;
+  /** The files of tools testbud does not support yet. */
+  unsupported: readonly OtherToolFile[];
 }
 
 /**
@@ -5962,11 +6011,6 @@ interface DetectedProject {
 const KNOWN_INSTRUCTION_FILES = [
   ...new Set(ADAPTERS.flatMap((a) => a.dialect.instructionTargets)),
 ];
-const KNOWN_OTHER_CONFIGS: Record<string, string> = {
-  ".cursorrules": "Cursor",
-  ".github/copilot-instructions.md": "GitHub Copilot",
-  ".windsurfrules": "Windsurf",
-};
 const KNOWN_SYNC_TOOLS = [
   "rule-porter",
   "rulesync",
@@ -5974,11 +6018,12 @@ const KNOWN_SYNC_TOOLS = [
   "@nichochar/rule-porter",
 ];
 
+const ownHarnessNames = (evidence: HarnessEvidence): readonly string[] =>
+  evidence.kind === "own" ? evidence.found.map((f) => f.adapter.name) : [];
+
 function detectProject(): DetectedProject {
   const cwd = process.cwd();
   const instructionFiles: DetectedProject["instructionFiles"] = [];
-  const agents: string[] = [];
-  const otherConfigs: string[] = [];
 
   // Check known instruction files
   for (const f of KNOWN_INSTRUCTION_FILES) {
@@ -5992,25 +6037,6 @@ function detectProject(): DetectedProject {
       }
       const hasSpec = existsSync(resolve(cwd, `${f}.spec.ts`));
       instructionFiles.push({ path: f, hasSpec, isSymlink });
-    }
-  }
-
-  // Detect agents from files
-  if (
-    instructionFiles.some((f) => f.path === "CLAUDE.md") ||
-    existsSync(resolve(cwd, ".claude"))
-  ) {
-    agents.push("Claude Code");
-  }
-  if (instructionFiles.some((f) => f.path === "AGENTS.md")) {
-    agents.push("Codex / GitHub Copilot");
-  }
-
-  // Check non-markdown configs
-  for (const [path, agent] of Object.entries(KNOWN_OTHER_CONFIGS)) {
-    if (existsSync(resolve(cwd, path))) {
-      otherConfigs.push(`${path} (${agent})`);
-      if (!agents.includes(agent)) agents.push(agent);
     }
   }
 
@@ -6037,10 +6063,9 @@ function detectProject(): DetectedProject {
 
   return {
     instructionFiles,
-    agents,
+    harnesses: ownHarnessNames(harnessEvidenceAt(cwd)),
     syncTools,
-    otherConfigs,
-    hasClaude: existsSync(resolve(cwd, ".claude")),
+    unsupported: unsupportedFilesAt(cwd),
   };
 }
 
@@ -6399,10 +6424,10 @@ function globalInstallStep(
     );
 }
 
-/** The repo-relative skills home of the harness `init` calls `name`, or null. */
+/** Where the harness `init` calls `name` keeps a repo's skills, or null. */
 function harnessSkillsHome(name: string): string | null {
   const adapter = getAdapter(name);
-  return adapter === undefined ? null : skillsHome(adapter.layout);
+  return adapter === undefined ? null : projectHome(adapter.layout, "skill");
 }
 
 /** The repo-relative paths of the links this run created or rewrote — the ones git sees change. */
@@ -6724,18 +6749,6 @@ type RowsPlan =
       readonly protocol: HookProtocol;
     };
 
-/** A settings file parsed by its codec: `{}` when absent, null when malformed. */
-function readSettings(
-  path: string,
-  codec: Readonly<SettingsCodec>,
-): Readonly<Record<string, unknown>> | null {
-  try {
-    return existsSync(path) ? codec.parse(readFileSync(path, "utf-8")) : {};
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The repository's top level, or null outside one: the nearest directory up
  * from `dir` holding `.git` (a directory, or a worktree's file) — where
@@ -6775,20 +6788,35 @@ function plannedRows(name: string, at: Readonly<PackageSiteFacts>): RowsPlan {
       kind: "none",
       why: "its rows find testbud from the git root, and this is not a git repository",
     };
-  const { settingsPath: rel, settings: codec } = adapter.layout;
-  const path = resolve(process.cwd(), rel);
-  const settings = readSettings(path, codec);
-  if (settings === null)
-    return { kind: "none", why: `${rel} is not valid ${codec.label}` };
-  const merged = withRows(protocol, settings, {
-    ...at,
-    packageDir,
-    harness: adapter.name,
-  });
-  const changes = merged !== settings || !existsSync(path);
-  // Over the file as it is, so the user's comments survive (#1039).
-  const text = renderSettings(codec, { ...merged }, readTextOrUndefined(path));
-  return { kind: "merge", rel, path, text, changes, protocol };
+  const target = settingsTarget(adapter.layout);
+  return target === undefined
+    ? { kind: "none", why: "it has no settings file" }
+    : mergedRows(protocol, target, {
+        ...at,
+        packageDir,
+        harness: adapter.name,
+      });
+}
+
+/** The rows merged into the text of one settings file, without writing. */
+function mergedRows(
+  protocol: HookProtocol,
+  file: ConfigFile,
+  site: Readonly<RowSite>,
+): RowsPlan {
+  const path = resolve(process.cwd(), file.path);
+  const previous = read(path);
+  try {
+    // Over the file as it is, so the user's comments survive (#1039).
+    const { before, after, text } = editSettings(file, previous, (settings) =>
+      withRows(protocol, settings, site),
+    );
+    const changes = after !== before || previous.kind === "missing";
+    return { kind: "merge", rel: file.path, path, text, changes, protocol };
+  } catch (e) {
+    if (e instanceof SettingsFileError) return { kind: "none", why: e.message };
+    throw e;
+  }
 }
 
 /** The settings with the rows merged in and the legacy declaration removed. */
@@ -6812,7 +6840,9 @@ function wireHarnessRows(
 ): readonly string[] {
   const rows = plannedRows(name, at);
   if (rows.kind === "none") {
-    console.log(`  No testbud hook rows for ${name}: ${rows.why}.`);
+    console.log(
+      `  No testbud hook rows for ${name}: ${rows.why.replace(/\.$/, "")}.`,
+    );
     return [];
   }
   const written = writeRows(rows);
@@ -7005,9 +7035,18 @@ function plannedGitignore(cwd: string): string | null {
  */
 async function packageManagerAccepted(plugin: boolean): Promise<boolean> {
   if (!plugin) return true;
-  const refusal = pnpRefusal((await managerHere(process.cwd())).facts);
+  const cwd = process.cwd();
+  const { facts, pkg } = await managerHere(cwd);
+  const unreadable = pkg === null && existsSync(resolve(cwd, PACKAGE_JSON));
+  const refusal = pnpRefusal(facts);
+  const lines = [
+    unreadable
+      ? `⚠ ${PACKAGE_JSON} cannot be read, so testbud is not added to it: fix the file, then re-run.`
+      : null,
+    refusal,
+  ].filter((line) => line !== null);
+  if (lines.length > 0) console.error(lines.join("\n"));
   if (refusal === null) return true;
-  console.error(refusal);
   setExitCode(1);
   return false;
 }
@@ -7101,11 +7140,11 @@ function printDetection(
   harnesses: string[],
   basis: string,
 ): void {
-  if (detected.agents.length > 0) {
-    console.log(`Detected: ${detected.agents.join(", ")}`);
+  if (detected.harnesses.length > 0) {
+    console.log(`Detected: ${detected.harnesses.join(", ")}`);
   }
-  if (detected.otherConfigs.length > 0) {
-    console.log(`Other agent configs: ${detected.otherConfigs.join(", ")}`);
+  if (detected.unsupported.length > 0) {
+    console.log(`Note: ${unsupportedText(detected.unsupported)}`);
   }
   if (detected.syncTools.length > 0) {
     console.log(`Sync tools: ${detected.syncTools.join(", ")}`);
@@ -7263,13 +7302,16 @@ async function setup(args: string[]): Promise<void> {
   // Agent-specific guidance.
   if (targets.includes("AGENTS.md")) {
     console.log(
-      "\n  Codex / Copilot reads AGENTS.md directly — no hooks needed.",
+      "\n  AGENTS.md is a shared file: every agent that supports it reads it as it is.",
     );
     console.log(
       "  Run `npx testbud compile` after spec edits. CI enforces freshness.",
     );
   }
-  if (detected.otherConfigs.length > 0 && detected.syncTools.length === 0) {
+  if (
+    detected.unsupported.some((f) => !f.path.endsWith(".md")) &&
+    detected.syncTools.length === 0
+  ) {
     console.log(
       "\n  Non-markdown agent configs detected. Use a sync tool to convert:",
     );
@@ -9474,11 +9516,18 @@ function noteExplicitOverride(
   return path;
 }
 
-/** Where the harnesses keep subagents: none for one that has no such folder. */
+/**
+ * Where the harnesses' plugins keep subagents. A project's own are not walked,
+ * as its skills are not: the scan reads both (`checkCompiledUnitIntegrity`).
+ */
 const agentDirs = (
   harnesses: readonly { readonly adapter: HarnessAdapter }[],
 ): readonly string[] => [
-  ...new Set(harnesses.flatMap((h) => h.adapter.layout.surfaces.agent ?? [])),
+  ...new Set(
+    harnesses.flatMap((h) =>
+      foldersOf(h.adapter.layout, "agent", "plugin").map((f) => f.dir),
+    ),
+  ),
 ];
 
 function findInstructionFiles(
@@ -10048,7 +10097,7 @@ function resolveRecords(
 ): CoverageRun[] {
   // 🔴 DISCOVERY MUST USE THE ACTIVE LAYOUT, or resolution silently resolves
   // nothing. This called the detector with a path alone, so a Codex repo (surfaces
-  // only under `.codex/skills/`) discovered ZERO surfaces, `recordsFrom` matched
+  // only under `.agents/skills/`) discovered ZERO surfaces, `recordsFrom` matched
   // every successful probe against an empty list and dropped it, and `testbud
   // test` / `testbud eval` never granted execution coverage there — while
   // `testbud lint`, which passes `adapter.layout` to the same function, saw the
@@ -10071,7 +10120,7 @@ function resolveRecords(
    * `other-plugin:foo` credits a local `foo` (that was the defect). Two sources,
    * and both are needed:
    *
-   *   1. `.claude-plugin/plugin.json#name` — the repo's own declared name, used
+   *   1. The plugin manifest's `name` — the repo's own declared name, used
    *      when the run installed the repo AS a plugin (`pluginDir`).
    *   2. `testbud-loose-skills` — the synthetic name OUR OWN packaging gives a
    *      loose `.claude/skills` dir (`packageSkillsDir`, and `installNamespace`'s
@@ -10082,18 +10131,11 @@ function resolveRecords(
    * An unreadable or nameless manifest contributes nothing rather than a guess.
    */
   function selfNamespaces(cwd: string): readonly string[] {
-    const names = new Set<string>(["testbud-loose-skills"]);
-    try {
-      const raw = readFileSync(
-        resolve(cwd, ".claude-plugin", "plugin.json"),
-        "utf-8",
-      );
-      const name = (JSON.parse(raw) as { name?: unknown }).name;
-      if (typeof name === "string" && name.trim()) names.add(name.trim());
-    } catch {
-      /* no manifest, or unreadable → the synthetic name alone */
-    }
-    return [...names];
+    const source = hookSourceOf(diskView(cwd));
+    const names = ADAPTERS.flatMap(
+      ({ layout }) => manifestNameIn(source, layout)?.trim() || [],
+    );
+    return [...new Set(["testbud-loose-skills", ...names])];
   }
 
   // A broken config is `lint`'s finding: here it must not lose the run's record.
@@ -10867,6 +10909,12 @@ function printHelpEntry(v: Verb, opts: { detail?: boolean } = {}): void {
     for (const line of COMMAND_HELP[v].detail ?? []) console.log(line);
 }
 
+/** The files of an unsupported tool under `root`: why "nothing" was found there. */
+function unsupportedLine(root: string): readonly string[] {
+  const files = unsupportedFilesAt(root);
+  return files.length === 0 ? [] : [`  ${unsupportedText(files)}.`];
+}
+
 /**
  * The loud "there is nothing here to audit" block. Deliberately says WHAT was
  * looked at and WHY it found nothing, because the commonest cause is that the
@@ -10885,9 +10933,14 @@ function printHelpEntry(v: Verb, opts: { detail?: boolean } = {}): void {
  */
 function formatNothingToAudit(
   root: string,
-  harness: string,
-  market?: MarketplaceInfo | null,
+  looked: Readonly<{
+    harness: string;
+    market: MarketplaceInfo | null;
+    /** The folders no known agent reads (`unknownFolderLines`). */
+    unknown: readonly string[];
+  }> = { harness: "", market: null, unknown: [] },
 ): string {
+  const { market } = looked;
   if (!existsSync(root)) {
     return [
       `✗ testbud audit: ${root} does not exist`,
@@ -10898,7 +10951,9 @@ function formatNothingToAudit(
   }
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
-    `  No instruction file and no ${harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    `  No instruction file and no ${looked.harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    ...unsupportedLine(root),
+    ...looked.unknown,
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (market && market.onDisk.length === 0 && market.total > 0) {
@@ -11470,7 +11525,7 @@ export async function evalLockEditNudge(
   // 🔴 THE SAME LAYOUT `testbud lint` RESOLVES, for the same reason as the config
   // above. This used to pass `basePath` alone, so the detector fell back to the
   // Claude Code layout: in a Codex repo whose surfaces live at
-  // `.codex/skills/foo/SKILL.md`, it discovered NOTHING, found the edited skill in
+  // `.agents/skills/foo/SKILL.md`, it discovered NOTHING, found the edited skill in
   // nothing, and stayed silent — while `testbud lint`, one `adapter.layout` away,
   // reported that very skill as untested. A hook that contradicts the linter by
   // omission is worse than no hook: nobody is looking for the message that never
@@ -11676,6 +11731,14 @@ async function installHookFile(
   registeredProviders: readonly string[],
   runtime: HookRuntime,
 ): Promise<HookInstallResult> {
+  // `shellHooks` narrows the adapter union: a harness whose hooks are code
+  // modules has no settings block to install into, and the type says so.
+  const target = settingsTarget(adapter.layout);
+  if (!adapter.shellHooks || target === undefined) {
+    throw new Error(
+      `Harness "${adapter.name}" has no shell-hook settings to install into.`,
+    );
+  }
   const source = readFileSync(resolve(process.cwd(), file), "utf-8");
   const program = await loadHookProgram(file);
   // Emit the CANONICAL path so two spellings of the same file produce the same
@@ -11702,7 +11765,7 @@ async function installHookFile(
     dialect: adapter.dialect,
     hookProtocol: adapter.hookProtocol,
     hookFailureWiring: adapter.layout.hookFailureWiring,
-    settings: adapter.layout.settings,
+    settings: target.codec,
     registeredProviders,
   });
 
@@ -11724,34 +11787,19 @@ async function installHookFile(
   //
   // 🔴 THREE FORMAT BRANCHES BECAME ZERO, and they were three because the ONE
   // enum they all read was standing in for two different questions. Reading
-  // and writing the file is the ENCODING (`layout.settings`, a codec); folding
+  // and writing the file is the ENCODING (the file's codec); folding
   // our registrations into what is already there is the entry SHAPE
   // (`hookProtocol.mergeRegistrations` — CC nests several commands under one
   // matcher, Codex carries one command per entry). A TOML harness with
   // CC-shaped entries was expressible under the enum and would have been
   // merged wrong; neither port can be wrong about its own half.
-  const settingsAbs = resolve(process.cwd(), adapter.layout.settingsPath);
-  const previous = readTextOrUndefined(settingsAbs);
-  const existing: Record<string, unknown> =
-    previous === undefined ? {} : adapter.layout.settings.parse(previous);
-  // `shellHooks` narrows the adapter union: a harness whose hooks are code
-  // modules has no settings block to install into, and the type says so.
-  if (!adapter.shellHooks) {
-    throw new Error(
-      `Harness "${adapter.name}" has no shell-hook settings to install into (hooks are code modules).`,
-    );
-  }
-  const merged = adapter.hookProtocol.mergeRegistrations(
-    existing,
-    compiled.hooks,
-    ref,
+  const settingsAbs = resolve(process.cwd(), target.path);
+  // Over the file as it is, so the user's comments survive (#1039).
+  const { text } = editSettings(target, read(settingsAbs), (existing) =>
+    adapter.hookProtocol.mergeRegistrations(existing, compiled.hooks, ref),
   );
   mkdirSync(dirname(settingsAbs), { recursive: true });
-  // Over the file as it is, so the user's comments survive (#1039).
-  writeFileSync(
-    settingsAbs,
-    renderSettings(adapter.layout.settings, merged, previous),
-  );
+  writeFileSync(settingsAbs, text);
 
   // No silent skips: warn loudly only where a hook's OUTPUT genuinely may not
   // apply on this harness. INJECT's `additionalContext` shape is now CONFIRMED
@@ -11810,7 +11858,7 @@ async function installHookFile(
   // path at all — a nudge with no delivery, inside the check for exactly that.
   return {
     role,
-    settingsPath: adapter.layout.settingsPath,
+    settingsPath: target.path,
     warnings: [...(compiled.warnings ?? []), ...(warning ? [warning] : [])],
   };
 }
@@ -12356,7 +12404,7 @@ async function settleAuditHarness(
   if (!isNeedsChoice(sel)) return sel;
   // A typo'd path is not a repo of unknown harness: say it does not exist.
   if (!existsSync(ctx.target)) {
-    console.error(formatNothingToAudit(ctx.target, ""));
+    console.error(formatNothingToAudit(ctx.target));
     return stopRun(EXIT.cannotRun);
   }
   const choice = await chooseHarness(sel, ctx, {
@@ -12905,6 +12953,14 @@ async function runVerb(argv: readonly string[]): Promise<void> {
     await runMigrate(args);
     return;
   }
+  // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
+  // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
+  // Before the config is read: a typo in it would exit 2 here, which a harness
+  // takes as a block, on every edit. A hook that needs the config reads it itself.
+  if (command === "hook-runtime") {
+    await handleHookRuntime(restArgs[0], restArgs.slice(1));
+    return;
+  }
   const config = loadRunConfig(projectRoot, args);
   // `.testbudrc.json#exclude`, parsed ONCE here and threaded to every walk that
   // polices the repo (src/exclude.ts). Built where the config is loaded so a
@@ -13374,11 +13430,11 @@ async function runVerb(argv: readonly string[]): Promise<void> {
               ),
             );
           console.error(
-            formatNothingToAudit(
-              root,
-              adapters.map((a) => a.name).join(" or "),
+            formatNothingToAudit(root, {
+              harness: adapters.map((a) => a.name).join(" or "),
               market,
-            ),
+              unknown: unknownFolderLines(checkedCoverage(report).skipped),
+            }),
           );
           stopRun(EXIT.cannotRun);
         }
@@ -13691,12 +13747,6 @@ async function runVerb(argv: readonly string[]): Promise<void> {
 
     case "generate":
       await handleGenerate(restArgs, args);
-      break;
-
-    // Hidden umbrella for runtime entrypoints emitted into hooks configs — never
-    // typed by a human. See handleHookRuntime / the cohesive-cli-surface rule.
-    case "hook-runtime":
-      await handleHookRuntime(restArgs[0], restArgs.slice(1));
       break;
 
     default:

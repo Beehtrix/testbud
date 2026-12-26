@@ -62,7 +62,7 @@
  */
 
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { unique } from "remeda";
+import { range, unique, uniqueBy } from "remeda";
 import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
@@ -87,11 +87,13 @@ import {
   RUNNABLE_EXTS,
 } from "./source-kinds.js";
 import {
-  AGENT_FILE_LEAF_RE,
-  agentSurfaceName,
-  materializePrefix,
+  SESSION_SKILL_FILE,
+  skillDiscoveryOf,
   type PluginLayout,
 } from "./core/layout.js";
+import type { FileFolder } from "./core/layout-files.js";
+import { foldersOf, rootedFolders, suffixesOf } from "./core/layout-lists.js";
+import { agentNameIn } from "./core/surface-files.js";
 import {
   countEvidence,
   declaredSurfaceName,
@@ -120,7 +122,10 @@ import {
   type CoverageTierName,
   type ExecutedRecord,
 } from "./coverage-artifact.js";
+import { skillTreeEntryOfIn } from "./core/view-walk.js";
 import type { HookInventory } from "./scan-core.js";
+import type { ListedFile } from "./core/read-surface.js";
+import { readKind } from "./read-surfaces.js";
 import { diskHookInventory } from "./hook-inventory.js";
 
 /** One harness surfaces are looked for under: its layout, and its declared roots. */
@@ -131,24 +136,32 @@ export interface HarnessToRead {
 }
 
 /**
- * The on-disk locations a surface dir can occupy: the plugin-root form
- * (`skills/…`), the materialized form (`.claude/skills/…`) and one under each
- * declared root — derived from the
- * layout so a non-Claude-Code harness (its own materialize prefix / surface dir)
- * is discovered without hard-coding `.claude`. An ABSENT `dir` (a harness
- * lacking the surface, e.g. Codex subagents) yields none — it used to be an
- * empty string, which was a second spelling of the same fact.
+ * Every folder one harness reads a surface from: those its layout lists, then
+ * the same folders under each declared root. None for a harness without it.
  */
 function surfaceHomes(
-  dir: string | undefined,
+  kind: "skill" | "agent",
   { layout, roots }: HarnessToRead,
-): readonly string[] {
-  if (dir === undefined) return [];
-  const bases = [materializePrefix(layout), ...normalizeSurfaceRoots(roots)];
-  return unique([
-    dir,
-    ...bases.map((base) => (base === "" ? dir : `${base}/${dir}`)),
-  ]);
+): readonly FileFolder[] {
+  const declared = normalizeSurfaceRoots(roots).flatMap((root) =>
+    rootedFolders(layout, kind, root),
+  );
+  return uniqueBy([...foldersOf(layout, kind), ...declared], (f) => f.dir);
+}
+
+/**
+ * How a test may name the skill: its path from any folder the harness reads
+ * skills from, or its plugin-scoped name. A folder that another one ends in is
+ * left out, since a path through it holds the shorter one.
+ */
+function skillTokens(layout: PluginLayout, name: string): readonly string[] {
+  const dirs = foldersOf(layout, "skill").map((f) => f.dir);
+  return [
+    ...dirs
+      .filter((dir) => !dirs.some((other) => dir.endsWith(`/${other}`)))
+      .map((dir) => `${dir}/${name}`),
+    `:${name}`,
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +174,8 @@ export interface Surface {
   readonly kind: SurfaceKind;
   /** Repo-relative path to the surface file (SKILL.md / agent .md / hook script). */
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   /** Stable name: skill dir, agent basename, or hook script basename. */
   readonly name: string;
   /** Substrings a test may reference to "cover" this surface (path / namespace). */
@@ -520,47 +535,102 @@ function spelledPath(view: FileView, skillDir: string): string | undefined {
   return parent === undefined ? undefined : resolve(parent, at.entry.target);
 }
 
-function discoverSkills(
-  { view, basePath, rootName }: Under,
+/** The skills folder `dir`, one glob for each depth the harness looks at. */
+function skillGlobs(dir: string, layout: PluginLayout): readonly string[] {
+  const { minDepth, maxDepth } = skillDiscoveryOf(layout);
+  return range(minDepth, maxDepth + 1).map((depth) =>
+    [dir, ...range(0, depth).map(() => "*"), SESSION_SKILL_FILE].join("/"),
+  );
+}
+
+/** The folders still to walk, and whether one of them may be a link. */
+interface Descent {
+  readonly below: readonly string[];
+  readonly mayFollow: boolean;
+}
+
+/**
+ * Whether the scan walks from the skills folder `home` down `below` it. It asks
+ * the scan's own link policy at each step, so coverage neither lists a skill
+ * the scan does not read nor drops one it does.
+ */
+function isWalked(
+  under: Under,
+  home: string,
+  { below, mayFollow }: Descent,
+): boolean {
+  const next = below.at(0);
+  if (next === undefined) return true;
+  const { view, basePath } = under;
+  const path = join(home, next);
+  const step = skillTreeEntryOfIn(view, join(basePath, path), {
+    scanRoot: basePath,
+    mayFollow,
+  });
+  return (
+    step.kind === "dir" &&
+    isWalked(under, path, {
+      below: below.slice(1),
+      mayFollow: step.mayFollowBelow,
+    })
+  );
+}
+
+/** The skill files under the skills folder `home` that the scan reads too. */
+function skillFilesIn(
+  under: Under,
+  home: string,
+  {
+    ignore,
+    layout,
+  }: Pick<HarnessToRead, "layout"> & {
+    readonly ignore: readonly string[];
+  },
+): readonly string[] {
+  const { view, basePath } = under;
+  return view
+    .glob([...skillGlobs(home, layout)], { cwd: basePath, ignore })
+    .filter((path) => {
+      // Cut, not `relative`: that asks for the current folder, and the site's
+      // demo runs this in a browser, which has none.
+      const below = dirname(path).slice(home.length).split("/").filter(Boolean);
+      return (
+        !isDependencySkill(view, basePath, join(basePath, dirname(path))) &&
+        isWalked(under, home, { below, mayFollow: true })
+      );
+    });
+}
+
+function listedSkills(
+  under: Under,
   ignore: readonly string[],
   harness: HarnessToRead,
-): Surface[] {
+): readonly ListedFile[] {
+  const { view, basePath, rootName } = under;
   const disk = hookDiskOf(view);
-  const out: Surface[] = [];
-  // 🔴 ONE GATE FOR THE WHOLE FUNCTION, and it is structural rather than
-  // repeated. A harness whose layout declares no skill surface has no skills to
-  // find — `surfaceHomes` already returned `[]` for the nested case, but the
-  // root-`SKILL.md` case below did not ask, so a third-party layout with only
-  // agents or commands still reported an untested skill, and its token read
-  // `undefined/<name>`. Narrowing here makes that token unwritable instead of
-  // merely unwritten: `skillDir` is a `string` from this line on.
-  const skillDir = harness.layout.surfaces.skill;
-  if (skillDir === undefined) return out;
-  const found = view
-    .glob(
-      surfaceHomes(skillDir, harness).map((home) => `${home}/*/SKILL.md`),
-      { cwd: basePath, ignore },
-    )
-    .filter(
-      (path) =>
-        !isDependencySkill(view, basePath, join(basePath, dirname(path))),
-    );
-  for (const path of found.sort()) {
-    const name = basename(dirname(path));
-    const content = disk.read(join(basePath, path));
+  const out: ListedFile[] = [];
+  // A harness with no skill folder has no skills to find, the root `SKILL.md`
+  // below included.
+  const homes = surfaceHomes("skill", harness);
+  if (homes.length === 0) return out;
+  const found: readonly string[] = unique(
+    homes.flatMap(({ dir }) =>
+      skillFilesIn(under, dir, { ignore, layout: harness.layout }),
+    ),
+  );
+  for (const path of [...found].sort()) {
     out.push({
-      kind: "skill",
-      path,
-      name,
-      tokens: [`${skillDir}/${name}`, `:${name}`],
-      ignored: content.includes(IGNORE_MARKER),
+      key: path,
+      entry: { path },
+      loadedAs: basename(dirname(path)),
+      text: disk.read(join(basePath, path)),
     });
   }
   // Single-skill-directory target: a bare `SKILL.md` AT the base (the dir you
   // pointed lint/audit at). The globs above only match `<skillDir>/*/SKILL.md`
   // NESTED under the base, so without this the untested-skill check would silently
   // vanish for exactly the single-skill target that scoping now supports.
-  const rootSkill = join(basePath, "SKILL.md");
+  const rootSkill = join(basePath, SESSION_SKILL_FILE);
   if (disk.exists(rootSkill)) {
     // 🔴 The DECLARED name wins here, and only here. For a nested skill the
     // directory IS the identity (`skills/foo/SKILL.md` → `foo`), but the base of
@@ -568,14 +638,12 @@ function discoverSkills(
     // a temp dir, `~/src/wip-2`, a CI workspace. Since colocation now requires
     // the test to be NAMED after the surface, taking the identity from the path
     // would ask the author to name their test after their checkout directory.
-    const content = disk.read(rootSkill);
-    const name = declaredSurfaceName(content) ?? rootName ?? basename(basePath);
+    const text = disk.read(rootSkill);
     out.push({
-      kind: "skill",
-      path: "SKILL.md",
-      name,
-      tokens: [`${skillDir}/${name}`, `:${name}`],
-      ignored: content.includes(IGNORE_MARKER),
+      key: SESSION_SKILL_FILE,
+      entry: { path: SESSION_SKILL_FILE },
+      loadedAs: declaredSurfaceName(text) ?? rootName ?? basename(basePath),
+      text,
     });
   }
   return out;
@@ -592,53 +660,58 @@ function discoverSkills(
  */
 const LEGACY_COVERS = "testbud:covers";
 
-function discoverAgents(
+function listedAgents(
   { view, basePath }: Under,
   ignore: readonly string[],
   harness: HarnessToRead,
-): Surface[] {
-  const out: Surface[] = [];
-  // The glob is a COARSE FETCH — deliberately wider than the rule — and
-  // AGENT_FILE_LEAF_RE decides. Spelling the depth rule a second time in glob
-  // dialect is exactly how these two discoverers drifted from the scan
-  // classifier in the first place, so only one dialect is authoritative and the
-  // other is allowed to over-match.
-  const agentDir = harness.layout.surfaces.agent;
-  const homes = surfaceHomes(agentDir, harness);
+): readonly ListedFile[] {
+  const homes = surfaceHomes("agent", harness);
   const found = view.glob(
-    homes.map((home) => `${home}/**/*.md`),
+    homes.flatMap((home) =>
+      suffixesOf(home).map((suffix) => `${home.dir}/**/*${suffix}`),
+    ),
     { cwd: basePath, ignore },
   );
-  const isAgentFile = agentDir
-    ? new RegExp(
-        `^(?:${homes
-          .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-          .join("|")})/${AGENT_FILE_LEAF_RE}$`,
-      )
-    : null;
-  for (const path of [...found].sort()) {
-    if (path.endsWith(".spec.ts")) continue;
-    // Both the depth rule and the scoped name are written in POSIX (`/`), so
-    // normalize ONCE and derive both from the same string. Normalizing for one
-    // and not the other is how a Windows checkout would match the pattern and
-    // then fail to find `agents/` when naming — silently falling back to a
-    // basename, re-introducing the collision the scoped name exists to prevent.
+  return [...new Set(found)].sort().map((path) => {
+    // The scoped name is written in POSIX (`/`), as the classifier's is.
     const rel = path.split(sep).join("/");
-    if (isAgentFile && !isAgentFile.test(rel)) continue;
-    const content = hookDiskOf(view).read(join(basePath, path));
-    const name =
-      (agentDir === undefined ? null : agentSurfaceName(rel, agentDir)) ??
-      basename(rel, ".md");
-    const dir = dirname(path);
-    out.push({
-      kind: "agent",
-      path,
-      name,
-      tokens: [`${dir}/${name}`],
-      ignored: content.includes(IGNORE_MARKER),
-    });
-  }
-  return out;
+    return {
+      key: path,
+      entry: { path },
+      loadedAs: agentNameIn(harness.layout, rel) ?? basename(rel, ".md"),
+      text: hookDiskOf(view).read(join(basePath, path)),
+    };
+  });
+}
+
+/** The files of each kind the harness's folders list, by any path a test may name. */
+const LISTED = { skill: listedSkills, agent: listedAgents } as const;
+
+/** One kind's surfaces: the listed files, as the harness's own source has them. */
+function discoverKind(
+  kind: "skill" | "agent",
+  at: Under & Pick<TestCoverageOptions, "excludes">,
+  harness: HarnessToRead,
+): readonly Surface[] {
+  const { layout, roots } = harness;
+  const listed = LISTED[kind](at, DEFAULT_IGNORE, harness);
+  const { read } = readKind(kind, listed, {
+    view: { ...at.view, root: at.basePath },
+    layout,
+    roots,
+    dialect: {},
+    excludes: at.excludes,
+  });
+  return read.map(({ entry, loadedAs: name, text }) => ({
+    kind,
+    ...entry,
+    name,
+    tokens:
+      kind === "skill"
+        ? skillTokens(layout, name)
+        : [`${dirname(entry.path)}/${name}`],
+    ignored: text.includes(IGNORE_MARKER),
+  }));
 }
 
 /**
@@ -696,8 +769,12 @@ function discoverSurfaces(
   const on = (flag: boolean | undefined): boolean => flag !== false;
   const found = [
     ...harnessesOf(layout, options).flatMap((each) => [
-      ...(on(options.skills) ? discoverSkills(at, DEFAULT_IGNORE, each) : []),
-      ...(on(options.agents) ? discoverAgents(at, DEFAULT_IGNORE, each) : []),
+      ...(on(options.skills)
+        ? discoverKind("skill", { ...at, excludes: options.excludes }, each)
+        : []),
+      ...(on(options.agents)
+        ? discoverKind("agent", { ...at, excludes: options.excludes }, each)
+        : []),
       ...(on(options.outputStyles)
         ? discoverOutputStyles(at, DEFAULT_IGNORE, each.layout)
         : []),
@@ -706,7 +783,11 @@ function discoverSurfaces(
     ...discoverHooks(hookDiskOf(at.view), at.basePath, inventory),
   ];
   // Two declared harnesses can read the same file: one surface per file.
-  return [...new Map(found.map((s) => [`${s.kind}\0${s.path}`, s])).values()];
+  return [
+    ...new Map(
+      found.map((s) => [`${s.kind}\0${s.path}\0${s.id ?? ""}`, s]),
+    ).values(),
+  ];
 }
 
 /**
@@ -867,6 +948,8 @@ function executedOf(
   index: ReadonlyMap<string, ExecutedRecord[]>,
   tier: CoverageTierName | undefined,
 ): CoverageDecision | null {
+  // TODO(#1490): a run names the file it measured, not which entry of it.
+  if (surface.id !== undefined) return null;
   for (const record of index.get(surface.path) ?? []) {
     if (!record.fresh) continue;
     if (tier !== undefined && record.run.tier !== tier) continue;
@@ -1127,10 +1210,10 @@ export async function skillTestNudge(
       `testbud: you edited ${untested.path}, and nothing measures whether it ` +
       `still does what it claims: no test or eval covers it.\n` +
       `Don't hand-roll a runner: the \`test-harness\` skill carries the ` +
-      `tier→API table (runHook · runHarnessTest+scriptModel · ` +
+      `table of which function answers what (runHook · runHarnessTest+scriptModel · ` +
       `${triggerRateApi(await triggerRoute())} · defineEval with your own score) ` +
       `and picks the cheapest ` +
-      `tier that can answer your question. Start there, then add e.g. ` +
+      `test that can answer your question. Start there, then add e.g. ` +
       `${suggestedTestPath(untested, report.testExt)}.\n` +
       `This is a reminder, not a block.`
     );
@@ -1200,7 +1283,7 @@ export function evalTierQuestion(
         `A deterministic test covers it, but nothing has ever measured whether ` +
         `its description actually FIRES, and a harness structurally cannot ` +
         `tell you that.\n` +
-        `See the \`test-harness\` skill for which tier answers it, then ` +
+        `See the \`test-harness\` skill for which test answers it, then ` +
         `${triggerRateEvalRemedy(route)}.`
       );
     case "agent":
@@ -1217,11 +1300,11 @@ export function evalTierQuestion(
         `\`<name>/SKILL.md\` skills and decides "fired" by skill SELECTION, ` +
         `so it cannot address an agent, and refuses an agent's name before ` +
         `any run.\n` +
-        `See the \`test-harness\` skill: run the real-model tier (\`defineEval\`, ` +
+        `See the \`test-harness\` skill: write an eval (\`defineEval\`, ` +
         `its \`score\` reading \`run.experimental_subagents\`) and keep the assertions your deterministic test already ` +
         `makes: \`check.subagent(name, [...])\` for the nested trace, \`check.tool(name, { max: 0 })\` for ` +
         `the tool contract, \`experimental_assertAgentOk\` for the typed result. ` +
-        `On a harness other than Claude Code this tier has no public dispatch ` +
+        `On a harness other than Claude Code evals have no public dispatch ` +
         `for an agent yet.`
       );
     case "output-style":

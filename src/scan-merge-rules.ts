@@ -9,13 +9,18 @@
  * is the one shown.
  */
 import type { DeadReference } from "./core/instruction-references.js";
+import type { DocumentedCommand } from "./core/documented-commands.js";
+import type { NotLoadedSurface } from "./core/read-surface.js";
 import type { HookStatus } from "./scan.js";
 import type { HookLine } from "./scan-core.js";
 import type { ListRule } from "./scan-merge-list.js";
 import type { ListField, ScanReport } from "./scan-report.js";
 
+/** Each member of a union without its harnesses: a plain `Omit` merges them. */
+type Unheld<T> = T extends unknown ? Omit<T, "harnesses"> : never;
+
 /** What one row of a scan's list looks like, whichever harness read it. */
-type EntryOf<K extends ListField> = Omit<ScanReport[K][number], "harnesses">;
+type EntryOf<K extends ListField> = Unheld<ScanReport[K][number]>;
 
 export type ListRules = {
   readonly [K in ListField]: ListRule<EntryOf<K>>;
@@ -86,7 +91,11 @@ export const LIST_RULES: ListRules = {
     files: (i) => [i.configFile],
     about: (i) => [i.kind, i.server, i.message],
   },
-  descriptionOverlaps: { files: (o) => o.paths, about: () => [] },
+  descriptionOverlaps: {
+    files: (o) => o.paths,
+    ids: (o) => o.ids ?? [],
+    about: () => [],
+  },
   descriptionBudgetIssues: {
     files: (i) => [i.path],
     about: (i) => [i.length, i.budget],
@@ -100,6 +109,11 @@ export const LIST_RULES: ListRules = {
     about: (i) => [i.finding.key, i.finding.line],
   },
   pluginLayoutIssues: { files: (i) => [i.dir], about: () => [] },
+  checkedFiles: { files: (f) => [f.path], about: () => [] },
+  skippedFiles: {
+    files: (f) => [f.path],
+    about: (f) => [f.reason, f.reason === "unsupported-tool" ? f.tool : null],
+  },
   unclaimedSurfaces: { files: (u) => [u.dir], about: (u) => [u.kind] },
   delegationRisks: {
     files: (d) => [d.path],
@@ -118,8 +132,20 @@ export const LIST_RULES: ListRules = {
   warnings: { files: () => [], about: (w) => [w.message] },
 };
 
+/** Merged apart from the table: the report leaves the list out when empty. */
+export const NOT_LOADED_SURFACE: ListRule<NotLoadedSurface> = {
+  files: (n) => [n.entry.path],
+  about: (n) => [n.surface, n.entry.id, n.why],
+};
+
 /** Dead references merge apart from the table: the scan reads them lazily. */
 export const DEAD_REFERENCE: ListRule<DeadReference> = {
   files: (r) => [r.from],
   about: (r) => [r.line, r.token, JSON.stringify(r.resolution)],
+};
+
+/** Documented commands merge apart from the table: the scan reads them lazily. */
+export const DOCUMENTED_COMMAND: ListRule<DocumentedCommand> = {
+  files: (c) => [c.from],
+  about: (c) => [c.line, c.text, JSON.stringify(c.cwds)],
 };

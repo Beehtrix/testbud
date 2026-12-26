@@ -60,7 +60,9 @@
       {
         "harness": {
           "name": "claude-code",
-          "pluginRootToken": "${CLAUDE_PLUGIN_ROOT}",
+          "pluginRootTokens": [
+            "${CLAUDE_PLUGIN_ROOT}"
+          ],
           "projectRootTokens": [
             "${CLAUDE_PROJECT_DIR}",
             "${CLAUDE_PROJECT}"
@@ -80,7 +82,9 @@
       {
         "harness": {
           "name": "claude-code",
-          "pluginRootToken": "${CLAUDE_PLUGIN_ROOT}",
+          "pluginRootTokens": [
+            "${CLAUDE_PLUGIN_ROOT}"
+          ],
           "projectRootTokens": [
             "${CLAUDE_PROJECT_DIR}",
             "${CLAUDE_PROJECT}"
@@ -296,6 +300,51 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/ask/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "skills/verify/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "agents/code-reviewer.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "agents/critic.md",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": ".mcp.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -511,7 +560,11 @@
     "mcp": true,
     "lsp": false,
     "ownTestSignal": false,
-    "deadReferences": []
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {
@@ -671,6 +724,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 7,
+      "skipped": []
+    }
   }
 }

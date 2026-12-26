@@ -12,12 +12,15 @@
  */
 import { describe, expect, it } from "vitest";
 
+import { listedIn } from "../testing/listed-skills.test-support.js";
+import { thirdHarness } from "../third-harness.test-support.js";
+import type { PluginLayout } from "./layout.js";
 import { jsonSettingsCodec } from "./settings-codec.js";
 import type { OutputStyleRules } from "./output-style.js";
 import type { SkillListingRules } from "./skill-listing.js";
 import {
   partTotal,
-  sessionSkills,
+  sessionSkillFiles,
   weighAlwaysLoaded,
   type AlwaysLoadedInput,
 } from "./always-loaded.js";
@@ -26,7 +29,10 @@ const weight = (committedTotal: number) =>
   ({ unit: "chars", committedTotal }) as const;
 
 const styles: OutputStyleRules = {
-  dir: "styles",
+  folders: [
+    { dir: ".h/styles", scope: "project" },
+    { dir: "styles", scope: "plugin" },
+  ],
   isStyleFile: (p) => p.endsWith(".md"),
   read: (path, text) => ({
     path,
@@ -58,19 +64,28 @@ const listing: SkillListingRules = {
   capturedFrom: "test",
 };
 
+const LAYOUT: PluginLayout = {
+  ...thirdHarness.layout,
+  outputStyles: styles,
+  skillDiscovery: undefined,
+  surfaces: {
+    skill: [
+      { dir: ".h/skills", scope: "project" },
+      { dir: ".i/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
+  },
+  settings: { repo: [{ path: ".h/settings.json", codec: jsonSettingsCodec }] },
+};
+
 const input = (
   files: Record<string, string>,
   over: Partial<AlwaysLoadedInput> = {},
 ): AlwaysLoadedInput => ({
   weight: weight(100),
   files,
-  layout: {
-    outputStyles: styles,
-    userSurfaceRoot: ".h",
-    surfaces: { skill: "skills" },
-    settings: jsonSettingsCodec,
-    settingsPath: ".h/settings.json",
-  },
+  layout: LAYOUT,
+  skills: listedIn(over.layout ?? LAYOUT, files),
   dialect: { skillListing: listing },
   ...over,
 });
@@ -165,9 +180,9 @@ describe("weighAlwaysLoaded — what is not counted", () => {
   });
 });
 
-describe("sessionSkills", () => {
+describe("sessionSkillFiles", () => {
   it("reads one level under the skills folder, sorted, malformed YAML as null", () => {
-    const skills = sessionSkills(input({}).layout, {
+    const skills = listedIn(LAYOUT, {
       ".h/skills/b/SKILL.md": "---\nname: [\n---\nx",
       ".h/skills/a/SKILL.md": "no frontmatter",
       ".h/skills/a/deep/SKILL.md": "---\nname: deep\n---\n",
@@ -179,8 +194,22 @@ describe("sessionSkills", () => {
     ]);
   });
 
+  it("reads every project folder the harness declares", () => {
+    const skills = sessionSkillFiles(LAYOUT, {
+      ".h/skills/a/SKILL.md": "one",
+      ".i/skills/b/SKILL.md": "two",
+    });
+    // Guards: a listing that stops at the first folder and weighs too little.
+    expect(skills.map((s) => s.key)).toEqual([
+      ".h/skills/a/SKILL.md",
+      ".i/skills/b/SKILL.md",
+    ]);
+  });
+
   it("reads nothing when the harness has no skills folder", () => {
-    const layout = { ...input({}).layout, surfaces: {} };
-    expect(sessionSkills(layout, { ".h/skills/a/SKILL.md": "x" })).toEqual([]);
+    const layout = { ...LAYOUT, surfaces: {} };
+    expect(sessionSkillFiles(layout, { ".h/skills/a/SKILL.md": "x" })).toEqual(
+      [],
+    );
   });
 });

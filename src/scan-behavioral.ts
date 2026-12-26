@@ -13,10 +13,9 @@
  * makes the column trustworthy. See `research/plugin-behavioral-findings.md`.
  */
 
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { refuseUnderForeignRunner } from "./core/foreign-runner.js";
 import { refuseOutsideRunner } from "./core/eval-load-phase.js";
-import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 import { scanPlugin } from "./scan.js";
@@ -60,6 +59,7 @@ import type { EvalHost } from "./core/eval-host.js";
 import { evalSandboxLine } from "./core/sandbox-texts.js";
 import type { SandboxOption } from "./core/confinement.js";
 import { ContainerRefusalError } from "./eval-refusal.js";
+import { hookSourceOf, manifestNameIn } from "./hook-blocks.js";
 import { loadPlugin } from "./plugin-loader.js";
 import type { FileView } from "./core/file-view.js";
 import {
@@ -182,7 +182,7 @@ interface ReadOptions {
  * there is no reading of a repository under one harness's layout that another
  * harness then runs.
  */
-// TODO(#999): hand the adapter to a discover port instead of its layout to a core walk.
+// TODO(#1490): hand the adapter to a discover port instead of its layout to a core walk.
 function readerFor(opts: ReadOptions): {
   readonly layout: PluginLayout;
   readonly dialect: HarnessDialect;
@@ -237,24 +237,6 @@ async function probeFor(adapter: HarnessAdapter): Promise<{
   ]);
   // Wrapped rather than handed over bare: an extracted method loses its `this`.
   return { live, available: () => test.available() };
-}
-
-/**
- * The plugin manifest's `name` — the namespace a harness may prefix onto a skill
- * id. Read through the LAYOUT's path and codec, never a `.claude-plugin` literal,
- * so a TOML-manifest harness is read with its own parser.
- */
-function manifestName(dir: string, layout: PluginLayout): string | null {
-  const p = join(dir, layout.manifestPath);
-  if (!existsSync(p)) return null;
-  try {
-    const parsed = layout.settings.parse(readFileSync(p, "utf-8")) as {
-      name?: unknown;
-    };
-    return typeof parsed.name === "string" ? parsed.name : null;
-  } catch {
-    return null;
-  }
 }
 
 /** A repository and the layout its harness reads it with. */
@@ -375,7 +357,7 @@ export async function probePluginTriggersWith(
     dir,
     opts,
     live,
-    plugin: { name: manifestName(dir, layout) },
+    plugin: { name: manifestNameIn(hookSourceOf(view), layout) },
   };
   // Only model-invocable, describable skills can auto-trigger; user-invoked and
   // description-less ones can't, so they're not behavioral candidates. Discover

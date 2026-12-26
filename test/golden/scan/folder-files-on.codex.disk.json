@@ -100,6 +100,27 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "AGENTS.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "pkg/AGENTS.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".agents/skills/x/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
@@ -152,7 +173,11 @@
           "codex"
         ]
       }
-    ]
+    ],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
   },
   "audit": {
     "meta": {
@@ -290,6 +315,10 @@
           ]
         }
       }
-    ]
+    ],
+    "coverage": {
+      "checked": 3,
+      "skipped": []
+    }
   }
 }
