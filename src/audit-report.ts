@@ -387,7 +387,7 @@ export interface AuditReport {
 
 /** An entry no harness loads; `id` says which one of a file that holds several. */
 export interface NotLoadedEntry {
-  readonly surface: "skill" | "agent" | "command";
+  readonly surface: "skill" | "agent" | "command" | "hook";
   readonly path: string;
   readonly id?: string;
   readonly why: string;

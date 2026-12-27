@@ -224,22 +224,16 @@ export function hookEventNames(raw: unknown): string[] {
 }
 
 /**
- * Where a registration came from: the hooks a session of the harness runs (a
- * plugin's own, or the project's), or the project's hooks a plugin's own hide
- * (`LoadedPlugin.shadowedSettingsHooks`).
- * Both are live — the first for whoever installs the plugin, the second for
- * whoever works in it.
- */
-export type HookOrigin = "loaded" | "shadowed-settings";
-
-/**
  * One `hooks` block one harness reads, AS WRITTEN (no root variable expanded),
  * with the repo-relative file it came from. The file is the block's identity:
  * two harnesses that read one file read one block.
  */
 export interface HookBlock {
-  readonly origin: HookOrigin;
-  /** Whose hooks these are: the project's own, or the plugin's the repository is. */
+  /**
+   * Whose hooks these are: the project's own, or the plugin's the repository
+   * is. Both are live, the first for whoever works in it, the second for
+   * whoever installs it.
+   */
   readonly declaredBy: FolderScope;
   readonly file: string;
   readonly hooks: unknown;
@@ -259,7 +253,7 @@ function entriesOf(
  * entries of every file, in the order of the files. One file is returned as it
  * was written, so a shape testbud does not know stays readable to its checks.
  */
-function mergedHooks(loaded: readonly unknown[]): unknown {
+export function mergedHooks(loaded: readonly unknown[]): unknown {
   if (loaded.length < 2) return loaded.at(0);
   const known = loaded.filter(isRecord);
   const events = [...new Set(known.flatMap((hooks) => Object.keys(hooks)))];
@@ -269,22 +263,24 @@ function mergedHooks(loaded: readonly unknown[]): unknown {
 }
 
 /**
- * The fields the loader reports from a harness's blocks: the hooks a run
- * executes, the first file they were read from, and the project's hooks a
- * plugin's own hide. A finding about one hook reads its block, which names the
- * file, never this one.
+ * The fields the loader reports from a harness's blocks. A test run executes
+ * one session's hooks: a plugin's where the repository is one with hooks, else
+ * the project's. `shadowed` is the project's that such a run leaves out, which
+ * a session in the repository does run. A finding about one hook reads its
+ * block, which names the file, never `file`.
  */
 export function chosenHooks(blocks: readonly HookBlock[]): {
   readonly hooks: unknown;
   readonly file: string | undefined;
   readonly shadowed: unknown;
 } {
-  const from = (origin: HookOrigin): readonly HookBlock[] =>
-    blocks.filter((b) => b.origin === origin);
-  const loaded = from("loaded");
+  const from = (scope: FolderScope): readonly HookBlock[] =>
+    blocks.filter((b) => b.declaredBy === scope);
+  const [plugin, project] = [from("plugin"), from("project")];
+  const [run, left] = plugin.length > 0 ? [plugin, project] : [project, []];
   return {
-    hooks: mergedHooks(loaded.map((b) => b.hooks)),
-    file: loaded.at(0)?.file,
-    shadowed: mergedHooks(from("shadowed-settings").map((b) => b.hooks)),
+    hooks: mergedHooks(run.map((b) => b.hooks)),
+    file: run.at(0)?.file,
+    shadowed: mergedHooks(left.map((b) => b.hooks)),
   };
 }

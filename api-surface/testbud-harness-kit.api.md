@@ -190,13 +190,8 @@ export interface DetectSignal {
 }
 
 // @beta
-export interface DiscoverInput {
-    readonly layout: PluginLayout;
+export interface DiscoverInput extends RepositoryInput {
     readonly listed: readonly FoundSurface[];
-    readonly pluginBy?: string;
-    // (undocumented)
-    readonly repo: SurfaceRepo;
-    readonly roots: readonly string[];
 }
 
 // @public
@@ -553,6 +548,13 @@ export interface HookConditionVerdict {
     readonly why: string;
 }
 
+// @beta
+export interface HookConfig {
+    readonly file: string;
+    // (undocumented)
+    readonly hooks: unknown;
+}
+
 // @public
 export type HookFailurePolicy = "block" | "continue";
 
@@ -798,6 +800,17 @@ export interface ListingLimit {
     readonly setBy?: string;
 }
 
+// @beta
+export type Load = (input: LoadInput) => LoadAnswer;
+
+// @beta
+export interface LoadAnswer {
+    readonly notLoaded: readonly NotLoadedFile[];
+    readonly plugin?: SessionLoad;
+    // (undocumented)
+    readonly project: SessionLoad;
+}
+
 // @public
 export interface LoadedInstruction {
     readonly path: string;
@@ -806,6 +819,11 @@ export interface LoadedInstruction {
     // (undocumented)
     readonly scope: InstructionScope;
     readonly via?: ImportSource;
+}
+
+// @beta
+export interface LoadInput extends RepositoryInput {
+    readonly listed: LoadAnswer;
 }
 
 // @public
@@ -973,6 +991,15 @@ export interface NamedImport {
 // @public
 export interface NotCaptured {
     // (undocumented)
+    readonly why: string;
+}
+
+// @beta
+export interface NotLoadedFile {
+    // (undocumented)
+    readonly entry: SurfaceEntry;
+    // (undocumented)
+    readonly surface: "hook";
     readonly why: string;
 }
 
@@ -1151,6 +1178,7 @@ export interface PluginLayout {
     readonly experimental_enabledPlugins?: EnabledPluginsReader;
     readonly experimental_hookShellTool?: string;
     readonly experimental_hookSwitches?: HookSwitchesReader;
+    readonly experimental_load?: Load;
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly experimental_sources?: SurfaceSources;
     readonly folderInstructionFiles?: readonly string[];
@@ -1193,6 +1221,15 @@ export type ReportedModelRun = Omit<ParsedModelRun, "turns" | "usage" | "costObs
     readonly turns: Reported<number>;
     readonly usage: Omit<RunUsage, "durationMs">;
 };
+
+// @beta
+export interface RepositoryInput {
+    readonly layout: PluginLayout;
+    readonly pluginBy?: string;
+    // (undocumented)
+    readonly repo: SurfaceRepo;
+    readonly roots: readonly string[];
+}
 
 // @public
 export interface RequestCapture {
@@ -1413,6 +1450,11 @@ export interface ServedId {
 export interface ServedModel {
     readonly answered: readonly [ServedId, ...ServedId[]];
     readonly asked?: ServedId;
+}
+
+// @beta
+export interface SessionLoad {
+    readonly hooks: readonly HookConfig[];
 }
 
 // @public

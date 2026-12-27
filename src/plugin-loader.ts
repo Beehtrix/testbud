@@ -32,7 +32,7 @@
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
 import { futureArm, seal } from "./core/future.js";
-import { everyHookBlock, hookSourceOf, manifestIn } from "./hook-blocks.js";
+import { hookBlocksOf, manifestIn } from "./hook-blocks.js";
 import { chosenHooks } from "./core/hook-normalize.js";
 import * as Result from "effect/Result";
 
@@ -155,7 +155,7 @@ export interface LoadedPlugin {
    *
    * 🔴 A REPO CAN BE BOTH, AND BOTH ARE LIVE. A plugin's manifest hooks run for
    * whoever INSTALLS it; its `.claude/settings.json` hooks run for whoever works
-   * IN it. The loader picks one source for `settings` (the sandbox runs the
+   * IN it. The loader picks one session for `settings` (the sandbox runs the
    * plugin), so the other was never looked at: the testbud repository's own
    * compiled nudges pointed at a runtime that did not exist for three weeks and
    * `hook-script-exists` never read the file they were wired in (measured
@@ -416,8 +416,12 @@ function namesIn(
  * name).
  */
 export const loadPlugin = (
-  ...at: Parameters<typeof loadForScan>
-): LoadedPlugin => loadForScan(...at).loaded;
+  ...[view, layout, excludes, surfaceRoots, rootName]: Parameters<
+    typeof loadForScan
+  >
+): LoadedPlugin =>
+  loadFrom({ view, layout, excludes, surfaceRoots, rootName, hookRoots: ["."] })
+    .loaded;
 
 /** {@link loadPlugin}, for a caller that then learns which files do not load. */
 export interface PluginForScan {
@@ -426,22 +430,53 @@ export interface PluginForScan {
   readonly warningsWithout: (left: ReadonlySet<string>) => readonly string[];
 }
 
-/** What {@link loadPlugin} loads, and its warnings once some files are left out. */
-export function loadForScan(
+/**
+ * What {@link loadPlugin} loads, and its warnings once some files are left out.
+ * A scan asks whether the repository is a plugin at all, where a caller of
+ * `loadPlugin` has said so: its root hooks run even with no manifest there.
+ */
+export const loadForScan = (
   view: FileView,
   layout: PluginLayout,
   excludes?: ExcludeSet,
   surfaceRoots?: readonly string[],
-  rootName: string = basename(view.root),
-): PluginForScan {
+  rootName?: string,
+): PluginForScan =>
+  loadFrom({
+    view,
+    layout,
+    excludes,
+    surfaceRoots,
+    rootName,
+    hookRoots: surfaceRoots ?? [],
+  });
+
+interface LoadRequest {
+  readonly view: FileView;
+  readonly layout: PluginLayout;
+  readonly excludes: ExcludeSet | undefined;
+  readonly surfaceRoots: readonly string[] | undefined;
+  readonly rootName: string | undefined;
+  /** The roots its hooks are read with; `.` reads the repository as a plugin. */
+  readonly hookRoots: readonly string[];
+}
+
+function loadFrom({
+  view,
+  layout,
+  excludes,
+  surfaceRoots,
+  rootName = basename(view.root),
+  hookRoots,
+}: LoadRequest): PluginForScan {
   const { root } = view;
   const excluded = excludedBy(excludes);
   const read: ManifestRead = {
     layout,
-    manifest: manifestIn(hookSourceOf(view), layout),
+    manifest: manifestIn(view, layout),
   };
   const { hooks, file, shadowed } = chosenHooks(
-    everyHookBlock(hookSourceOf(view), layout),
+    hookBlocksOf(view, { layout, roots: hookRoots }).loaded,
   );
   // Expand the plugin-root token to the real absolute path so the actual hook
   // scripts execute — we test the shipped wiring, not a reimplementation.

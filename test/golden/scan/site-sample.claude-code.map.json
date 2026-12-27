@@ -79,7 +79,7 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "PreToolUse",
         "command": "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh",

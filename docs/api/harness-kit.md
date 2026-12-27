@@ -195,6 +195,11 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 For a harness whose skills, agents or commands are not one markdown file each, such as several skills in one JSON file. [Skills that are not one markdown file each](../authoring-an-adapter.md#optional-skills-that-are-not-one-markdown-file-each) has a worked example.
 
+- `Load`: which hooks load in one repository (`PluginLayout.experimental_load`), for a harness where that depends on the repository. [Hooks that load only sometimes](../authoring-an-adapter.md#optional-hooks-that-load-only-sometimes) has a worked example.
+- `LoadInput`: what it is given: the repository, the layout, the extra folders and the default answer.
+- `LoadAnswer`: what it returns: the hooks of a session in the repository, those of a session with it installed as a plugin, and the files neither loads.
+- `SessionLoad`, `HookConfig`, `NotLoadedFile`: one session's hooks, one file that registers some, and one file left out with the reason.
+- `RepositoryInput`: the repository part of `LoadInput` and `DiscoverInput`.
 - `SurfaceSources`: the kinds the adapter finds or reads itself (`PluginLayout.experimental_sources`), one `SurfaceSource` per kind.
 - `SurfaceSource`: `discover` names the entries, `parse` turns one into a record. Both are optional and get testbud's default answer to add to.
 - `DiscoverInput`: what `discover` is given: the repository, the layout, the extra folders and the default list.

@@ -17,7 +17,8 @@ import { hookLinePlan, type HookLineFacts } from "./core/hook-command.js";
 import { ownedInitCommands } from "./core/init-hooks.js";
 import { hookSources } from "./hook-sidecar.js";
 import { HOOKS_DIR } from "./core/hook-paths.js";
-import { everyHookBlock } from "./hook-blocks.js";
+import { hookDiskOf, type FileView } from "./core/file-view.js";
+import { hookBlocksOf, type HookReader } from "./hook-blocks.js";
 import {
   hookInventory,
   isDependencyPath,
@@ -101,23 +102,21 @@ export function diskHookScan(
 }
 
 /**
- * The inventory of the repository at `dir`, for EVERY declared harness layout:
+ * The inventory of the repository `view` is of, for EVERY declared harness layout:
  * each harness's blocks read under its own layout, each line read by identity
  * with what `compile` writes for THAT harness. Not built from `loadPlugin`,
  * which keeps the one block a run executes.
  */
 export function diskHookInventory(
-  dir: string,
-  layouts: readonly PluginLayout[],
-  reading: HookReading,
+  view: FileView,
+  harnesses: readonly HookReader[],
+  dependencies: DependencyFiles,
 ): HookInventory {
+  const reading = { disk: hookDiskOf(view), dependencies };
   return hookInventory(
-    layouts.map((layout) => ({
-      blocks: everyHookBlock(
-        { root: resolve(dir), disk: reading.disk },
-        layout,
-      ),
-      scan: diskHookScan(dir, layout, reading),
+    harnesses.map((harness) => ({
+      blocks: hookBlocksOf(view, harness).loaded,
+      scan: diskHookScan(view.root, harness.layout, reading),
     })),
   );
 }
@@ -131,17 +130,16 @@ export interface ProjectHooks {
 }
 
 /**
- * The hooks the project at `dir` registers under `layout`, read through
- * `disk`: what a harness-test world declares (`./harness-world-run.ts`) and
+ * The hooks the project `view` is of registers under `layout`: what a harness-test world declares (`./harness-world-run.ts`) and
  * what a six-concept eval run is checked against (`classifyRun`).
  */
 export function projectHooks(
-  dir: string,
+  view: FileView,
   layout: PluginLayout,
-  disk: HookDisk,
 ): ProjectHooks {
-  const reading = { disk, dependencies: "present" as const };
-  const inventory = diskHookInventory(dir, [layout], reading);
+  const dependencies = "present";
+  const reading = { disk: hookDiskOf(view), dependencies } as const;
+  const inventory = diskHookInventory(view, [{ layout }], dependencies);
   const declared = inventory.map((e) => ({
     event: e.event,
     source: e.command,

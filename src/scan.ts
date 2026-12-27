@@ -57,7 +57,7 @@ import {
   diskHookScan,
   type DependencyFiles,
 } from "./hook-inventory.js";
-import { declaredHooksIn, hookBlocksOf, hookSourceOf } from "./hook-blocks.js";
+import { declaredHooksIn, hookBlocksOf } from "./hook-blocks.js";
 // 🔴 THIS MODULE NO LONGER IMPORTS AN ADAPTER, and that is the point of the
 // change rather than tidiness. It is listed as a harness-agnostic detector and
 // it used to import `claudeCodeLayout` + `claudeCodeDialect` to DEFAULT five
@@ -1402,7 +1402,11 @@ export function scanPlugin(
   // One file at a time, so a finding names the file its hook is written in: a
   // harness may load several together. As WRITTEN, because a line is read by
   // identity with what compile would write.
-  const { loaded: hookFiles } = hookBlocksOf(hookSourceOf(view), lay);
+  const { loaded: hookFiles, notLoaded } = hookBlocksOf(view, own);
+  const isExcluded = excludedBy(opts.excludes);
+  const hooksLeft = notLoaded.filter(
+    ({ entry }) => !isExcluded(join(view.root, entry.path)),
+  );
   const inEachHooksFile = <T extends object>(
     judge: (hooks: unknown) => readonly T[],
   ): readonly InConfigFile<T>[] =>
@@ -1412,7 +1416,7 @@ export function scanPlugin(
   const hookReading = { disk: hookDisk, dependencies: reading.dependencies };
   const hookScan = diskHookScan(dir, lay, hookReading);
   // Every hook on disk — not the loader's choice, which is what a run executes.
-  const inventory = diskHookInventory(dir, [lay], hookReading);
+  const inventory = diskHookInventory(view, [own], reading.dependencies);
   const { hooks, handWritten, stale } = scanHookScripts(inventory, hookScan);
   // Hook-event keys are a CLOSED platform set — an unrecognized one is a dead
   // registration (the hook never fires), so flag every unknown (not just typos).
@@ -1563,7 +1567,7 @@ export function scanPlugin(
     agents,
     hooks,
     hookInventory: inventory,
-    declaredHooks: declaredHooksIn(hookSourceOf(view), lay),
+    declaredHooks: declaredHooksIn(view, own),
     handWrittenHooks: handWritten,
     staleHooks: stale,
     // A declared server set counts even when the loader emitted no warning —
@@ -1590,7 +1594,10 @@ export function scanPlugin(
       agents,
     ),
     ...(notLoadedAgents.length > 0 ? { notLoadedAgents } : {}),
-    ...pickBy({ notLoadedSurfaces: read.notLoaded }, (l) => l.length > 0),
+    ...pickBy(
+      { notLoadedSurfaces: [...read.notLoaded, ...hooksLeft] },
+      (l) => l.length > 0,
+    ),
     frontmatterIssues: remap(frontmatterIssuesFor(read.agent)),
     frontmatterValueIssues: remap(frontmatterValueIssuesFor(read.agent)),
     skillMetaIssues: remap(skillMetaIssuesFor(read.skill)),

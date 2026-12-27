@@ -142,11 +142,11 @@ export interface SurfaceRecords {
 }
 
 /**
- * What {@link SurfaceSource.discover} is given. A minor release may add a field.
+ * The repository an adapter is asked about. A minor release may add a field.
  *
  * @beta
  */
-export interface DiscoverInput {
+export interface RepositoryInput {
   readonly repo: SurfaceRepo;
   /** The layout being scanned, which may be a copy of yours with other folders. */
   readonly layout: PluginLayout;
@@ -161,6 +161,14 @@ export interface DiscoverInput {
    * (agent-plugins.org). Absent: none does.
    */
   readonly pluginBy?: string;
+}
+
+/**
+ * What {@link SurfaceSource.discover} is given. A minor release may add a field.
+ *
+ * @beta
+ */
+export interface DiscoverInput extends RepositoryInput {
   /** The default answer: what the layout's folders and the manifest list. */
   readonly listed: readonly FoundSurface[];
 }

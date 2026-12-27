@@ -379,7 +379,7 @@ import { nodeMigrateDisk } from "./host/migrate-disk.io.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { ConfigFile } from "./core/layout-files.js";
 import { foldersOf, projectHome, settingsTarget } from "./core/layout-lists.js";
-import { hookSourceOf, manifestNameIn } from "./hook-blocks.js";
+import { manifestNameIn } from "./hook-blocks.js";
 import type {
   ChosenHarnesses,
   DeclaredHarness,
@@ -10155,9 +10155,9 @@ function resolveRecords(
    * An unreadable or nameless manifest contributes nothing rather than a guess.
    */
   function selfNamespaces(cwd: string): readonly string[] {
-    const source = hookSourceOf(diskView(cwd));
+    const view = diskView(cwd);
     const names = ADAPTERS.flatMap(
-      ({ layout }) => manifestNameIn(source, layout)?.trim() || [],
+      ({ layout }) => manifestNameIn(view, layout)?.trim() || [],
     );
     return [...new Set(["testbud-loose-skills", ...names])];
   }

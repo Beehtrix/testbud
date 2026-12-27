@@ -48,12 +48,16 @@ function trusting({ cwd, home }: AgentSession): string {
   return dir;
 }
 
-function initOf(session: AgentSession): typeof InitLine.Type {
+/** One start of the real agent, to its end: what it printed. */
+export function startSession(session: AgentSession): {
+  readonly stdout: string;
+  readonly stderr: string;
+} {
   const plugin = [session.plugin]
     .filter(isDefined)
     .flatMap((dir) => ["--plugin-dir", dir]);
   // testbud:free-tier — nothing listens at the model's address it is given.
-  const run = spawnSync(
+  return spawnSync(
     claudeCodeRuntime.agentBinary,
     ["-p", "hi", "--output-format", "stream-json", "--verbose", ...plugin],
     {
@@ -71,6 +75,10 @@ function initOf(session: AgentSession): typeof InitLine.Type {
       },
     },
   );
+}
+
+function initOf(session: AgentSession): typeof InitLine.Type {
+  const run = startSession(session);
   const init = run.stdout
     .split("\n")
     .flatMap((line) => Option.toArray(decodeLine(line)))

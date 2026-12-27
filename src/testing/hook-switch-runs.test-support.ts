@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 import type { PluginLayout } from "../core/layout.js";
 import { mapView } from "../core/map-view.js";
-import { declaredHooksIn, hookSourceOf } from "../hook-blocks.js";
+import { declaredHooksIn } from "../hook-blocks.js";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -36,7 +36,7 @@ export const bothOn = (event: string) => ({
 
 /** What testbud reads of the hooks in `files`. */
 export const hooksIn = (files: Files, layout: PluginLayout) =>
-  declaredHooksIn(hookSourceOf(mapView(files, "/repo")), layout);
+  declaredHooksIn(mapView(files, "/repo"), { layout });
 
 /** Every row of `agent` (its name and the version it was run on). */
 export function describeHookSwitches(

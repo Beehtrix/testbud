@@ -75,7 +75,7 @@
             "${PLUGIN_ROOT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "project",
         "file": ".codex/hooks.json",
         "event": "PostToolUse",
         "command": "echo from-hooks-file",
@@ -93,7 +93,7 @@
             "${PLUGIN_ROOT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "project",
         "file": ".codex/config.toml",
         "event": "PreToolUse",
         "command": "echo from-settings",
@@ -111,7 +111,7 @@
             "${PLUGIN_ROOT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "project",
         "file": ".codex/config.toml",
         "event": "PreToolUze",
         "command": "echo misspelled-event",

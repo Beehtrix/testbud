@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
+import { excludeSet } from "../../exclude.js";
 import { diskView } from "../../host/disk-view.io.js";
 import { findUntestedSurfaces } from "../../test-coverage.js";
 import { scanOne } from "../../testing/scan-one.test-support.js";
@@ -186,5 +187,57 @@ describe("a root the owner names below one of these folders", () => {
     expect(read).toEqual([own]);
     // TODO(#725): the file is listed through both folders, so `left` names the repeat too.
     expect(left).toContain(AGENT);
+  });
+});
+
+describe("the hooks of a repository", () => {
+  const HOOKS = "hooks/hooks.json";
+  const SETTINGS = ".claude/settings.json";
+  const block = (command: string) => ({
+    Stop: [{ hooks: [{ type: "command", command }] }],
+  });
+  const files = {
+    [HOOKS]: JSON.stringify({ hooks: block("echo a") }),
+    [SETTINGS]: JSON.stringify({ hooks: block("echo b") }),
+  };
+
+  /** The files a scan reads a hook in, and what it says is not loaded. */
+  function hooksOf(dir: string, options: Parameters<typeof scanOne>[2] = {}) {
+    const r = scanOne(diskView(dir), claudeCodeAdapter, options);
+    return {
+      // Every line here is hand-written, so both lists hold the same files.
+      read: r.handWrittenHooks.map((h) => h.file),
+      left: (r.notLoadedSurfaces ?? []).map((s) => [s.surface, s.entry.path]),
+    };
+  }
+
+  it("are the settings' where it is no plugin, and the other file is named", () => {
+    // Guards (#1566): hooks nobody runs counted, and the ones that run called hidden.
+    expect(hooksOf(repo(files))).toEqual({
+      read: [SETTINGS],
+      left: [["hook", HOOKS]],
+    });
+  });
+
+  it("are every place it registers them in where it is one", () => {
+    const own = JSON.stringify({ name: "p", hooks: block("echo c") });
+    // Guards (#1561): `hooks/hooks.json` dropped because the manifest has hooks too.
+    expect(hooksOf(repo({ ...files, [MANIFEST]: own }))).toEqual({
+      read: [MANIFEST, HOOKS, SETTINGS],
+      left: [],
+    });
+  });
+
+  it("are read as a plugin's when the owner declares the root", () => {
+    expect(hooksOf(repo(files), { roots: ["."] })).toEqual({
+      read: [HOOKS, SETTINGS],
+      left: [],
+    });
+  });
+
+  it("leave an excluded file out of the report", () => {
+    const dir = repo(files);
+    const excludes = excludeSet(dir, ["hooks/**"]);
+    expect(hooksOf(dir, { excludes }).left).toEqual([]);
   });
 });
