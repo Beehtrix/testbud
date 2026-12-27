@@ -39,6 +39,7 @@ The full table, including `init`, is [Exit codes](cli.md#exit-codes).
 ## What to know
 
 - **Ask the user before `npx testbud eval`.** It runs a real model on the user's Claude subscription (on Codex, the skill-firing check runs on their Codex login), and it uses their quota. Its own guard is narrow: with no file named, a headless run refuses (exit `2`) only when two or more `*.eval.*` files match; one match runs, and `--yes` or `--all` skips the guard. So the user's yes is yours to get. [Evals](evals.md).
+- **Asked only to explain the grade?** Run `npx testbud@latest audit --no-open` (the text report names the first fixes), explain them, and change nothing until the user says so. After `init`, the `audit-harness` skill does this: [Let your agent run it](audit.md#let-your-agent-run-it).
 - **No separate install after `init`.** `init` runs the package manager's install (`npm install --save-dev testbud@latest`) itself, so a test can `import { runHook } from "testbud"` right away. In a fresh clone of a repo already set up, run `npm install` first: the linked skills point into `node_modules`. With `--no-install`, install it yourself.
 - **`init` never asks a question** when an agent or CI runs it. **What it writes** goes into the repository and is listed in [Installing testbud](install.md#what-init-writes).
 - **Tests run in a sandbox.** macOS has one built in. On Linux, `bubblewrap` and `socat` must be installed, or `npx testbud test` exits `1` and prints the install command. [Set up the sandbox](safety.md#set-up-the-sandbox).

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Term, TermLine } from "@/components/Term";
+import { Term, TermLine, useCopy } from "@/components/Term";
 import { CommandBlock } from "@/components/CommandBlock";
+import { AUDIT_PROMPT } from "@/lib/prompts";
 import drawn from "../../../../testbud-audit-terminal.txt?raw";
 
 const REPO = "https://github.com/zernie/testbud";
@@ -94,8 +95,28 @@ function AuditLine({ line }: { line: string }): ReactNode {
   return line;
 }
 
+const PROMPT_LABEL = {
+  idle: "Or copy a prompt for Claude Code or Codex",
+  copied: "Copied. Paste it to your agent, in your repo.",
+  failed: "Couldn't copy. The prompt is in the README.",
+} as const;
+
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
+
+/** The quiet second way in: the same audit, as a sentence for your agent. */
+function CopyPrompt() {
+  const { state, copy } = useCopy(AUDIT_PROMPT);
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="mt-3 block text-left text-[13px] font-medium underline underline-offset-4 transition-colors hover:text-foreground/70"
+    >
+      <span aria-live="polite">{PROMPT_LABEL[state]}</span>
+    </button>
+  );
+}
 
 export function Hero() {
   return (
@@ -142,6 +163,7 @@ export function Hero() {
             a grade out of 100.
           </p>
           <CommandBlock command="npx testbud audit" />
+          <CopyPrompt />
           <p className="mt-4 text-[13px] text-muted-foreground">
             Runs locally with no API key, uploads nothing, and asks before it
             runs a model.
