@@ -189,7 +189,7 @@
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-todo-plz": "^1.4.1",
     "globals": "^17.4.0",
-    "jest": "^30.4.2",
+    "jest": "^30.5.2",
     "picomatch": "^4.0.4",
     "prettier": "^3.8.1",
     "remark-cli": "^12.0.1",
