@@ -1686,7 +1686,7 @@
   },
   "src/core/agent.test.ts": {
     "local/no-harness-names": {
-      "count": 40
+      "count": 38
     },
     "max-lines": {
       "count": 1
@@ -1971,13 +1971,13 @@
       "count": 2
     },
     "complexity": {
-      "count": 6
+      "count": 5
     },
     "functional/immutable-data": {
       "count": 70
     },
     "functional/no-let": {
-      "count": 6
+      "count": 5
     },
     "functional/no-loop-statements": {
       "count": 12
@@ -1992,13 +1992,13 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 17
+      "count": 16
     },
     "max-params": {
-      "count": 5
+      "count": 4
     },
     "max-statements": {
-      "count": 9
+      "count": 8
     },
     "sonarjs/cognitive-complexity": {
       "count": 14
@@ -4142,13 +4142,13 @@
       "count": 18
     },
     "local/no-harness-names": {
-      "count": 15
+      "count": 10
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 13
+      "count": 10
     },
     "max-statements": {
       "count": 1

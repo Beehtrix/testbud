@@ -154,8 +154,7 @@ export function addHash(content: string, specFile: string): StampedMarkdown {
  * exists only when the compile is clean.
  *
  * `markdown` stays a plain string because callers legitimately want the draft
- * even when it is wrong — `adoptDiff` diffs "what the spec WOULD produce"
- * against the file on disk, and a stale ref must not stop that. `artifact` is
+ * even when it is wrong, and a stale ref must not stop that. `artifact` is
  * what a writer needs, and it is `null` the moment there is an error, so the
  * write cannot happen without narrowing.
  */
@@ -2540,93 +2539,4 @@ export function checkFileHash(filePath: string): HashCheckResult {
     return { hasHash: false, valid: false, specFile: null };
   }
   return { hasHash: true, valid: result.valid, specFile: result.specFile };
-}
-
-// ---------------------------------------------------------------------------
-// Adopt: detect manual edits and show diff
-// ---------------------------------------------------------------------------
-
-export interface AdoptResult {
-  filePath: string;
-  hasHash: boolean;
-  valid: boolean;
-  specFile: string | null;
-  currentContent: string;
-  compiledContent: string | null;
-  addedLines: string[];
-  removedLines: string[];
-  changed: boolean;
-}
-
-/**
- * Compare a generated file against what the spec would produce.
- * Returns the diff so users can see what was manually changed.
- */
-export async function adoptDiff(
-  filePath: string,
-  spec: InstructionFileSpec | SkillSpec | AgentSpec,
-  basePath: string,
-  dialect: HarnessDialect,
-): Promise<AdoptResult> {
-  const fullPath = resolve(basePath, filePath);
-  const currentContent = existsSync(fullPath)
-    ? readFileSync(fullPath, "utf-8")
-    : "";
-
-  const hashResult = verifyHash(currentContent);
-
-  // Compile the spec to get what it WOULD produce
-  let compiledContent: string | null = null;
-  if (spec._specType === "claude") {
-    const { markdown } = await compileInstructionFile(spec, {
-      basePath,
-      specFile: filePath,
-      dialect,
-    });
-    compiledContent = markdown;
-  } else if (spec._specType === "skill") {
-    const { markdown } = await compileSkill(spec, {
-      basePath,
-      specFile: filePath,
-    });
-    compiledContent = markdown;
-  } else if (spec._specType === "agent") {
-    const { markdown } = await compileAgent(spec, {
-      basePath,
-      specFile: filePath,
-      dialect,
-    });
-    compiledContent = markdown;
-  }
-
-  // Simple line-based diff
-  const currentLines = (
-    findIntegrityHeader(currentContent)?.withoutHeader ?? currentContent
-  ).split("\n");
-  const compiledLines = (() => {
-    const c = compiledContent ?? "";
-    return (findIntegrityHeader(c)?.withoutHeader ?? c).split("\n");
-  })();
-
-  const currentSet = new Set(currentLines);
-  const compiledSet = new Set(compiledLines);
-
-  const addedLines = currentLines.filter(
-    (l) => l.trim() && !compiledSet.has(l),
-  );
-  const removedLines = compiledLines.filter(
-    (l) => l.trim() && !currentSet.has(l),
-  );
-
-  return {
-    filePath,
-    hasHash: hashResult !== null,
-    valid: hashResult?.valid ?? false,
-    specFile: hashResult?.specFile ?? null,
-    currentContent,
-    compiledContent,
-    addedLines,
-    removedLines,
-    changed: addedLines.length > 0 || removedLines.length > 0,
-  };
 }

@@ -38,7 +38,6 @@ import {
   verifyHash,
   checkFileHash,
   estimateTokens,
-  adoptDiff,
 } from "./compile.js";
 
 import { generateTypes } from "./generate-types.js";
@@ -1339,88 +1338,6 @@ describe("linter verification disable options", () => {
 });
 
 // ---------------------------------------------------------------------------
-// adoptDiff() tests
-// ---------------------------------------------------------------------------
-
-describe("adoptDiff()", () => {
-  it("detects unchanged compiled file", async () => {
-    const spec = instructionFile({
-      rules: { test: guidance("Hello.") },
-    });
-    const tmpDir = join(process.cwd(), ".testbud-test-adopt-tmp");
-    mkdirSync(tmpDir, { recursive: true });
-    try {
-      const { markdown } = await compileInstructionFile(spec, {
-        basePath: tmpDir,
-        specFile: "CLAUDE.md.spec.ts",
-      });
-      writeFileSync(join(tmpDir, "CLAUDE.md"), markdown);
-
-      const result = await adoptDiff(
-        "CLAUDE.md",
-        spec,
-        tmpDir,
-        claudeCodeDialect,
-      );
-      assert.equal(result.hasHash, true);
-      assert.equal(result.valid, true);
-      assert.equal(result.changed, false);
-    } finally {
-      rmSync(tmpDir, { recursive: true, force: true });
-    }
-  });
-
-  it("detects manually edited file", async () => {
-    const spec = instructionFile({
-      rules: { test: guidance("Hello.") },
-    });
-    const tmpDir = join(process.cwd(), ".testbud-test-adopt-edit-tmp");
-    mkdirSync(tmpDir, { recursive: true });
-    try {
-      const { markdown } = await compileInstructionFile(spec, {
-        basePath: tmpDir,
-        specFile: "CLAUDE.md.spec.ts",
-      });
-      // Manually add a line
-      const tampered =
-        markdown + "\n### Hand-written rule\nSome extra content.\n";
-      writeFileSync(join(tmpDir, "CLAUDE.md"), tampered);
-
-      const result = await adoptDiff(
-        "CLAUDE.md",
-        spec,
-        tmpDir,
-        claudeCodeDialect,
-      );
-      assert.equal(result.hasHash, true);
-      assert.equal(result.valid, false);
-      assert.equal(result.changed, true);
-      assert.ok(result.addedLines.some((l) => l.includes("Hand-written rule")));
-    } finally {
-      rmSync(tmpDir, { recursive: true, force: true });
-    }
-  });
-
-  it("handles file without hash", async () => {
-    const spec = instructionFile({ rules: {} });
-    const tmpDir = join(process.cwd(), ".testbud-test-adopt-nohash-tmp");
-    mkdirSync(tmpDir, { recursive: true });
-    try {
-      writeFileSync(join(tmpDir, "CLAUDE.md"), "# Hand-written\n");
-      const result = await adoptDiff(
-        "CLAUDE.md",
-        spec,
-        tmpDir,
-        claudeCodeDialect,
-      );
-      assert.equal(result.hasHash, false);
-    } finally {
-      rmSync(tmpDir, { recursive: true, force: true });
-    }
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Type system features (#1, #5, #6, #7)
 // ---------------------------------------------------------------------------
 
@@ -1756,10 +1673,10 @@ describe("edge cases", () => {
 });
 
 // ---------------------------------------------------------------------------
-// End-to-end roundtrip: compile → hash → verify → adopt
+// End-to-end roundtrip: compile → hash → verify
 // ---------------------------------------------------------------------------
 
-describe("compile → hash → verify → adopt roundtrip", () => {
+describe("compile → hash → verify roundtrip", () => {
   it("full lifecycle works end-to-end", async () => {
     const spec = instructionFile({
       commands: { "npm test": "Run tests" },
@@ -1772,8 +1689,6 @@ describe("compile → hash → verify → adopt roundtrip", () => {
       },
     });
 
-    // Compile and adopt verify in the SAME project: the rendered marker
-    // depends on what verification found there (#351).
     const tmpDir = eslintProjectWithRules();
     writeFileSync(
       join(tmpDir, "package.json"),
@@ -1803,37 +1718,16 @@ describe("compile → hash → verify → adopt roundtrip", () => {
       assert.equal(hashResult.valid, true);
       assert.equal(hashResult.specFile, "CLAUDE.md.spec.ts");
 
-      // Step 4: Adopt shows no changes
-      const adoptResult = await adoptDiff(
-        "CLAUDE.md",
-        spec,
-        tmpDir,
-        claudeCodeDialect,
-      );
-      assert.equal(adoptResult.valid, true);
-      assert.equal(adoptResult.changed, false);
-
-      // Step 5: Manually edit the file
+      // Step 4: Manually edit the file
       const tampered = markdown.replace(
         "Be nice to contributors.",
         "Be VERY nice to contributors.",
       );
       writeFileSync(outPath, tampered);
 
-      // Step 6: Hash should now fail
+      // Step 5: Hash should now fail
       const hashResult2 = checkFileHash(outPath);
       assert.equal(hashResult2.valid, false);
-
-      // Step 7: Adopt detects the change
-      const adoptResult2 = await adoptDiff(
-        "CLAUDE.md",
-        spec,
-        tmpDir,
-        claudeCodeDialect,
-      );
-      assert.equal(adoptResult2.valid, false);
-      assert.equal(adoptResult2.changed, true);
-      assert.ok(adoptResult2.addedLines.some((l) => l.includes("VERY nice")));
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
