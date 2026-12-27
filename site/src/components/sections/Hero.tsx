@@ -96,7 +96,7 @@ function AuditLine({ line }: { line: string }): ReactNode {
 }
 
 const PROMPT_LABEL = {
-  idle: "Or copy a prompt for Claude Code or Codex",
+  idle: "Or copy a prompt for Claude Code",
   copied: "Copied. Paste it to your agent, in your repo.",
   failed: "Couldn't copy. The prompt is in the README.",
 } as const;
