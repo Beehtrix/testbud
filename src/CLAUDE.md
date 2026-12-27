@@ -1,4 +1,4 @@
-<!-- testbud:sha256:c2eb9e2f7043891b compiled from src/CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:345e661eb9f950b1 compiled from src/CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
