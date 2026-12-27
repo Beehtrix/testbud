@@ -10,8 +10,13 @@ import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import type { ConfigEnabledStatus } from "./linter-adapter.js";
-import { checkLinterRule } from "./linters.js";
+import type {
+  ConfigEnabledStatus,
+  LinterRegistry,
+  PluginRuleAnswer,
+} from "./linter-adapter.js";
+import { checkLinterRule } from "./linter-check.js";
+import { LINTER_REGISTRY } from "./linters.js";
 import {
   cleanupTmpDir,
   makeEslintProject,
@@ -19,16 +24,18 @@ import {
   REPO_ROOT,
 } from "./test-utils.js";
 
-type Options = NonNullable<Parameters<typeof checkLinterRule>[2]>;
+type Options = Omit<Parameters<typeof checkLinterRule>[2], "linterRegistry">;
 
 const check = (
   ref: string,
   dir: string,
   options: Options = {},
-): ReturnType<typeof checkLinterRule> => checkLinterRule(ref, dir, options);
+): ReturnType<typeof checkLinterRule> =>
+  checkLinterRule(ref, dir, { ...options, linterRegistry: LINTER_REGISTRY });
 
-/** The built module, for a check that needs a process of its own. */
-const CHECK_DIST = join(REPO_ROOT, "dist", "core", "linters.js");
+/** The built modules, for a check that needs a process of its own. */
+const dist = (...path: readonly string[]): string =>
+  pathToFileURL(join(REPO_ROOT, "dist", ...path)).href;
 
 const write = (path: string, text: string): void => {
   mkdirSync(dirname(path), { recursive: true });
@@ -275,13 +282,15 @@ describe("checkLinterRule: ESLint cannot be resolved", () => {
   function checkAlone(ref: string, options: Options): unknown {
     const script = `
       const { checkLinterRule } = await import(process.argv[1]);
-      const [ref, dir, options] = JSON.parse(process.argv[2]);
-      console.log(JSON.stringify(checkLinterRule(ref, dir, options)));`;
+      const { LINTER_REGISTRY: linterRegistry } = await import(process.argv[2]);
+      const [ref, dir, options] = JSON.parse(process.argv[3]);
+      console.log(JSON.stringify(checkLinterRule(ref, dir, { ...options, linterRegistry })));`;
     const args = [
       "--input-type=module",
       "-e",
       script,
-      pathToFileURL(CHECK_DIST).href,
+      dist("core", "linter-check.js"),
+      dist("core", "linters.js"),
       JSON.stringify([ref, dir, options]),
     ];
     const out = execFileSync(process.execPath, args, {
@@ -304,6 +313,58 @@ describe("checkLinterRule: ESLint cannot be resolved", () => {
     );
     expect(checkAlone("eslint/no-console", {})).toEqual(
       resultOf("eslint/no-console", { error: 'Unknown linter: "eslint"' }),
+    );
+  });
+});
+
+describe("checkLinterRule: two linters with plugins", () => {
+  const { adapters } = LINTER_REGISTRY;
+  /** A registry where these two linters, and no other, know the namespace. */
+  const registry = (
+    first: PluginRuleAnswer,
+    second: PluginRuleAnswer,
+  ): LinterRegistry => ({
+    ...LINTER_REGISTRY,
+    adapters: {
+      ...adapters,
+      eslint: { ...adapters.eslint, pluginRule: () => first },
+      stylelint: {
+        ...adapters.stylelint,
+        pluginRule: () => second,
+        configEnabled: () => "disabled",
+      },
+    },
+  });
+  const has = { exists: true, where: "" };
+  const lacks = (where: string): PluginRuleAnswer => ({ exists: false, where });
+
+  // Guards: one linter's "not in my plugin" never hides that the other has it.
+  it("takes the rule from the linter that has it, and its state too", () => {
+    const linterRegistry = registry(lacks(" (first)"), has);
+    expect(checkLinterRule("kb/x", REPO_ROOT, { linterRegistry })).toEqual({
+      exists: true,
+      enabled: "disabled",
+      ...parts("kb/x"),
+    });
+  });
+
+  it("reports the first refusal when none has it", () => {
+    const linterRegistry = registry(lacks(" (first)"), lacks(" (second)"));
+    const { error } = checkLinterRule("kb/x", REPO_ROOT, { linterRegistry });
+    expect(error).toBe('Rule "x" not found in kb (first)');
+  });
+});
+
+describe("checkLinterRule: an options object with more keys than it asks for", () => {
+  it("never lets one replace what the reference says", () => {
+    const wide = {
+      linterRegistry: LINTER_REGISTRY,
+      linterName: "eslint",
+      ruleName: "no-console",
+      basePath: "/nowhere",
+    };
+    expect(checkLinterRule("nope/x", REPO_ROOT, wide)).toEqual(
+      resultOf("nope/x", { error: 'Unknown linter: "nope"' }),
     );
   });
 });

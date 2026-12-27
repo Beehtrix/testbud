@@ -3264,6 +3264,11 @@
       "count": 1
     }
   },
+  "src/core/linter-check.ts": {
+    "local/no-rule-ids": {
+      "count": 1
+    }
+  },
   "src/core/linter-contract.test.ts": {
     "sonarjs/no-alphabetical-sort": {
       "count": 4
@@ -3296,23 +3301,17 @@
     "boundaries/dependencies": {
       "count": 3
     },
-    "complexity": {
-      "count": 1
-    },
     "functional/immutable-data": {
-      "count": 28
+      "count": 26
     },
     "functional/no-let": {
       "count": 20
     },
     "functional/no-loop-statements": {
-      "count": 31
+      "count": 29
     },
     "functional/prefer-immutable-types": {
-      "count": 76
-    },
-    "local/no-rule-ids": {
-      "count": 1
+      "count": 59
     },
     "max-depth": {
       "count": 4
@@ -3321,10 +3320,10 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 10
+      "count": 8
     },
     "max-params": {
-      "count": 4
+      "count": 2
     },
     "max-statements": {
       "count": 13
@@ -3349,9 +3348,6 @@
     },
     "sonarjs/no-nested-conditional": {
       "count": 2
-    },
-    "sonarjs/no-nested-template-literals": {
-      "count": 1
     },
     "sonarjs/no-os-command-from-path": {
       "count": 16
@@ -3774,9 +3770,6 @@
     "@typescript-eslint/consistent-type-assertions": {
       "count": 2
     },
-    "max-lines-per-function": {
-      "count": 1
-    },
     "sonarjs/no-skipped-tests": {
       "count": 2
     }
@@ -3795,7 +3788,7 @@
       "count": 5
     },
     "functional/prefer-immutable-types": {
-      "count": 13
+      "count": 7
     },
     "max-lines-per-function": {
       "count": 2

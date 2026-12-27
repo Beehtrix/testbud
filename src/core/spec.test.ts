@@ -17,6 +17,11 @@ import {
   experimental_skill,
   experimental_agent,
 } from "./spec.js";
+import {
+  compileInstructionFile,
+  generateTypes,
+  checkLinterRule,
+} from "../linters/with-linters.test-support.js";
 const { result } = experimental_agent;
 import type {
   SpecPath,
@@ -31,7 +36,6 @@ import type {
 } from "./spec.js";
 
 import {
-  compileInstructionFile,
   compileSkill,
   computeHash,
   addHash,
@@ -40,8 +44,6 @@ import {
   estimateTokens,
 } from "./compile.js";
 
-import { generateTypes } from "./generate-types.js";
-import { checkLinterRule } from "./linters.js";
 import { claudeCodeDialect } from "../adapters/claude-code/dialect.js";
 import { codexDialect } from "../adapters/codex/dialect.js";
 

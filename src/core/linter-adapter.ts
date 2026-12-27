@@ -6,7 +6,7 @@
  * with nothing enforcing completeness — so adding one meant editing ~7 sites in
  * lockstep, and a missed site failed silently. This port makes a linter ONE
  * cohesive, type-enforced unit: the concrete `LINTERS` registry (in
- * `linters.ts`) is a `Record<BuiltinLinter, LinterAdapter>`, so a missing linter
+ * `linters.ts`) is a {@link BuiltinLinters}, so a missing linter
  * or capability is a tsc error, and `linter-contract.test.ts` covers the
  * docs/prose parity a type can't see. Mirrors the `HarnessAdapter`/rule-set
  * patterns already used in the repo. See `research/linter-adapter-architecture.md`.
@@ -97,14 +97,23 @@ type FindPolicy = (
  */
 export type LinterCapabilities = ExistenceCheck & {
   /** Has a real config-enabled read (`configEnabled` present). */
-  configCheck: boolean;
+  readonly configCheck: boolean;
   /** Can enumerate its rules for did-you-mean suggestions (`enumerateRules`). */
-  catalogEnumeration: boolean;
+  readonly catalogEnumeration: boolean;
   /** A found rule/policy counts as enabled with no separate config (cedar). */
-  alwaysEnabled: boolean;
+  readonly alwaysEnabled: boolean;
   /** Emits an `<Linter>Rule` .d.ts union via `discoverEnabled`. */
-  generateTypes: boolean;
+  readonly generateTypes: boolean;
 };
+
+/** What checking one linter rule reference established. */
+export interface LinterCheckResult {
+  readonly exists: boolean;
+  readonly enabled: ConfigEnabledStatus;
+  readonly linter: string;
+  readonly rule: string;
+  readonly error?: string;
+}
 
 /** A rule named by a plugin's namespace, not by a linter: `@scope/rule`. */
 export interface PluginRuleQuery {
@@ -127,8 +136,8 @@ export interface PluginRuleAnswer {
  */
 export interface LinterAdapter {
   /** Matches the `LINTERS` key it is registered under (checked by conformance). */
-  name: BuiltinLinter;
-  capabilities: LinterCapabilities;
+  readonly name: BuiltinLinter;
+  readonly capabilities: LinterCapabilities;
   /**
    * Verify a rule exists. A `cli` linter THROWS (with a user-facing message)
    * when the rule is unknown and otherwise returns `true`; node-api/filesystem
@@ -155,4 +164,17 @@ export interface LinterAdapter {
    * plugins may be referenced without its own name. null: no such plugin.
    */
   pluginRule?(query: Readonly<PluginRuleQuery>): PluginRuleAnswer | null;
+}
+
+/**
+ * Every built-in linter. Complete by type: with one missing, each of its
+ * references would read as "Unknown linter".
+ */
+export type BuiltinLinters = Readonly<Record<BuiltinLinter, LinterAdapter>>;
+
+/** What core is handed about linters; only a composition root picks it. */
+export interface LinterRegistry {
+  readonly adapters: BuiltinLinters;
+  /** Is there a file for `rule` in `dir`, the `rulesDir` of any other tool? */
+  ruleFileExists(rule: string, dir: string, basePath: string): boolean;
 }

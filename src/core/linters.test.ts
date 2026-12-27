@@ -26,7 +26,6 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
-  checkLinterRule,
   clearLinterCaches,
   parseDetektRuleKeys,
   parseDetektConfig,
@@ -37,7 +36,10 @@ import {
   golangciEnabledStatusFromOutput,
   parseGolangciEnabledLinters,
 } from "./linters.js";
-import { generateTypes } from "./generate-types.js";
+import {
+  checkLinterRule,
+  generateTypes,
+} from "../linters/with-linters.test-support.js";
 import { makeEslintProject, cleanupTmpDir, REPO_ROOT } from "./test-utils.js";
 import type { LinterRule } from "./spec.js";
 

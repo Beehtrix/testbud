@@ -41,7 +41,8 @@ import type {
 } from "./spec.js";
 import { linkFrom, targetBeside } from "./frame.js";
 
-import { checkLinterRule, extractLinterName } from "./linters.js";
+import { checkLinterRule } from "./linter-check.js";
+import { extractLinterName } from "./linter-ref.js";
 import { CLAIMED_MARKER, ENFORCED_MARKER } from "./enforce-marker.js";
 import { enforceGate } from "./enforce-gate.js";
 import {
@@ -63,7 +64,7 @@ import {
   type SkillFenceContext,
   type SkillFencePlan,
 } from "./skill-fence.js";
-import type { LinterCheckResult } from "./linters.js";
+import type { LinterCheckResult, LinterRegistry } from "./linter-adapter.js";
 import type { HarnessDialect } from "./dialect.js";
 import { MOVE_OUT_OF_ALWAYS_LOADED } from "./instruction-remedies.js";
 import {
@@ -729,6 +730,8 @@ export interface CompileInstructionFileOptions {
   maxTokens?: number;
   /** Maximum lines per prose section. Forces splitting into named sections. */
   maxSectionLines?: number;
+  /** The linters that verify `enforce()` references, handed in by the root. */
+  readonly linterRegistry: LinterRegistry;
   /** Skip config-enabled checks, only verify rule exists in catalog. */
   catalogOnly?: boolean;
   /** Custom linter configs (rulesDir). */
@@ -1176,7 +1179,7 @@ function validateRuleDetails(
 /** The compile options that decide how an `enforce()` reference is verified. */
 type LinterVerifyOptions = Pick<
   CompileInstructionFileOptions,
-  "verifyLinters" | "linterModes" | "catalogOnly" | "linters"
+  "linterRegistry" | "verifyLinters" | "linterModes" | "catalogOnly" | "linters"
 >;
 
 interface RulesSectionResult {
@@ -1221,6 +1224,7 @@ function verifyEnforce(
   const catalogOnly =
     options.catalogOnly === true || linterMode === "catalog-only";
   const result = checkLinterRule(rule.linterRule, basePath, {
+    linterRegistry: options.linterRegistry,
     catalogOnly,
     linters: options.linters,
   });
@@ -1805,8 +1809,16 @@ const NO_DIALECT: Readonly<CompileError> = {
     "A fenced skill needs the harness dialect to check its companion's tools.",
 };
 
+/** The companion's error, naming the file it is about. */
+const fromFenceAgent =
+  (path: string) =>
+  (error: Readonly<CompileError>): Readonly<CompileError> => ({
+    ...error,
+    message: `fence agent ${path}: ${error.message}`,
+  });
+
 async function compileCompanion(
-  plan: Extract<SkillFencePlan, { kind: "fenced" }>,
+  plan: Extract<SkillFencePlan<CompileFence>, { kind: "fenced" }>,
   options: SkillCompileOptions,
   specFile: string,
 ): Promise<FenceOutcome> {
@@ -1814,13 +1826,15 @@ async function compileCompanion(
   if (dialect === undefined) {
     return { spec: plan.spec, errors: [NO_DIALECT], companion: null };
   }
-  const r = await compileAgent(plan.companion, { basePath, specFile, dialect });
+  const r = await compileAgent(plan.companion, {
+    basePath,
+    specFile,
+    dialect,
+    linterRegistry: plan.context.linterRegistry,
+  });
   return {
     spec: plan.spec,
-    errors: r.errors.map((e) => ({
-      ...e,
-      message: `fence agent ${plan.companionPath}: ${e.message}`,
-    })),
+    errors: r.errors.map(fromFenceAgent(plan.companionPath)),
     companion: {
       path: plan.companionPath,
       markdown: r.markdown,
@@ -1828,6 +1842,10 @@ async function compileCompanion(
     },
   };
 }
+
+/** What a fence needs: its context, and the linters its companion's rules name. */
+type CompileFence = SkillFenceContext &
+  Pick<LinterVerifyOptions, "linterRegistry">;
 
 /** What {@link compileSkill} takes besides the spec. */
 type SkillCompileOptions = Readonly<{
@@ -1842,7 +1860,7 @@ type SkillCompileOptions = Readonly<{
    * readers of the file, agents on disk). Omitted, a skill that declares
    * `access` is refused, never compiled without its fence.
    */
-  fence?: SkillFenceContext;
+  fence?: CompileFence;
   /**
    * The spec compiles to a file the resolved harness reads, so it must declare
    * `purity` ({@link purityContractErrors}). Off for a library caller.

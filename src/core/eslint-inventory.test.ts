@@ -20,8 +20,11 @@ import {
   withNestedConfigs,
   type EslintInventory,
 } from "./eslint-inventory.js";
-import { checkLinterRule, eslintInventory } from "./linters.js";
-import { generateTypes } from "./generate-types.js";
+import {
+  checkLinterRule,
+  generateTypes,
+} from "../linters/with-linters.test-support.js";
+import { eslintInventory } from "./linters.js";
 import { enumerateEslintCatalog } from "./rule-catalog.js";
 import { makeEslintProject, makeTmpDir, cleanupTmpDir } from "./test-utils.js";
 
