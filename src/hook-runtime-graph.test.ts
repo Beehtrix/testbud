@@ -425,7 +425,7 @@ export default experimental_defineReact({
     // `adapters/claude-code/plugin-folders.js`, which says which root folders
     // Claude Code loads; it imports only its two neighbours, already on the path,
     // and `node:path`. It costs 0.6 ms of a 53 ms run. No hook needs it: it is
-    // here because `experimental_sources` hangs off the layout.
+    // here because `experimental_load` hangs off the layout.
     // TODO(#725): moving it to the adapter takes three modules off this path.
     // 105 still fails before the 107-module eager tree.
     expect(

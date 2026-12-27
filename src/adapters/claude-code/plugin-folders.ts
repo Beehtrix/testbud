@@ -15,21 +15,31 @@
 import { posix } from "node:path";
 
 import type {
-  DiscoverInput,
-  FoundSurface,
   Load,
+  LoadAnswer,
+  LoadInput,
   RepositoryInput,
-  SurfaceSources,
+  SessionLoad,
 } from "../../entries/harness/kit.js";
-import { hasManifest, listedByMarketplaces } from "./skill-paths.js";
-import { claudeCodeSkillDepth } from "./skill-depth.js";
+import { claudeCodeSkillDepth, type Split } from "./skill-depth.js";
+import {
+  hasManifest,
+  listedByManifest,
+  listedByMarketplaces,
+} from "./skill-paths.js";
 
-type Kind = keyof SurfaceSources;
+/** The kinds that are an entry each, with where the layout and a session hold them. */
+const SURFACES = [
+  { kind: "skill", field: "skills" },
+  { kind: "agent", field: "agents" },
+  { kind: "command", field: "commands" },
+] as const;
+type Surface = (typeof SURFACES)[number];
 
-/** The folders of one kind, a plugin's and the project's own. */
+/** The folders of one kind, a plugin's or the project's own. */
 const dirsOf = (
-  { layout }: DiscoverInput,
-  kind: Kind,
+  { layout }: LoadInput,
+  { kind }: Surface,
   scope: "project" | "plugin",
 ): readonly string[] =>
   (layout.surfaces[kind] ?? [])
@@ -50,19 +60,17 @@ const isPlugin = (
   plugins.includes(".") ||
   input.pluginBy !== undefined;
 
-/** Whether `path` is in a folder the repository's owner named a root for. */
-const isDeclared = (input: DiscoverInput, kind: Kind, path: string): boolean =>
-  input.roots.some((root) =>
-    (input.layout.surfaces[kind] ?? [])
-      .map(({ dir }) => posix.join(root, dir))
-      .some(isUnder(path)),
-  );
+/** A file, and the plugin folder it is in. */
+interface Placed {
+  readonly path: string;
+  readonly dir: string;
+}
 
-/** Whether `path` is in a plugin of its own below `dir`: listed, or with a manifest. */
+/** Whether it is in a plugin of its own below `dir`: listed, or with a manifest. */
 const isInPluginOf = (
-  input: DiscoverInput,
+  input: LoadInput,
   plugins: readonly string[],
-  { path, dir }: { readonly path: string; readonly dir: string },
+  { path, dir }: Placed,
 ): boolean =>
   plugins.some(isUnder(path)) ||
   posix
@@ -72,78 +80,149 @@ const isInPluginOf = (
     .some((folder) => hasManifest(input, folder));
 
 /**
- * Whether `path` is a file of the project's own folder under its other name: a
- * link the lister followed and counted once. A copy is listed at both paths, so
- * the project's own path is among the listed ones and this one is just a copy.
+ * Whether it is a file of the project's own folder under its other name: a link
+ * the lister followed and counted once. A copy is listed at both paths, so the
+ * project's own path is among the listed ones and this one is just a copy.
  */
 const isProjectFile = (
-  input: DiscoverInput,
-  kind: Kind,
-  { path, dir }: { readonly path: string; readonly dir: string },
+  input: LoadInput,
+  surface: Surface,
+  { path, dir }: Placed,
 ): boolean =>
-  dirsOf(input, kind, "project")
+  dirsOf(input, surface, "project")
     .map((own) => posix.join(own, posix.relative(dir, path)))
     .some(
       (own) =>
-        !input.listed.some((f) => f.entry.path === own) &&
+        !input.listed.project[surface.field].some((e) => e.path === own) &&
         input.repo.read(own) !== null,
     );
 
 const whyLeft = (what: string, { layout }: RepositoryInput): string =>
   `Claude Code reads ${what} only in a plugin, and this repository is none: add ${layout.manifests.map((m) => m.path).join(" or ")}, or set "roots": ["."] for ${layout.name} in .testbudrc.json to have it read anyway`;
 
-/** `found` with the files of a folder nothing loads marked so. */
-function leaveOrdinaryFolders(
-  kind: Kind,
-  found: readonly FoundSurface[],
-  input: DiscoverInput,
-): readonly FoundSurface[] {
+/** The plugin folder `path` is in, when that folder alone makes it load. */
+function pluginFolderOf(
+  path: string,
+  surface: Surface,
+  input: LoadInput,
+): string | undefined {
   const { plugins } = listedByMarketplaces(input);
-  if (isPlugin(input, plugins)) return found;
-  const dirs = dirsOf(input, kind, "plugin");
-  return found.map((f): FoundSurface => {
-    const { path } = f.entry;
-    const dir = dirs.find(isUnder(path));
-    if (f.kind === "not-loaded" || dir === undefined) return f;
-    const at = { path, dir };
-    return isDeclared(input, kind, path) ||
-      isInPluginOf(input, plugins, at) ||
-      isProjectFile(input, kind, at)
-      ? f
-      : { kind: "not-loaded", entry: f.entry, why: whyLeft(`${dir}/`, input) };
-  });
+  return dirsOf(input, surface, "plugin")
+    .filter(isUnder(path))
+    .slice(0, 1)
+    .find(
+      (dir) =>
+        !isInPluginOf(input, plugins, { path, dir }) &&
+        !isProjectFile(input, surface, { path, dir }),
+    );
 }
 
-/** What Claude Code loads of each kind, for `experimental_sources`. */
-export const claudeCodeSources: SurfaceSources = {
-  skill: {
-    discover: (input) =>
-      leaveOrdinaryFolders("skill", claudeCodeSkillDepth(input), input),
-  },
-  agent: {
-    discover: (input) => leaveOrdinaryFolders("agent", input.listed, input),
-  },
-  command: {
-    discover: (input) => leaveOrdinaryFolders("command", input.listed, input),
-  },
-};
+/**
+ * `split` in a repository that is no plugin: what only a plugin's folder has
+ * loads for nobody.
+ */
+function inNoPlugin(split: Split, surface: Surface, input: LoadInput): Split {
+  const isProjects = new Set(split.project.map((e) => e.path));
+  const judged = split.plugin.map((entry) => ({
+    entry,
+    dir: isProjects.has(entry.path)
+      ? undefined
+      : pluginFolderOf(entry.path, surface, input),
+  }));
+  const left = judged.flatMap(({ entry, dir }) =>
+    dir === undefined
+      ? []
+      : [
+          {
+            surface: surface.kind,
+            entry,
+            why: whyLeft(`${dir}/`, input),
+          },
+        ],
+  );
+  return {
+    project: split.project,
+    plugin: judged.filter((j) => j.dir === undefined).map((j) => j.entry),
+    notLoaded: [...split.notLoaded, ...left],
+  };
+}
+
+/** `split` in a plugin: what its manifest lists out of the project's folder is the plugin's too. */
+function inPlugin(split: Split, { kind }: Surface, input: LoadInput): Split {
+  const listed = listedByManifest(input, "", kind);
+  const shared = split.project.filter(({ path }) =>
+    listed.some((dir) => dir === path || isUnder(path)(dir)),
+  );
+  return { ...split, plugin: [...split.plugin, ...shared] };
+}
+
+/** One kind, as Claude Code loads it. */
+function splitOf(surface: Surface, input: LoadInput): Split {
+  const { project, plugin, notLoaded } = input.listed;
+  const listed: Split = {
+    project: project[surface.field],
+    plugin: plugin?.[surface.field] ?? [],
+    notLoaded: notLoaded.filter((n) => n.surface === surface.kind),
+  };
+  const reached =
+    surface.kind === "skill" ? claudeCodeSkillDepth(listed, input) : listed;
+  return isPlugin(input, listedByMarketplaces(input).plugins)
+    ? inPlugin(reached, surface, input)
+    : inNoPlugin(reached, surface, input);
+}
+
+const NONE: SessionLoad = { hooks: [], skills: [], agents: [], commands: [] };
+
+/** The skills, agents and commands asked about, in both sessions. */
+function surfacesIn(input: LoadInput): LoadAnswer {
+  const splits = SURFACES.filter(({ kind }) => input.kinds.includes(kind)).map(
+    (surface) => ({ field: surface.field, split: splitOf(surface, input) }),
+  );
+  const session = (of: "project" | "plugin"): SessionLoad => ({
+    ...NONE,
+    ...Object.fromEntries(splits.map(({ field, split }) => [field, split[of]])),
+  });
+  return {
+    project: session("project"),
+    plugin: session("plugin"),
+    notLoaded: splits.flatMap(({ split }) => split.notLoaded),
+  };
+}
 
 /**
- * Which hooks Claude Code runs, for `experimental_load`. A plugin's are the
- * manifest's own, every file it names and `hooks/hooks.json`, all together; a
- * session in the repository runs the settings' alone (2.1.358, held by
- * `./hook-loading.binary.test.ts`).
+ * The hooks. A plugin's are the manifest's own, every file it names and
+ * `hooks/hooks.json`, all together; a session in the repository runs the
+ * settings' alone (2.1.358, held by `./hook-loading.binary.test.ts`).
  */
-export const claudeCodeLoad: Load = ({ listed, ...input }) => {
+function hooksIn(input: LoadInput): LoadAnswer {
+  const { plugin, project, notLoaded } = input.listed;
   const isRead =
     isPlugin(input, listedByMarketplaces(input).plugins) ||
     input.roots.includes(".");
-  const { plugin, project, notLoaded } = listed;
-  if (isRead || plugin === undefined) return listed;
+  if (isRead || plugin === undefined) return input.listed;
   const left = plugin.hooks.map(({ file }) => ({
     surface: "hook" as const,
     entry: { path: file },
     why: whyLeft(file, input),
   }));
   return { project, notLoaded: [...notLoaded, ...left] };
+}
+
+/** What Claude Code loads in a repository, for `experimental_load`. */
+export const claudeCodeLoad: Load = (input) => {
+  const surfaces = surfacesIn(input);
+  const hooks: LoadAnswer = input.kinds.includes("hook")
+    ? hooksIn(input)
+    : { project: NONE, notLoaded: [] };
+  const plugin = {
+    ...(surfaces.plugin ?? NONE),
+    hooks: hooks.plugin?.hooks ?? [],
+  };
+  return {
+    project: { ...surfaces.project, hooks: hooks.project.hooks },
+    ...(Object.values(plugin).some((held) => held.length > 0)
+      ? { plugin }
+      : {}),
+    notLoaded: [...hooks.notLoaded, ...surfaces.notLoaded],
+  };
 };

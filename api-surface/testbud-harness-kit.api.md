@@ -823,8 +823,12 @@ export interface LoadedInstruction {
 
 // @beta
 export interface LoadInput extends RepositoryInput {
+    readonly kinds: readonly LoadKind[];
     readonly listed: LoadAnswer;
 }
+
+// @beta
+export type LoadKind = keyof SurfaceRecords | "hook";
 
 // @public
 export interface LspServerSources {
@@ -999,7 +1003,7 @@ export interface NotLoadedFile {
     // (undocumented)
     readonly entry: SurfaceEntry;
     // (undocumented)
-    readonly surface: "hook";
+    readonly surface: LoadKind;
     readonly why: string;
 }
 
@@ -1454,7 +1458,13 @@ export interface ServedModel {
 
 // @beta
 export interface SessionLoad {
+    // (undocumented)
+    readonly agents: readonly SurfaceEntry[];
+    // (undocumented)
+    readonly commands: readonly SurfaceEntry[];
     readonly hooks: readonly HookConfig[];
+    // (undocumented)
+    readonly skills: readonly SurfaceEntry[];
 }
 
 // @public
