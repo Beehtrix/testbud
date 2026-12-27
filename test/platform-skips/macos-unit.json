@@ -144,25 +144,25 @@
     "reason": "needs a Docker daemon, which macOS hosted runners do not have; see #801"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior detekt absent from PATH \u2192 honest CLI-not-found error",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior golangci-lint absent from PATH \u2192 honest CLI-not-found error",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior ktlint absent from PATH \u2192 honest CLI-not-found error (not a false positive)",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
   },
   {
-    "file": "src/core/linters.test.ts",
+    "file": "src/linters/registry.io.test.ts",
     "name": "missing-binary behavior checkstyle absent from PATH \u2192 honest CLI-not-found error",
     "kind": "impossible",
     "reason": "tests a linter that is absent from PATH, so it skips wherever the linter is installed; macOS installs all four, as Linux CI does"
