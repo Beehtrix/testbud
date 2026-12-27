@@ -85,7 +85,7 @@ Changed on 2026-12-27 for [#1554](https://github.com/zernie/testbud/issues/1554)
 | 2026-12-18 to 2026-12-26 |       0 min |       10 min |
 | 2026-12-27               |      33 min |       98 min |
 
-Sixteen Dependabot security pull requests arrived within minutes and filled the account's macOS slots. Security updates now come as one pull request, a pull request with only prose or site files starts no macOS job, and the two macOS sandbox rows run only when the sandbox itself changes. The new filter output adds no job. The wait after this change is not measured yet.
+Sixteen Dependabot security pull requests arrived within minutes and filled the account's macOS slots. Security updates now come as one pull request, a pull request with only prose or site files starts no macOS job (unless the prose is a page whose commands those jobs run), and the two macOS sandbox rows run only when the sandbox itself changes. The new filter output adds no job. The wait after this change is not measured yet.
 
 Added on 2026-12-26: `src/loading-oracle.binary.test.ts`, which starts the real agents five times and takes 2.3 to 3.1 s on a dev container (Linux). It runs in the Linux and macOS unit shards on the pinned versions, and in `loading-nightly`, one Linux job on the schedule only, on the newest ones. That job is not measured in CI yet. No push waits for it.
 

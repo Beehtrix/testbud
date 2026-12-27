@@ -301,8 +301,10 @@ describe("platform.yml runs the sandbox rows a pull request can break", () => {
 describe("platform.yml starts a macOS job only where it can prove something (#1554)", () => {
   const step = filterStep(PLATFORM, "platform-changes");
   const flags = filters(step);
-  const says = (flag: "mac" | "confine", files: readonly string[]): boolean =>
+  const says = (flag: string, files: readonly string[]): boolean =>
     files.some((f) => fileMatches(f, flags[flag] ?? []));
+  const runsMac = (files: readonly string[]): boolean =>
+    says("mac", files) || says("mac-docs", files);
 
   it.each([
     [["src/cli.ts"]],
@@ -311,17 +313,21 @@ describe("platform.yml starts a macOS job only where it can prove something (#15
     [["hooks/pre-edit.sh"]],
     [[".github/workflows/platform.yml"]],
     [["a-new-directory/anything.sh"]],
-    [["README.md", "src/cli.ts"]],
+    [["docs/safety.md", "src/cli.ts"]],
+    // Guards: a macOS job runs the commands these pages print.
+    [["README.md"]],
+    [["docs/for-agents.md"]],
+    [["docs/guides/is-testbud-safe.md"]],
   ])("runs the required macOS jobs for %j", (files) => {
-    expect(says("mac", files)).toBe(true);
+    expect(runsMac(files)).toBe(true);
   });
 
   it.each([
-    [["README.md", "docs/safety.md"]],
+    [["CHANGELOG.md", "docs/safety.md"]],
     [["CLAUDE.md", "CLAUDE.md.spec.ts"]],
     [["site/src/App.tsx", "site/package.json"]],
   ])("starts none of them for %j", (files) => {
-    expect(says("mac", files)).toBe(false);
+    expect(runsMac(files)).toBe(false);
   });
 
   it.each([
@@ -335,7 +341,9 @@ describe("platform.yml starts a macOS job only where it can prove something (#15
     const job = jobOf(PLATFORM, name);
     expect([job.needs].flat()).toContain("platform-changes");
     expect(job.if).toContain("!cancelled()");
-    expect(job.if).toContain("outputs.mac != 'false'");
+    expect(job.if).toContain(
+      "(needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false')",
+    );
   });
 
   it("runs the macOS sandbox rows for the sandbox, not for all of src/", () => {
