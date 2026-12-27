@@ -2,7 +2,7 @@
  * Which matcher strings does the harness actually honour as "every tool"?
  *
  * This is a claim about somebody else's product, and we had it wrong. `**` sat
- * in `MATCH_ALL` (core/hook-matcher.ts) with no measurement behind it, while the
+ * in `MATCH_ALL` (core/matcher-reach.ts) with no measurement behind it, while the
  * measured semantics table at the top of that same file never mentioned it — an
  * assumption load-bearing enough that a guard registered under `**` would be
  * reported as having ALLOWED the whole disaster battery.
@@ -40,7 +40,7 @@ import { expect, test } from "vitest";
 
 import { scriptModel } from "./harness-test.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
-import { hookMatcherReach } from "./core/hook-matcher.js";
+import { hookMatcherReach } from "./core/matcher-reach.js";
 import { unmatchableFinding } from "./core/unmatchable-matcher.js";
 import { harnessOn, suite } from "./testing/harnesses.test-support.js";
 import { runHarnessTest } from "./entries/index.js";
@@ -205,7 +205,7 @@ const matchAll =
       // THE CLAIM. `**` is not honoured as a match-all.
       expect(
         fired,
-        "`**` must NOT be honoured as a match-all — if this fires, MATCH_ALL in core/hook-matcher.ts needs it back",
+        "`**` must NOT be honoured as a match-all — if this fires, MATCH_ALL in core/matcher-reach.ts needs it back",
       ).not.toContain("glob");
     }, 150_000);
   };

@@ -111,7 +111,7 @@ import {
 // Re-exported because `PluginGuardReport.unmeasurable` is typed with it: a
 // consumer folding that list must be able to NAME what is in it.
 export type { NonCommandHookAction } from "./core/hook-normalize.js";
-import { hookMatcherReach } from "./core/hook-matcher.js";
+import { hookMatcherReach } from "./core/matcher-reach.js";
 import { shellVarReads } from "./core/shell-vars.js";
 import { commandFileRefs } from "./core/command-files.js";
 import { claudeCodeAdapter } from "./adapters/claude-code/adapter.js";

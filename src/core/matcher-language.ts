@@ -19,6 +19,7 @@
  *
  * Pure. The facts about one harness come from its dialect ({@link HookToolNames}).
  */
+// eslint-disable-next-line local/no-linter-names -- the npm scope of a regex parser, not a linter testbud asks
 import { RegExpParser, type AST } from "@eslint-community/regexpp";
 import * as Option from "effect/Option";
 import type { HookMatcherForm, HookToolNames } from "./matcher-facts.js";

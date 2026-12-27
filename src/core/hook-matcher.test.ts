@@ -10,11 +10,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import {
-  hookMatcherIssues,
-  hookMatcherReach,
-  type HookMatcherEntry,
-} from "./hook-matcher.js";
+import { hookMatcherIssues, type HookMatcherEntry } from "./hook-matcher.js";
 import { claudeCodeDialect as d } from "../adapters/claude-code/dialect.js";
 import { joinedMcpNames, type McpToolNames } from "./mcp-names.js";
 import { sharedSuite, suite } from "../testing/harnesses.test-support.js";
@@ -393,40 +389,7 @@ test("two different typos each produce their own finding (no cross-dedup)", () =
   assert.deepEqual(matchers, ["bash", "read"]);
 });
 
-// ---------------------------------------------------------------------------
-// hookMatcherReach — the same measured semantics asked as "would the harness
-// spawn this hook?", plus the answers a boolean could not carry. What each real
-// program does with a matcher is the table in src/hook-matcher-delivery.test.ts.
-// ---------------------------------------------------------------------------
-
-test("hookMatcherReach: a literal matcher is compared by equality", () => {
-  assert.equal(hookMatcherReach("Bash", "Bash", d), "selects");
-  assert.equal(hookMatcherReach("Edit", "Bash", d), "misses");
-  // `rit` is a substring of `Write` and still does not fire — the measured rule.
-  assert.equal(hookMatcherReach("rit", "Write", d), "misses");
-});
-
-test("hookMatcherReach: a metacharacter matcher is an unanchored regex", () => {
-  assert.equal(hookMatcherReach("Edit|Write", "Write", d), "selects");
-  assert.equal(hookMatcherReach("Edit|Write", "Bash", d), "misses");
-  assert.equal(hookMatcherReach("Ba.h", "Bash", d), "selects");
-});
-
-test("hookMatcherReach: no matcher and a match-all select everything", () => {
-  assert.equal(hookMatcherReach(null, "Bash", d), "selects");
-  // MEASURED against claude 2.1.263, marker file as the oracle. `**` is
-  // deliberately absent — see the next test.
-  for (const all of ["", "*", ".*"])
-    assert.equal(hookMatcherReach(all, "Bash", d), "selects");
-});
-
-test("hookMatcherReach: `**` is NOT a match-all — the harness ignores it", () => {
-  // 🔴 It sat in MATCH_ALL on no evidence, and that direction MANUFACTURES AN
-  // ACCUSATION: a guard registered under `**` came back "measured, allows 0/7"
-  // — reported as letting seven disasters through — when claude 2.1.263 never
-  // spawns it at all (3 runs of 3, with `.*` as the in-run control). Pinned
-  // against the real binary in src/hook-matcher-delivery.test.ts.
-  assert.equal(hookMatcherReach("**", "Bash", d), "uncompilable");
+test("`**` is not a match-all, so lint reports it", () => {
   // …and the lint rule says the same thing about it, from the same set.
   const [finding] = hookMatcherIssues(
     [{ path: "hooks.json", event: "PreToolUse", matcher: "**" }],
@@ -435,20 +398,6 @@ test("hookMatcherReach: `**` is NOT a match-all — the harness ignores it", () 
   );
   assert.equal(finding?.kind, "invalid-regex");
   assert.match(finding?.message ?? "", /never fires/);
-});
-
-test("hookMatcherReach: an UNCOMPILABLE matcher is its own answer, not a select", () => {
-  // The one a boolean got wrong. `Bash(` is what `invalid-regex` already reports
-  // as "the harness can't compile it, so the hook never fires" — so answering
-  // "selects" here manufactures a run the harness never performs.
-  assert.equal(hookMatcherReach("Bash(", "Bash", d), "uncompilable");
-  assert.equal(hookMatcherReach("Bash[", "Bash", d), "uncompilable");
-});
-
-test("hookMatcherReach: syntax this Node cannot compile gets no verdict", () => {
-  // Claude Code 2.1.358 fires it on Bash; Node 22 refuses to compile it.
-  assert.notEqual(hookMatcherReach("(?i:bash)", "Bash", d), "misses");
-  assert.notEqual(hookMatcherReach("(?i:bash)", "Bash", d), "uncompilable");
 });
 
 // ---------------------------------------------------------------------------
