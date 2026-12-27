@@ -178,3 +178,5 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 With six shards, on 98d37461: 226, 197, 200, 225, 200 and 249 seconds.
 
 The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twice, once in its own step and once inside `npm run check`, 42 s each. CI now passes `--skip-build` to the second. Its longest command is `lint`, 223 s on that run. On 98d37461 the job took 286 s.
+
+It was stopped at 480 s again on 03a0b669. That pull request changed `package.json`, so its first run had no cached `node_modules`: `npm ci` took 74 s, against 4 s with a cache on a76452b8. `lint` took 234 s, inside its range on `main` (188 to 235 s over three runs that day). A push after such a run finds the cache.
