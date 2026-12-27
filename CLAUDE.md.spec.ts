@@ -655,6 +655,14 @@ BUILD + TOOLING + GENERATED:
       },
     ),
 
+    "secure-by-default": guidance(
+      "Assume a stranger runs testbud on a private repo: take the least access that works, refuse when a protection is missing, and give every public safety claim a test or a command that proves it.",
+      {
+        details: file("docs/contributing/rules.md"),
+        anchor: "secure-by-default",
+      },
+    ),
+
     "audit-side-effect-free": guidance(
       "`testbud audit` and every default lint/report path is safe to run anywhere: it never mutates the user's world or runs a stranger's code unconfined, and every executing check — live MCP, trigger-rate, and the ESLint rule catalog (`src/core/rule-catalog.ts`, which loads the repo's ESLint config) — sits behind the one consent.",
       {
