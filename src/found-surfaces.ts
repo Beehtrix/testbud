@@ -29,6 +29,8 @@ export interface ReadAt {
   readonly roots: readonly string[];
   readonly dialect: MarkdownDialect;
   readonly excludes?: ExcludeSet;
+  /** Only what a session in the repository has; absent: what either session has. */
+  readonly session?: "project";
 }
 
 /** {@link ReadAt}, with the repository as an adapter sees it. */
@@ -135,13 +137,17 @@ function listedBy(
   }
 }
 
-/** What both sessions hold of `kind`: an entry of both once, one a session repeats as often. */
-function inEither(
+/**
+ * What the sessions asked about hold of `kind`: an entry of both once, one a
+ * session repeats as often.
+ */
+function heldOf(
   kind: SurfaceKind,
-  answer: LoadAnswer,
+  { project, plugin = NOTHING }: LoadAnswer,
+  { session }: Pick<ReadAt, "session">,
 ): readonly SurfaceEntry[] {
-  const { project, plugin = NOTHING } = answer;
   const own = project[FIELD_OF[kind]];
+  if (session === "project") return own;
   const ids = new Set(own.map(idOf));
   return [...own, ...plugin[FIELD_OF[kind]].filter((e) => !ids.has(idOf(e)))];
 }
@@ -178,7 +184,7 @@ export function foundBy(
   const answer = answerOf(at, [kind], asAnswer(kind, listed, at));
   const placeIn = new Map(listed.map((f, i) => [idOf(f.entry), i]));
   const loaded = sortBy(
-    inEither(kind, answer),
+    heldOf(kind, answer, at),
     (e) => placeIn.get(idOf(e)) ?? listed.length,
   ).map((entry): FoundSurface => ({ kind: "loaded", entry }));
   const leftOut = answer.notLoaded

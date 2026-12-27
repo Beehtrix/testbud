@@ -9,6 +9,7 @@ import { runAdapterConformance } from "./adapter-conformance.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { Load } from "./core/load.js";
 import { mapView } from "./core/map-view.js";
+import { sessionSkills } from "./read-surfaces.js";
 import { FILE, inJson, layout, odd } from "./json-harness.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 
@@ -76,6 +77,15 @@ describe("an adapter's own answer", () => {
       new Set(["hook", "skill", "agent", "command"]),
     );
     expect(asked.every((kinds) => kinds.length === 1)).toBe(true);
+  });
+});
+
+describe("the skills a session in the repository lists", () => {
+  // Guards: an installed plugin's skills charged to the repository's own context.
+  it("leaves out what only an installed plugin has", () => {
+    const { layout: own } = answering(load);
+    const listed = sessionSkills({}, { view, layout: own, dialect: {} });
+    expect(listed.map((s) => s.dirName)).toEqual(["review"]);
   });
 });
 

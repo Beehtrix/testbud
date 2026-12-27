@@ -232,9 +232,10 @@ export function loadedFiles(
  */
 export const sessionSkills = (
   files: Readonly<Record<string, string>>,
-  at: Omit<ReadAt, "roots" | "excludes">,
+  at: Omit<ReadAt, "roots" | "excludes" | "session">,
 ): readonly ListedSkill[] =>
   readKind("skill", sessionSkillFiles(at.layout, files), {
     ...at,
     roots: [],
+    session: "project",
   }).read.map(listedSkill);
