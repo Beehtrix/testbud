@@ -1,4 +1,4 @@
-<!-- testbud:sha256:1251ef509e6b7cad compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:dd5090f17ce8fc00 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -400,6 +400,10 @@ BUILD + TOOLING + GENERATED:
 ### Doc Tiers
 
 **Guidance only** — This repo is public, with two documentation audiences: users (`README.md`, `docs/`) and contributors (`CLAUDE.md`, code comments); neither carries product strategy. [Details](docs/contributing/rules.md#doc-tiers)
+
+### Secure By Default
+
+**Guidance only** — Assume a stranger runs testbud on a private repo: take the least access that works, refuse when a protection is missing, and give every public safety claim a test or a command that proves it. [Details](docs/contributing/rules.md#secure-by-default)
 
 ### Audit Side Effect Free
 
