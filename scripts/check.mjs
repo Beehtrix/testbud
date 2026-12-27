@@ -19,7 +19,8 @@
  * `testbud lint` here would test the CLI, which the `cli-lint` entry below
  * already does, and would prove nothing about the wrapper. They are the only
  * things in that job this file does not cover, and that is a property of what
- * they test, not an omission.
+ * they test, not an omission. One more stays there: the zizmor scan of the
+ * workflows, because it needs `pipx`; its local command is beside it.
  *
  * THE STAGES ARE LOAD-BEARING, not decoration. Some of these commands WRITE the
  * files the others READ — `generate types` rewrites `.testbud/generated.d.ts`,
@@ -91,6 +92,18 @@ export const CI_JOBS_NOT_COVERED = [
     job: "macos-unit-shard",
     cmd: "",
     why: "the three macOS vitest shards `macos-unit` merges — needs a Mac",
+  },
+  {
+    job: "codeql",
+    cmd: "",
+    ciOnly: true,
+    why: "codeql.yml: GitHub's scanner over this repository's code; it needs GitHub's own runner setup",
+  },
+  {
+    job: "scorecard",
+    cmd: "",
+    ciOnly: true,
+    why: "scorecard.yml: the OpenSSF score of `main`, never of a pull request",
   },
   {
     job: "macos-probe",
