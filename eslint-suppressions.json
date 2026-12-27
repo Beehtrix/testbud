@@ -1616,6 +1616,11 @@
       "count": 2
     }
   },
+  "src/core/CLAUDE.md.spec.ts": {
+    "local/no-linter-names": {
+      "count": 1
+    }
+  },
   "src/core/adopt.test.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -1712,6 +1717,11 @@
     },
     "sonarjs/no-unused-vars": {
       "count": 1
+    }
+  },
+  "src/core/available-rules.ts": {
+    "local/no-linter-names": {
+      "count": 2
     }
   },
   "src/core/baseline-store.test.ts": {
@@ -2278,6 +2288,9 @@
     }
   },
   "src/core/edit-hook.ts": {
+    "local/no-linter-names": {
+      "count": 2
+    },
     "local/no-skill-format": {
       "count": 1
     }
@@ -2620,6 +2633,9 @@
     },
     "functional/prefer-immutable-types": {
       "count": 6
+    },
+    "local/no-linter-names": {
+      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -4203,6 +4219,9 @@
     },
     "boundaries/dependencies": {
       "count": 2
+    },
+    "local/no-linter-names": {
+      "count": 5
     }
   },
   "src/core/tmp-root.ts": {

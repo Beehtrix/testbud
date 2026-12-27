@@ -5,6 +5,9 @@
  * here; asking a linter for one runs the linter, so that half is
  * `src/linters/rule-catalogs.io.ts`.
  */
+/** The linters whose whole catalog can be asked for. */
+type CatalogLinter = "eslint" | "pylint";
+
 /** One rule the repo's linter has available, with its enabled state. */
 export interface AvailableRule {
   /** The rule id: `no-console`, `@typescript-eslint/no-explicit-any`, `boundaries/dependencies`.
@@ -13,7 +16,7 @@ export interface AvailableRule {
   /** The linter this rule belongs to. Carried PER-RULE (not only on the catalog)
    * so a merged polyglot catalog keeps each rule's provenance — a routed reuse
    * hit can then say `pylint:invalid-name` vs `eslint:no-console`. */
-  readonly linter: "eslint" | "pylint";
+  readonly linter: CatalogLinter;
   /** The plugin prefix (`@typescript-eslint`, `boundaries`), or null for a core rule.
    * Pylint's `--list-msgs` doesn't attribute a message to its plugin, so it's null there. */
   readonly plugin: string | null;
@@ -26,7 +29,7 @@ export interface AvailableRule {
 
 /** The full available-rule catalog for a repo's linter. */
 export interface RuleCatalog {
-  readonly linter: "eslint" | "pylint";
+  readonly linter: CatalogLinter;
   /** Total rules available (core + every installed plugin). */
   readonly available: number;
   /** How many of those are enabled in the resolved config. */
