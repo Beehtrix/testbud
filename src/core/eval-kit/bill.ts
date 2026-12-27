@@ -19,8 +19,8 @@ export interface Bill {
   readonly "~unconstructible": never;
   readonly runs: number;
   /**
-   * All the eval reported spending: its runs, and its judge where a scorer
-   * called one. The number `maxCostUsd` is held against.
+   * What the runs reported spending. The judge is not in it: add
+   * `judgeCostUsd` for all the eval cost, as the printed cost line does.
    */
   readonly totalCostUsd: number;
   readonly costUnreportedRuns: number;
@@ -30,8 +30,8 @@ export interface Bill {
   readonly totalOutputTokens: number;
   readonly tokensUnreportedRuns: number;
   /**
-   * The part of `totalCostUsd` that the judge calls of `ctx.judge` reported
-   * spending; absent when no scorer called one.
+   * What the judge calls of `ctx.judge` reported spending, beside the runs'
+   * `totalCostUsd`; absent when no scorer called one.
    */
   readonly judgeCostUsd?: number;
 }
@@ -70,19 +70,20 @@ export function billOf(
     usages.map((u) => u.costUsd),
     (v) => v,
   );
-  const judge = judged.reduce((a, usd) => a + usd, 0);
   const tokens = usages.map((u) => u.tokens);
   const input = totalReported(tokens, (t) => t.input);
   const output = totalReported(tokens, (t) => t.output);
   return brand({
     runs: usages.length,
-    totalCostUsd: cost.total + judge,
+    totalCostUsd: cost.total,
     costUnreportedRuns: cost.unreported,
     totalDurationMs: usages.reduce((a, u) => a + u.durationMs, 0),
     totalInputTokens: input.total,
     totalOutputTokens: output.total,
     tokensUnreportedRuns: input.unreported,
-    ...(judged.length === 0 ? {} : { judgeCostUsd: judge }),
+    ...(judged.length === 0
+      ? {}
+      : { judgeCostUsd: judged.reduce((a, usd) => a + usd, 0) }),
   });
 }
 

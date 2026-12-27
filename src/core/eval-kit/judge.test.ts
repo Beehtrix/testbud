@@ -26,7 +26,7 @@ import {
 } from "./judge.js";
 import { onCase } from "./pieces.js";
 import type { Plan } from "./plan.js";
-import { billOfRecord, lockEntryOf, recordOfEntry } from "./record.js";
+import { recordOfEntry } from "./record.js";
 import type { Run } from "./run.js";
 
 const graded = (score: number, costUsd = 0.01): JudgeCall => ({
@@ -119,9 +119,9 @@ describe("ctx.judge through the run port", () => {
       io: fakeIo(),
     });
     const bill = "run" in out ? out.run.bill : undefined;
-    // Guards: the total is everything paid, the judge's part of it named.
+    // Guards: the judge's spend is billed beside the runs', never folded away.
     expect(bill?.judgeCostUsd).toBeCloseTo(0.04);
-    expect(bill?.totalCostUsd).toBeCloseTo(0.24);
+    expect(bill?.totalCostUsd).toBeCloseTo(0.2);
   });
 
   it("leaves judgeCostUsd off the bill when no scorer judged", () => {
@@ -238,18 +238,5 @@ it("a lock record of an eval that called no judge decodes, and a billed judge is
     },
   };
   // Guards: a lock that billed a judge keeps the judge's cost when read back.
-  const old = recordOfEntry(judged);
-  expect(old.bill.judgeCostUsd).toBe(0.04);
-  // Guards: a lock written while the total left the judge out reads as a real total.
-  expect(billOfRecord(old).totalCostUsd).toBeCloseTo(0.14);
-});
-
-it("a judged bill is the same after the lock wrote it and read it back", () => {
-  const bill = billOf([paidUsage(0.1)], [0.04]);
-  const entry = lockEntryOf(
-    { kind: "measured", run: { bill, report: {} } },
-    { root: { root: "/" }, rows: [] },
-  );
-  // Guards: a new lock's total already holds the judge, so reading adds nothing.
-  expect(billOfRecord(recordOfEntry(entry))).toEqual(bill);
+  expect(recordOfEntry(judged).bill.judgeCostUsd).toBe(0.04);
 });

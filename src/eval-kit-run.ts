@@ -243,7 +243,9 @@ export function meteredWarning(
   if (bill === undefined) return [];
   const { runs, costUnreportedRuns, totalCostUsd, judgeCostUsd } = bill;
   const known = costUnreportedRuns < runs || judgeCostUsd !== undefined;
-  return [meteredText(keyVar, known ? totalCostUsd : undefined)];
+  return [
+    meteredText(keyVar, known ? totalCostUsd + (judgeCostUsd ?? 0) : undefined),
+  ];
 }
 
 const UNGATED = "ungated: this eval declares no assert, so nothing failed it";
@@ -324,7 +326,7 @@ function costText(b: UsageSummary): string {
     ...(judge === undefined ? [] : [`${usd(judge)} of it the judge`]),
     ...(silent > 0 ? [`${String(silent)} run(s) reported no cost`] : []),
   ].join(", ");
-  const total = usd(b.totalCostUsd);
+  const total = usd(b.totalCostUsd + (judge ?? 0));
   return notes === "" ? total : `${total} (${notes})`;
 }
 
