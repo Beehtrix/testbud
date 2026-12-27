@@ -122,6 +122,7 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 - **The ESLint 10.16 and typescript-eslint 8.75 bump is not a speed lever.** Measured 2026-12-10 with the settings above, 130.3 s against 132.7 s, and it changes about 100 verdicts (new `@typescript-eslint/no-deprecated` and `no-unnecessary-type-assertion` findings, `max-lines-per-function` reported at another column). It ships on its own, with its findings triaged.
 - **`local/no-hand-rolled-guard` costs nothing measurable.** Measured 2026-12-19 on 4 cores, one process with `TIMING=all` over `src/` and `packages/report-view/src`: 34.6 ms of 155.1 s of rule time (wall clock 3 min 15 s, a busier machine than the run above). It asks the type checker only for the named type of a type predicate, which few functions have.
 - **`local/growth-promise` costs nothing measurable.** Measured 2026-12-20 on 4 cores, one process with `TIMING=all` over `src/core`: 35.4 ms, 0.1% of rule time. It reads the doc comment above each type alias, property, method and function, and asks the type checker nothing.
+- **`sonarjs/no-os-command-from-path` costs nothing measurable.** On for shipped code since 2026-12-27. One process with `TIMING=all` over `src/core`: 34.2 ms, 0.1% of rule time.
 - **`--cache` is unsafe here.** The cache is keyed on one file's content, while typed rules read types from other files: a change in an imported file leaves a stale verdict. No saving until ESLint keys the cache on the type graph.
 
 ### GitHub Actions

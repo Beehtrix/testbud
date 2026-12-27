@@ -47,6 +47,7 @@ Each page walks one surface in the same order: lint, unit, integration, eval. It
 
 Short answers to common questions, each with the command that checks it. Also served at [testbud.dev/guides](https://testbud.dev/guides/).
 
+- [`guides/is-testbud-safe.md`](guides/is-testbud-safe.md): what each command reads, runs, writes and sends, `npx`, repositories you do not trust, and how to check it yourself.
 - [`guides/claude-skill-not-triggering.md`](guides/claude-skill-not-triggering.md): a skill that never fires, does not show up or does not load: every static cause, then how to measure the trigger rate.
 - [`guides/how-to-test-claude-skills.md`](guides/how-to-test-claude-skills.md): the short version of [`checking/skills.md`](checking/skills.md): lint, unit, integration, eval.
 - [`guides/claude-plugin-eval-vs-testbud.md`](guides/claude-plugin-eval-vs-testbud.md): Claude Code's own plugin evals beside testbud: what loads, what it costs, CI, and when each is enough.

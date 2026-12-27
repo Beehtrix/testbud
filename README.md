@@ -107,7 +107,7 @@ Real problems in public Claude Code plugins. Every file was valid markdown.
 <details>
 <summary><strong>Does anything leave my machine?</strong></summary>
 
-No. There is no testbud server: no upload, no account, no telemetry. A model runs only when you say yes, through your own `claude` or `codex` CLI. `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. [What is and isn't sent →](docs/safety.md#does-testbud-send-my-code-anywhere)
+No. There is no testbud server: no upload, no account, no telemetry. A model runs only when you say yes, through your own `claude` or `codex` CLI. `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. [Is testbud safe to run? →](https://testbud.dev/guides/is-testbud-safe/)
 
 </details>
 

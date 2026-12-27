@@ -201,6 +201,7 @@ import type { MarketplaceInfo } from "./marketplace.js";
 import { planAudit } from "./audit-plan.js";
 import { isListed } from "./audit-target.js";
 import { auditCommand, setupLines } from "./setup-lines.js";
+import { lookUpToolsOutside, withUserPath } from "./host/tool-path.io.js";
 import {
   formatMcpContractReport,
   formatMcpMarksReport,
@@ -2655,7 +2656,9 @@ async function printLiveMcpTools(
   if (harnesses.length > 1 && !json)
     console.log(`\nMCP servers of ${adapter.name}:`);
   const own = heldBy(report, adapter.name);
-  const errs = await verifyLiveMcpTools(diskView(report.dir), own, adapter);
+  const errs = await withUserPath(() =>
+    verifyLiveMcpTools(diskView(report.dir), own, adapter),
+  );
   printJsonOrText(json, { mcpContractTools: errs }, () =>
     formatMcpContractReport(errs),
   );
@@ -2666,13 +2669,15 @@ async function printLiveMcpMarks(
   report: ScanReport,
   { harnesses, excludes, json, rules }: LiveMcpAsked,
 ): Promise<void> {
-  const errs = await verifyLiveMcpMarks(
-    diskView(report.dir),
-    {
-      files: findInstructionFiles([], excludes, agentDirs(harnesses)),
-      ruleOn: (f) => rules.severityAt(MCP_MARK_RULE, f) !== false,
-    },
-    { layouts: harnesses.map((h) => h.adapter.layout) },
+  const errs = await withUserPath(() =>
+    verifyLiveMcpMarks(
+      diskView(report.dir),
+      {
+        files: findInstructionFiles([], excludes, agentDirs(harnesses)),
+        ruleOn: (f) => rules.severityAt(MCP_MARK_RULE, f) !== false,
+      },
+      { layouts: harnesses.map((h) => h.adapter.layout) },
+    ),
   );
   printJsonOrText(json, { mcpMarks: errs }, () => formatMcpMarksReport(errs));
 }
@@ -13116,6 +13121,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       const dirs = nonEmpty(
         restArgs.map((d) => noteExplicitOverride(excludes, d, "auditing")),
       ) ?? ["."];
+      lookUpToolsOutside(dirs);
       const { json, md } = auditOutput(args);
       // `--single` pins the reading of the ONE given directory, whatever it
       // lists: the way back from a ranking to the root's own report. With more
