@@ -8,8 +8,9 @@
 # was turned off in a private neighbour because its runs ate the shared quota. If this repository
 # ever goes private, revisit this file.
 #
-# 🔴 WHAT THIS FILE DOES NOT GOVERN: it controls version updates only. Security updates are a
-# repository setting (Settings → Advanced Security), with their own cadence and no grouping from here.
+# Security updates are switched on in the repository settings and come when an alert does, whatever
+# the schedule here says. The `security` group puts them in ONE pull request: on 2026-12-27 sixteen
+# arrived within minutes, and their macOS jobs held up every other pull request (#1554).
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -28,6 +29,9 @@ updates:
     #   production → `fix(deps): …`   → a patch release, so users get the updated runtime tree;
     #   development → `chore(deps): …` → no release, since nothing users install changed.
     groups:
+      security:
+        applies-to: "security-updates"
+        patterns: ["*"]
       production:
         dependency-type: "production"
       development:
