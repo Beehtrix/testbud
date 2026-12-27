@@ -420,10 +420,18 @@ export default experimental_defineReact({
     // settings codecs. None imports a library: `jsonc-parser` is handed in, and
     // loaded only when a codec method runs (asserted above).
     // 100 still fails before the 107-module eager tree.
+    //
+    // Raised 100 → 105 on 2026-12-27, measured at 100 (99 on main). Added:
+    // `adapters/claude-code/plugin-folders.js`, which says which root folders
+    // Claude Code loads; it imports only its two neighbours, already on the path,
+    // and `node:path`. It costs 0.6 ms of a 53 ms run. No hook needs it: it is
+    // here because `experimental_sources` hangs off the layout.
+    // TODO(#725): moving it to the adapter takes three modules off this path.
+    // 105 still fails before the 107-module eager tree.
     expect(
       graph.length,
       `react graph grew to ${graph.length} modules — re-measure and justify before raising the bound`,
-    ).toBeLessThan(100);
+    ).toBeLessThan(105);
   });
 
   // The other direction, because an "is absent" assertion that can never fail is
