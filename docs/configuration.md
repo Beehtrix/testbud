@@ -154,8 +154,16 @@ by default.
 
 > Default: none
 
-testbud looks for `skills/`, `agents/` and `commands/` folders in two places: the
-repo root, and one level down inside **any** folder whose name starts with a dot.
+A root `skills/`, `agents/` or `commands/` folder is read only when the repo is a
+plugin, because that is when Claude Code reads it. To have it graded in a repo
+that is no plugin, name the root itself:
+
+```json
+{ "harnesses": { "claude-code": { "roots": ["."] } } }
+```
+
+testbud also looks for those folders one level down inside **any** folder whose
+name starts with a dot.
 When it finds skills that none of the run's tools is known to read, `lint` and
 `audit` report it ([`unread-surface`](rules/unread-surface.md), a warning) rather
 than skipping it quietly. In `audit`:
@@ -190,7 +198,7 @@ because Codex keeps its skills in `.agents/skills` or `.codex/skills`:
   Looked for: .ai/.agents/skills/, .ai/.codex/skills/, .ai/prompts/
 ```
 
-Absolute paths, `"."`, and anything containing `..` are ignored.
+Absolute paths and anything containing `..` are ignored.
 
 ### `exclude`
 

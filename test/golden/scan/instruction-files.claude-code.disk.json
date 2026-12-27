@@ -80,7 +80,14 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
@@ -239,7 +246,7 @@
       }
     ],
     "coverage": {
-      "checked": 0,
+      "checked": 1,
       "skipped": []
     }
   }

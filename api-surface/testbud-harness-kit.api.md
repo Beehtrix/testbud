@@ -193,6 +193,7 @@ export interface DetectSignal {
 export interface DiscoverInput {
     readonly layout: PluginLayout;
     readonly listed: readonly FoundSurface[];
+    readonly pluginBy?: string;
     // (undocumented)
     readonly repo: SurfaceRepo;
     readonly roots: readonly string[];

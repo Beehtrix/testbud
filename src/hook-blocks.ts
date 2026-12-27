@@ -120,6 +120,7 @@ const fromHookFiles = (
     .filter((path) => source.disk.exists(join(source.root, path)))
     .map((path) => hooksFileAt(source, path));
 
+// TODO(#1561): the layout says how these combine; Claude Code runs both.
 /** What a plugin declares: its manifest, or the hook files when that names none. */
 function pluginHooks(
   source: HookSource,

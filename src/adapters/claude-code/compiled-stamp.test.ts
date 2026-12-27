@@ -41,7 +41,7 @@ async function agentFile(
     }),
     {
       basePath: REPO_ROOT,
-      specFile: "agents/a.md.spec.ts",
+      specFile: ".claude/agents/a.md.spec.ts",
       dialect: claudeCodeDialect,
     },
   );
@@ -60,7 +60,7 @@ async function skillFile(tools?: readonly string[]): Promise<string> {
     }),
     {
       basePath: REPO_ROOT,
-      specFile: "skills/s/SKILL.md.spec.ts",
+      specFile: ".claude/skills/s/SKILL.md.spec.ts",
       dialect: claudeCodeDialect,
     },
   );
@@ -70,8 +70,12 @@ async function skillFile(tools?: readonly string[]): Promise<string> {
 
 test("a compiled agent hand-edited since compile reads as tampered", async () => {
   const dir = makeTmpDir("stamp-agent-tamper");
-  write(dir, "agents/a.md", `${await agentFile("bounded", ["Read"])}edited\n`);
-  write(dir, "agents/a.md.spec.ts", "");
+  write(
+    dir,
+    ".claude/agents/a.md",
+    `${await agentFile("bounded", ["Read"])}edited\n`,
+  );
+  write(dir, ".claude/agents/a.md.spec.ts", "");
   const agent = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect)
     .agents[0];
   // Guards: a hand-edit under the stamp is read as such by the one scan.
@@ -81,12 +85,16 @@ test("a compiled agent hand-edited since compile reads as tampered", async () =>
 
 test("an unrestricted agent whose spec exists is accepted, out of the session trifecta", async () => {
   const dir = makeTmpDir("stamp-agent-accepted");
-  write(dir, "agents/a.md", await agentFile("dangerously-unrestricted"));
+  write(
+    dir,
+    ".claude/agents/a.md",
+    await agentFile("dangerously-unrestricted"),
+  );
   const before = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect)
     .agents[0];
   // Guards: without the spec the stamp names, the marker vouches for nothing.
   assert.equal(before.trifecta?.cause, "session");
-  write(dir, "agents/a.md.spec.ts", "");
+  write(dir, ".claude/agents/a.md.spec.ts", "");
   const after = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect)
     .agents[0];
   // Guards: the author's opt-out is read and the session-caused finding is not reported.
@@ -97,10 +105,10 @@ test("an unrestricted agent whose spec exists is accepted, out of the session tr
 
 test("an unrestricted skill drops the session trifecta but keeps a leg it pre-approves", async () => {
   const dir = makeTmpDir("stamp-skill-accepted");
-  write(dir, "skills/s/SKILL.md", await skillFile());
-  write(dir, "skills/s/SKILL.md.spec.ts", "");
-  write(dir, "skills/t/SKILL.md", await skillFile(["WebFetch"]));
-  write(dir, "skills/t/SKILL.md.spec.ts", "");
+  write(dir, ".claude/skills/s/SKILL.md", await skillFile());
+  write(dir, ".claude/skills/s/SKILL.md.spec.ts", "");
+  write(dir, ".claude/skills/t/SKILL.md", await skillFile(["WebFetch"]));
+  write(dir, ".claude/skills/t/SKILL.md.spec.ts", "");
   const skills = scanPlugin(
     diskView(dir),
     claudeCodeLayout,
