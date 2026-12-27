@@ -1,6 +1,5 @@
 about: A decision drawn with tree glyphs is not a file tree, although its lines hang off each other like one.
 harness: codex
-rules: [instruction-reference-resolves]
 files:
   docs/setup.md: "# Setup\n"
   AGENTS.md: |
@@ -15,11 +14,9 @@ files:
     ```
 
     The release steps are in `docs/release.md`.
-labels:
-  - rule: instruction-reference-resolves
-    says: "Know/"
-    verdict: false-positive
-    known: 1538
-  - rule: instruction-reference-resolves
-    says: "docs/release.md"
-    verdict: defect
+rules:
+  instruction-reference-resolves:
+    right:
+      - docs/release.md
+    wrong:
+      Know/: 1538

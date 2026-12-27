@@ -1,10 +1,9 @@
 about: The same nameless file in the agents/ folder of a plugin is a broken subagent.
 harness: claude-code
-rules: [subagent-frontmatter]
 files:
   .claude-plugin/plugin.json: '{ "name": "design", "version": "1.0.0" }'
   agents/01-philosophy.md: "# Philosophy\n\nLess is more.\n"
-labels:
-  - rule: subagent-frontmatter
-    says: "agents/01-philosophy.md"
-    verdict: defect
+rules:
+  subagent-frontmatter:
+    right:
+      - agents/01-philosophy.md

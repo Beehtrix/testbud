@@ -1,6 +1,5 @@
 about: A path that runs through a linked folder exists, also when it is written from a parent folder.
 harness: claude-code
-rules: [instruction-reference-resolves]
 files:
   packages/core/real/x/query.ts: "export {};\n"
   packages/app/readme.md: "# App\n"
@@ -12,11 +11,9 @@ files:
     Then read [the parser](app/src/x/parser.ts).
 links:
   packages/app/src: packages/core/real
-labels:
-  - rule: instruction-reference-resolves
-    says: "app/src/x/query.ts"
-    verdict: false-positive
-    known: 1546
-  - rule: instruction-reference-resolves
-    says: "app/src/x/parser.ts"
-    verdict: defect
+rules:
+  instruction-reference-resolves:
+    right:
+      - app/src/x/parser.ts
+    wrong:
+      app/src/x/query.ts: 1546
