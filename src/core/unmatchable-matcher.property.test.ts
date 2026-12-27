@@ -10,7 +10,8 @@
 import * as Option from "effect/Option";
 import { range } from "remeda";
 import { expect, test } from "vitest";
-import { compileHere } from "./matcher-language.js";
+import type { HookToolNames } from "./matcher-facts.js";
+import { compileHere, readMatcher } from "./matcher-language.js";
 import { unmatchableFinding } from "./unmatchable-matcher.js";
 import { sharedSuite } from "../testing/harnesses.test-support.js";
 
@@ -59,6 +60,26 @@ sharedSuite("random matchers", ({ dialect }) => {
   test("the sample holds both kinds, so the next test can fail", () => {
     expect(matchers.some(fires)).toBe(true);
     expect(matchers.some(calledDead)).toBe(true);
+  });
+
+  // Guards: `\\s` said to match no tool where a server's tool may hold a space.
+  test("a harness whose names hold anything never has an impossible arm", () => {
+    const anything: HookToolNames = {
+      readMatcher: (source) => ({
+        kind: "pattern",
+        source,
+        syntax: "javascript",
+      }),
+      nameHolds: () => true,
+    };
+    const impossible = matchers.filter((m) => {
+      const reading = readMatcher(m, anything);
+      return (
+        reading.kind === "arms" &&
+        reading.arms.some((arm) => arm.verdict === "impossible")
+      );
+    });
+    expect(impossible).toEqual([]);
   });
 
   // Guards: a hook that works reported as one that never runs.

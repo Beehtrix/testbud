@@ -43,8 +43,24 @@ export type MatcherReading =
   /** Syntax this module does not read in the harness's dialect: no verdict. */
   | { readonly kind: "unread" };
 
-/** Where Rust and JavaScript part: escapes, classes, counts, flags, and a repetition repeated in any way but `**`. */
-const RUST_OWN_SYNTAX = /[\\[{]|\(\?|[+?][*+]|\*\+|\*\*[*+?]/;
+/**
+ * The syntax Rust and JavaScript read alike, listed rather than what differs:
+ * a construct missing here costs a finding, and one missing from a list of
+ * differences called a working hook dead three times (testbud#1540). Out of it,
+ * besides escapes, classes, counts and flags: a repeated anchor (`^*Bash`) and
+ * a repeated repetition (`Bash???`), which fire on codex-cli 0.153.0.
+ */
+const SHARED_SYNTAX = new RegExp(
+  [
+    // A repetition of nothing, which both refuse.
+    String.raw`^(?:\*\*?|[+?])?(?![*+?])(?:`,
+    String.raw`(?:\||\((?!\?))(?:\*\*?|[+?])?(?![*+?])`,
+    String.raw`|[\^$](?![*+?])`,
+    // A character, a dot or a closed group, repeated once, lazily or as `**`.
+    String.raw`|[^\\[\]{}(|^$*+?](?:\*\*|[*+?]\??)?(?![*+?])`,
+    ")*$",
+  ].join(""),
+);
 
 /**
  * `h/**` in JavaScript's spelling. Rust repeats the repetition, which matches
@@ -83,15 +99,24 @@ function memberIsOutside(
     case "Character":
       return !inName(member.value);
     case "CharacterSet":
-      return isWhitespace(member);
+      return setIsOutside(member, inName);
     default:
       // A range, a nested class: may hold a name's character, so no claim.
       return false;
   }
 }
 
-const isWhitespace = (set: Readonly<AST.CharacterSet>): boolean =>
-  set.kind === "space" && !set.negate;
+/** What `\s` matches: Unicode's spaces, the line ends and the byte order mark. */
+const WHITESPACE: readonly number[] = Array.from(
+  "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff",
+  (c) => c.charCodeAt(0),
+);
+
+/** Whether a set is `\s` where no tool name can hold any space. */
+const setIsOutside = (
+  set: Readonly<AST.CharacterSet>,
+  inName: InName,
+): boolean => set.kind === "space" && !set.negate && !WHITESPACE.some(inName);
 
 /** Whether every match of a `[...]` is a character no tool name can hold. */
 const classIsOutside = (
@@ -116,7 +141,7 @@ function elementIsOutside(
     case "Character":
       return !inName(node.value);
     case "CharacterSet":
-      return isWhitespace(node);
+      return setIsOutside(node, inName);
     case "CharacterClass":
       return classIsOutside(node, inName);
     default:
@@ -183,7 +208,7 @@ const verdictOf = (impossible: boolean): MatcherArm["verdict"] =>
  */
 function sourceOf({ source, syntax }: PatternForm): string | null {
   if (syntax === "javascript") return source;
-  return RUST_OWN_SYNTAX.test(source) ? null : withSingleStars(source);
+  return SHARED_SYNTAX.test(source) ? withSingleStars(source) : null;
 }
 
 /** The arms of a matcher that is compiled as a regex. */

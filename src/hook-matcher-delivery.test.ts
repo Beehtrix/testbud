@@ -277,6 +277,10 @@ suite("which matchers the harness honours, and what lint says of them", {
         "Bash\\>",
         "^[[:alpha:]]+$",
         "Bas(h/**)",
+        "Bash???|Write",
+        "Bash*??|Write",
+        "^*Bash",
+        "$?Bash",
       ],
       silent: [
         "Bash(git commit*)",
