@@ -240,8 +240,8 @@ precedence first**. testbud reverses a list itself when it needs to.
 Hooks belong to one of two sessions, and neither hides the other's. A person who
 installed the plugin runs the manifest's `hooks` and the `plugin` hook files. A
 person who works in the repository runs the `project` hook files and the
-committed settings. When a hook file loads only in some repositories, say so with
-[`experimental_load`](#optional-hooks-that-load-only-sometimes).
+committed settings. When a hook file or a folder loads only in some repositories,
+say so with [`experimental_load`](#optional-files-that-load-only-sometimes).
 
 A folder and a hook file have a `scope`:
 
