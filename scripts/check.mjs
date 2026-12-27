@@ -208,15 +208,15 @@ const BUILD = { name: "build", cmd: "npm run build" };
 const PARALLEL = [
   { name: "types:root", cmd: "npx tsc --noEmit" },
   { name: "types:test", cmd: "npx tsc --noEmit -p test/types/tsconfig.json" },
-  // The published `.d.ts`, and every TypeScript example, on the compiler a user
-  // may have: the repo stays on 5.9 (typescript-eslint's peer range, #1202).
-  // TODO(#1202): move the repo to TypeScript 7; then this extra pass checks 5.9.
-  // `npx -p` keeps the pinned compiler out of package.json; move the pin
+  // The published `.d.ts`, and every TypeScript example, on the other compilers
+  // users have: the repo stays on 5.9 (typescript-eslint's peer range, #1202).
+  // TODO(#1202): move the repo to TypeScript 7; then these passes cover 5.9 and 6.
+  // `npx -p` keeps the pinned compilers out of package.json; move a pin
   // deliberately, with the output read (#1215).
-  {
-    name: "types:test-ts7",
-    cmd: "npx --yes -p typescript@7.0.2 tsc --noEmit -p test/types/tsconfig.json",
-  },
+  ...["6.0.3", "7.1.2"].map((version) => ({
+    name: `types:test-ts${version}`,
+    cmd: `npx --yes -p typescript@${version} tsc --noEmit -p test/types/tsconfig.json`,
+  })),
   { name: "types:site", cmd: "npx tsc --noEmit -p site/tsconfig.json" },
   // Doc paths named in site/src. Here, not in the `site` job: that job skips
   // docs-only diffs (`!docs/**` in ci.yml), and a docs rename is exactly what
