@@ -103,7 +103,8 @@ import {
   spellingOf,
   type Spelling,
 } from "./mcp-matcher.js";
-import { compileHere, isMalformed } from "./matcher-language.js";
+import type { HookMatcherForm } from "./matcher-facts.js";
+import { compileHere, isMalformed, tryOn } from "./matcher-language.js";
 import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
 import {
   closestHookTool,
@@ -370,7 +371,7 @@ function matcherFinding(
   if (single && spelling !== null && looksMcpIsh(matcher, spelling))
     return (
       uncompilableOrNull(matcher, dialect) ??
-      mcpFinding(matcher, declaredServers, spelling)
+      mcpFinding(matcher, formOf(matcher, dialect), declaredServers, spelling)
     );
   const found =
     unmatchableFinding(matcher, dialect) ??
@@ -381,17 +382,20 @@ function matcherFinding(
 /** The checks on a matcher that means an MCP tool. */
 function mcpFinding(
   matcher: string,
+  form: HookMatcherForm,
   declaredServers: readonly string[],
   spelling: Spelling,
 ): Untagged | null {
   const undeclared = () =>
     mcpUndeclaredFinding(matcher, declaredServers, spelling);
   // Compared by string equality, so only its shape can be checked.
-  if (isLiteralMatcher(matcher))
-    return mayNameOneTool(matcher, spelling)
+  if (form.kind === "names")
+    return form.names.every(
+      (name) => name === "" || mayNameOneTool(name, spelling),
+    )
       ? undeclared()
       : unreachableFinding(matcher, spelling);
-  return Option.match(compileHere(matcher), {
+  return Option.match(compileHere(form.source), {
     // The harness compiles it and this Node does not: nothing to try it with.
     onNone: () => null,
     onSome: (re) => mcpPatternFinding(matcher, re, spelling) ?? undeclared(),
@@ -440,20 +444,27 @@ function entryFinding(
     : null;
 }
 
-/** A pattern the harness's own regex engine refuses. */
-function uncompilableOrNull(
+/**
+ * What the harness takes a matcher for. Without the dialect's own reading: a
+ * name when it holds no regex syntax, else a JavaScript regex.
+ */
+function formOf(
   matcher: string,
   { experimental_hookMatcherSubjects: table }: HarnessDialect,
-): Untagged | null {
-  const form = table?.toolNames?.readMatcher(matcher) ?? {
-    kind: "pattern",
-    source: matcher,
-    syntax: "javascript",
-  };
-  return !isLiteralMatcher(matcher) && isMalformed(form)
-    ? invalidRegexFinding(matcher)
-    : null;
+): HookMatcherForm {
+  if (table?.toolNames !== undefined)
+    return table.toolNames.readMatcher(matcher);
+  return isLiteralMatcher(matcher)
+    ? { kind: "names", names: [matcher] }
+    : { kind: "pattern", source: matcher, syntax: "javascript" };
 }
+
+/** A pattern the harness's own regex engine refuses. */
+const uncompilableOrNull = (
+  matcher: string,
+  dialect: HarnessDialect,
+): Untagged | null =>
+  isMalformed(formOf(matcher, dialect)) ? invalidRegexFinding(matcher) : null;
 
 /**
  * How a matcher relates to one tool call — the answer a boolean could not carry.
@@ -461,63 +472,33 @@ function uncompilableOrNull(
  * - `"selects"` — the harness spawns the hook for this call.
  * - `"misses"` — it does not, because the matcher names something else.
  * - `"uncompilable"` — it does not, because the harness cannot BUILD the matcher.
+ * - `"unread"` — not known: the harness compiles regex syntax this Node does not.
  *
- * The last two both mean "the hook does not run", and a caller that only asks
- * `=== "selects"` still lands on the safe answer; they are separate because only
- * the third is a DEFECT worth naming in a report.
+ * Only `selects` lets a caller run the hook as the harness would.
  */
-export type MatcherReach = "selects" | "misses" | "uncompilable";
+export type MatcherReach = "selects" | "misses" | "uncompilable" | "unread";
 
 /**
  * Would this matcher select a call to `tool` — i.e. does the harness spawn the
- * hook at all?
+ * hook at all? {@link hookMatcherIssues} judges a matcher, this one applies it,
+ * both by the harness's own reading (`HookToolNames.readMatcher`), so the two
+ * cannot disagree about what fires (#1550).
  *
- * The same two MEASURED facts the module header pins, asked as a question rather
- * than as a defect: on a harness whose matchers are tool names (Claude Code), a
- * matcher with no regex metacharacter is compared by string EQUALITY and one
- * with metacharacters is an UNANCHORED regex. It lives here and not in the
- * caller so those semantics have one home (one-detector-no-drift) —
- * `hookMatcherIssues` judges a matcher, this one applies it.
- *
- * FAIL-OPEN WHERE THE HARNESS IS, AND NOT ONE STEP FURTHER. An absent matcher or
- * a match-all really does select every tool, so answering `"selects"` there
- * states a fact — the same direction `decideHookCondition`
- * (`core/hook-condition.ts`) fails open, and for the same reason it gives: where
- * Claude Code cannot tell, it RUNS the hook, so mirroring it can only ever add a
- * run, never invent a skip.
- *
- * 🔴 THAT REASONING DOES NOT REACH AN UNCOMPILABLE MATCHER, and this function
- * used to apply it there anyway. `Bash(` is what the `invalid-regex` finding
- * above already reports as "the harness can't compile it, so the hook never
- * fires" — the harness fails CLOSED. Answering `"selects"` therefore does not
- * add a run the harness makes, it MANUFACTURES one: a caller feeds the hook a
- * battery it would never have been handed, and an unconditional-deny body scores
- * a full pass for a hook that cannot run. That is the false-confidence class
- * this module exists to remove, so an uncompilable matcher gets its own answer
- * and the caller declines to score it.
+ * An absent matcher and a match-all select every tool: that is what the harness
+ * does, so it states a fact. An uncompilable matcher does not: the harness
+ * spawns nothing for it, and "selects" would hand a battery to a hook that never
+ * runs and score an unconditional deny as a full pass.
  *
  * @param matcher - the registration's matcher, or `null` when it declares none.
- * @param tool - the tool named by the call, e.g. `"Bash"`.
- * @param style - the active harness's `HookProtocol.matcherStyle`. `"exact"`
- *   (the default, Claude Code) applies the literal-equality rule above;
- *   `"regex"` (Codex) compiles EVERY matcher, so `ash` matches `Bash` and the
- *   glob spellings `*` / `**` — which are Claude Code's documented match-all,
- *   not regexes — come back `"uncompilable"` rather than being assumed to be
- *   special-cased by a harness nobody measured.
+ * @param tool - the tool as a hook event names it, e.g. `"Bash"`.
+ * @param dialect - the harness the hook is registered in.
  */
 export function hookMatcherReach(
   matcher: string | null,
   tool: string,
-  style: "exact" | "regex" = "exact",
+  dialect: HarnessDialect,
 ): MatcherReach {
-  if (matcher === null || matcher === "") return "selects";
-  if (style === "exact") {
-    if (MATCH_ALL.has(matcher)) return "selects";
-    if (isLiteralMatcher(matcher))
-      return matcher === tool ? "selects" : "misses";
-  }
-  return Option.match(compileHere(matcher), {
-    onNone: (): MatcherReach => "uncompilable",
-    onSome: (re) => (re.test(tool) ? "selects" : "misses"),
-  });
+  if (matcher === null || MATCH_ALL.has(matcher)) return "selects";
+  const verdict = tryOn(formOf(matcher, dialect), tool);
+  return verdict === "malformed" ? "uncompilable" : verdict;
 }

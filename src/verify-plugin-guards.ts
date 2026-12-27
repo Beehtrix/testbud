@@ -584,6 +584,7 @@ interface SweepContext {
   readonly eventName: string;
   readonly opts: SweepOptions;
   readonly protocol: NonNullable<HarnessAdapter["hookProtocol"]>;
+  readonly dialect: HarnessAdapter["dialect"];
   /** What the run will pass, find set, and be able to resolve. */
   readonly env: HookEnvironment;
   /** Where the hook runs and a relative path resolves — see {@link effectiveCwd}. */
@@ -614,26 +615,31 @@ function sweepHook(
       reason: `registered on ${reg.event}; this battery is delivered as ${eventName}, so the hook is never asked about these calls`,
     };
 
-  const style = ctx.protocol.matcherStyle;
+  const reaches = new Set(
+    battery.map((e) => hookMatcherReach(reg.matcher, e.tool, ctx.dialect)),
+  );
   // 🔴 UNCOMPILABLE FIRST, AND IT IS NOT A NARROWER "misses". A matcher the
   // regex engine rejects is one the HARNESS cannot build either, so it spawns
   // the hook for nothing — running the battery anyway would hand an
   // unconditional-deny body a full score for a hook that never runs, which is
   // the false 7/7 this whole function exists to prevent, arriving through the
   // matcher instead of the condition.
-  if (
-    battery.some(
-      (e) => hookMatcherReach(reg.matcher, e.tool, style) === "uncompilable",
-    )
-  )
+  if (reaches.has("uncompilable"))
     return {
       status: "not-applicable",
       hook,
       reason: `matcher \`${reg.matcher ?? ""}\` is not a valid regular expression — the harness cannot compile it either, so it never spawns this hook and there is nothing to measure (the \`hook-matcher\` rule reports the same matcher as invalid-regex)`,
     };
 
+  if (reaches.has("unread"))
+    return {
+      status: "unresolved",
+      hook,
+      reason: `matcher \`${reg.matcher ?? ""}\` uses regex syntax testbud does not read, so it cannot say whether the harness spawns this hook here`,
+    };
+
   const reachable = battery.filter(
-    (e) => hookMatcherReach(reg.matcher, e.tool, style) === "selects",
+    (e) => hookMatcherReach(reg.matcher, e.tool, ctx.dialect) === "selects",
   );
   if (reachable.length === 0)
     return {
@@ -898,6 +904,7 @@ export function runPluginGuards(
     eventName,
     opts,
     protocol: adapter.hookProtocol,
+    dialect: adapter.dialect,
     env: hookEnvironment(adapter, root, project, eventName, opts),
     cwd,
   };

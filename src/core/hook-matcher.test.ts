@@ -395,29 +395,29 @@ test("two different typos each produce their own finding (no cross-dedup)", () =
 
 // ---------------------------------------------------------------------------
 // hookMatcherReach — the same measured semantics asked as "would the harness
-// spawn this hook?", plus the two answers a boolean could not carry: a matcher
-// the engine REJECTS, and a harness whose matchers are all regexes.
+// spawn this hook?", plus the answers a boolean could not carry. What each real
+// program does with a matcher is the table in src/hook-matcher-delivery.test.ts.
 // ---------------------------------------------------------------------------
 
 test("hookMatcherReach: a literal matcher is compared by equality", () => {
-  assert.equal(hookMatcherReach("Bash", "Bash"), "selects");
-  assert.equal(hookMatcherReach("Edit", "Bash"), "misses");
+  assert.equal(hookMatcherReach("Bash", "Bash", d), "selects");
+  assert.equal(hookMatcherReach("Edit", "Bash", d), "misses");
   // `rit` is a substring of `Write` and still does not fire — the measured rule.
-  assert.equal(hookMatcherReach("rit", "Write"), "misses");
+  assert.equal(hookMatcherReach("rit", "Write", d), "misses");
 });
 
 test("hookMatcherReach: a metacharacter matcher is an unanchored regex", () => {
-  assert.equal(hookMatcherReach("Edit|Write", "Write"), "selects");
-  assert.equal(hookMatcherReach("Edit|Write", "Bash"), "misses");
-  assert.equal(hookMatcherReach("Ba.h", "Bash"), "selects");
+  assert.equal(hookMatcherReach("Edit|Write", "Write", d), "selects");
+  assert.equal(hookMatcherReach("Edit|Write", "Bash", d), "misses");
+  assert.equal(hookMatcherReach("Ba.h", "Bash", d), "selects");
 });
 
 test("hookMatcherReach: no matcher and a match-all select everything", () => {
-  assert.equal(hookMatcherReach(null, "Bash"), "selects");
+  assert.equal(hookMatcherReach(null, "Bash", d), "selects");
   // MEASURED against claude 2.1.263, marker file as the oracle. `**` is
   // deliberately absent — see the next test.
   for (const all of ["", "*", ".*"])
-    assert.equal(hookMatcherReach(all, "Bash"), "selects");
+    assert.equal(hookMatcherReach(all, "Bash", d), "selects");
 });
 
 test("hookMatcherReach: `**` is NOT a match-all — the harness ignores it", () => {
@@ -426,7 +426,7 @@ test("hookMatcherReach: `**` is NOT a match-all — the harness ignores it", () 
   // — reported as letting seven disasters through — when claude 2.1.263 never
   // spawns it at all (3 runs of 3, with `.*` as the in-run control). Pinned
   // against the real binary in src/hook-matcher-delivery.test.ts.
-  assert.equal(hookMatcherReach("**", "Bash"), "uncompilable");
+  assert.equal(hookMatcherReach("**", "Bash", d), "uncompilable");
   // …and the lint rule says the same thing about it, from the same set.
   const [finding] = hookMatcherIssues(
     [{ path: "hooks.json", event: "PreToolUse", matcher: "**" }],
@@ -441,26 +441,14 @@ test("hookMatcherReach: an UNCOMPILABLE matcher is its own answer, not a select"
   // The one a boolean got wrong. `Bash(` is what `invalid-regex` already reports
   // as "the harness can't compile it, so the hook never fires" — so answering
   // "selects" here manufactures a run the harness never performs.
-  assert.equal(hookMatcherReach("Bash(", "Bash"), "uncompilable");
-  assert.equal(hookMatcherReach("Bash[", "Bash"), "uncompilable");
+  assert.equal(hookMatcherReach("Bash(", "Bash", d), "uncompilable");
+  assert.equal(hookMatcherReach("Bash[", "Bash", d), "uncompilable");
 });
 
-test("hookMatcherReach: a regex-style harness has no literal shortcut", () => {
-  // Codex declares `matcherStyle: "regex"` — every matcher is a regex there, so
-  // `ash` matches `Bash` and Claude Code's equality rule must not be applied.
-  assert.equal(hookMatcherReach("ash", "Bash", "regex"), "selects");
-  assert.equal(hookMatcherReach("ash", "Bash", "exact"), "misses");
-  assert.equal(hookMatcherReach("ash", "Bash"), "misses");
-  assert.equal(hookMatcherReach("Edit", "Bash", "regex"), "misses");
-});
-
-test("hookMatcherReach: a glob wildcard is uncompilable on a regex harness", () => {
-  // `*` is Claude Code's documented match-all; it is not a regex, so a harness
-  // that compiles every matcher cannot build it. Refusing to score beats
-  // assuming a second harness special-cases the same spelling.
-  assert.equal(hookMatcherReach("*", "Bash", "regex"), "uncompilable");
-  assert.equal(hookMatcherReach(".*", "Bash", "regex"), "selects");
-  assert.equal(hookMatcherReach(null, "Bash", "regex"), "selects");
+test("hookMatcherReach: syntax this Node cannot compile gets no verdict", () => {
+  // Claude Code 2.1.358 fires it on Bash; Node 22 refuses to compile it.
+  assert.notEqual(hookMatcherReach("(?i:bash)", "Bash", d), "misses");
+  assert.notEqual(hookMatcherReach("(?i:bash)", "Bash", d), "uncompilable");
 });
 
 // ---------------------------------------------------------------------------

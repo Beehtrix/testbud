@@ -40,6 +40,7 @@ import { expect, test } from "vitest";
 
 import { scriptModel } from "./harness-test.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
+import { hookMatcherReach } from "./core/hook-matcher.js";
 import { unmatchableFinding } from "./core/unmatchable-matcher.js";
 import { harnessOn, suite } from "./testing/harnesses.test-support.js";
 import { runHarnessTest } from "./entries/index.js";
@@ -108,8 +109,9 @@ interface MatcherRows {
 }
 
 /**
- * One table, two questions: does the real program run the hook, and does lint
- * agree? A matcher that fires draws no finding; one that does not, draws one.
+ * One table, three questions: does the real program run the hook, does lint
+ * agree, and does the guard sweep hand it a battery? A matcher that fires draws
+ * no finding; one that does not, draws one and is never scored.
  */
 const matcherRows =
   (probe: ShellProbe, { fires, newer = [], silent, unknown }: MatcherRows) =>
@@ -119,10 +121,21 @@ const matcherRows =
       "%j fires, and lint says nothing",
       (matcher) => {
         expect(unmatchableFinding(matcher, adapter.dialect)).toBeNull();
+        // Guards: testbud#1550. `unread` is the honest answer for regex syntax
+        // this Node does not compile; "misses" would be a wrong one.
+        expect(["selects", "unread"]).toContain(
+          hookMatcherReach(matcher, "Bash", adapter.dialect),
+        );
       },
     );
     test.each(silent)("%j does not fire, and lint says so", (matcher) => {
       expect(unmatchableFinding(matcher, adapter.dialect)).not.toBeNull();
+    });
+
+    test.each([...silent, ...unknown])("%j is never scored", (matcher) => {
+      expect(hookMatcherReach(matcher, "Bash", adapter.dialect)).not.toBe(
+        "selects",
+      );
     });
 
     testWithBinary(adapter.runtime.agentBinary)(
@@ -238,6 +251,7 @@ suite("which matchers the harness honours, and what lint says of them", {
     ruleField(bashCall, "if")(adapter);
     matcherRows(bashCall, {
       fires: [
+        "*",
         "Bash",
         "^Bash$",
         "Write|Bash",
@@ -263,13 +277,14 @@ suite("which matchers the harness honours, and what lint says of them", {
         "Bash;",
         " .* ",
       ],
-      unknown: ["bash", "Bas", "Bash(git*)"],
+      unknown: ["bash", "Bas", "ash", "ash|Write", "Bash(git*)"],
     })(adapter);
   },
   codex: (adapter) => {
     matchAll(shellCall)(adapter);
     matcherRows(shellCall, {
       fires: [
+        "*",
         "Bash",
         "^Bash$",
         "x-|as",
@@ -291,7 +306,7 @@ suite("which matchers the harness honours, and what lint says of them", {
         " Bash ",
         "Bash;",
       ],
-      unknown: ["bash", "Bas", "Bash(git*)"],
+      unknown: ["bash", "Bas", "ash", "ash|Write", "Bash(git*)"],
     })(adapter);
   },
 });

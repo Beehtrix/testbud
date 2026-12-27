@@ -267,3 +267,22 @@ export function isMalformed(form: HookMatcherForm): boolean {
   const source = form.kind === "pattern" ? sourceOf(form) : null;
   return source !== null && Option.isNone(parsePattern(source));
 }
+
+/** Whether a matcher, as its harness reads it, selects a tool of this name. */
+export type NameVerdict = "selects" | "misses" | "malformed" | "unread";
+
+/**
+ * Try a matcher on one name. `unread` is no verdict: the harness compiles
+ * syntax this module, or this Node, does not (`(?i)bash` in Rust).
+ */
+export function tryOn(form: HookMatcherForm, name: string): NameVerdict {
+  if (form.kind === "names")
+    return form.names.includes(name) ? "selects" : "misses";
+  const source = sourceOf(form);
+  if (source === null) return "unread";
+  if (isMalformed(form)) return "malformed";
+  return Option.match(compileHere(source), {
+    onNone: (): NameVerdict => "unread",
+    onSome: (re) => (re.test(name) ? "selects" : "misses"),
+  });
+}
