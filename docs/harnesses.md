@@ -336,7 +336,24 @@ Where the harnesses land (✅ shipped · 🧪 internal prototype · ⛔ **blocke
 | **Codex**       | ✅¹  | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
 | **OpenCode**    | 🧪   | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
 
-Every other agent is not built yet: testbud [counts its files as skipped](#agents-testbud-does-not-support-yet). Some can only ever reach Lint, because their model runs on a closed backend that a test cannot replace: Cursor, Devin, Amp and Amazon Q.
+Every other agent is not built yet: testbud [counts its files as skipped](#agents-testbud-does-not-support-yet). Some can only ever reach Lint, because their model runs on a closed backend that a test cannot replace: Devin, Amp and Amazon Q.
+
+### The four agents a port is tested on
+
+A port (the interface an adapter fills in) is hard to change once strangers have written adapters for it. So every port that reads or writes hooks is tried on four agents that differ a lot, and CI runs all four:
+
+| Agent              | Used in the past year¹ | In testbud                                                                     | Its shell tool, to a hook | Its hook file                            |
+| ------------------ | ---------------------- | ------------------------------------------------------------------------------ | ------------------------- | ---------------------------------------- |
+| **Claude Code**    | 65.5%                  | adapter                                                                        | `Bash`                    | `.claude/settings.json`, nested entries  |
+| **GitHub Copilot** | 58.7%                  | test adapter (`src/testing/copilot-prototype.test-support.ts`), not selectable | `Bash`²                   | `.github/copilot/settings.json`, nested  |
+| **Codex**          | 29.5%                  | adapter, WIP                                                                   | `Bash`                    | `.codex/config.toml`, flat entries       |
+| **Cursor**         | 25.5%                  | test adapter (`src/testing/cursor-prototype.test-support.ts`), not selectable  | `Shell`                   | `.cursor/hooks.json`, flat, `version: 1` |
+
+The two test adapters import `testbud/harness/kit` and nothing else, as yours would. You cannot select them, and they promise no release.
+
+¹ Developers who use AI agents, [Stack Overflow Developer Survey 2026](https://survey.stackoverflow.co/2026/ai/data/ai-code-agent). The figures cover the whole product, not only its command line. The line is drawn at 20%; the next agent, Antigravity, has 16.0%.
+
+² On events spelled `PreToolUse`. Copilot also has `preToolUse`, where the same tool is `bash`. Copilot runs a repository's hooks only after the user trusts the folder.
 
 ¹ **Codex Lint is format-correct for the surfaces that map.** References are verified against the Codex dialect, and `compile` emits Codex-shaped output — `AGENTS.md` (plain markdown) and minimal `SKILL.md` (`name`/`description` only, driven by `dialect.skillFrontmatterKeys`), with Claude Code output byte-identical (the dogfood integrity hash is the guardrail).
 
