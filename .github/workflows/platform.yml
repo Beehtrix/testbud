@@ -100,7 +100,8 @@ jobs:
   # macos-quickstart run beside the shards. Measured 2026-12-20 (run 50607827430) at four shards:
   # 6 to 7 min each (about 2.3 min of setup), but the fourth shard queued 5 min for a free runner.
   macos-unit-shard:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     strategy:
       # Every shard runs to the end, so one red run shows every failing file.
@@ -176,8 +177,8 @@ jobs:
   # Linux: the report's paths are the runner's absolute paths, and the skip gate compares them
   # against this checkout's root.
   macos-unit:
-    needs: macos-unit-shard
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) }}
+    needs: [platform-changes, macos-unit-shard]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # Estimated: checkout + npm ci (~80 s) + merge.
     timeout-minutes: 8
@@ -210,7 +211,8 @@ jobs:
           path: macos-unit.json
 
   macos-harness:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # measured 2m20s on the first run (1m13s npm ci, 28s build, 17s tests).
     timeout-minutes: 8
@@ -245,7 +247,8 @@ jobs:
   # those tests skip and are listed in test/platform-skips/macos-quickstart.json. STRICT turns an
   # unreachable registry into a failure instead of a skip.
   macos-quickstart:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # An ESTIMATE until the first run is measured: npm ci ~80s and build ~30s (as macos-unit
     # measured), the walks 58-72s in a Linux container (2026-12-10), doubled for a Mac runner:
@@ -312,7 +315,7 @@ jobs:
   # the probe and the CLI load most of src/, and the night these rows were moved here for was
   # broken by a change to the eval command, not to the sandbox. Pinned by
   # src/ci-path-filter.test.ts.
-  sandbox-changes:
+  platform-changes:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -321,6 +324,9 @@ jobs:
       pull-requests: read
     outputs:
       sandbox: ${{ steps.f.outputs.sandbox }}
+      confine: ${{ steps.f.outputs.confine }}
+      mac: ${{ steps.f.outputs.mac }}
+      mac-docs: ${{ steps.f.outputs.mac-docs }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: f
@@ -342,36 +348,69 @@ jobs:
               - '!src/rules/**'
               - '!**/*.md'
               - '!**/*.md.spec.ts'
+            # What the macOS sandbox rows can break on their own: the sandbox itself. The Linux
+            # rows still run on all of `sandbox`, and they catch the rest (#1554).
+            confine:
+              - 'src/host/**'
+              - 'src/**/*confin*.ts'
+              - 'src/**/*egress*.ts'
+              - 'src/**/*sandbox*.ts'
+              - 'src/**/*srt*.ts'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'test/e2e/sandbox-scenarios/**'
+              - 'test/fixtures/sandbox-guards/**'
+              - '.github/workflows/platform.yml'
+              - '!src/**/*.test.ts'
+              - '!**/*.md'
+            # The required macOS jobs. They skip ONLY when every changed file is prose or the site,
+            # whose tests give the same answer on Linux, and none is in `mac-docs` below. The account runs about five macOS jobs at
+            # once, so a job that proves nothing delays every other pull request (#1554).
+            # 🔴 A skipped required job counts as passed, so only the word 'false' may skip these.
+            mac:
+              - '**'
+              - '!site/**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!**/*.md.spec.ts'
+            # Pages whose commands the macOS jobs RUN, so an edit here is a code change:
+            # src/quickstart.e2e.test.ts and src/safety-self-check.test.ts. An exclusion always
+            # wins in this filter, so they cannot be added back to `mac`.
+            mac-docs:
+              - 'README.md'
+              - 'docs/for-agents.md'
+              - 'docs/guides/is-testbud-safe.md'
 
   # The sandbox rows our own code can break (#1062, plan §7 rows 8, 9, 10): two processes at
   # once, no network at all, 100 MB of stdout and a SIGKILLed test runner mid-battery, a noexec
   # /tmp. They ran nightly until 2026-12-25, and a breakage merged by day turned up at night.
   # Rows 8 and 10-bounds run on macOS too.
   #
-  # 🔴 A FILTER THAT CANNOT ANSWER RUNS THEM: `!cancelled()` starts this job when `sandbox-changes`
+  # 🔴 A FILTER THAT CANNOT ANSWER RUNS THEM: `!cancelled()` starts this job when `platform-changes`
   # failed (or was skipped, on a dispatch), and only the word 'false' skips it. The event is named
   # because on a schedule that output is empty too. ADVISORY: the ruleset requires none of these,
   # so a skip satisfies nothing.
   sandbox-on-change:
-    needs: sandbox-changes
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.sandbox-changes.outputs.sandbox != 'false')) }}
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.platform-changes.outputs.sandbox != 'false')) }}
     runs-on: ${{ matrix.os }}
     # Measured on two nights (2026-12-24 and 25): 91 to 185 s a cell, ~70 s of it npm ci + build.
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        # No answer from the filter means both systems.
+        os: ${{ fromJSON(needs.platform-changes.outputs.confine == 'false' && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
         scenario:
           - "8"
           - "9"
           - 10-bounds
           - 10-noexec
-        include:
+        exclude:
           - os: macos-15
-            scenario: "8"
+            scenario: "9"
           - os: macos-15
-            scenario: 10-bounds
+            scenario: 10-noexec
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

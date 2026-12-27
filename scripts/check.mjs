@@ -127,7 +127,7 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml: the per-PR sandbox scenarios (#1062) — run a hook that executes its input, install packages with sudo and start Docker, so only on a machine you can throw away",
   },
   {
-    job: "sandbox-changes",
+    job: "platform-changes",
     cmd: "",
     why: "platform.yml: the path filter that decides whether `sandbox-on-change` runs; nothing to run locally",
   },
