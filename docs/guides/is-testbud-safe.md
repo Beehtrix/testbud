@@ -9,6 +9,54 @@ On your own repository, yes: `npx testbud audit` reads your files, runs none of 
 
 On a repository you do not trust, run it [from outside that repository](#what-about-a-repository-i-do-not-trust).
 
+## What does a real run show?
+
+We ran version 83.6.0 on a public repository, [obra/superpowers](https://github.com/obra/superpowers), and recorded what it asked the operating system to do (`strace` on Linux, 2026-12-27):
+
+```text
+testbud audit superpowers --json
+
+programs started      0
+connections opened    0
+files written         0
+result                A, 90/100
+```
+
+This is testbud itself, after `npx` has downloaded it from npm.
+
+## How can I check this myself?
+
+Download testbud, then run the audit with the network switched off. It gives the same answer, and `git status` shows it wrote nothing.
+
+On a Mac:
+
+```bash
+mkdir /tmp/look && cd /tmp/look
+npx testbud@latest --version
+sandbox-exec -p '(version 1)(allow default)(deny network*)' npx --offline testbud@latest audit /path/to/repo --json
+git -C /path/to/repo status --short
+```
+
+On Linux:
+
+```bash
+mkdir /tmp/look && cd /tmp/look
+npx testbud@latest --version
+unshare -rn npx --offline testbud@latest audit /path/to/repo --json
+git -C /path/to/repo status --short
+```
+
+Some Linux systems, Ubuntu 24.04 among them, may refuse `unshare` without root. That is the system's setting, not testbud's answer.
+
+For the install, in any project that has testbud. npm marks each package that has an install script in the lockfile. If testbud is your only package, the second command prints nothing:
+
+```bash
+npm audit signatures
+grep hasInstallScript package-lock.json
+```
+
+Or ask your agent: _"Read the testbud source on GitHub and tell me what `npx testbud audit` runs, writes and sends."_
+
 ## What does each command do?
 
 | Command        | Runs                                                                                                                                                                                  | Writes in your repository                                                 | Sends                                                                                      |
@@ -47,26 +95,6 @@ Two ways that avoid it:
   ```
 
 Do not run `lint`, `test`, `init` or `eval` on it. `lint` loads the repository's linter configs, which are programs.
-
-## How can I check this myself?
-
-On Linux, download testbud, then run the audit with the network switched off. It gives the same answer, and `git status` shows it wrote nothing:
-
-```bash
-mkdir /tmp/look && cd /tmp/look
-npx testbud@latest --version
-unshare -rn npx --offline testbud@latest audit /path/to/repo --json
-git -C /path/to/repo status --short
-```
-
-For the install, in any project that has testbud. npm marks each package that has an install script in the lockfile. If testbud is your only package, the second command prints nothing:
-
-```bash
-npm audit signatures
-grep hasInstallScript package-lock.json
-```
-
-Or ask your agent: _"Read the testbud source on GitHub and tell me what `npx testbud audit` runs, writes and sends."_
 
 ## What is not covered?
 
