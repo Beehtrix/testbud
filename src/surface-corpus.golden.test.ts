@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isDeepEqual, map, mapKeys, mapValues, pickBy } from "remeda";
+import { isDeepEqual, map, mapKeys, mapValues, omitBy, pickBy } from "remeda";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { ADAPTERS } from "./adapter-registry.js";
@@ -57,6 +57,11 @@ interface Said {
   readonly report: Readonly<Record<string, unknown>>;
 }
 
+/** Lists added since the file was written; no repository here has a hook. */
+const ADDED_SINCE = ["declaredHooks"];
+const isEmptyNewList = (value: unknown, key: string): boolean =>
+  ADDED_SINCE.includes(key) && isDeepEqual(value, []);
+
 /** One report and one coverage answer over a repository on disk. */
 function said(dir: string, repo: CorpusRepo, readers: Readers): Said {
   const { roots = [], exclude = [] } = repo;
@@ -71,7 +76,10 @@ function said(dir: string, repo: CorpusRepo, readers: Readers): Said {
     harnesses: read,
     excludes,
   });
-  const report = { ...stabilize(settled(scan)), coverage };
+  const report = {
+    ...omitBy(stabilize(settled(scan)), isEmptyNewList),
+    coverage,
+  };
   return { text: textOf(report, dir), report };
 }
 
