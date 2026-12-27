@@ -56,7 +56,7 @@ Moved on 2026-12-17: the `api-breaking` gate left `npm run check` (and the `chec
 
 Added on 2026-12-24 for [#1438](https://github.com/zernie/testbud/issues/1438): four test files that run the built CLI over whole repositories, `src/cli-shared-files.test.ts`, `src/cli-sync-tools.test.ts`, `src/cli-unread-surface.test.ts` and `src/cli-copied-skills.test.ts`. The second runs the real `skills`, rulesync and Ruler from pinned dev dependencies, offline. Measured locally (Linux container, one run, nothing else running): 72 tests in 11.9 s wall-clock for the four together. They add no job and no install step, but `npm ci` now fetches three more packages, and that cost is not measured. The newest floor among those packages is Node 22.22.2 (rulesync), above this package's own 22.12: a contributor on an older Node 22 can use testbud but not run that one file.
 
-Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the nightly `sandbox-nightly` job for `sandbox-on-change`, which runs when a pull request is opened or marked ready and changes what they test (`sandbox-changes` decides, with the same path-filter action as `ci.yml`). A breakage of ours now shows in the pull request, not the night after the merge. Job durations on two nights, checkout, `npm ci` and build included:
+Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the nightly `sandbox-nightly` job for `sandbox-on-change`, which runs when a pull request is opened or marked ready and changes what they test (`platform-changes` decides, with the same path-filter action as `ci.yml`). A breakage of ours now shows in the pull request, not the night after the merge. Job durations on two nights, checkout, `npm ci` and build included:
 
 | scenario  | runner       | run 51482763678 (2026-12-24) | run 51700939782 (2026-12-25) |
 | --------- | ------------ | ---------------------------: | ---------------------------: |
@@ -77,6 +77,15 @@ Moved on 2026-12-25: sandbox scenarios 8, 9, 10-bounds and 10-noexec left the ni
 The six run side by side, so a pull request waits at most for the slowest (185 s), and none is a required check. By the file lists of the last 40 commits on `main`, 30 would have run them. The two macOS rows are the sixth and seventh macOS jobs of such a pull request, over the account's five at once. They wait for the filter first, so they queue behind the required ones. The time of `sandbox-on-change` in a real pull request is not measured yet.
 
 Added on 2026-12-25: `nightly-issue`, one Linux job after the nightly rows, on the schedule only, that opens or updates the issue about a red night. A few API calls, no checkout, not measured yet. No push waits for it.
+
+Changed on 2026-12-27 for [#1554](https://github.com/zernie/testbud/issues/1554): the wait for a macOS machine, which no `timeout-minutes` limits because it counts from the moment a job starts. Over the finished macOS jobs of `platform.yml` and `macos-probe.yml`:
+
+| days                     | median wait | longest wait |
+| ------------------------ | ----------: | -----------: |
+| 2026-12-18 to 2026-12-26 |       0 min |       10 min |
+| 2026-12-27               |      33 min |       98 min |
+
+Sixteen Dependabot security pull requests arrived within minutes and filled the account's macOS slots. Security updates now come as one pull request, a pull request with only prose or site files starts no macOS job (unless the prose is a page whose commands those jobs run), and the two macOS sandbox rows run only when the sandbox itself changes. The new filter output adds no job. The wait after this change is not measured yet.
 
 Added on 2026-12-26: `src/loading-oracle.binary.test.ts`, which starts the real agents five times and takes 2.3 to 3.1 s on a dev container (Linux). It runs in the Linux and macOS unit shards on the pinned versions, and in `loading-nightly`, one Linux job on the schedule only, on the newest ones. That job is not measured in CI yet. No push waits for it.
 

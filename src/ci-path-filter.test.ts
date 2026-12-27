@@ -89,11 +89,8 @@ function changesPermissions(): Record<string, string> {
 }
 
 /** The filters, parsed out of the step's YAML block scalar. */
-function filters(): Record<string, string[]> {
-  return yaml.load(filterStep().with["filters"] ?? "") as Record<
-    string,
-    string[]
-  >;
+function filters(step = filterStep()): Record<string, string[]> {
+  return yaml.load(step.with["filters"] ?? "") as Record<string, string[]>;
 }
 
 /**
@@ -254,7 +251,7 @@ describe("the changes job classifies a diff", () => {
 });
 
 describe("platform.yml runs the sandbox rows a pull request can break", () => {
-  const step = filterStep(PLATFORM, "sandbox-changes");
+  const step = filterStep(PLATFORM, "platform-changes");
   const patterns =
     (yaml.load(step.with["filters"] ?? "") as Record<string, string[]>)[
       "sandbox"
@@ -295,9 +292,65 @@ describe("platform.yml runs the sandbox rows a pull request can break", () => {
     // Guards: without `!cancelled()` a failed classifier skips this job, and a
     // skip looks like a pass; `== 'true'` would skip on an empty output.
     const job = jobOf(PLATFORM, "sandbox-on-change");
-    expect(job.needs).toBe("sandbox-changes");
+    expect(job.needs).toBe("platform-changes");
     expect(job.if).toContain("!cancelled()");
     expect(job.if).toContain("outputs.sandbox != 'false'");
+  });
+});
+
+describe("platform.yml starts a macOS job only where it can prove something (#1554)", () => {
+  const step = filterStep(PLATFORM, "platform-changes");
+  const flags = filters(step);
+  const says = (flag: string, files: readonly string[]): boolean =>
+    files.some((f) => fileMatches(f, flags[flag] ?? []));
+  const runsMac = (files: readonly string[]): boolean =>
+    says("mac", files) || says("mac-docs", files);
+
+  it.each([
+    [["src/cli.ts"]],
+    [["src/cli.test.ts"]],
+    [["package-lock.json"]],
+    [["hooks/pre-edit.sh"]],
+    [[".github/workflows/platform.yml"]],
+    [["a-new-directory/anything.sh"]],
+    [["docs/safety.md", "src/cli.ts"]],
+    // Guards: a macOS job runs the commands these pages print.
+    [["README.md"]],
+    [["docs/for-agents.md"]],
+    [["docs/guides/is-testbud-safe.md"]],
+  ])("runs the required macOS jobs for %j", (files) => {
+    expect(runsMac(files)).toBe(true);
+  });
+
+  it.each([
+    [["CHANGELOG.md", "docs/safety.md"]],
+    [["CLAUDE.md", "CLAUDE.md.spec.ts"]],
+    [["site/src/App.tsx", "site/package.json"]],
+  ])("starts none of them for %j", (files) => {
+    expect(runsMac(files)).toBe(false);
+  });
+
+  it.each([
+    "macos-unit-shard",
+    "macos-unit",
+    "macos-harness",
+    "macos-quickstart",
+  ])("%s runs when the filter failed or gave no answer", (name) => {
+    // Guards: these are required checks and a skip counts as a pass, so
+    // anything but the word 'false' must run them.
+    const job = jobOf(PLATFORM, name);
+    expect([job.needs].flat()).toContain("platform-changes");
+    expect(job.if).toContain("!cancelled()");
+    expect(job.if).toContain(
+      "(needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false')",
+    );
+  });
+
+  it("runs the macOS sandbox rows for the sandbox, not for all of src/", () => {
+    expect(says("confine", ["src/host/srt-confiner.io.ts"])).toBe(true);
+    expect(says("confine", ["src/core/confine.ts"])).toBe(true);
+    expect(says("confine", ["package-lock.json"])).toBe(true);
+    expect(says("confine", ["src/audit-score.ts"])).toBe(false);
   });
 });
 
