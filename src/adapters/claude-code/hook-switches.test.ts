@@ -42,7 +42,7 @@ it("in a plugin's repository the settings switch off the project's own hooks alo
   };
   const found = hooksIn(files, claudeCodeLayout);
   // Guards: a plugin's shipped hooks called dead by its developer's settings.
-  expect(found.map((h) => [h.command, h.switched.kind])).toEqual([
+  expect(found.map((h) => [h.names[0], h.switched.kind])).toEqual([
     ["own", "unknown"],
     ["one", "off"],
     ["two", "off"],

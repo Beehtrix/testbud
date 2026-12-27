@@ -21,10 +21,14 @@ import { runPluginGuards } from "./verify-plugin-guards.js";
 type Files = Readonly<Record<string, string>>;
 
 const ID = RULES.find((r) => r.detector === "switchedOffHooks")?.id ?? "";
-const hooks = {
-  Stop: [{ hooks: [{ type: "command", command: "echo hi" }] }],
-};
-const files = ({ layout }: HarnessAdapter, setting: object): Files => {
+const COMMAND = { type: "command", command: "echo hi" };
+const PROMPT = { type: "prompt", prompt: "Is it done?" };
+const files = (
+  { layout }: HarnessAdapter,
+  setting: object,
+  declared: readonly object[] = [COMMAND],
+): Files => {
+  const hooks = { Stop: [{ hooks: declared }] };
   const [settings] = layout.settings?.repo ?? [];
   if (settings === undefined) throw new Error("no settings file");
   return {
@@ -78,6 +82,17 @@ describe.each(CASES)("$adapter.name", ({ adapter, key, setting }) => {
       saidOf(files(adapter, setting(true)), adapter),
     ).filter(([, text]) => !text.includes(key));
     expect(silent).toEqual([]);
+  });
+
+  it.each([
+    { declared: [PROMPT], count: "1 hook" },
+    { declared: [COMMAND, PROMPT], count: "2 hooks" },
+  ])("counts a hook that runs no command: $count", ({ declared, count }) => {
+    // Guards: `prompt` and `http` hooks that never run, and nothing says so.
+    const said = saidOf(files(adapter, setting(true), declared), adapter);
+    expect(said["first screen"]).toContain(`: ${count} never run`);
+    expect(said.battery).toContain(`: ${count} never run`);
+    expect(said.rule).toContain(count);
   });
 
   it("says nothing of it when the project leaves them on", () => {

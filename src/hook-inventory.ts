@@ -17,7 +17,7 @@ import { hookLinePlan } from "./core/hook-command.js";
 import { ownedInitCommands } from "./core/init-hooks.js";
 import { hookSources } from "./hook-sidecar.js";
 import { HOOKS_DIR } from "./core/hook-paths.js";
-import { everyHookBlock, hookSwitchesIn } from "./hook-blocks.js";
+import { everyHookBlock } from "./hook-blocks.js";
 import {
   hookInventory,
   isDependencyPath,
@@ -105,11 +105,12 @@ export function diskHookInventory(
   layouts: readonly PluginLayout[],
   reading: HookReading,
 ): HookInventory {
-  const source = { root: resolve(dir), disk: reading.disk };
   return hookInventory(
     layouts.map((layout) => ({
-      blocks: everyHookBlock(source, layout),
-      switches: hookSwitchesIn(source, layout),
+      blocks: everyHookBlock(
+        { root: resolve(dir), disk: reading.disk },
+        layout,
+      ),
       scan: diskHookScan(dir, layout, reading),
     })),
   );

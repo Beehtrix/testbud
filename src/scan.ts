@@ -56,7 +56,7 @@ import {
   diskHookScan,
   type DependencyFiles,
 } from "./hook-inventory.js";
-import { hookBlocksOf, hookSourceOf } from "./hook-blocks.js";
+import { declaredHooksIn, hookBlocksOf, hookSourceOf } from "./hook-blocks.js";
 // 🔴 THIS MODULE NO LONGER IMPORTS AN ADAPTER, and that is the point of the
 // change rather than tidiness. It is listed as a harness-agnostic detector and
 // it used to import `claudeCodeLayout` + `claudeCodeDialect` to DEFAULT five
@@ -537,6 +537,8 @@ export interface HarnessScan {
    * `Hooks` block, the inventory count and the empty-surface test read it.
    */
   readonly hookInventory: HookInventory;
+  /** Every hook declared, command or not, and whether a file switches it off. */
+  readonly declaredHooks: ReturnType<typeof declaredHooksIn>;
   /**
    * The hook lines testbud did not write (a compiled hook's line is
    * `hook-runtime …`, read by its own template). Each one is a
@@ -1559,6 +1561,7 @@ export function scanPlugin(
     agents,
     hooks,
     hookInventory: inventory,
+    declaredHooks: declaredHooksIn(hookSourceOf(view), lay),
     handWrittenHooks: handWritten,
     staleHooks: stale,
     // A declared server set counts even when the loader emitted no warning —
@@ -2128,7 +2131,7 @@ const HOOK_LINE_LABEL = {
 
 /** Each hook file whose hooks the repository's own settings switch off. */
 const switchedOffLines = (r: ScanReport): readonly string[] =>
-  switchedOffHooks(r.hookInventory).map(
+  switchedOffHooks(r.declaredHooks).map(
     (lost) =>
       `⚠ ${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
   );

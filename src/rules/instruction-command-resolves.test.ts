@@ -17,7 +17,7 @@ const scanOf = (
 ) => ({
   instructionImportIssues: [],
   unclaimedSurfaces: [],
-  hookInventory: [],
+  declaredHooks: [],
   skills: [],
   deadReferences: () => [],
   documentedCommands: () => ({ commands, project }),

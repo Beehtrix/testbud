@@ -7,11 +7,9 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { hookDiskOf } from "../core/file-view.js";
 import type { PluginLayout } from "../core/layout.js";
 import { mapView } from "../core/map-view.js";
-import { diskHookInventory } from "../hook-inventory.js";
-import type { HookInventory } from "../scan-core.js";
+import { declaredHooksIn, hookSourceOf } from "../hook-blocks.js";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -37,11 +35,8 @@ export const bothOn = (event: string) => ({
 });
 
 /** What testbud reads of the hooks in `files`. */
-export const hooksIn = (files: Files, layout: PluginLayout): HookInventory =>
-  diskHookInventory("/repo", [layout], {
-    disk: hookDiskOf(mapView(files, "/repo")),
-    dependencies: "present",
-  });
+export const hooksIn = (files: Files, layout: PluginLayout) =>
+  declaredHooksIn(hookSourceOf(mapView(files, "/repo")), layout);
 
 /** Every row of `agent` (its name and the version it was run on). */
 export function describeHookSwitches(
@@ -54,7 +49,7 @@ export function describeHookSwitches(
       const hooks = hooksIn(files, layout);
       const notOff = hooks.filter((h) => h.switched.kind !== "off");
       // Guards (#692): a hook the project switched off counted as a guard.
-      expect(notOff.map((h) => h.command)).toEqual(ran);
+      expect(notOff.map((h) => h.names[0])).toEqual(ran);
       // Guards: a row that passes because no hook was found at all.
       expect(hooks).toHaveLength(BOTH.length);
     });

@@ -61,8 +61,6 @@ export interface HookRegistration {
    * gate whose `"block"` was deleted fails open, and must read as edited).
    */
   readonly onFailure?: string;
-  /** The hook's own name, where the harness has one: a switch may call it that. */
-  readonly name?: string;
 }
 
 /**
@@ -91,63 +89,69 @@ function entryMatcher(entry: Record<string, unknown>): string | null {
   return typeof m === "string" && m.length > 0 ? m : null;
 }
 
-/** What an action may also say of itself: its name, and what a failure does. */
-function optionalFields(
-  action: Readonly<Record<string, unknown>>,
-): Pick<HookRegistration, "name" | "onFailure"> {
-  const onFailure = textOf(action.onFailure);
-  const name = textOf(action.name);
-  return {
-    ...(onFailure === undefined ? {} : { onFailure }),
-    ...(name === undefined ? {} : { name }),
-  };
+/** One action as written, with the event and the matcher it is declared under. */
+interface WrittenAction {
+  readonly event: string;
+  readonly matcher: string | null;
+  readonly action: Readonly<Record<string, unknown>>;
 }
 
 /**
- * Flatten ONE `{ event: [...] }` group's entry into registrations. Tolerant of
- * both shapes: a Claude Code entry nests `hooks: [{command}]`; a Codex flat
- * entry IS the command holder (no `hooks` array), so the entry stands in for it.
+ * Every action of a raw `hooks` value, whatever it runs. Tolerant of both
+ * shapes: a Claude Code entry nests `hooks: [{command}]`; a Codex flat entry IS
+ * the action (no `hooks` array), so the entry stands in for it. `[]` for
+ * malformed input, never a throw.
  */
-function flattenEntry(event: string, entry: unknown): HookRegistration[] {
-  if (!isRecord(entry)) return [];
-  const matcher = entryMatcher(entry);
-  const nested = entry.hooks;
-  const holders: unknown[] = Array.isArray(nested) ? nested : [entry];
-  const out: HookRegistration[] = [];
-  for (const h of holders) {
-    if (!isRecord(h)) continue;
-    const command = h.command;
-    if (typeof command !== "string" || command.length === 0) continue;
-    // The condition may sit on the ACTION (Claude Code's nested shape) or, for a
-    // flat entry, on the entry itself — which is the same object, so one read
-    // covers both without a second branch.
-    const raw = h[CONDITION_KEY];
-    const condition =
-      typeof raw === "string" && raw.trim().length > 0 ? raw : null;
-    out.push({
+function actionsIn(raw: unknown): readonly WrittenAction[] {
+  if (!isRecord(raw)) return [];
+  return Object.entries(raw).flatMap(([event, entries]) =>
+    (Array.isArray(entries) ? entries : [])
+      .filter(isRecord)
+      .flatMap((entry) =>
+        (Array.isArray(entry.hooks) ? entry.hooks : [entry])
+          .filter(isRecord)
+          .map((action) => ({ event, matcher: entryMatcher(entry), action })),
+      ),
+  );
+}
+
+/** The action as a registration, when it runs a command. */
+function registrationOf({
+  event,
+  matcher,
+  action,
+}: WrittenAction): readonly HookRegistration[] {
+  const command = textOf(action.command);
+  if (command === undefined) return [];
+  // The condition may sit on the ACTION (Claude Code's nested shape) or, for a
+  // flat entry, on the entry itself, which is the same object.
+  const written = textOf(action[CONDITION_KEY]);
+  const condition =
+    written === undefined || written.trim() === "" ? null : written;
+  const onFailure = textOf(action.onFailure);
+  return [
+    {
       event,
       matcher,
       command,
       condition,
-      ...optionalFields(h),
-    });
-  }
-  return out;
+      ...(onFailure === undefined ? {} : { onFailure }),
+    },
+  ];
 }
 
 /**
  * Parse the raw `settings.hooks` value into typed registrations. Returns `[]`
  * for any non-object / malformed input — never throws.
  */
-export function normalizeHooks(raw: unknown): HookRegistration[] {
-  if (!isRecord(raw)) return [];
-  const out: HookRegistration[] = [];
-  for (const [event, arr] of Object.entries(raw)) {
-    if (!Array.isArray(arr)) continue;
-    for (const entry of arr) out.push(...flattenEntry(event, entry));
-  }
-  return out;
-}
+export const normalizeHooks = (raw: unknown): HookRegistration[] =>
+  actionsIn(raw).flatMap(registrationOf);
+
+/** The declared type of an action that is no command, or `undefined`. */
+const actionType = ({ action }: WrittenAction): string | undefined => {
+  const type = textOf(action.type);
+  return type === "command" ? undefined : type;
+};
 
 /**
  * A declared hook action that carries no command — `prompt`, `http`, `mcp_tool`
@@ -184,27 +188,35 @@ export interface NonCommandHookAction {
  * entry with neither a type nor a command is malformed config, not an action,
  * and calling it one would invent a hook the repository never declared.
  */
-export function nonCommandHookActions(raw: unknown): NonCommandHookAction[] {
-  if (!isRecord(raw)) return [];
-  const out: NonCommandHookAction[] = [];
-  for (const [event, arr] of Object.entries(raw)) {
-    if (!Array.isArray(arr)) continue;
-    for (const entry of arr) {
-      if (!isRecord(entry)) continue;
-      const matcher = entryMatcher(entry);
-      const nested = entry.hooks;
-      const holders: unknown[] = Array.isArray(nested) ? nested : [entry];
-      for (const h of holders) {
-        if (!isRecord(h)) continue;
-        const type = h.type;
-        if (typeof type !== "string" || type === "" || type === "command")
-          continue;
-        out.push({ event, matcher, type });
-      }
-    }
-  }
-  return out;
-}
+export const nonCommandHookActions = (raw: unknown): NonCommandHookAction[] =>
+  actionsIn(raw).flatMap((written) => {
+    const type = actionType(written);
+    const { event, matcher } = written;
+    return type === undefined ? [] : [{ event, matcher, type }];
+  });
+
+/** The names of an action: empty for one that runs no command and has no name. */
+const namesOf = (
+  action: Readonly<Record<string, unknown>>,
+): readonly string[] =>
+  [action.command, action.name].flatMap((value) => textOf(value) ?? []);
+
+/**
+ * What a switch may call each hook `raw` declares: its command and its name.
+ * One entry per hook, EMPTY for one with neither, since a setting that stops
+ * every hook stops a `prompt` or `http` one too. Counting
+ * {@link normalizeHooks} alone leaves those out.
+ */
+export const declaredHookNames = (
+  raw: unknown,
+): readonly (readonly string[])[] =>
+  actionsIn(raw)
+    .filter(
+      (written) =>
+        actionType(written) !== undefined ||
+        registrationOf(written).some((r) => r.command.trim() !== ""),
+    )
+    .map(({ action }) => namesOf(action));
 
 /** Distinct event names present in the raw hooks object (object-keyed shape). */
 export function hookEventNames(raw: unknown): string[] {

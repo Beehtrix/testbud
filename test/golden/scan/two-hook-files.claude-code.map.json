@@ -86,10 +86,6 @@
         "line": {
           "kind": "hand-written"
         },
-        "switched": {
-          "kind": "unknown",
-          "why": "installer"
-        },
         "harnesses": [
           "claude-code"
         ]
@@ -112,9 +108,6 @@
         "line": {
           "kind": "hand-written"
         },
-        "switched": {
-          "kind": "not-switched-off"
-        },
         "harnesses": [
           "claude-code"
         ]
@@ -136,6 +129,54 @@
         "command": "echo misspelled-event",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "echo from-hooks-file"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "file": ".claude/settings.json",
+        "declaredBy": "project",
+        "names": [
+          "echo from-settings"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "not-switched-off"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "file": ".claude/settings.json",
+        "declaredBy": "project",
+        "names": [
+          "echo misspelled-event"
+        ],
+        "harness": {
+          "name": "claude-code"
         },
         "switched": {
           "kind": "not-switched-off"

@@ -547,7 +547,7 @@ function scanFindingLists(
   "deprecatedKeyFiles" | "switchedOffHooks" | "ungraded" | "findings"
 > {
   const found = report.findings.filter((r) => r.findings.length > 0);
-  const off = switchedOffHooks(report.hookInventory);
+  const off = switchedOffHooks(report.declaredHooks);
   return {
     ...(off.length > 0 ? { switchedOffHooks: off } : {}),
     ...(report.ungraded.length > 0 ? { ungraded: report.ungraded } : {}),

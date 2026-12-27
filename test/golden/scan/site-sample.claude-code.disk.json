@@ -86,6 +86,21 @@
         "line": {
           "kind": "hand-written"
         },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
         "switched": {
           "kind": "unknown",
           "why": "installer"

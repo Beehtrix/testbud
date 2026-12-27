@@ -153,8 +153,8 @@ export interface ScanInput {
   readonly documentedCommands: () => DocumentedCommands;
   /** Every folder of skills, subagents or commands no harness of the run reads. */
   readonly unclaimedSurfaces: readonly Held<UnclaimedSurfaceFinding>[];
-  /** Every hook the repository declares, and whether one of its files switches it off. */
-  readonly hookInventory: readonly {
+  /** Every hook the repository declares, whatever it runs, and whether one of its files switches it off. */
+  readonly declaredHooks: readonly {
     readonly harness: { readonly name: string };
     /** Repo-relative path of the file it is declared in. */
     readonly file: string;

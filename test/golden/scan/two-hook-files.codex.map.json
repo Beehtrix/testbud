@@ -82,9 +82,6 @@
         "line": {
           "kind": "hand-written"
         },
-        "switched": {
-          "kind": "not-switched-off"
-        },
         "harnesses": [
           "codex"
         ]
@@ -103,9 +100,6 @@
         "line": {
           "kind": "hand-written"
         },
-        "switched": {
-          "kind": "not-switched-off"
-        },
         "harnesses": [
           "codex"
         ]
@@ -123,6 +117,53 @@
         "command": "echo misspelled-event",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": ".codex/hooks.json",
+        "declaredBy": "project",
+        "names": [
+          "echo from-hooks-file"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "not-switched-off"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": ".codex/config.toml",
+        "declaredBy": "project",
+        "names": [
+          "echo from-settings"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "not-switched-off"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": ".codex/config.toml",
+        "declaredBy": "project",
+        "names": [
+          "echo misspelled-event"
+        ],
+        "harness": {
+          "name": "codex"
         },
         "switched": {
           "kind": "not-switched-off"

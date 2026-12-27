@@ -34,7 +34,6 @@ const COMPILED_LINE = {
   source: "loaded",
   event: "PreToolUse",
   file: "hooks.json",
-  switched: { kind: "not-switched-off" },
   command: "bash h",
   line: { kind: "compiled", files: ["h"], runs: { kind: "program", ref: "h" } },
 } as const;
@@ -373,7 +372,6 @@ test("a hooks-only plugin is a real surface, not score 0", () => {
     event: "Stop",
     file: "hooks.json",
     command: "echo done",
-    switched: { kind: "not-switched-off" as const },
     line:
       kind === "compiled"
         ? {

@@ -34,7 +34,7 @@ function lint(
   return skillAllowedToolsTypo.findings({
     instructionImportIssues: [],
     unclaimedSurfaces: [],
-    hookInventory: [],
+    declaredHooks: [],
     deadReferences: () => [],
     documentedCommands: () => ({ commands: [], project: {} }),
     skills: [

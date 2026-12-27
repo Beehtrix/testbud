@@ -65,7 +65,6 @@ const HAND_WRITTEN_LINE = {
   file: "hooks.json",
   command: "echo done",
   line: { kind: "hand-written" },
-  switched: { kind: "not-switched-off" },
 } as const;
 
 /** A report whose only surface is that line (#199). */

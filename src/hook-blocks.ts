@@ -3,8 +3,14 @@
  * with the file it was read from. The loader and the hook inventory both read
  * hooks through {@link hookBlocksOf}, so they never disagree about a file.
  */
-import type { HookBlock } from "./core/hook-normalize.js";
-import { switchesIn, type FoundSwitch } from "./core/hook-status.js";
+import { declaredHookNames, type HookBlock } from "./core/hook-normalize.js";
+import {
+  hookSwitchState,
+  switchesIn,
+  type FoundSwitch,
+  type HookIdentity,
+} from "./core/hook-status.js";
+import type { DeclaredHookState } from "./core/switched-off-hooks.js";
 import { hookDiskOf, type FileView, type HookReads } from "./core/file-view.js";
 import type { ConfigFile, FolderScope, HookFile } from "./core/layout-files.js";
 import type { PluginLayout } from "./core/layout.js";
@@ -213,7 +219,7 @@ const hookFilesThere = (
  * `undefined` where the layout names none it can read. A machine's own
  * settings are left out, so the answer is the same on every machine.
  */
-export function hookSwitchesIn(
+function hookSwitchesIn(
   source: HookSource,
   layout: PluginLayout,
 ): readonly FoundSwitch[] | undefined {
@@ -229,5 +235,27 @@ export function hookSwitchesIn(
       settings: parsedAt(source, file) ?? {},
     })),
     read,
+  );
+}
+
+/**
+ * Every hook the repository declares for `layout`'s harness, whatever it runs,
+ * and whether one of its files switches it off. The hook inventory holds
+ * command lines alone, so it cannot answer this.
+ */
+export function declaredHooksIn(
+  source: HookSource,
+  layout: PluginLayout,
+): readonly (DeclaredHookState & HookIdentity)[] {
+  const switches = hookSwitchesIn(source, layout);
+  return everyHookBlock(source, layout).flatMap(({ file, declaredBy, hooks }) =>
+    declaredHookNames(hooks).map((names) => {
+      const hook = { file, declaredBy, names };
+      return {
+        ...hook,
+        harness: { name: layout.name },
+        switched: hookSwitchState(hook, switches),
+      };
+    }),
   );
 }

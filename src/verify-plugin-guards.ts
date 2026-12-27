@@ -94,14 +94,14 @@
 import { resolve, isAbsolute } from "node:path";
 import { existsSync } from "node:fs";
 import { loadPlugin } from "./plugin-loader.js";
-import { hookDiskOf, type FileView } from "./core/file-view.js";
+import type { FileView } from "./core/file-view.js";
 import type { PluginLayout } from "./core/layout.js";
 import {
   switchedOffCount,
   switchedOffHooks,
   switchedOffReason,
 } from "./core/switched-off-hooks.js";
-import { diskHookInventory } from "./hook-inventory.js";
+import { declaredHooksIn, hookSourceOf } from "./hook-blocks.js";
 import {
   normalizeHooks,
   nonCommandHookActions,
@@ -828,12 +828,7 @@ const switchedOffNotes = (
   view: FileView,
   layout: PluginLayout,
 ): readonly string[] =>
-  switchedOffHooks(
-    diskHookInventory(view.root, [layout], {
-      disk: hookDiskOf(view),
-      dependencies: "present",
-    }),
-  ).map(
+  switchedOffHooks(declaredHooksIn(hookSourceOf(view), layout)).map(
     (lost) =>
       `${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
   );

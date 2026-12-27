@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { ScanInput } from "../core/rule.js";
 import { hooksSwitchedOff } from "./hooks-switched-off.js";
 
-type Hook = ScanInput["hookInventory"][number];
+type Hook = ScanInput["declaredHooks"][number];
 
 const off = (file: string, key: string): Hook["switched"] => ({
   kind: "off",
@@ -19,7 +19,7 @@ const hook = (file: string, switched: Hook["switched"]): Hook => ({
   file,
   switched,
 });
-const said = (...hookInventory: readonly Hook[]) =>
+const said = (...declaredHooks: readonly Hook[]) =>
   hooksSwitchedOff
     .findings({
       skills: [],
@@ -27,7 +27,7 @@ const said = (...hookInventory: readonly Hook[]) =>
       deadReferences: () => [],
       documentedCommands: () => ({ commands: [], project: {} }),
       unclaimedSurfaces: [],
-      hookInventory,
+      declaredHooks,
     })
     .map((f) => `${f.path}: ${f.subject} ${f.message}`);
 

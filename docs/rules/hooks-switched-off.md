@@ -28,7 +28,8 @@ precision is **not measured yet**.
 ⚠ .claude/settings.json: 2 hooks: never run: `disableAllHooks` in .claude/settings.json switches them off. Remove that setting, or the hooks.
 ```
 
-One finding per hook file and the setting that switches it off. When only some
+One finding per hook file and the setting that switches it off. Every hook counts,
+also one that runs no command (`prompt`, `http`). When only some
 of a file's hooks are off, it says how many: `1 of 2 hooks`.
 
 | Harness     | Setting                                                                                     | What it switches off      |

@@ -75,9 +75,6 @@
         "line": {
           "kind": "hand-written"
         },
-        "switched": {
-          "kind": "not-switched-off"
-        },
         "harnesses": [
           "claude-code"
         ]
@@ -99,6 +96,37 @@
         "command": "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push (-f) is blocked by hook\"}}'",
         "line": {
           "kind": "hand-written"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": ".claude/settings.json",
+        "declaredBy": "project",
+        "names": [
+          "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push is blocked by hook\"}}'"
+        ],
+        "harness": {
+          "name": "claude-code"
+        },
+        "switched": {
+          "kind": "not-switched-off"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "file": ".claude/settings.json",
+        "declaredBy": "project",
+        "names": [
+          "echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Force push (-f) is blocked by hook\"}}'"
+        ],
+        "harness": {
+          "name": "claude-code"
         },
         "switched": {
           "kind": "not-switched-off"

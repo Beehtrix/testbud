@@ -5,8 +5,7 @@
  * reported at the hook file, by `lint` and `audit` alike.
  *
  * Which switch reaches which hook is core's to say, once, when the
- * inventory is built. A hook no committed file
- * switches off is not called running: a user's own settings may still stop it.
+ * declared hooks are read. A hook no committed file switches off is not called running: a user's own settings may still stop it.
  * `experimental`: off by default, since a repository may switch its hooks off
  * on purpose. See docs/rules/hooks-switched-off.md.
  */
@@ -17,8 +16,8 @@ import {
   switchedOffReason,
 } from "../core/switched-off-hooks.js";
 
-const findings = ({ hookInventory }: ScanInput): readonly Finding[] =>
-  switchedOffHooks(hookInventory).map((lost) => ({
+const findings = ({ declaredHooks }: ScanInput): readonly Finding[] =>
+  switchedOffHooks(declaredHooks).map((lost) => ({
     kind: "finding",
     path: lost.file,
     subject: switchedOffCount(lost),

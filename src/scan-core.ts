@@ -95,12 +95,6 @@ import {
   type HookOrigin,
   type HookRegistration,
 } from "./core/hook-normalize.js";
-import {
-  hookSwitchState,
-  type FoundSwitch,
-  type HookIdentity,
-  type HookSwitchState,
-} from "./core/hook-status.js";
 import type { HookScriptEntry } from "./core/hook-block-ineffective.js";
 import type { HookMatcherEntry } from "./core/hook-matcher.js";
 import type {
@@ -911,8 +905,6 @@ export interface HookInventoryEntry {
   readonly event: string;
   readonly command: string;
   readonly line: HookLine;
-  /** Whether a file of the repository switches it off. */
-  readonly switched: HookSwitchState;
 }
 
 /**
@@ -929,20 +921,8 @@ export type HookInventory = readonly HookInventoryEntry[];
 /** One declared harness's hook blocks, and the scan its lines are read with. */
 export interface HarnessHookRead {
   readonly blocks: readonly HookBlock[];
-  /** What switches them off; `undefined` where the adapter does not say. */
-  readonly switches: readonly FoundSwitch[] | undefined;
   readonly scan: Pick<HookScriptScan, "plan" | "root" | "layout">;
 }
-
-/** A registration as a switch may reach it. */
-const identityOf = (
-  { command, name }: HookRegistration,
-  { file, declaredBy }: HookBlock,
-): HookIdentity => ({
-  file,
-  declaredBy,
-  names: name === undefined ? [command] : [command, name],
-});
 
 /**
  * Build the {@link HookInventory} from every declared harness's blocks. The
@@ -956,9 +936,9 @@ export function hookInventory(
   return pipe(
     reads,
     sortBy((r) => r.scan.layout.name),
-    flatMap((r) => r.blocks.map((block) => ({ block, ...r }))),
+    flatMap((r) => r.blocks.map((block) => ({ block, scan: r.scan }))),
     uniqueBy((b) => b.block.file),
-    flatMap(({ block, scan, switches }) =>
+    flatMap(({ block, scan }) =>
       normalizeHooks(block.hooks)
         .filter((r) => r.command.trim() !== "")
         .map(
@@ -969,7 +949,6 @@ export function hookInventory(
             event: r.event,
             command: r.command,
             line: readHookLine(r, scan),
-            switched: hookSwitchState(identityOf(r, block), switches),
           }),
         ),
     ),
