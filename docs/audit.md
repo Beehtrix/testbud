@@ -22,7 +22,7 @@ opens it in your browser.
 
 ## Let your agent run it
 
-Paste this to Claude Code or Codex. It needs no install:
+Paste this to Claude Code. It needs no install:
 
 ```text
 Run `npx testbud@latest audit --no-open` in this repo and explain the three

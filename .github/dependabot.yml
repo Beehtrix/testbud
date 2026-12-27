@@ -21,9 +21,9 @@ updates:
       interval: "monthly"
       time: "06:00"
       timezone: "Asia/Almaty"
-    # A version is not offered until 3 days after its release (protection against a pulled release).
+    # A version is not offered until 7 days after its release (protection against a pulled release).
     cooldown:
-      default-days: 3
+      default-days: 7
     # Two groups, because they RELEASE differently. semantic-release reads the squash title:
     #   production → `fix(deps): …`   → a patch release, so users get the updated runtime tree;
     #   development → `chore(deps): …` → no release, since nothing users install changed.
@@ -53,10 +53,13 @@ updates:
         update-types: ["version-update:semver-major"]
 
   # Action versions go stale silently and surface only as a runner warning about old Node.
+  # They are pinned to a commit, so this is also what keeps the pins current.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: "monthly"
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
