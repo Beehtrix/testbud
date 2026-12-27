@@ -5283,9 +5283,6 @@
   "src/hook-matcher-delivery.test.ts": {
     "local/no-harness-names": {
       "count": 1
-    },
-    "local/no-rule-ids": {
-      "count": 1
     }
   },
   "src/hook-oss-comparison.test.ts": {
@@ -7296,9 +7293,6 @@
     "local/no-harness-names": {
       "count": 26
     },
-    "local/no-rule-ids": {
-      "count": 1
-    },
     "max-lines": {
       "count": 1
     },
@@ -7335,7 +7329,7 @@
       "count": 3
     },
     "local/no-rule-ids": {
-      "count": 2
+      "count": 1
     },
     "max-lines": {
       "count": 1
