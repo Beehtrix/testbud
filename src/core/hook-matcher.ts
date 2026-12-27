@@ -445,8 +445,12 @@ function uncompilableOrNull(
   matcher: string,
   { experimental_hookMatcherSubjects: table }: HarnessDialect,
 ): Untagged | null {
-  return !isLiteralMatcher(matcher) &&
-    isMalformed(matcher, table?.toolNames?.regex ?? "javascript")
+  const form = table?.toolNames?.readMatcher(matcher) ?? {
+    kind: "pattern",
+    source: matcher,
+    syntax: "javascript",
+  };
+  return !isLiteralMatcher(matcher) && isMalformed(form)
     ? invalidRegexFinding(matcher)
     : null;
 }

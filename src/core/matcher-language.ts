@@ -21,13 +21,11 @@
  */
 import { RegExpParser, type AST } from "@eslint-community/regexpp";
 import * as Option from "effect/Option";
-import type { HookToolNames } from "./matcher-facts.js";
+import type { HookMatcherForm, HookToolNames } from "./matcher-facts.js";
 
-/** What the reading needs to know about the harness. */
-type MatcherSyntax = Pick<
-  HookToolNames,
-  "chars" | "nameList" | "regex" | "trimsMatcher"
->;
+/** What the reading asks the harness. */
+type MatcherReader = Pick<HookToolNames, "readMatcher" | "nameHolds">;
+type PatternForm = Extract<HookMatcherForm, { kind: "pattern" }>;
 
 /** One alternative of a matcher, and whether any tool name can match it. */
 export interface MatcherArm {
@@ -54,25 +52,6 @@ const RUST_OWN_SYNTAX = /[\\[{]|\(\?|[+?][*+]|\*\+|\*\*[*+?]/;
  */
 const withSingleStars = (source: string): string =>
   source.replaceAll("**", "*?");
-
-/** The names a matcher lists where its harness reads it as a list, or null when it is a pattern. */
-export function namesListed(
-  matcher: string,
-  { chars, nameList }: MatcherSyntax,
-): readonly string[] | null {
-  if (nameList === null) return null;
-  const { separators, ignoresSpaces } = nameList;
-  const plain = [...separators, ...(ignoresSpaces ? [" "] : [])];
-  if (!Array.from(matcher).every((c) => chars.includes(c) || plain.includes(c)))
-    return null;
-  return separators
-    .reduce<readonly string[]>(
-      (names, sep) => names.flatMap((n) => n.split(sep)),
-      [matcher],
-    )
-    .map((name) => name.trim())
-    .filter((name) => name !== "");
-}
 
 /**
  * The regex's tree, or none when its dialect refuses it. ES2025, not the RegExp
@@ -202,26 +181,21 @@ const verdictOf = (impossible: boolean): MatcherArm["verdict"] =>
  * The regex a matcher is, in the JavaScript spelling of the same language;
  * null when it uses Rust syntax this module does not read.
  */
-function sourceOf(
-  matcher: string,
-  regex: HookToolNames["regex"],
-): string | null {
-  if (regex === "javascript") return matcher;
-  return RUST_OWN_SYNTAX.test(matcher) ? null : withSingleStars(matcher);
+function sourceOf({ source, syntax }: PatternForm): string | null {
+  if (syntax === "javascript") return source;
+  return RUST_OWN_SYNTAX.test(source) ? null : withSingleStars(source);
 }
 
 /** The arms of a matcher that is compiled as a regex. */
-function readPattern(matcher: string, syntax: MatcherSyntax): MatcherReading {
-  const source = sourceOf(matcher, syntax.regex);
+function readPattern(form: PatternForm, inName: InName): MatcherReading {
+  const source = sourceOf(form);
   if (source === null) return { kind: "unread" };
-  const inName: InName = (cp) =>
-    syntax.chars.includes(String.fromCodePoint(cp));
   return Option.match(parsePattern(source), {
     onNone: (): MatcherReading => ({ kind: "malformed" }),
     onSome: ({ alternatives }) => ({
       kind: "arms",
       arms: alternatives.map((arm) => ({
-        text: matcher.slice(arm.start, arm.end),
+        text: form.source.slice(arm.start, arm.end),
         verdict: verdictOf(armIsOutside(arm, inName)),
         needs: neededBy(arm),
       })),
@@ -231,21 +205,23 @@ function readPattern(matcher: string, syntax: MatcherSyntax): MatcherReading {
 
 /** Read a matcher the way its harness does: a list of names, or a regex. */
 export function readMatcher(
-  written: string,
-  syntax: MatcherSyntax,
+  matcher: string,
+  harness: MatcherReader,
 ): MatcherReading {
-  const matcher = syntax.trimsMatcher ? written.trim() : written;
-  const names = namesListed(matcher, syntax);
-  if (names === null) return readPattern(matcher, syntax);
+  const form = harness.readMatcher(matcher);
+  if (form.kind === "pattern")
+    return readPattern(form, (cp) =>
+      harness.nameHolds(String.fromCodePoint(cp)),
+    );
   return {
     kind: "arms",
-    arms: names.map((text) => ({
-      text,
-      verdict: verdictOf(
-        Array.from(text).some((c) => !syntax.chars.includes(c)),
-      ),
-      needs: text,
-    })),
+    arms: form.names
+      .filter((name) => name !== "")
+      .map((text) => ({
+        text,
+        verdict: verdictOf(Array.from(text).some((c) => !harness.nameHolds(c))),
+        needs: text,
+      })),
   };
 }
 
@@ -262,10 +238,7 @@ export function intendedArms(matcher: string): readonly string[] {
 }
 
 /** Whether the harness's regex engine refuses the matcher; false when unread. */
-export function isMalformed(
-  matcher: string,
-  regex: HookToolNames["regex"],
-): boolean {
-  const source = sourceOf(matcher, regex);
+export function isMalformed(form: HookMatcherForm): boolean {
+  const source = form.kind === "pattern" ? sourceOf(form) : null;
   return source !== null && Option.isNone(parsePattern(source));
 }

@@ -380,7 +380,7 @@ export function runAdapterConformance(
   // would make the hook-matcher check judge a matcher against nothing (#1124).
   hookMatcherSubjectProblems(
     adapter.dialect.experimental_hookMatcherSubjects,
-    adapter.dialect.hookEvents,
+    adapter.dialect,
   ).forEach((problem) => {
     need(false, `dialect.experimental_hookMatcherSubjects: ${problem}`);
   });

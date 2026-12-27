@@ -17,6 +17,7 @@
  * as it did.
  */
 
+import type { HarnessDialect } from "./dialect.js";
 import type {
   HookMatcherSubject,
   HookMatcherSubjects,
@@ -41,20 +42,25 @@ export function matcherSubjectOf(
 
 /**
  * What is wrong with a table, one line each: an event the harness does not
- * fire, a source list that is empty or repeats a value, tool names that
- * contradict themselves, no `capturedFrom`.
+ * fire, a source list that is empty or repeats a value, a built-in tool its
+ * own matcher would miss, no `capturedFrom`.
  * Read by the adapter conformance kit.
  */
 export function hookMatcherSubjectProblems(
   table: HookMatcherSubjects | undefined,
-  hookEvents: readonly string[],
+  {
+    hookEvents,
+    builtinAgentTools,
+  }: Pick<HarnessDialect, "hookEvents" | "builtinAgentTools">,
 ): readonly string[] {
   if (table === undefined) return [];
   return [
     ...Object.entries(table.events).flatMap(([event, subject]) =>
       eventProblems(event, subject, hookEvents),
     ),
-    ...(table.toolNames === undefined ? [] : toolNameProblems(table.toolNames)),
+    ...(table.toolNames === undefined
+      ? []
+      : toolNameProblems(table.toolNames, builtinAgentTools)),
     ...(table.capturedFrom.trim() === ""
       ? ["needs `capturedFrom`: the vendor page or probe it was read from"]
       : []),
@@ -62,27 +68,28 @@ export function hookMatcherSubjectProblems(
 }
 
 /**
- * The problems with the tool-name facts: a built-in tool its own alphabet
- * cannot spell, or a separator a tool name could hold, would each call a
- * working matcher dead.
+ * The problems with how tool names are read, asked about the built-in tools:
+ * one whose own name could not hold its characters, or is not read as that
+ * name, would have a working matcher called dead.
  */
-function toolNameProblems({
-  chars,
-  nameList,
-  builtin = [],
-}: HookToolNames): readonly string[] {
-  return [
-    ...(chars === "" ? ["`toolNames.chars` is empty"] : []),
-    ...builtin
-      .filter((name) => Array.from(name).some((c) => !chars.includes(c)))
-      .map((name) => `\`toolNames.chars\` cannot spell its own tool "${name}"`),
-    ...(nameList?.separators ?? [])
-      .filter((sep) => sep === "" || chars.includes(sep))
-      .map(
-        (sep) =>
-          `\`toolNames.nameList\` holds "${sep}", which a tool name can hold`,
-      ),
-  ];
+function toolNameProblems(
+  { nameHolds, readMatcher, builtin }: HookToolNames,
+  agentTools: readonly string[],
+): readonly string[] {
+  const readsAsItself = (name: string): boolean => {
+    const form = readMatcher(name);
+    return form.kind === "pattern"
+      ? form.source.includes(name)
+      : form.names.join() === name;
+  };
+  return (builtin ?? agentTools).flatMap((name) => [
+    ...(Array.from(name).every(nameHolds)
+      ? []
+      : [`\`toolNames.nameHolds\` refuses a character of its tool "${name}"`]),
+    ...(readsAsItself(name)
+      ? []
+      : [`\`toolNames.readMatcher\` does not read "${name}" as that tool`]),
+  ]);
 }
 
 /** The problems with one row of the table. */

@@ -292,10 +292,14 @@ export const claudeCodeDialect: HarnessDialect = {
     // the comma forms are dead there; the newer reading is the one that accuses
     // nobody.
     toolNames: {
-      chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-",
-      nameList: { separators: ["|", ","], ignoresSpaces: true },
-      regex: "javascript",
-      trimsMatcher: false,
+      readMatcher: (matcher) =>
+        /^[\w\-|, ]*$/.test(matcher)
+          ? {
+              kind: "names",
+              names: matcher.split(/[|,]/).map((name) => name.trim()),
+            }
+          : { kind: "pattern", source: matcher, syntax: "javascript" },
+      nameHolds: (character) => /[\w-]/.test(character),
       ruleField: "if",
     },
     capturedFrom:

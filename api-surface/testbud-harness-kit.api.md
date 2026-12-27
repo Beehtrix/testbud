@@ -568,6 +568,16 @@ export type HookFile = {
 };
 
 // @beta
+export type HookMatcherForm = {
+    readonly kind: "names";
+    readonly names: readonly string[];
+} | {
+    readonly kind: "pattern";
+    readonly source: string;
+    readonly syntax: "javascript" | "rust";
+};
+
+// @beta
 export type HookMatcherSubject = {
     readonly kind: "tool-name";
 } | {
@@ -624,14 +634,9 @@ export interface HookSignals {
 // @beta
 export interface HookToolNames {
     readonly builtin?: readonly string[];
-    readonly chars: string;
-    readonly nameList: {
-        readonly separators: readonly string[];
-        readonly ignoresSpaces: boolean;
-    } | null;
-    readonly regex: "javascript" | "rust";
+    readonly nameHolds: (character: string) => boolean;
+    readonly readMatcher: (matcher: string) => HookMatcherForm;
     readonly ruleField?: string;
-    readonly trimsMatcher: boolean;
 }
 
 // @public

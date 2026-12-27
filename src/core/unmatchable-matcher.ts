@@ -16,7 +16,6 @@ import type { HarnessDialect } from "./dialect.js";
 import {
   intendedArms,
   mayMatch,
-  namesListed,
   readMatcher,
   type MatcherArm,
   type MatcherReading,
@@ -76,8 +75,10 @@ export function namesOf(
 ): readonly string[] {
   const facts = factsOf(dialect);
   if (facts === undefined) return [matcher];
-  const read = facts.trimsMatcher ? matcher.trim() : matcher;
-  return namesListed(read, facts) ?? [read];
+  const form = facts.readMatcher(matcher);
+  return form.kind === "names"
+    ? form.names.filter((name) => name !== "")
+    : [form.source];
 }
 
 /**
@@ -85,7 +86,7 @@ export function namesOf(
  * every matcher is an unanchored regex.
  */
 export function selectsBuiltin(name: string, dialect: HarnessDialect): boolean {
-  const partial = factsOf(dialect)?.nameList === null;
+  const partial = factsOf(dialect)?.readMatcher(name).kind === "pattern";
   return builtinOf(dialect).some((tool) =>
     partial ? tool.includes(name) : tool === name,
   );
@@ -107,13 +108,11 @@ function ruleShape(
 }
 
 /** The characters of `text` that no tool name holds and no regex reads as syntax. */
-const outsiders = (text: string, chars: string): readonly string[] =>
-  unique(
-    Array.from(text).filter((c) => !chars.includes(c) && !REGEX_META.test(c)),
-  );
+const outsiders = (text: string, { nameHolds }: Names): readonly string[] =>
+  unique(Array.from(text).filter((c) => !nameHolds(c) && !REGEX_META.test(c)));
 
 interface Names {
-  readonly chars: string;
+  readonly nameHolds: HookToolNames["nameHolds"];
   readonly builtin: readonly string[];
 }
 
@@ -124,13 +123,9 @@ interface Names {
  * could name a tool `Bashgit`. Both are read off the matcher; it is never tried
  * on this Node's RegExp, which is not the harness's.
  */
-const mustBeRule = (
-  rule: string,
-  needs: string,
-  { chars, builtin }: Names,
-): boolean =>
-  outsiders(rule, chars).length > 0 &&
-  !builtin.some((tool) => mayMatch(needs, tool));
+const mustBeRule = (rule: string, needs: string, names: Names): boolean =>
+  outsiders(rule, names).length > 0 &&
+  !names.builtin.some((tool) => mayMatch(needs, tool));
 
 /** Judge one arm by what its language says. */
 function judgeArm(
@@ -173,7 +168,7 @@ function judgedArms(
 /** What an arm was meant to be, as arms; null when that is not known. */
 function meantBy(
   arm: JudgedArm,
-  { chars, builtin }: Names,
+  { nameHolds, builtin }: Names,
 ): readonly string[] | null {
   switch (arm.kind) {
     case "fine":
@@ -182,7 +177,7 @@ function meantBy(
       return [arm.tool];
     case "unmatchable": {
       const words = Array.from(arm.text)
-        .map((c) => (chars.includes(c) ? c : " "))
+        .map((c) => (nameHolds(c) ? c : " "))
         .join("")
         .split(" ")
         .filter((word) => word !== "");
@@ -202,10 +197,10 @@ function meantMatcher(arms: readonly JudgedArm[], at: Names): string | null {
 const spelled = (c: string): string => (c === " " ? "a space" : `"${c}"`);
 
 /** Why the arm selects nothing. */
-function reasonOf(arm: BadArm, chars: string): string {
+function reasonOf(arm: BadArm, names: Names): string {
   if (arm.kind === "rule")
     return `is a permission rule, and a matcher sees only the tool's name, so it selects no ${arm.tool} call`;
-  const held = outsiders(arm.text, chars).map(spelled).join(" or ");
+  const held = outsiders(arm.text, names).map(spelled).join(" or ");
   return held === ""
     ? "can match no tool"
     : `can match no tool: no tool name holds ${held}`;
@@ -235,15 +230,15 @@ function effectOf(arms: readonly JudgedArm[], reading: MatcherReading): string {
 /** The whole message: what is wrong, what it does, what was meant. */
 function messageOf(
   matcher: string,
-  { arms, bad, suggestion, effect }: Judged,
-  facts: HookToolNames,
+  { arms, bad, suggestion, effect, names }: Judged,
+  ruleField: string | undefined,
 ): string {
   const subject =
     arms.length === 1
       ? `Hook matcher "${matcher}"`
       : `"${bad.text}" in hook matcher "${matcher}"`;
   const meant = suggestion === null ? "" : ` Did you mean "${suggestion}"?`;
-  return `${subject} ${reasonOf(bad, facts.chars)}.${effect}${meant}${ruleAdvice(bad, facts.ruleField)}`;
+  return `${subject} ${reasonOf(bad, names)}.${effect}${meant}${ruleAdvice(bad, ruleField)}`;
 }
 
 /** A matcher with an arm that selects nothing. */
@@ -252,6 +247,7 @@ interface Judged {
   readonly bad: BadArm;
   readonly suggestion: string | null;
   readonly effect: string;
+  readonly names: Names;
 }
 
 function judge(
@@ -259,7 +255,7 @@ function judge(
   facts: HookToolNames,
   builtin: readonly string[],
 ): Judged | null {
-  const names = { chars: facts.chars, builtin };
+  const names = { nameHolds: facts.nameHolds, builtin };
   const reading = readMatcher(matcher, facts);
   const arms = judgedArms(matcher, reading, names);
   const bad = arms.find((arm): arm is BadArm => arm.kind !== "fine");
@@ -270,6 +266,7 @@ function judge(
         bad,
         suggestion: meantMatcher(arms, names),
         effect: effectOf(arms, reading),
+        names,
       };
 }
 
@@ -287,6 +284,6 @@ export function unmatchableFinding(
     matcher,
     kind: bad.kind === "rule" ? "permission-syntax" : "no-tool-name",
     ...(suggestion === null ? {} : { suggestion }),
-    message: messageOf(matcher, judged, facts),
+    message: messageOf(matcher, judged, facts.ruleField),
   };
 }

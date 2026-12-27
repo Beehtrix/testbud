@@ -13,12 +13,13 @@
 import { describe, expect, test } from "vitest";
 
 import { isMalformed, readMatcher } from "./matcher-language.js";
-import type { HookToolNames } from "./matcher-facts.js";
+import type { HookMatcherForm, HookToolNames } from "./matcher-facts.js";
 
-const LETTERS =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+type Facts = Pick<HookToolNames, "readMatcher" | "nameHolds">;
 
-type Facts = Omit<HookToolNames, "builtin" | "ruleField">;
+const pattern =
+  (syntax: "javascript" | "rust") =>
+  (source: string): HookMatcherForm => ({ kind: "pattern", source, syntax });
 
 interface Measured {
   /** How it reads a matcher, with the tool its shell call has in a hook. */
@@ -34,10 +35,11 @@ const MEASURED: readonly Measured[] = [
   {
     agent: "a list of names, else a JavaScript regex (tool Bash)",
     facts: {
-      chars: `${LETTERS}_-`,
-      nameList: { separators: ["|", ","], ignoresSpaces: true },
-      regex: "javascript",
-      trimsMatcher: false,
+      readMatcher: (m) =>
+        /^[\w\-|, ]*$/.test(m)
+          ? { kind: "names", names: m.split(/[|,]/).map((n) => n.trim()) }
+          : pattern("javascript")(m),
+      nameHolds: (c) => /[\w-]/.test(c),
     },
     fired: [
       "Bash",
@@ -71,10 +73,11 @@ const MEASURED: readonly Measured[] = [
   {
     agent: "`|`-separated names, else a Rust regex (tool Bash)",
     facts: {
-      chars: `${LETTERS}_-`,
-      nameList: { separators: ["|"], ignoresSpaces: false },
-      regex: "rust",
-      trimsMatcher: false,
+      readMatcher: (m) =>
+        /^[\w|]*$/.test(m)
+          ? { kind: "names", names: m.split("|") }
+          : pattern("rust")(m),
+      nameHolds: (c) => /[\w-]/.test(c),
     },
     fired: [
       "Bash",
@@ -109,10 +112,8 @@ const MEASURED: readonly Measured[] = [
   {
     agent: "a trimmed JavaScript regex (tool run_shell_command)",
     facts: {
-      chars: `${LETTERS}_-.:`,
-      nameList: null,
-      regex: "javascript",
-      trimsMatcher: true,
+      readMatcher: (m) => pattern("javascript")(m.trim()),
+      nameHolds: (c) => /[\w.:-]/.test(c),
     },
     fired: [
       "run_shell_command",
@@ -134,10 +135,8 @@ const MEASURED: readonly Measured[] = [
   {
     agent: "a whole-name JavaScript regex (tool bash)",
     facts: {
-      chars: `${LETTERS}_-`,
-      nameList: null,
-      regex: "javascript",
-      trimsMatcher: false,
+      readMatcher: pattern("javascript"),
+      nameHolds: (c) => /[\w-]/.test(c),
     },
     fired: [
       "bash",
@@ -163,10 +162,8 @@ const MEASURED: readonly Measured[] = [
     // It names an MCP tool `MCP:<whatever the server says>`, so its adapter
     // would leave the facts out; a shell call's own rows still hold.
     facts: {
-      chars: `${LETTERS}_-:`,
-      nameList: null,
-      regex: "javascript",
-      trimsMatcher: false,
+      readMatcher: pattern("javascript"),
+      nameHolds: (c) => /[\w:-]/.test(c),
     },
     fired: ["Shell", "hell", "^Shell$", "Shell.*", "zzz|Shell", "(?i:shell)"],
     dead: [
@@ -205,7 +202,7 @@ describe.each(MEASURED)("$agent", ({ facts, fired, dead }) => {
 });
 
 /** The first agent's facts: every shape below is read as JavaScript. */
-const JS: Facts = { ...MEASURED[0].facts, nameList: null };
+const JS: Facts = { ...MEASURED[0].facts, readMatcher: pattern("javascript") };
 
 test.each([
   ["Bash( x)?", "an optional part"],
@@ -232,8 +229,8 @@ test.each([
 });
 
 test("Rust syntax is not called malformed, and a real error is", () => {
-  expect(isMalformed("(?i)bash", "rust")).toBe(false);
-  expect(isMalformed("Bas(h/**)", "rust")).toBe(false);
-  expect(isMalformed("(?i)bash", "javascript")).toBe(true);
-  expect(isMalformed("Bash(", "rust")).toBe(true);
+  expect(isMalformed(pattern("rust")("(?i)bash"))).toBe(false);
+  expect(isMalformed(pattern("rust")("Bas(h/**)"))).toBe(false);
+  expect(isMalformed(pattern("javascript")("(?i)bash"))).toBe(true);
+  expect(isMalformed(pattern("rust")("Bash("))).toBe(true);
 });

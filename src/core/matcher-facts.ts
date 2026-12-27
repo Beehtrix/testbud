@@ -17,36 +17,38 @@ export type HookMatcherSubject =
   | { readonly kind: "source"; readonly values: readonly string[] };
 
 /**
- * How the harness spells tool names and reads a matcher on them. Every field is
- * a fact about the harness's own code, so measure it: on 2026-12-27 five agents
- * read one and the same matcher in four ways (testbud#1540).
+ * What a harness takes a tool-name matcher for: names it compares whole, or a
+ * regex it compiles.
+ *
+ * @beta
+ */
+export type HookMatcherForm =
+  | { readonly kind: "names"; readonly names: readonly string[] }
+  | {
+      readonly kind: "pattern";
+      /** The regex as the harness compiles it, trimmed where it trims. */
+      readonly source: string;
+      readonly syntax: "javascript" | "rust";
+    };
+
+/**
+ * How the harness reads a matcher on tool names. The adapter answers for its
+ * harness, and testbud does the regex analysis, so an adapter loads no parser.
+ * Measure the answers: on 2026-12-27 five agents read one and the same matcher
+ * in four ways (testbud#1540).
  *
  * @beta
  */
 export interface HookToolNames {
+  /** What the harness takes this matcher for. */
+  readonly readMatcher: (matcher: string) => HookMatcherForm;
   /**
-   * Every character a tool name can hold in a hook event, spelled out, MCP
-   * tools included: probe an MCP tool named with a dot, a colon, a slash and a
-   * space. One character too few would call a working matcher dead, so a
-   * harness that hands MCP names over unchanged (`MCP:<any name>`) leaves
-   * `toolNames` out.
+   * Whether a tool name in a hook event can hold this character, MCP tools
+   * included: probe an MCP tool named with a dot, a colon, a slash and a space.
+   * One `false` too many calls a working matcher dead, so where a server's own
+   * names arrive unchanged (`MCP:<any name>`) the answer is always `true`.
    */
-  readonly chars: string;
-  /**
-   * How a matcher without regex syntax is read when that is a list of exact
-   * names; null when it is compiled as a regex like any other, so that a part
-   * of a tool's name selects it.
-   */
-  readonly nameList: {
-    /** What splits the names, e.g. `["|"]`. */
-    readonly separators: readonly string[];
-    /** Whether spaces around a name are dropped. */
-    readonly ignoresSpaces: boolean;
-  } | null;
-  /** The regex dialect a matcher is compiled with. */
-  readonly regex: "javascript" | "rust";
-  /** Whether spaces around the whole matcher are dropped before it is read. */
-  readonly trimsMatcher: boolean;
+  readonly nameHolds: (character: string) => boolean;
   /**
    * The built-in tools as a hook sees them, when that is not what the model
    * calls them (`HarnessDialect.builtinAgentTools`).

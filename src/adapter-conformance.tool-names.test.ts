@@ -13,14 +13,12 @@ sharedSuite("a dialect's tool-name facts agree with each other", (adapter) => {
   // Guards: testbud#1540, facts that would call a working matcher dead or
   // send a permission rule to a field no hook reads.
   test("tool-name facts that contradict themselves are reported", () => {
-    const table = adapter.dialect.experimental_hookMatcherSubjects;
-    const facts = {
-      chars: "Bash_",
-      nameList: null,
-      regex: "javascript",
-      trimsMatcher: false,
-      ...table?.toolNames,
-    } as const;
+    const { toolNames: shipped } =
+      adapter.dialect.experimental_hookMatcherSubjects ?? {};
+    const facts: HookToolNames = shipped ?? {
+      readMatcher: (matcher) => ({ kind: "names", names: [matcher] }),
+      nameHolds: () => true,
+    };
     const failuresWith = (toolNames: HookToolNames) =>
       runAdapterConformance({
         ...adapter,
@@ -33,17 +31,17 @@ sharedSuite("a dialect's tool-name facts agree with each other", (adapter) => {
           },
         },
       }).failures.filter((f) => f.includes("toolNames"));
+    const [tool = ""] = facts.builtin ?? adapter.dialect.builtinAgentTools;
     expect(failuresWith(facts)).toEqual([]);
-    expect(failuresWith({ ...facts, builtin: ["Bash!"] })).toHaveLength(1);
+    expect(
+      failuresWith({ ...facts, nameHolds: (c) => !tool.startsWith(c) }).length,
+    ).toBeGreaterThan(0);
     expect(
       failuresWith({
         ...facts,
-        nameList: { separators: ["_"], ignoresSpaces: false },
-      }),
-    ).toHaveLength(1);
-    expect(
-      failuresWith({ ...facts, builtin: [], chars: "", nameList: null }),
-    ).toHaveLength(1);
+        readMatcher: (m) => ({ kind: "names", names: m.split(tool.charAt(1)) }),
+      }).length,
+    ).toBeGreaterThan(0);
     expect(failuresWith({ ...facts, ruleField: "nope" })).toHaveLength(1);
   });
 });
