@@ -3291,7 +3291,7 @@
   },
   "src/core/linters.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 12
+      "count": 11
     },
     "boundaries/dependencies": {
       "count": 3

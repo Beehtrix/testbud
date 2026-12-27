@@ -1085,10 +1085,11 @@ function makeResult(
  * dispatch keys on `capabilities.existenceCheck` so `LINTERS` is the single
  * source of per-linter behaviour; a name outside the registry (a `testbud/…`
  * internal rule, a scoped eslint plugin, a custom-rulesDir tool) returns
- * undefined and falls through to the non-registry branches.
+ * undefined and falls through to the non-registry branches. Names are compared,
+ * never used as a key: `constructor` is a key of every object.
  */
 function getLinterAdapter(name: string): LinterAdapter | undefined {
-  return (LINTERS as Record<string, LinterAdapter | undefined>)[name];
+  return Object.values(LINTERS).find((adapter) => adapter.name === name);
 }
 
 // editDistance moved to ./edit-distance.ts (a zero-dep leaf) so the browser-safe
