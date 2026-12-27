@@ -27,6 +27,7 @@ import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { pluginManifest } from "./testing/plugin-dir.test-support.js";
 
 /** One compiled hook line — what a report's hook FILES come from. */
 const COMPILED_LINE = {
@@ -481,6 +482,7 @@ test("rankPlugins orders healthy above broken, with grades", () => {
   };
 
   const healthy = mk("healthy", {
+    ...pluginManifest("healthy"),
     "skills/ok/SKILL.md":
       "---\nname: ok\ndescription: A healthy skill with a usable long description\n---\n#ok\n",
   });

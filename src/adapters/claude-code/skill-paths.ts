@@ -63,6 +63,13 @@ export const listedByManifest = (
     return pathsIn(manifest[skillsKey(input)], root);
   });
 
+/** Whether `folder` has a plugin manifest. */
+export const hasManifest = (
+  { layout, repo }: DiscoverInput,
+  folder: string,
+): boolean =>
+  layout.manifests.some((m) => repo.read(posix.join(folder, m.path)) !== null);
+
 /** What the marketplace files name. */
 interface MarketplaceFolders {
   /** Each plugin that is a folder here; `.` is the repository itself. */

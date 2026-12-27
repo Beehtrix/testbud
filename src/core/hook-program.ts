@@ -3350,6 +3350,7 @@ export interface HookRepoPaths {
  * nothing, so the exception would no longer be justified by the argument that
  * created it.
  */
+// TODO(#1562): the dialect says which tools edit a file; Codex has other names.
 const REPAIR_TOOLS: readonly string[] = ["Write", "Edit", "MultiEdit"];
 
 /**
