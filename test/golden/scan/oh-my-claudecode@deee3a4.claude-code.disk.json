@@ -75,6 +75,10 @@
         "line": {
           "kind": "hand-written"
         },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
         "harnesses": [
           "claude-code"
         ]
@@ -96,6 +100,10 @@
         "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs",
         "line": {
           "kind": "hand-written"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
         },
         "harnesses": [
           "claude-code"

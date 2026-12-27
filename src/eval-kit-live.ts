@@ -25,6 +25,7 @@ import { firesByName } from "./core/eval-kit/loaded-skills.js";
 import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { finishedRun, type Run } from "./core/eval-kit/run.js";
 import {
+  switchesOfRequest,
   withParsedDefaults,
   type LivePortOptions,
   type ParsedPortOptions,
@@ -290,6 +291,7 @@ const hooksOffPort = (o: ParsedPortOptions): HooksOffPort => ({
   laidWith: { port: o, skillsHomes: o.skillsHomes ?? [] },
   defaults: o.defaults,
   settingsFiles: o.settingsFiles ?? [],
+  hookSwitches: o.hookSwitches,
 });
 
 /**
@@ -304,6 +306,7 @@ export function liveRunPort(given: LivePortOptions): RunPort {
     harness: o.harness,
     defaults: o.defaults,
     installsStubs: o.live.installsStubs,
+    ...switchesOfRequest(o),
     ...judgeMembers(o, judgePlace, liveCapabilities(o.live)),
     ...(o.live.costUsd === undefined ? {} : { costUsd: o.live.costUsd }),
     begin: async (runs, requests) => {

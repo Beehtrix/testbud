@@ -21,6 +21,8 @@
  * into an on-disk path stays in the caller (it needs the plugin root + fs).
  */
 
+import type { FolderScope } from "./layout-files.js";
+
 /**
  * One flattened hook registration: a single command bound to an event, with its
  * optional matcher. The neutral form every hook detector reads — CC-nested and
@@ -59,6 +61,8 @@ export interface HookRegistration {
    * gate whose `"block"` was deleted fails open, and must read as edited).
    */
   readonly onFailure?: string;
+  /** The hook's own name, where the harness has one: a switch may call it that. */
+  readonly name?: string;
 }
 
 /**
@@ -72,18 +76,31 @@ export interface HookRegistration {
  */
 const CONDITION_KEY = "if";
 
-/** The config key a handler's failure policy is written under (see {@link HookRegistration.onFailure}). */
-const ON_FAILURE_KEY = "onFailure";
-
 /** True for a non-null, non-array object. */
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
 
+/** The text `value`, or nothing where a handler holds none. */
+const textOf = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
 /** The string `matcher` of an entry, or `null` when absent/empty. */
 function entryMatcher(entry: Record<string, unknown>): string | null {
   const m = entry.matcher;
   return typeof m === "string" && m.length > 0 ? m : null;
+}
+
+/** What an action may also say of itself: its name, and what a failure does. */
+function optionalFields(
+  action: Readonly<Record<string, unknown>>,
+): Pick<HookRegistration, "name" | "onFailure"> {
+  const onFailure = textOf(action.onFailure);
+  const name = textOf(action.name);
+  return {
+    ...(onFailure === undefined ? {} : { onFailure }),
+    ...(name === undefined ? {} : { name }),
+  };
 }
 
 /**
@@ -107,12 +124,13 @@ function flattenEntry(event: string, entry: unknown): HookRegistration[] {
     const raw = h[CONDITION_KEY];
     const condition =
       typeof raw === "string" && raw.trim().length > 0 ? raw : null;
-    const onFailure = h[ON_FAILURE_KEY];
-    out.push(
-      typeof onFailure === "string" && onFailure !== ""
-        ? { event, matcher, command, condition, onFailure }
-        : { event, matcher, command, condition },
-    );
+    out.push({
+      event,
+      matcher,
+      command,
+      condition,
+      ...optionalFields(h),
+    });
   }
   return out;
 }
@@ -209,6 +227,8 @@ export type HookOrigin = "loaded" | "shadowed-settings";
  */
 export interface HookBlock {
   readonly origin: HookOrigin;
+  /** Whose hooks these are: the project's own, or the plugin's the repository is. */
+  readonly declaredBy: FolderScope;
   readonly file: string;
   readonly hooks: unknown;
 }

@@ -27,6 +27,7 @@ describe("skill-resource-resolves", () => {
     const found = skillResourceResolves.findings({
       instructionImportIssues: [],
       unclaimedSurfaces: [],
+      hookInventory: [],
       deadReferences: () => [],
       documentedCommands: () => ({ commands: [], project: {} }),
       skills: [
@@ -75,6 +76,7 @@ describe("skill-resource-resolves", () => {
       skillResourceResolves.findings({
         instructionImportIssues: [],
         unclaimedSurfaces: [],
+        hookInventory: [],
         deadReferences: () => [],
         documentedCommands: () => ({ commands: [], project: {} }),
         skills: [{ ...SKILL, resourceIssues: [], allowedTools: [] }],

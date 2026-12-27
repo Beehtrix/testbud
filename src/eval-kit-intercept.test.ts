@@ -60,26 +60,32 @@ const at = (
   launcher: { node: "/bin/node", cli: "/pkg/cli.js" },
 });
 const HOOKED = at(
-  { kind: "settings-hook", event: "Before", hooksOff: ["off"] },
+  {
+    kind: "settings-hook",
+    event: "Before",
+    hooksOn: { off: false, at: { on: true } },
+  },
   NESTED,
 );
 
 describe("withDenyHook", () => {
   it("appends the deny hook after the request's own hooks on the event, keeping every other setting", () => {
     const own = { matcher: "Read", hooks: [{ type: "command", command: "x" }] };
-    const settings = withDenyHook(
-      {
-        settings: { keep: 1, hooks: { Before: [own], After: [own] } },
-        interceptTools: PUSH,
+    const request = {
+      settings: {
+        keep: 1,
+        at: { on: false, own: 2 },
+        hooks: { Before: [own], After: [own] },
       },
-      HOOKED,
-      "/run/list.json",
-    );
+      interceptTools: PUSH,
+    };
+    const settings = withDenyHook(request, HOOKED, "/run/list.json");
     // Guards: the user's own hooks and settings survive the merge, and (#1367)
     // no other settings file can turn the deny hook off.
     expect(settings).toMatchObject({
       keep: 1,
       off: false,
+      at: { on: true, own: 2 },
       hooks: { After: [own] },
     });
     expect(normalizeHooks(settings["hooks"])).toEqual([
@@ -103,17 +109,12 @@ describe("withDenyHook", () => {
     expect(() =>
       withDenyHook(
         request,
-        at({ kind: "settings-hook", event: "B", hooksOff: [] }, undefined),
+        at({ kind: "settings-hook", event: "B", hooksOn: {} }, undefined),
         "l",
       ),
     ).toThrow();
-    expect(() =>
-      withDenyHook(
-        { ...request, settings: { hooks: { Before: "x" } } },
-        HOOKED,
-        "l",
-      ),
-    ).toThrow();
+    const broken = { ...request, settings: { hooks: { Before: "x" } } };
+    expect(() => withDenyHook(broken, HOOKED, "l")).toThrow();
   });
 });
 
@@ -182,6 +183,9 @@ async function portOn(
     machine: evalKitMachine,
     declaredHooks: () => [],
     served: noWatch("an intercept delivery test"),
+    ...(adapter.layout.experimental_hookSwitches === undefined
+      ? {}
+      : { hookSwitches: adapter.layout.experimental_hookSwitches }),
     ...(adapter.shellHooks ? { hookProtocol: adapter.hookProtocol } : {}),
   });
   return { port, defaults: parsedRunDefaults(adapter.name, live.runDefaults) };

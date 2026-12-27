@@ -145,6 +145,7 @@ describe("nonCommandHookActions — what normalizeHooks correctly drops", () => 
 describe("chosenHooks", () => {
   const block = (file: string, hooks: unknown): HookBlock => ({
     origin: "loaded",
+    declaredBy: "project",
     file,
     hooks,
   });

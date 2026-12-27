@@ -30,6 +30,12 @@ function repository(files: Files): string {
   return dir;
 }
 
+/** What switches hooks on, with every switch the other way: what switches them off. */
+const flipped = (on: Readonly<Record<string, unknown>>): unknown =>
+  JSON.parse(JSON.stringify(on), (_key, v: unknown) =>
+    typeof v === "boolean" ? !v : v,
+  );
+
 /** Every place a run's project comes from. */
 const PLACES: readonly (readonly [
   string,
@@ -60,23 +66,24 @@ async function begin(
 }
 
 sharedSuite("interceptTools over a project that turns hooks off", (adapter) => {
-  /** The setting that turns hooks off, and the settings files; none where no hook denies. */
+  /** The settings files, and what each holds to switch hooks on; none where no hook denies. */
   const facts = async () => {
     const how = (await liveOf(adapter)).runDefaults
       ?.experimental_interceptTools;
-    const key = how?.kind === "settings-hook" ? how.hooksOff[0] : undefined;
     const paths = settingsByPrecedence(adapter.layout).map((f) => f.path);
-    return key === undefined ? undefined : { key, paths };
+    return how?.kind === "settings-hook"
+      ? { on: how.hooksOn, off: flipped(how.hooksOn), paths }
+      : undefined;
   };
 
   it.each(PLACES)("refuses it from %s, naming the file", async (_, from) => {
     const f = await facts();
     if (f === undefined) return;
     for (const path of f.paths) {
-      const off = from({ [path]: JSON.stringify({ [f.key]: true }) });
+      const off = from({ [path]: JSON.stringify(f.off) });
       // Guards (#1367): the deny hook would run in a setup the project never has.
       await expect(begin(adapter, off)).rejects.toThrow(
-        `${path} sets ${f.key}: true`,
+        `${path} switches every hook off`,
       );
       // Guards: nothing is refused in an eval that denies no tool.
       await expect(begin(adapter, off, false)).resolves.toBeUndefined();
@@ -87,9 +94,10 @@ sharedSuite("interceptTools over a project that turns hooks off", (adapter) => {
     const f = await facts();
     const [first, last] = [f?.paths[0], f?.paths.at(-1)];
     if (f === undefined || first === undefined || last === undefined) return;
-    const says = (value: unknown) => JSON.stringify({ [f.key]: value });
     const over = {
-      project: { files: { [first]: says(false), [last]: says(true) } },
+      project: {
+        files: { [first]: JSON.stringify(f.on), [last]: JSON.stringify(f.off) },
+      },
     };
     // Guards: a project whose own file turns hooks back on is not refused.
     await expect(begin(adapter, over)).resolves.toBeUndefined();

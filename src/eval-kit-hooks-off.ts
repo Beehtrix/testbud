@@ -13,6 +13,12 @@ import * as Schema from "effect/Schema";
 
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
+import {
+  allHooksOff,
+  switchesIn,
+  type HookSwitchedOff,
+} from "./core/hook-status.js";
+import type { HookSwitchesReader } from "./core/hook-switches.js";
 import type { ConfigFile } from "./core/layout-files.js";
 import type { RunDefaults } from "./core/live-driver.js";
 import { withLaid, type LaidWith } from "./eval-kit-laid.js";
@@ -24,6 +30,8 @@ export interface HooksOffPort {
   readonly defaults: Pick<RunDefaults, "experimental_interceptTools">;
   /** The project's settings files, the one that wins first. */
   readonly settingsFiles: readonly ConfigFile[];
+  /** What switches hooks off, as the harness's layout reads one file. */
+  readonly hookSwitches: HookSwitchesReader | undefined;
 }
 
 const SettingsSchema = Schema.Record(Schema.String, Schema.Unknown);
@@ -47,29 +55,18 @@ function settingsIn(
   }
 }
 
-/** A settings key that turns hooks off, and the file that sets it. */
-interface HooksOff {
-  readonly key: string;
-  readonly path: string;
-}
-
-/** The first of `keys` the project at `cwd` turns on; the first file that names a key decides it. */
+/** What stops every hook of the project at `cwd`, by its settings files. */
 function hooksOffAt(
   { laidWith, settingsFiles }: HooksOffPort,
   cwd: string,
-  keys: readonly string[],
-): HooksOff | undefined {
+  read: HookSwitchesReader,
+): HookSwitchedOff | undefined {
   const { machine } = laidWith.port;
   const files = settingsFiles.map((file) => ({
     path: file.path,
     settings: settingsIn(machine, cwd, file),
   }));
-  return keys.flatMap((key) => {
-    const decides = files.find(({ settings }) => key in settings);
-    return decides !== undefined && decides.settings[key] === true
-      ? [{ key, path: decides.path }]
-      : [];
-  })[0];
+  return allHooksOff(switchesIn(files, read));
 }
 
 /** The project each of `requests` that intercepts a tool starts in, each one once. */
@@ -91,16 +88,16 @@ export function refuseHooksOff(
   port: HooksOffPort,
 ): void {
   const how = port.defaults.experimental_interceptTools;
-  if (how?.kind !== "settings-hook") return;
+  const read = port.hookSwitches;
+  // No reader: every request that intercepts was refused as it resolved.
+  if (how?.kind !== "settings-hook" || read === undefined) return;
   const off = interceptedProjects(requests)
     .map((setup) =>
-      withLaid(setup, port.laidWith, ({ cwd }) =>
-        hooksOffAt(port, cwd, how.hooksOff),
-      ),
+      withLaid(setup, port.laidWith, ({ cwd }) => hooksOffAt(port, cwd, read)),
     )
     .find((found) => found !== undefined);
   if (off === undefined) return;
   throw new Error(
-    `${KIT_CALLER}: interceptTools: the project's ${off.path} sets ${off.key}: true. A tool call is denied by a hook, so the run has to turn hooks on, and the project's own hooks would start too. Remove ${off.key} from the project this eval uses, or drop interceptTools`,
+    `${KIT_CALLER}: interceptTools: the project's ${off.file} switches every hook off (${off.key}). A tool call is denied by a hook, so the run has to turn hooks on, and the project's own hooks would start too. Remove ${off.key} from the project this eval uses, or drop interceptTools`,
   );
 }

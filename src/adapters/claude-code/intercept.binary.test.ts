@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { omit } from "remeda";
-import { expect } from "vitest";
+import { afterEach, expect, vi } from "vitest";
 
 import {
   parseClaudeRun,
@@ -39,6 +39,10 @@ const REQUEST = {
 };
 
 const gate = testWithBinary(claudeCodeRuntime.agentBinary);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 /** The run's settings: the deny hook, and what it needs to hold. */
 const denying = (listFile: string) =>
@@ -122,6 +126,9 @@ gate(
     expect(call?.outcome.state).toBe("denied");
     // Guards: the setting does stop every hook of a run that does not answer
     // it, so the refusal in `eval-kit-hooks-off.ts` is about a real thing.
+    // A cloud session (`CLAUDE_CODE_REMOTE`) keeps the hooks of `--settings`
+    // whatever the project says (seen on 2.1.358), so this run is not one.
+    vi.stubEnv("CLAUDE_CODE_REMOTE", undefined);
     const unanswered = await pushIn(off, (s) => omit(s, ["disableAllHooks"]));
     expect(unanswered.ran).toBe(true);
   },

@@ -75,6 +75,11 @@ import type { PluginLayout } from "./core/layout.js";
 import { executableSourceDirs } from "./core/surface-discovery.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
+import {
+  switchedOffCount,
+  switchedOffHooks,
+  switchedOffReason,
+} from "./core/switched-off-hooks.js";
 import { hasInlineRules } from "./core/inline.js";
 import {
   deadReferences,
@@ -2121,6 +2126,13 @@ const HOOK_LINE_LABEL = {
   "hand-written": "hand-written hook line(s) (not compiled by testbud)",
 } as const satisfies Readonly<Record<HookLine["kind"], string>>;
 
+/** Each hook file whose hooks the repository's own settings switch off. */
+const switchedOffLines = (r: ScanReport): readonly string[] =>
+  switchedOffHooks(r.hookInventory).map(
+    (lost) =>
+      `⚠ ${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
+  );
+
 /** The `Hooks` block: each file compiled lines need, then a count per line kind. */
 function hookLines(r: ScanReport): string[] {
   const count = (kind: string): number =>
@@ -2134,6 +2146,7 @@ function hookLines(r: ScanReport): string[] {
     ...Object.entries(HOOK_LINE_LABEL).flatMap(([kind, label]) =>
       count(kind) === 0 ? [] : [`  · ${String(count(kind))} ${label}`],
     ),
+    ...switchedOffLines(r).map((line) => `  ${line}`),
   ];
 }
 
@@ -2181,7 +2194,7 @@ const ALERT_FILES = 3;
 
 /**
  * The report's ALERTS: lines about the repo as a whole, not one unit and not
- * inventory — the empty-machine warning, an always-loaded budget overrun, a
+ * inventory — the empty-machine warning, hooks a setting switches off, an always-loaded budget overrun, a
  * file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
  * unparsable frontmatter, and how much each ungraded group found. The full
  * report (`formatScanReport`, `--verbose`) prints the same facts in place.
@@ -2195,6 +2208,7 @@ export function auditAlertList(
   return [
     ...(isEmptyMachine(r) ? [own(NOTHING_READ)] : []),
     ...unverifiedReferences(r).map(own),
+    ...switchedOffLines(r).map(own),
     ...linesPerHarness(r, budgetAlerts).map(own),
     ...r.deprecatedKeyFiles.map((f) =>
       counted(`⚠ ${f.path}: ${keyFilesCost(f)}`),

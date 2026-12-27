@@ -82,6 +82,9 @@
         "line": {
           "kind": "hand-written"
         },
+        "switched": {
+          "kind": "not-switched-off"
+        },
         "harnesses": [
           "codex"
         ]
@@ -100,6 +103,9 @@
         "line": {
           "kind": "hand-written"
         },
+        "switched": {
+          "kind": "not-switched-off"
+        },
         "harnesses": [
           "codex"
         ]
@@ -117,6 +123,9 @@
         "command": "echo misspelled-event",
         "line": {
           "kind": "hand-written"
+        },
+        "switched": {
+          "kind": "not-switched-off"
         },
         "harnesses": [
           "codex"

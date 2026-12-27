@@ -151,6 +151,9 @@ const livePortOf = <C, V, R>(
     place: { env: def.env, sandbox: def.sandbox },
     skillsHomes: projectSkillsOf(adapter.layout),
     settingsFiles: settingsByPrecedence(adapter.layout),
+    ...(adapter.layout.experimental_hookSwitches === undefined
+      ? {}
+      : { hookSwitches: adapter.layout.experimental_hookSwitches }),
     ...(def.unconfinedSh === undefined
       ? {}
       : { unconfinedSh: def.unconfinedSh }),

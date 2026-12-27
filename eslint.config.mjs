@@ -461,6 +461,7 @@ const RULE_PORT_MODELS = [
   "held",
   "surface-discovery",
   "documented-commands",
+  "hook-status",
   "project-facts",
 ];
 /** Verdict types the port carried before the fence; testbud#390 removes them. */

@@ -67,6 +67,7 @@ const SCAN = {
   count: 2,
   instructionImportIssues: [],
   unclaimedSurfaces: [],
+  hookInventory: [],
   instructionImportsChecked: 0,
   deadReferences: () => [],
   documentedCommands: () => ({ commands: [], project: {} }),

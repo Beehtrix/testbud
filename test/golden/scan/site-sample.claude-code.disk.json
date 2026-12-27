@@ -86,6 +86,10 @@
         "line": {
           "kind": "hand-written"
         },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
         "harnesses": [
           "claude-code"
         ]

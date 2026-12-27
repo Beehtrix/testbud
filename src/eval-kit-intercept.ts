@@ -80,6 +80,19 @@ export function denyHookMatcher(
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** `top` laid over `base`: a table in both is merged, anything else is `top`'s. Pure. */
+function laidOver(
+  base: Readonly<Record<string, unknown>>,
+  top: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const laid = Object.entries(top).map(([key, value]) => {
+    const under = base[key];
+    const both = isRecord(under) && isRecord(value);
+    return [key, both ? laidOver(under, value) : value] as const;
+  });
+  return { ...base, ...Object.fromEntries(laid) };
+}
+
 /** `existing` with `added` appended under each event. Pure. */
 function mergedHooks(
   existing: unknown,
@@ -102,7 +115,7 @@ function mergedHooks(
   return { ...base, ...Object.fromEntries(merged) };
 }
 
-/** How a deny hook is registered: its event, and the settings that would stop it. */
+/** How a deny hook is registered: its event, and the settings that switch hooks on. */
 type SettingsHook = Extract<
   RunInterceptDefault,
   { readonly kind: "settings-hook" }
@@ -124,8 +137,8 @@ function denyRegistration(at: DenyHookAt): SettingsHook {
 
 /**
  * The settings a request with `interceptTools` runs with: its own, with the
- * deny hook appended on the harness's before-a-tool-call event, and each
- * setting that would stop every hook written as `false`. A run's settings win
+ * deny hook appended on the harness's before-a-tool-call event, and what
+ * switches hooks on (`hooksOn`) laid over them. A run's settings win
  * over the project's and the user's, so no other file can turn the hook off,
  * not even one the agent writes while it runs. Pure.
  */
@@ -134,7 +147,7 @@ export function withDenyHook(
   at: DenyHookAt,
   listFile: string,
 ): Readonly<Record<string, unknown>> {
-  const { event, hooksOff } = denyRegistration(at);
+  const { event, hooksOn } = denyRegistration(at);
   if (at.hooks === undefined)
     throw new Error(
       `interceptTools: the ${at.harness} adapter has no hook protocol, so testbud cannot write the deny hook`,
@@ -144,8 +157,10 @@ export function withDenyHook(
   const command = denyHookCommand(at.launcher, listFile);
   const added = at.hooks.registration(event, matcher, command).hooks;
   const settings = request.settings ?? {};
-  const on = Object.fromEntries(hooksOff.map((key) => [key, false]));
-  return { ...settings, ...on, hooks: mergedHooks(settings.hooks, added) };
+  return {
+    ...laidOver(settings, hooksOn),
+    hooks: mergedHooks(settings.hooks, added),
+  };
 }
 
 /** The list file's text: the intercepts, a RegExp `when` as `{ re, flags }`. Pure. */

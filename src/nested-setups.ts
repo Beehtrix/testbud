@@ -88,6 +88,7 @@ const PLACES_BY_FIELD: Readonly<Record<keyof PluginLayout, PlacesOf>> = {
   manifestSurfaces: noPlace("read from a manifest, which is a place already"),
   lspServers: noPlace("a plugin's, and testbud checks nothing in it"),
   experimental_enabledPlugins: noPlace("which plugins the settings switch on"),
+  experimental_hookSwitches: noPlace("which settings switch hooks off"),
   experimental_sources: noPlace("how the files of `surfaces` are read"),
   skillDiscovery: noPlace("how skills are found"),
   experimental_redirectTargets: noPlace("how a file points at another"),
