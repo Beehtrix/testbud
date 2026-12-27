@@ -166,8 +166,8 @@ export function multiScopeWarning(
   const levels = [...levelsOf(own, "project"), ...levelsOf(own, "plugin")];
   if (levels.length < 2) return undefined;
   return (
-    `repo carries surfaces at TWO discovery levels (${levels.join(", ")}); ` +
-    `${String(fileCount)} file(s) were read from both. A session loads the project's as ` +
+    `repo carries surfaces at TWO discovery levels (${levels.join(", ")}), ` +
+    `${String(fileCount)} file(s) in all. A session loads the project's as ` +
     `\`/<name>\` and, where this repository is installed as a plugin, the plugin's as ` +
     `\`/<plugin>:<name>\`, so a name in both places is TWO surfaces, not one. The deterministic sandbox is a project dir and registers ` +
     `the project scope only; install the plugin scope with \`pluginDir\` to exercise it.`

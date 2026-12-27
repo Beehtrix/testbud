@@ -156,10 +156,11 @@ export interface DiscoverInput {
    */
   readonly roots: readonly string[];
   /**
-   * The marketplace file above `repo` that lists it as a plugin, which `repo`
-   * cannot show: the root is one plugin of a larger repository. Absent: none does.
+   * A file outside the layout's own manifests that says `repo` is a plugin: a
+   * marketplace above it that lists it, or the vendor-neutral `plugin.json`
+   * (agent-plugins.org). Absent: none does.
    */
-  readonly listedBy?: string;
+  readonly pluginBy?: string;
   /** The default answer: what the layout's folders and the manifest list. */
   readonly listed: readonly FoundSurface[];
 }

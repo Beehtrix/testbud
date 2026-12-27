@@ -79,20 +79,12 @@ import {
 } from "./core/surface-scopes.js";
 
 /** How many files of each kind were materialized. */
-type Counts = Readonly<Partial<Record<LoadedKind, number>>>;
-
 /** What one materialization pass produced, and what the warnings need of it. */
 interface MaterializedSurfaces {
   /** Every file to write, with where it was read. */
   readonly files: readonly LoadedFile[];
-  readonly counts: Counts;
-  /**
-   * How many of the surface files the HARNESS itself reads: a declared root's
-   * are not among them, so `multiScopeWarning` reports no file it is not about.
-   */
-  readonly harnessCount: number;
-  /** The folders that added a file of their own. */
-  readonly contributing: readonly FolderRead[];
+  /** The files by folder, for the warnings; none for a directory that is one skill. */
+  readonly folders: readonly FreshFolder[];
   /** The keys only the project scope reads; see {@link LoadedPlugin.projectOnly}. */
   readonly projectOnly: readonly string[];
   /** What the walks found and could not read: every tree read, materialized or not. */
@@ -423,13 +415,25 @@ function namesIn(
  * (the browser audit reads a map under a synthetic root and passes the repo's
  * name).
  */
-export function loadPlugin(
+export const loadPlugin = (
+  ...at: Parameters<typeof loadForScan>
+): LoadedPlugin => loadForScan(...at).loaded;
+
+/** {@link loadPlugin}, for a caller that then learns which files do not load. */
+export interface PluginForScan {
+  readonly loaded: LoadedPlugin;
+  /** Its warnings, saying nothing of the files at these paths on disk. */
+  readonly warningsWithout: (left: ReadonlySet<string>) => readonly string[];
+}
+
+/** What {@link loadPlugin} loads, and its warnings once some files are left out. */
+export function loadForScan(
   view: FileView,
   layout: PluginLayout,
   excludes?: ExcludeSet,
   surfaceRoots?: readonly string[],
   rootName: string = basename(view.root),
-): LoadedPlugin {
+): PluginForScan {
   const { root } = view;
   const excluded = excludedBy(excludes);
   const read: ManifestRead = {
@@ -464,11 +468,22 @@ export function loadPlugin(
   const files = Object.fromEntries(loaded.map((f) => [f.key, f.text]));
   const sources = Object.fromEntries(loaded.map((f) => [f.key, f.onDisk]));
 
-  return seal<LoadedPlugin>({
+  const warningsWithout = (left: ReadonlySet<string>) =>
+    pluginWarnings(
+      view,
+      surfaces.folders.map(({ read: folder, files: held }) => ({
+        read: folder,
+        files: held.filter((f) => !left.has(f.onDisk)),
+      })),
+      { hooks: resolvedHooks, files },
+      read,
+    );
+
+  const plugin = seal<LoadedPlugin>({
     settings: resolvedHooks ? { hooks: resolvedHooks } : {},
     files,
     sources,
-    warnings: pluginWarnings(view, surfaces, resolvedHooks, files, read),
+    warnings: warningsWithout(new Set()),
     ...(shadowed === undefined ? {} : { shadowedSettingsHooks: shadowed }),
     ...(hooks ? { hooksAsWritten: hooks } : {}),
     ...hooksFileKey(hooks, file),
@@ -478,6 +493,7 @@ export function loadPlugin(
     notLoaded: oncePerPath([...instruction.notLoaded, ...surfaces.notLoaded]),
     lspServers: declaresLspServers(view, read),
   });
+  return { loaded: plugin, warningsWithout };
 }
 
 /** The layout's instruction file at the root, keyed by its layout path; empty when absent or excluded. */
@@ -727,15 +743,9 @@ function freshFolders(
   });
 }
 
-/** Files per kind. */
-const countsIn = (fresh: readonly FreshFolder[]): Counts =>
-  fresh.reduce<Counts>(
-    (counts, { read, files }) => ({
-      ...counts,
-      [read.kind]: (counts[read.kind] ?? 0) + files.length,
-    }),
-    {},
-  );
+/** How many files these folders hold. */
+const filesIn = (folders: readonly FreshFolder[]): number =>
+  folders.reduce((n, { files }) => n + files.length, 0);
 
 /**
  * The keys a project folder holds that no plugin reads. A project file the
@@ -796,16 +806,9 @@ function materializeSurfaces(
   if (single !== null)
     return { ...single, notLoaded: [...notLoaded, ...single.notLoaded] };
   const fresh = freshFolders(at, reads.filter(holdsLoadable));
-  const surfaces = fresh.filter(({ read }) => read.kind !== "rule");
   return {
     files: fresh.flatMap((f) => f.files),
-    counts: countsIn(surfaces),
-    harnessCount: surfaces
-      .filter(({ read }) => !read.declared)
-      .reduce((n, { files }) => n + files.length, 0),
-    // Only a folder that added a file of its own is a discovery level: one that
-    // is a link to another adds nothing and must not trigger the warning.
-    contributing: fresh.filter((f) => f.files.length > 0).map((f) => f.read),
+    folders: fresh.filter(({ read }) => read.kind !== "rule"),
     projectOnly: projectOnlyKeys(view, reads, fresh),
     notLoaded,
   };
@@ -836,9 +839,7 @@ function singleSkill(at: LoadAt): MaterializedSurfaces | null {
   }));
   return {
     files,
-    counts: { skill: files.length },
-    harnessCount: files.length,
-    contributing: [],
+    folders: [],
     projectOnly: [],
     notLoaded: tree.notLoaded,
   };
@@ -860,23 +861,29 @@ export const NOTHING_LOADED =
  */
 function pluginWarnings(
   view: FileView,
-  { counts, harnessCount, contributing }: MaterializedSurfaces,
-  hooks: unknown,
-  files: Record<string, string>,
-  read: ManifestRead,
+  folders: readonly FreshFolder[],
+  { hooks, files }: { readonly hooks: unknown; readonly files: object },
+  { layout }: ManifestRead,
 ): string[] {
-  const { layout } = read;
   const warnings: string[] = [];
-  const multiScope = multiScopeWarning(contributing, harnessCount);
+  const count = (kind: LoadedKind): number =>
+    filesIn(folders.filter(({ read }) => read.kind === kind));
+  // Only a folder that added a file of its own is a discovery level: one that
+  // is a link to another adds nothing. A declared root's files are not the
+  // harness's own, so they are not counted.
+  const multiScope = multiScopeWarning(
+    folders.filter((f) => f.files.length > 0).map((f) => f.read),
+    filesIn(folders.filter(({ read }) => !read.declared)),
+  );
   if (multiScope !== undefined) warnings.push(multiScope);
-  if (counts.agent) {
+  if (count("agent") > 0) {
     warnings.push(
-      `plugin defines ${String(counts.agent)} subagent file(s) under ${folderName(layout, "agent")}/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.`,
+      `plugin defines ${String(count("agent"))} subagent file(s) under ${folderName(layout, "agent")}/ — one runs only when the model calls it: script that call in runHarnessTest, or run an eval.`,
     );
   }
-  if (counts.command) {
+  if (count("command") > 0) {
     warnings.push(
-      `plugin defines ${String(counts.command)} slash-command file(s) under ${folderName(layout, "command")}/ — one runs only when the prompt is its slash command.`,
+      `plugin defines ${String(count("command"))} slash-command file(s) under ${folderName(layout, "command")}/ — one runs only when the prompt is its slash command.`,
     );
   }
   if (hasMcp(view, layout)) {

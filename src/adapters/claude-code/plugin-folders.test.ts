@@ -134,6 +134,19 @@ describe("root folders of a plugin keep their grade", () => {
     expect(split(join(dir, "plugins/p"))).toEqual(ALL_READ);
   });
 
+  it("only the vendor-neutral manifest, and not another tool's plugin.json", () => {
+    const $schema =
+      "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+    const neutral = JSON.stringify({ $schema, name: "p" });
+    // Guards: docs/for-plugin-authors.md, "no flag, no config".
+    expect(split(repo({ ...parts(), "plugin.json": neutral }))).toEqual(
+      ALL_READ,
+    );
+    expect(split(repo({ ...parts(), "plugin.json": '{"name":"p"}' }))).toEqual(
+      ALL_LEFT,
+    );
+  });
+
   it("a folder of skills whose entry is one plugin each", () => {
     const dir = repo({
       [SKILL]: HEADER,
@@ -152,5 +165,14 @@ describe("root folders of a plugin keep their grade", () => {
       findUntestedSurfaces(diskView(dir), { basePath: dir, layout }).total,
     ).toBeGreaterThan(0);
     expect(split(dir).left).toEqual([]);
+  });
+});
+
+// Guards: a copy graded a second time, and reported as a clash with itself.
+it("a copy of the project's own skill is not read a second time", () => {
+  const own = ".claude/skills/x/SKILL.md";
+  expect(split(repo({ [own]: HEADER, [SKILL]: HEADER }))).toEqual({
+    read: [own],
+    left: [SKILL],
   });
 });

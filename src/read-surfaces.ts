@@ -8,7 +8,14 @@
  * lists what the harness loads, coverage every path a test may sit beside, the
  * session listing the project's folders alone.
  */
-import { groupBy, mapValues, partition, unique } from "remeda";
+import {
+  groupBy,
+  isDefined,
+  mapValues,
+  partition,
+  pickBy,
+  unique,
+} from "remeda";
 
 import type { FileView } from "./core/file-view.js";
 import { sessionSkillFiles } from "./core/always-loaded.js";
@@ -26,6 +33,7 @@ import type {
   ReadSurfaces,
 } from "./core/read-surface.js";
 import type {
+  DiscoverInput,
   FoundSurface,
   SurfaceEntry,
   SurfaceRecords,
@@ -33,7 +41,7 @@ import type {
   SurfaceSources,
 } from "./core/surface-source.js";
 import type { ExcludeSet } from "./exclude.js";
-import { marketplaceAbove } from "./marketplace.js";
+import { pluginBy } from "./plugin-by.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { basename, dirname, join } from "./posix-path.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
@@ -69,30 +77,32 @@ const left = (entry: SurfaceEntry, why: string): LeftOut => ({
 const said = (e: unknown): string =>
   e instanceof Error ? e.message : String(e);
 
+/** What an adapter's source is asked with. */
+const askedOf = (
+  at: ReadAt & { readonly repo: SurfaceRepo },
+  listed: readonly FoundSurface[],
+): DiscoverInput => ({
+  repo: at.repo,
+  layout: at.layout,
+  roots: at.roots,
+  listed,
+  ...pickBy({ pluginBy: pluginBy(at.view, at.layout) }, isDefined),
+});
+
 /** What the adapter's source finds; the listed entries alone when it throws. */
 function foundBy(
   kind: Kind,
   files: readonly ListedFile[],
   at: ReadAt & { readonly repo: SurfaceRepo },
 ): { readonly found: readonly FoundSurface[]; readonly failures: string[] } {
-  const { repo, layout, roots } = at;
+  const { layout } = at;
   const listed = files.map(
     ({ entry }): FoundSurface => ({ kind: "loaded", entry }),
   );
   const discover = layout.experimental_sources?.[kind]?.discover;
   if (discover === undefined) return { found: listed, failures: [] };
   try {
-    const listedBy = marketplaceAbove(at.view, layout);
-    const found = [
-      ...discover({
-        repo,
-        layout,
-        roots,
-        listed,
-        ...(listedBy === undefined ? {} : { listedBy }),
-      }),
-    ];
-    return { found, failures: [] };
+    return { found: [...discover(askedOf(at, listed))], failures: [] };
   } catch (e) {
     const failure = `the ${layout.name} adapter failed to find its own ${kind}s (${said(e)}); only the ones in its listed folders were read.`;
     return { found: listed, failures: [failure] };

@@ -437,6 +437,7 @@ import {
   type CheckedCoverage,
 } from "./checked-files.js";
 import { coverageLines, unknownFolderLines } from "./coverage-lines.js";
+import { notLoadedLines } from "./not-loaded-lines.js";
 import type { HarnessEvidence } from "./core/harness-evidence.js";
 import type { OtherToolFile } from "./core/other-tool.js";
 import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
@@ -10970,9 +10971,9 @@ function formatNothingToAudit(
   looked: Readonly<{
     harness: string;
     curated: MarketplaceInfo | null;
-    /** The folders no known agent reads (`unknownFolderLines`). */
-    unknown: readonly string[];
-  }> = { harness: "", curated: null, unknown: [] },
+    /** What is there and why none of it counts: files left, folders nobody reads. */
+    left: readonly string[];
+  }> = { harness: "", curated: null, left: [] },
 ): string {
   if (!existsSync(root)) {
     return [
@@ -10984,9 +10985,9 @@ function formatNothingToAudit(
   }
   const lines = [
     `✗ testbud audit: nothing to audit in ${root}`,
-    `  No instruction file and no ${looked.harness} surface (skills / subagents / hooks / commands / MCP) was found there.`,
+    `  No instruction file and no ${looked.harness} surface (skills / subagents / hooks / commands / MCP) that loads was found there.`,
     ...unsupportedLine(root),
-    ...looked.unknown,
+    ...looked.left,
     "  This is NOT a grade: there was nothing to measure, so no score is reported.",
   ];
   if (looked.curated) {
@@ -13451,7 +13452,10 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             formatNothingToAudit(root, {
               harness: adapters.map((a) => a.name).join(" or "),
               curated,
-              unknown: unknownFolderLines(checkedCoverage(report).skipped),
+              left: [
+                ...notLoadedLines(report.notLoadedSurfaces ?? []),
+                ...unknownFolderLines(checkedCoverage(report).skipped),
+              ],
             }),
           );
           stopRun(EXIT.cannotRun);

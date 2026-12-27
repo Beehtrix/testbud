@@ -14,7 +14,7 @@
 
 import { pick, pickBy, unique, uniqueBy } from "remeda";
 
-import { labelOf, type NotLoadedSurface } from "./core/read-surface.js";
+import type { NotLoadedSurface } from "./core/read-surface.js";
 import { loadedFiles, readSurfaces, sessionSkills } from "./read-surfaces.js";
 
 import { heldLabel, linesPerHarness } from "./held-label.js";
@@ -43,7 +43,8 @@ import { dirname, join, relative, resolve } from "node:path";
 // module always passes a layout explicitly (it never wanted the wrapper's
 // Claude Code default), and only the generic one takes the `ExcludeSet` that
 // makes `.testbudrc.json#exclude` reach surface discovery.
-import { describeNotLoaded, loadPlugin } from "./plugin-loader.js";
+import { notLoadedLines } from "./not-loaded-lines.js";
+import { describeNotLoaded, loadForScan } from "./plugin-loader.js";
 import {
   hookDiskOf,
   isDirectoryIn,
@@ -1379,7 +1380,7 @@ export function scanPlugin(
   const own: ScanHarness = { layout: lay, dialect, roots: opts.roots ?? [] };
   const surfaces = makeUnionClassifier([lay]);
   const reading = readingOf(opts.source);
-  const loaded = loadPlugin(
+  const { loaded, warningsWithout } = loadForScan(
     view,
     lay,
     opts.excludes,
@@ -1653,7 +1654,9 @@ export function scanPlugin(
       ),
     ),
     warnings: [
-      ...loaded.warnings,
+      ...warningsWithout(
+        new Set(read.notLoaded.map((n) => join(view.root, n.entry.path))),
+      ),
       ...read.failures,
       // A file the loader found and could not read: one line each, and the rest
       // of the repo is graded without it (#737) — not a crash that grades nothing.
@@ -2358,13 +2361,10 @@ function badYamlNote(
   ];
 }
 
-/** One entry no harness loads, with the reason. */
-const notLoadedLine = ({
-  surface,
-  entry,
-  why,
-}: Pick<NotLoadedSurface, "surface" | "entry" | "why">): string =>
-  `  · ${surface} ${labelOf({ key: entry.path, entry })}: ${why}`;
+const notLoadedSection = ({
+  notLoadedSurfaces: left = [],
+}: Pick<ScanReport, "notLoadedSurfaces">): readonly string[] =>
+  section("Not loaded", notLoadedLines(left), left.length);
 
 /** The report's lines up to and including the verdict — everything graded. */
 function gradedReportLines(
@@ -2388,7 +2388,7 @@ function gradedReportLines(
 
   out.push(
     ...section("Skills", r.skills.map(skillLine)),
-    ...section("Not loaded", (r.notLoadedSurfaces ?? []).map(notLoadedLine)),
+    ...notLoadedSection(r),
   );
 
   // Beside the agents, a file the harness reads as documentation (#1123).
