@@ -84,6 +84,8 @@ Fix first
 - **One row per printed ring** with one status phrase: Integrity, Safety, and
   Tests & evals, which doesn't change your grade and is drawn muted (`○`).
   A clean Integrity row names only the kinds of reference it checked.
+- **Hooks that are switched off**, named first: the hook file and the committed
+  setting that stops it ([hooks-switched-off](rules/hooks-switched-off.md)).
 - **Unchecked hook lines**, counted under the rows: testbud does not read a
   [hand-written hook line](rules/hand-written-hook.md), so no sentence of the
   report speaks for it: Integrity drops hooks, Tests & evals says they are not

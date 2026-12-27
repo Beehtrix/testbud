@@ -331,7 +331,7 @@ export type SweptHookOutcome = {
 // src/core/hook-program.ts:2976:34 - (ae-forgotten-export) The symbol "Reaction" needs to be exported by the entry point testing.d.ts
 // src/guardrail-check.ts:351:7 - (ae-forgotten-export) The symbol "RunHookOptions" needs to be exported by the entry point testing.d.ts
 // src/hook-state-store.ts:245:7 - (ae-forgotten-export) The symbol "Duration" needs to be exported by the entry point testing.d.ts
-// src/verify-plugin-guards.ts:264:3 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point testing.d.ts
+// src/verify-plugin-guards.ts:271:3 - (ae-forgotten-export) The symbol "HarnessAdapter" needs to be exported by the entry point testing.d.ts
 
 // (No @packageDocumentation comment for this package)
 

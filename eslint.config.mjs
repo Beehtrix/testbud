@@ -464,6 +464,7 @@ const RULE_PORT_MODELS = [
   "held",
   "surface-discovery",
   "documented-commands",
+  "hook-status",
   "project-facts",
 ];
 /** Verdict types the port carried before the fence; testbud#390 removes them. */
@@ -749,6 +750,7 @@ const OWN_EXIT_PROTOCOL = [
   "src/entries/eval.ts",
   "src/host/egress-proxy-server.io.ts",
   "src/host/egress-proxy-plan.io.ts",
+  "src/host/runner-script.io.ts",
 ];
 
 const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({

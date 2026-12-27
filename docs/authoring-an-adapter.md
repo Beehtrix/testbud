@@ -254,15 +254,16 @@ files of the first `plugin` folder under the first `project` folder of that kind
 
 When your harness lacks something:
 
-| Your harness has no             | Write                                      |
-| ------------------------------- | ------------------------------------------ |
-| plugin manifest                 | `manifests: []`                            |
-| plugin-root variable            | `pluginRootTokens: []`                     |
-| MCP config file                 | `mcpFiles: []`                             |
-| surface kind, rules folder      | no key                                     |
-| settings file, hook file        | no `settings` key, no `hookFiles` key      |
-| marketplace, LSP servers        | no `marketplaces` key, no `lspServers` key |
-| plugins switched on in settings | no `experimental_enabledPlugins` key       |
+| Your harness has no               | Write                                      |
+| --------------------------------- | ------------------------------------------ |
+| plugin manifest                   | `manifests: []`                            |
+| plugin-root variable              | `pluginRootTokens: []`                     |
+| MCP config file                   | `mcpFiles: []`                             |
+| surface kind, rules folder        | no key                                     |
+| settings file, hook file          | no `settings` key, no `hookFiles` key      |
+| marketplace, LSP servers          | no `marketplaces` key, no `lspServers` key |
+| plugins switched on in settings   | no `experimental_enabledPlugins` key       |
+| a setting that switches hooks off | no `experimental_hookSwitches` key         |
 
 `manifests`, `pluginRootTokens` and `mcpFiles` are required, so an empty list
 says "none". Elsewhere leave the key out. The kit refuses an empty `surfaces`
@@ -291,6 +292,44 @@ from there and [names it](audit.md#a-repository-with-more-than-one-setup).
 - Read committed settings only, never the user's own. The answer has to be the
   same on every machine.
 - Never throw. Settings you cannot parse switch nothing on.
+
+### Optional: settings that switch hooks off
+
+If a project's files can switch its hooks off, add `experimental_hookSwitches`
+to the layout. testbud calls it with each settings and hook file you listed, one
+at a time, and it returns the switches that file sets. Each switch says how far
+it reaches:
+
+| The setting stops            | Return                             |
+| ---------------------------- | ---------------------------------- |
+| every hook of the project    | `{ reach: "all", off: true, key }` |
+| the hooks of its own file    | `{ reach: "file", key }`           |
+| one hook, by name or command | `{ reach: "hook", hook, key }`     |
+
+`key` is the setting as the user finds it in the file. This harness has one
+setting for every hook:
+
+<!-- testbud:check -->
+
+```ts
+import type { HookSwitchesReader } from "testbud/harness/kit";
+
+export const hookSwitches: HookSwitchesReader = ({ settings }) =>
+  typeof settings["hooksOff"] === "boolean"
+    ? [{ reach: "all", off: settings["hooksOff"], key: "hooksOff" }]
+    : [];
+```
+
+- Return `off: false` too when a file says hooks are on. A later file may switch
+  back on what an earlier one switched off.
+- Run the real program before you write this. Give it two hooks that each write
+  a file, change the setting, and look at which files are there.
+- Without the key testbud says nothing about switched-off hooks. It never
+  guesses that they run.
+
+The conformance kit checks that an empty file sets no switch. When your driver
+declares `hooksOn` for intercepted tools, it checks that this function reads
+those settings as hooks switched on.
 
 ### Optional: skills that are not one markdown file each
 

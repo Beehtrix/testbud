@@ -67,6 +67,7 @@ export const LAYOUT_ROWS = {
   experimental_enabledPlugins: noRow(
     "which plugins the settings switch on, not what a session loads",
   ),
+  experimental_hookSwitches: ["hooks"],
   instructionFile: ["instructions"],
   instructionChain: ["folderInstructions"],
   owns: noRow("which files say a repository is this harness's"),
