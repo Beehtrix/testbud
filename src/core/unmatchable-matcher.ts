@@ -75,8 +75,9 @@ export function namesOf(
   dialect: HarnessDialect,
 ): readonly string[] {
   const facts = factsOf(dialect);
-  const listed = facts === undefined ? null : namesListed(matcher, facts);
-  return listed ?? [matcher];
+  if (facts === undefined) return [matcher];
+  const read = facts.trimsMatcher ? matcher.trim() : matcher;
+  return namesListed(read, facts) ?? [read];
 }
 
 /**

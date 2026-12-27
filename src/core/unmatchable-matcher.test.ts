@@ -8,7 +8,7 @@
 import { expect, test } from "vitest";
 
 import type { HarnessDialect } from "./dialect.js";
-import { unmatchableFinding } from "./unmatchable-matcher.js";
+import { namesOf, unmatchableFinding } from "./unmatchable-matcher.js";
 import { sharedSuite, suite } from "../testing/harnesses.test-support.js";
 
 const issuesOf = (matcher: string, dialect: HarnessDialect) => {
@@ -69,6 +69,27 @@ sharedSuite("a matcher that needs a character no tool name holds", (h) => {
     const [{ message }] = issuesOf("Bash;|Write", dialect);
     expect(message).toContain('"Bash;" in hook matcher "Bash;|Write"');
     expect(message).not.toContain("never fires");
+  });
+
+  // Guards: Gemini CLI trims a matcher, so ` Bash ` there is no typo.
+  test("a harness that trims a matcher is asked about the trimmed name", () => {
+    const facts = dialect.experimental_hookMatcherSubjects?.toolNames;
+    const trims = {
+      ...dialect,
+      experimental_hookMatcherSubjects: {
+        events: {},
+        capturedFrom: "Gemini CLI 0.74.1, run 2026-12-27",
+        toolNames: {
+          chars: "Bash",
+          regex: "javascript",
+          ...facts,
+          nameList: null,
+          trimsMatcher: true,
+        },
+      },
+    } as const;
+    expect(namesOf(" Bash ", trims)).toEqual(["Bash"]);
+    expect(issuesOf(" Bash ", trims)).toEqual([]);
   });
 
   test("without the harness's facts nothing is called unmatchable", () => {
