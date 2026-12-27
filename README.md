@@ -61,6 +61,14 @@
 npx testbud audit
 ```
 
+Or paste this to Claude Code or Codex:
+
+```text
+Run `npx testbud@latest audit --no-open` in this repo and explain the three
+most important problems in plain words, with a fix for each. Don't change any
+files until I say so.
+```
+
 **2. Set it up.** Adds testbud as a dev dependency, a CI workflow, a starter test, its hooks and skills, and an optional typed spec beside your CLAUDE.md, which itself stays as it is. `--dry-run` lists every file first, and you commit all of it ([what it writes, and what its hooks cost per edit](docs/install.md#what-init-writes)):
 
 ```bash

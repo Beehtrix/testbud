@@ -42,6 +42,9 @@ import { relinkTempPath } from "./skill-links.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
 import { projectHome } from "./core/layout-lists.js";
 
+/** How many skills `init` links. */
+const ALL = SHIPPED_SKILLS.length;
+
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
 // eslint-disable-next-line local/no-harness-names -- `init --harness=<name>` takes these names; the test types them as a user does
@@ -135,7 +138,10 @@ test("Claude Code: one relative link per skill, each resolving to the package's 
       );
       assert.ok(readFileSync(join(entry, "SKILL.md"), "utf-8").includes(name));
     });
-    assert.ok(out.includes("6 linked now, 0 already linked, 0 skipped"), out);
+    assert.ok(
+      out.includes(`${ALL} linked now, 0 already linked, 0 skipped`),
+      out,
+    );
     // Guards: a global plugin running testbud's hooks beside the repo's rows (#751).
     assert.ok(!out.includes(`plugin for ${CC}`), out);
   });
@@ -161,7 +167,10 @@ test("re-running init keeps every link and creates none", () => {
     consumer(s.root, true);
     init(s, CC);
     const out = init(s, CC);
-    assert.ok(out.includes("0 linked now, 6 already linked, 0 skipped"), out);
+    assert.ok(
+      out.includes(`0 linked now, ${ALL} already linked, 0 skipped`),
+      out,
+    );
   });
 });
 
@@ -176,7 +185,10 @@ test("the user's own skill of the same name is never replaced, and the report na
     );
     const out = init(s, CC);
     assert.ok(readFileSync(join(mine, "SKILL.md"), "utf-8").endsWith("mine\n"));
-    assert.ok(out.includes("5 linked now, 0 already linked, 1 skipped"), out);
+    assert.ok(
+      out.includes(`${ALL - 1} linked now, 0 already linked, 1 skipped`),
+      out,
+    );
     assert.ok(
       out.includes(`${homeOf(CC)}/test-harness left alone: it is a directory`),
       out,
@@ -290,7 +302,7 @@ test("re-running init replaces a link testbud made earlier that now points at th
     });
     hoistInstall(s.root);
     const out = init({ ...s, root: app }, CC);
-    assert.ok(out.includes("6 relinked"), out);
+    assert.ok(out.includes(`${ALL} relinked`), out);
     assert.ok(existsSync(join(app, homeOf(CC), "test-harness", "SKILL.md")));
   });
 });
@@ -369,7 +381,7 @@ test("a skills home that is a link to somewhere inside the repository is still l
       existsSync(join(s.root, "tooling", "claude", "skills", "test-harness")),
       out,
     );
-    assert.ok(out.includes("6 linked now"), out);
+    assert.ok(out.includes(`${ALL} linked now`), out);
     // Guards: git refuses a pathspec through a symlink ("beyond a symbolic
     // link"), so the commit hint must name the physical path inside the repo.
     const hint = out.split("\n").find((l) => l.includes("git add")) ?? "";

@@ -565,6 +565,7 @@ export interface InstallPlan {
  */
 export const SHIPPED_SKILLS = [
   "adopt-spec",
+  "audit-harness",
   "debug-my-harness",
   "edit-spec",
   "linter-docs",

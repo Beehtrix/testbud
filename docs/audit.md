@@ -14,9 +14,31 @@ run them.
 npx testbud audit
 ```
 
+Or [let your agent run it and explain the result](#let-your-agent-run-it).
+
 Run it from your repo root (or pass a directory). It prints one screen, writes
 the full report to `.testbud/report/testbud-report.html` and, at a terminal,
 opens it in your browser.
+
+## Let your agent run it
+
+Paste this to Claude Code or Codex. It needs no install:
+
+```text
+Run `npx testbud@latest audit --no-open` in this repo and explain the three
+most important problems in plain words, with a fix for each. Don't change any
+files until I say so.
+```
+
+If you use the plugin or have run `npx testbud init`, you already have this as the
+`audit-harness` skill: ask _"what's wrong with my CLAUDE.md and skills?"_, or type
+`/testbud:audit-harness` (`/audit-harness` after `init`). It runs the audit, opens the
+files behind the first three findings, explains each one, and asks before it edits
+anything.
+
+The skill pre-approves nothing, so your agent asks you before it runs the command.
+An audit started by an agent only reads: the checks that start your MCP servers or
+call a model need a person at a terminal.
 
 ## What it prints
 
