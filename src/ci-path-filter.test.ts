@@ -127,11 +127,11 @@ function decide(flag: "root" | "site", files: readonly string[]): boolean {
 }
 
 describe("the changes job is wired to the action, not to a hand-rolled rule", () => {
-  it("pins the action to an exact version, not a floating major", () => {
+  it("pins the action to a commit, not a tag that can move", () => {
     // The transcribed predicate above is only safe against a pinned version: a
     // floating `@v4` could change how patterns combine and leave this file
     // agreeing with a rule that no longer runs.
-    expect(filterStep().version).toMatch(/^v\d+\.\d+\.\d+$/);
+    expect(filterStep().version).toMatch(/^[0-9a-f]{40}$/);
   });
 
   it("declares predicate-quantifier: some-with-excludes", () => {
