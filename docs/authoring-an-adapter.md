@@ -400,7 +400,12 @@ now reads these skills like any other, and the report names each one
 - **testbud reads the files.** `repo` never shows an excluded path or one outside
   the repository. Both functions are synchronous.
 - **Say what you skip.** A `not-loaded` entry is shown in the report with your
-  reason.
+  reason, and it is not graded.
+- **A folder may load only sometimes.** If your harness reads a root `agents/` only
+  in a plugin, `surfaces` cannot say so: return those entries as `not-loaded` when
+  the repository is no plugin. `pluginBy` names a file that says it is one (a
+  marketplace above it, or a neutral `plugin.json`), and `roots` holds `.` when
+  the owner asked for the root to be read anyway.
 - **Do not throw.** If `discover` throws, only the listed entries are read. If
   `parse` throws, that entry is not loaded. The report says so in both cases, and
   the conformance kit tries both functions on an empty repository and on broken

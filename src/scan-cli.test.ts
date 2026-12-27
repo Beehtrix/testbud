@@ -1319,7 +1319,7 @@ describe("audit default artifacts (html + json) written to .testbud/report/", ()
   let root: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "audit-artifacts-"));
+    root = asPlugin(mkdtempSync(join(tmpdir(), "audit-artifacts-")));
     mkdirSync(join(root, "skills", "greet"), { recursive: true });
     writeFileSync(join(root, "CLAUDE.md"), "# Project\n");
     writeFileSync(
