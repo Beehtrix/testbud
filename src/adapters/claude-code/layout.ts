@@ -9,6 +9,7 @@
  * edit; changing a VALUE in place does not, and nothing today catches that.
  */
 import type { PluginLayout } from "../../core/layout.js";
+import type { HookSwitchesReader } from "../../entries/harness/kit.js";
 import {
   folderRuleFileRe,
   ruleFileRe,
@@ -29,6 +30,20 @@ import { enabledPluginsIn } from "./enabled-plugins.js";
 const PROJECT_SETTINGS = {
   path: ".claude/settings.json",
   codec: jsonSettingsCodec,
+};
+
+const KEY = "disableAllHooks";
+
+/**
+ * `disableAllHooks` in any settings file stops every hook of the project
+ * (code.claude.com/docs/en/hooks, "Disable or remove hooks"); `false` in the
+ * file that wins starts them again.
+ */
+const claudeCodeHookSwitches: HookSwitchesReader = ({ settings }) => {
+  const value = settings[KEY];
+  return typeof value === "boolean"
+    ? [{ reach: "all", off: value, key: KEY }]
+    : [];
 };
 
 export const claudeCodeLayout: PluginLayout = {
@@ -75,6 +90,7 @@ export const claudeCodeLayout: PluginLayout = {
   pluginRootTokens: ["${CLAUDE_PLUGIN_ROOT}"],
   marketplaces: [".claude-plugin/marketplace.json"],
   experimental_enabledPlugins: enabledPluginsIn(PROJECT_SETTINGS),
+  experimental_hookSwitches: claudeCodeHookSwitches,
   instructionFile: "CLAUDE.md",
   owns: { files: ["CLAUDE.md"], dirs: [".claude", ".claude-plugin"] },
   // A folder's own instruction files, loaded the first time the agent reads a

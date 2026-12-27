@@ -141,6 +141,14 @@ export const settingsFiles = (
   })),
 ];
 
+/** The settings files, the one that wins first: a machine's own over the committed. */
+export const settingsByPrecedence = (
+  layout: PluginLayout,
+): readonly ConfigFile[] => [
+  ...(layout.settings?.local ?? []),
+  ...(layout.settings?.repo ?? []),
+];
+
 const escapeRe = (s: string): string =>
   s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
