@@ -179,8 +179,6 @@ const hookProtocol: HookProtocol = {
     layout.projectRootTokens,
   ),
 };
-  },
-};
 
 // `satisfies`, not a `: HarnessAdapter` annotation: the annotation widens
 // `name` to `string`, and a registry of widened names cannot say which

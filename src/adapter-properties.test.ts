@@ -34,7 +34,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { unique } from "remeda";
-import type { CompiledHooks } from "./core/hook-protocol.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { PluginLayout } from "./core/layout.js";
 import { renderSettings } from "./core/settings-codec.js";
@@ -531,7 +530,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
         // mention the hook source is APPENDED, not replaced, which is what
         // keeps a user's own hand-written hooks intact.
         const ref = ".testbud/hooks/probe.mjs";
-        const compiled: CompiledHooks = {
+        const compiled = {
           PreToolUse: [
             { hooks: [{ type: "command", command: `node ${ref}` }] },
           ],
@@ -579,7 +578,7 @@ describe.each(IMPLEMENTATIONS.map((a) => [a.name, a] as const))(
         // "idempotent" is satisfied by a merge that throws the existing file
         // away every time.
         const ref = ".testbud/hooks/probe.mjs";
-        const compiled: CompiledHooks = {
+        const compiled = {
           PreToolUse: [
             { hooks: [{ type: "command", command: `node ${ref}` }] },
           ],

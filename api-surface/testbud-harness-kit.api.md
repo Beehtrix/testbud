@@ -135,21 +135,6 @@ export type CapabilityRunner = (harness: Harness, spec: HarnessTestSpec) => Prom
 // @beta
 export type CommandRecord = SurfaceRecord;
 
-// @beta
-export interface CompiledHookHandler {
-    // (undocumented)
-    readonly command: string;
-    readonly onFailure?: HookFailurePolicy;
-    // (undocumented)
-    readonly type: "command";
-}
-
-// @beta
-export type CompiledHooks = Readonly<Record<string, readonly {
-    readonly matcher?: string;
-    readonly hooks: readonly CompiledHookHandler[];
-}[]>>;
-
 // @public
 export interface ConfigFile {
     // (undocumented)
@@ -627,21 +612,15 @@ export interface HookProtocol {
     readonly legacyInitHooks?: readonly string[];
     readonly matcherStyle?: "exact" | "regex";
     mergeInitHooks?(existing: Readonly<Record<string, unknown>>, rows: readonly InitHookCommand[], retired: ReadonlySet<string>): Readonly<Record<string, unknown>>;
-    mergeRegistrations(existing: Record<string, unknown>, compiled: CompiledHooks, managedBy: string): Record<string, unknown>;
+    mergeRegistrations(existing: Record<string, unknown>, compiled: Readonly<Record<string, readonly unknown[]>>, managedBy: string): Record<string, unknown>;
     readonly name: string;
     readonly projectDirBase?: "project" | "git-root";
     readonly projectDirExpr?: string;
     registration(on: string, matcher: string | undefined, command: string,
-    onFailure?: HookFailurePolicy): HookRegistration;
+    onFailure?: HookFailurePolicy): {
+        readonly hooks: Readonly<Record<string, readonly unknown[]>>;
+    };
     readonly writtenHooksDoNotRun?: string;
-}
-
-// @public
-export interface HookRegistration {
-    // (undocumented)
-    readonly [key: string]: unknown;
-    // (undocumented)
-    readonly hooks: Readonly<Record<string, readonly unknown[]>>;
 }
 
 // @public

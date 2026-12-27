@@ -281,10 +281,7 @@ export type {
 export type { ModelEgress } from "../../core/sandbox-route.js";
 export type { HarnessImageRecipe } from "../../core/container.js";
 export type {
-  CompiledHookHandler,
-  CompiledHooks,
   HookProtocol,
-  HookRegistration,
   InitHookCommand,
   InitHookKind,
   InitHookRow,

@@ -976,6 +976,10 @@ test("compile: a harness with its own shell name gets it in the matcher", () => 
   assert.throws(() => reactOn("Shell", opts), /Write `tools\("Bash"\)`/);
   // A pattern that reaches both names is no mistake.
   assert.equal(reactOn(".*", opts), ".*");
+  // Guards: a pattern that names the shell among others, wired without it.
+  assert.equal(reactOn("Bash|Read", opts), "Bash|Read|Shell");
+  assert.equal(reactOn("Ba.h", opts), "Ba.h|Shell");
+  assert.equal(reactOn("Edit|Read", opts), "Edit|Read");
 });
 
 // ---------------------------------------------------------------------------

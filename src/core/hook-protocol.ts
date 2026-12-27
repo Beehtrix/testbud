@@ -27,45 +27,6 @@ import type { HookConditionSupport } from "./hook-condition.js";
 export type HookFailurePolicy = "block" | "continue";
 
 /**
- * One handler of the block testbud compiles.
- *
- * @beta
- */
-export interface CompiledHookHandler {
-  readonly type: "command";
-  readonly command: string;
-  /** The failure policy, on a harness whose layout wires it as a handler key. */
-  readonly onFailure?: HookFailurePolicy;
-}
-
-/**
- * The block testbud compiles, by event, nested the same way for every harness:
- * `{matcher?, hooks: [{type, command}]}`.
- *
- * @beta
- */
-export type CompiledHooks = Readonly<
-  Record<
-    string,
-    readonly {
-      readonly matcher?: string;
-      readonly hooks: readonly CompiledHookHandler[];
-    }[]
-  >
->;
-
-/**
- * One hook in a harness's own settings shape. A key beside `hooks` is one the
- * file needs to be read at all (`version: 1`).
- *
- * @public
- */
-export interface HookRegistration {
-  readonly hooks: Readonly<Record<string, readonly unknown[]>>;
-  readonly [key: string]: unknown;
-}
-
-/**
  * How a harness talks to a hook process: the exit code that blocks, the decision values that mean deny, and the
  * shape of the JSON a hook prints. One of the five ports of a harness adapter; the compiler and `runHook` use it
  * so a hook is written once and emitted in each harness's protocol.
@@ -106,7 +67,8 @@ export interface HookProtocol {
    * wrong about its own shape.
    *
    * Reading already tolerates both shapes (`core/hook-normalize.ts`); this
-   * makes WRITING symmetric.
+   * makes WRITING symmetric. A key returned beside `hooks` is one the file needs
+   * to be read at all (`version: 1`).
    */
   registration(
     on: string,
@@ -119,7 +81,7 @@ export interface HookProtocol {
      * `|| exit N` ending never receives it.
      */
     onFailure?: HookFailurePolicy,
-  ): HookRegistration;
+  ): { readonly hooks: Readonly<Record<string, readonly unknown[]>> };
   /**
    * Merge a compiled hook's registrations into an already-parsed settings
    * object, idempotently: entries this hook file manages are REPLACED, every
@@ -140,7 +102,7 @@ export interface HookProtocol {
    */
   mergeRegistrations(
     existing: Record<string, unknown>,
-    compiled: CompiledHooks,
+    compiled: Readonly<Record<string, readonly unknown[]>>,
     managedBy: string,
   ): Record<string, unknown>;
   /**

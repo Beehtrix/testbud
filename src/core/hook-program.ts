@@ -1231,12 +1231,20 @@ function refuseUnknownTools(
   );
 }
 
-/** The declared tools as the harness's matcher must name them. */
-const nativeTools = (
+/**
+ * The declared tools as the harness's matcher must name them. A pattern that
+ * reaches the shell only as `Bash` (`Bash|Read`) stays as written, and the
+ * harness's own name is added beside it.
+ */
+function nativeTools(
   tools: readonly string[],
   shellTool: string = SHELL_TOOL,
-): readonly string[] =>
-  tools.map((tool) => (tool === SHELL_TOOL ? shellTool : tool));
+): readonly string[] {
+  const named = tools.map((tool) => (tool === SHELL_TOOL ? shellTool : tool));
+  const missesShell =
+    matchesTool(tools, SHELL_TOOL) && !matchesTool(named, shellTool);
+  return missesShell ? [...named, shellTool] : named;
+}
 
 /**
  * A react that names the harness's own shell tool is wired and never decides:

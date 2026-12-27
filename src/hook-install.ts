@@ -36,7 +36,8 @@ import {
 } from "./core/hook-command.js";
 import { mergeHookEntries, type OwnsCommand } from "./core/hook-entries.js";
 import { HOOKS_DIR, hookDirEntry, hookStampRef } from "./core/hook-paths.js";
-import type { CompiledHooks, HookProtocol } from "./core/hook-protocol.js";
+import { normalizeHooks } from "./core/hook-normalize.js";
+import type { HookFailurePolicy, HookProtocol } from "./core/hook-protocol.js";
 import { createRequire } from "node:module";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
 const require = createRequire(import.meta.url);
@@ -457,19 +458,20 @@ function runsHook(
     );
 }
 
-/** The canonical block, each handler as the harness's own `registration` writes it. */
-function asRegistered(
+/** A policy key as `compile` writes it; anything else is no policy. */
+const policyOf = (
+  written: string | undefined,
+): HookFailurePolicy | undefined =>
+  written === "block" || written === "continue" ? written : undefined;
+
+/** The canonical block, each command as the harness's own `registration` writes it. */
+const asRegistered = (
   registration: HookProtocol["registration"],
-  compiled: CompiledHooks,
-): readonly ReturnType<HookProtocol["registration"]>[] {
-  return Object.entries(compiled).flatMap(([event, entries]) =>
-    entries.flatMap(({ matcher, hooks }) =>
-      hooks.map(({ command, onFailure }) =>
-        registration(event, matcher, command, onFailure),
-      ),
-    ),
+  compiled: unknown,
+): readonly ReturnType<HookProtocol["registration"]>[] =>
+  normalizeHooks(compiled).map(({ event, matcher, command, onFailure }) =>
+    registration(event, matcher ?? undefined, command, policyOf(onFailure)),
   );
-}
 
 /**
  * `HookProtocol.mergeRegistrations`, made from the adapter's `registration`:
