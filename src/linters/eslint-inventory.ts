@@ -11,7 +11,7 @@
  * {@link EslintInventory}.
  *
  * This module is the pure half (the probe's script, its wire schema, and every
- * question asked of the answer); `eslintInventory` in `linters.ts` runs the
+ * question asked of the answer); `eslintInventory` in `registry.io.ts` runs the
  * probe beside the other linter subprocesses, cached per project.
  *
  * HOW: a child `node -e` process runs in the project's directory, so `eslint`

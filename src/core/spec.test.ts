@@ -1026,7 +1026,7 @@ describe("generateTypes()", () => {
 // Linter integration tests (checkLinterRule)
 // ---------------------------------------------------------------------------
 
-/** The binary each CLI-backed linter test runs (the adapter's `cliTool` in linters.ts), and the line that installs it. */
+/** The binary each CLI-backed linter test runs (the adapter's `tool` in registry.io.ts), and the line that installs it. */
 const LINTER_CLI = {
   ruff: { bin: "ruff", cure: "npm run setup:linters" },
   pylint: { bin: "pylint", cure: "npm run setup:linters" },
