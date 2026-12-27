@@ -53,7 +53,7 @@ describe("LinterAdapter conformance", () => {
       expect(c.catalogEnumeration).toBe(adapter.enumerateRules !== undefined);
       expect(c.generateTypes).toBe(adapter.discoverEnabled !== undefined);
       // a `cli` linter is PATH-gated (has a tool); node-api/filesystem/format-only are not.
-      expect(c.existenceCheck === "cli").toBe(adapter.cliTool !== undefined);
+      expect(c.existenceCheck === "cli").toBe("tool" in c);
       // an always-enabled linter (cedar) has no separate config-enabled read.
       if (c.alwaysEnabled) {
         expect(adapter.configEnabled === undefined).toBe(true);

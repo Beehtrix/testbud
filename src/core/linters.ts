@@ -78,6 +78,9 @@ import type {
   LinterAdapter,
   DiscoveredRules,
   Discovery,
+  PluginRuleAnswer,
+  PluginRuleQuery,
+  PolicyAnswer,
 } from "./linter-adapter.js";
 import {
   ESLINT_PROBE_SCRIPT,
@@ -105,12 +108,6 @@ export interface DetectedLinter {
   name: string;
   ruleCount?: number;
   via?: string;
-}
-
-/** Extended Set with eslint metadata. */
-interface EslintRuleSet extends Set<string> {
-  _basePath?: string;
-  _isEslint?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -199,15 +196,12 @@ function resolveEslintPluginRules(
 // name-keyed lookup). Each resolves the installed package's rule catalog.
 // ---------------------------------------------------------------------------
 
-function eslintResolver(basePath: string): EslintRuleSet {
+function eslintResolver(basePath: string): Set<string> {
   const req = createRequire(resolve(basePath, "package.json"));
   const { builtinRules } = req("eslint/use-at-your-own-risk") as {
     builtinRules: Map<string, unknown>;
   };
-  const rules: EslintRuleSet = new Set(builtinRules.keys());
-  rules._basePath = basePath;
-  rules._isEslint = true;
-  return rules;
+  return new Set(builtinRules.keys());
 }
 
 function stylelintResolver(basePath: string): Set<string> {
@@ -1035,6 +1029,7 @@ const golangciConfigEnabled = createCachedChecker(
   },
 );
 
+/** Is `command` on PATH? */
 function cliAvailable(command: string): boolean {
   try {
     execSync(`which ${command}`, { stdio: "ignore" });
@@ -1063,13 +1058,13 @@ function ruleFileExists(
 // checkLinterRule helpers
 // ---------------------------------------------------------------------------
 
-interface RuleContext {
+type RuleContext = Readonly<{
   linterName: string;
   ruleName: string;
   basePath: string;
   catalogOnly?: boolean;
   linters?: Record<string, { rulesDir?: string | string[] }>;
-}
+}>;
 
 function makeResult(
   ctx: RuleContext,
@@ -1113,52 +1108,53 @@ function closestRuleNames(
   return scored.slice(0, limit).map((s) => s.name);
 }
 
+/** ` Did you mean: "eslint/no-console"?`, or nothing when no name is close. */
+function didYouMean(
+  linter: string,
+  target: string,
+  candidates: Iterable<string>,
+): string {
+  const suggestions = closestRuleNames(target, candidates);
+  return suggestions.length > 0
+    ? ` Did you mean: ${suggestions.map((s) => `"${linter}/${s}"`).join(", ")}?`
+    : "";
+}
+
+/** "Not found in <linter>", with the closest names that do exist. */
+function notFound(
+  ctx: RuleContext,
+  rules: Iterable<string>,
+): LinterCheckResult {
+  const hint = didYouMean(ctx.linterName, ctx.ruleName, rules);
+  return makeResult(
+    ctx,
+    false,
+    "unknown",
+    `Rule "${ctx.ruleName}" not found in ${ctx.linterName}.${hint}`,
+  );
+}
+
 /** @internal */ function tryNodeResolver(
   ctx: RuleContext,
 ): LinterCheckResult | null {
   const adapter = getLinterAdapter(ctx.linterName);
-  if (!adapter || adapter.capabilities.existenceCheck !== "node-api") {
-    return null;
-  }
+  if (adapter?.capabilities.existenceCheck !== "node-api") return null;
   try {
     // node-api ⇒ enumerateRules present (conformance); the set IS the resolver.
     const resolved = adapter.enumerateRules?.(ctx.basePath);
     if (!resolved) return null;
-    const eslintSet = resolved as EslintRuleSet;
-
-    if (!resolved.has(ctx.ruleName)) {
-      const foundInPlugin =
-        eslintSet._isEslint &&
-        ctx.ruleName.includes("/") &&
-        isEslintPluginRule(ctx.ruleName, eslintSet._basePath ?? ctx.basePath);
-      if (!foundInPlugin) {
-        const suggestions = closestRuleNames(ctx.ruleName, resolved);
-        const hint =
-          suggestions.length > 0
-            ? ` Did you mean: ${suggestions.map((s) => `"${ctx.linterName}/${s}"`).join(", ")}?`
-            : "";
-        return makeResult(
-          ctx,
-          false,
-          "unknown",
-          `Rule "${ctx.ruleName}" not found in ${ctx.linterName}.${hint}`,
-        );
-      }
-    }
-
-    const enabled = checkConfigEnabled(
-      ctx.linterName,
-      ctx.ruleName,
-      ctx.basePath,
-      ctx.catalogOnly,
-    );
-    return makeResult(ctx, true, enabled);
+    const exists =
+      resolved.has(ctx.ruleName) ||
+      adapter.hasPluginRule?.(ctx.ruleName, ctx.basePath) === true;
+    if (!exists) return notFound(ctx, resolved);
+    return makeResult(ctx, true, checkConfigEnabled(ctx, adapter));
   } catch {
     return null;
   }
 }
 
 function isEslintPluginRule(ruleName: string, basePath: string): boolean {
+  if (!ruleName.includes("/")) return false;
   // The plugin object the config registers wins over a package-name guess: it
   // is what ESLint runs, and an inline plugin has no package at all (#351).
   const inConfig = eslintConfigPluginHasRule(ruleName, basePath);
@@ -1169,40 +1165,62 @@ function isEslintPluginRule(ruleName: string, basePath: string): boolean {
   return pluginRules?.has(pluginRuleName) === true;
 }
 
+/** A rule named by a plugin namespace (`@scope/rule`), ESLint's own shorthand. */
+function eslintPluginRule({
+  namespace,
+  rule,
+  basePath,
+  builtin,
+}: Readonly<PluginRuleQuery>): PluginRuleAnswer | null {
+  // A built-in linter's name (`ruff`, `clippy`, …) is never an ESLint plugin
+  // namespace worth spawning ESLint for; it goes on to its own CLI check.
+  const inConfig = builtin
+    ? null
+    : eslintConfigPluginHasRule(`${namespace}/${rule}`, basePath);
+  // The plugin the config REGISTERS wins over an npm package-name guess (#351).
+  const exists =
+    inConfig ?? resolveEslintPluginRules(namespace, basePath)?.has(rule);
+  if (exists === undefined) return null;
+  const where =
+    inConfig === null
+      ? ""
+      : " (the plugin your ESLint config registers under that name)";
+  return { exists, where };
+}
+
+/**
+ * The rule a plugin namespace names. Every linter with plugins is asked: a rule
+ * one of them lacks is real when another has it.
+ */
 /** @internal */ function tryScopedPlugin(
   ctx: RuleContext,
 ): LinterCheckResult | null {
-  const fullId = `${ctx.linterName}/${ctx.ruleName}`;
-  // A built-in linter's name (`ruff`, `clippy`, …) is never an ESLint plugin
-  // namespace worth spawning ESLint for; it goes on to its own CLI check.
-  const inConfig =
-    getLinterAdapter(ctx.linterName) === undefined
-      ? eslintConfigPluginHasRule(fullId, ctx.basePath)
-      : null;
-  // The plugin the config REGISTERS wins over an npm package-name guess (#351).
-  const exists =
-    inConfig ??
-    resolveEslintPluginRules(ctx.linterName, ctx.basePath)?.has(ctx.ruleName);
-  if (exists === undefined) return null;
-  if (!exists) {
-    const where =
-      inConfig === null
-        ? ""
-        : " (the plugin your ESLint config registers under that name)";
+  const query: PluginRuleQuery = {
+    namespace: ctx.linterName,
+    rule: ctx.ruleName,
+    basePath: ctx.basePath,
+    builtin: getLinterAdapter(ctx.linterName) !== undefined,
+  };
+  const answers = Object.values(LINTERS).flatMap((adapter) => {
+    const answer = adapter.pluginRule?.(query);
+    return answer ? [{ adapter, answer }] : [];
+  });
+  const found = answers.find(({ answer }) => answer.exists);
+  if (found) {
+    const fullId = `${ctx.linterName}/${ctx.ruleName}`;
     return makeResult(
       ctx,
-      false,
-      "unknown",
-      `Rule "${ctx.ruleName}" not found in ${ctx.linterName}${where}`,
+      true,
+      checkConfigEnabled(ctx, found.adapter, fullId),
     );
   }
-  const enabled = checkConfigEnabled(
-    "eslint",
-    fullId,
-    ctx.basePath,
-    ctx.catalogOnly,
+  if (answers.length === 0) return null;
+  return makeResult(
+    ctx,
+    false,
+    "unknown",
+    `Rule "${ctx.ruleName}" not found in ${ctx.linterName}${answers[0].answer.where}`,
   );
-  return makeResult(ctx, true, enabled);
 }
 
 // ---------------------------------------------------------------------------
@@ -1338,43 +1356,23 @@ const enumerateGolangciRules = cachedByBasePath(
   ctx: RuleContext,
 ): LinterCheckResult | null {
   const adapter = getLinterAdapter(ctx.linterName);
-  if (!adapter || adapter.capabilities.existenceCheck !== "cli") return null;
-  const tool = adapter.cliTool;
-  if (tool && !cliAvailable(tool)) {
+  if (adapter?.capabilities.existenceCheck !== "cli") return null;
+  const { tool } = adapter.capabilities;
+  if (!tool.available()) {
     return makeResult(
       ctx,
       false,
       "unknown",
-      `${ctx.linterName} CLI tool "${tool}" not found on PATH`,
+      `${ctx.linterName} CLI tool "${tool.name}" not found on PATH`,
     );
   }
   try {
     adapter.checkExists(ctx.ruleName, ctx.basePath); // throws if unknown
-    const enabled = checkConfigEnabled(
-      ctx.linterName,
-      ctx.ruleName,
-      ctx.basePath,
-      ctx.catalogOnly,
-    );
-    return makeResult(ctx, true, enabled);
+    return makeResult(ctx, true, checkConfigEnabled(ctx, adapter));
   } catch {
     // TODO(#741): any probe failure (bad config, missing tool) is reported as "rule not found".
-    // Rule not found — try to suggest closest matches from the full
-    // rule set. Uses the same edit-distance helper as the Node
-    // resolver path; caching means this runs the CLI at most once.
-    const ruleSet = adapter.enumerateRules?.(ctx.basePath) ?? new Set<string>();
-    const suggestions =
-      ruleSet.size > 0 ? closestRuleNames(ctx.ruleName, ruleSet) : [];
-    const hint =
-      suggestions.length > 0
-        ? ` Did you mean: ${suggestions.map((s) => `"${ctx.linterName}/${s}"`).join(", ")}?`
-        : "";
-    return makeResult(
-      ctx,
-      false,
-      "unknown",
-      `Rule "${ctx.ruleName}" not found in ${ctx.linterName}.${hint}`,
-    );
+    // Each adapter caches its list, so this runs the CLI at most once.
+    return notFound(ctx, adapter.enumerateRules?.(ctx.basePath) ?? []);
   }
 }
 
@@ -1394,11 +1392,7 @@ const TESTBUD_INTERNAL_RULES = new Set<string>(["orphan-docs"]);
 ): LinterCheckResult | null {
   if (ctx.linterName !== "testbud") return null;
   if (!TESTBUD_INTERNAL_RULES.has(ctx.ruleName)) {
-    const suggestions = closestRuleNames(ctx.ruleName, TESTBUD_INTERNAL_RULES);
-    const hint =
-      suggestions.length > 0
-        ? ` Did you mean: ${suggestions.map((s) => `"testbud/${s}"`).join(", ")}?`
-        : "";
+    const hint = didYouMean("testbud", ctx.ruleName, TESTBUD_INTERNAL_RULES);
     return makeResult(
       ctx,
       false,
@@ -1502,39 +1496,41 @@ export function clearLinterCaches(): void {
   clearCedarCache();
 }
 
-/** @internal */ function tryCedarPolicy(
+/** Is this policy in the project's `.cedar` files, and if not, why. */
+function cedarPolicy(
+  name: string,
+  basePath: string,
+  customDirs?: string | readonly string[],
+): PolicyAnswer {
+  const policies = getCedarPolicies(basePath, customDirs);
+  if (policies.size === 0) {
+    return {
+      exists: false,
+      error: customDirs
+        ? `No Cedar policies found in configured rulesDir.`
+        : `No Cedar policies found. Add .cedar files under .cedar/ or cedar/, or set linters.cedar.rulesDir.`,
+    };
+  }
+  if (policies.has(name)) return { exists: true };
+  return {
+    exists: false,
+    error: `Cedar policy "${name}" not found.${didYouMean("cedar", name, policies)}`,
+  };
+}
+
+/** @internal */ function tryPolicyFiles(
   ctx: RuleContext,
 ): LinterCheckResult | null {
   const adapter = getLinterAdapter(ctx.linterName);
-  if (!adapter || adapter.capabilities.existenceCheck !== "filesystem") {
-    return null;
-  }
-  const customDirs = ctx.linters?.cedar?.rulesDir;
-  const policies = getCedarPolicies(ctx.basePath, customDirs);
-  if (policies.size === 0) {
-    return makeResult(
-      ctx,
-      false,
-      "unknown",
-      customDirs
-        ? `No Cedar policies found in configured rulesDir.`
-        : `No Cedar policies found. Add .cedar files under .cedar/ or cedar/, or set linters.cedar.rulesDir.`,
-    );
-  }
-  if (!policies.has(ctx.ruleName)) {
-    const suggestions = closestRuleNames(ctx.ruleName, policies);
-    const hint =
-      suggestions.length > 0
-        ? ` Did you mean: ${suggestions.map((s) => `"cedar/${s}"`).join(", ")}?`
-        : "";
-    return makeResult(
-      ctx,
-      false,
-      "unknown",
-      `Cedar policy "${ctx.ruleName}" not found.${hint}`,
-    );
-  }
-  return makeResult(ctx, true, "enabled");
+  if (adapter?.capabilities.existenceCheck !== "filesystem") return null;
+  const answer = adapter.capabilities.findPolicy(
+    ctx.ruleName,
+    ctx.basePath,
+    ctx.linters?.[ctx.linterName]?.rulesDir,
+  );
+  return answer.exists
+    ? makeResult(ctx, true, "enabled")
+    : makeResult(ctx, false, "unknown", answer.error);
 }
 
 /** @internal */ function tryCustomRulesDir(
@@ -1933,12 +1929,12 @@ const cliAdapter = (
   name,
   capabilities: {
     existenceCheck: "cli",
+    tool: { name: cliTool, available: () => cliAvailable(cliTool) },
     configCheck: true,
     catalogEnumeration: enumerate !== undefined,
     alwaysEnabled: false,
     generateTypes: true,
   },
-  cliTool,
   checkExists: (rule, basePath) => {
     probeExists(rule, basePath); // throws if the rule is unknown
     return true;
@@ -1969,12 +1965,16 @@ const nodeApiAdapter = (
 });
 
 export const LINTERS: Record<BuiltinLinter, LinterAdapter> = {
-  eslint: nodeApiAdapter(
-    "eslint",
-    eslintResolver,
-    eslintConfigEnabled,
-    discoverEslintRules,
-  ),
+  eslint: {
+    ...nodeApiAdapter(
+      "eslint",
+      eslintResolver,
+      eslintConfigEnabled,
+      discoverEslintRules,
+    ),
+    hasPluginRule: isEslintPluginRule,
+    pluginRule: eslintPluginRule,
+  },
   stylelint: nodeApiAdapter(
     "stylelint",
     stylelintResolver,
@@ -2047,6 +2047,7 @@ export const LINTERS: Record<BuiltinLinter, LinterAdapter> = {
     name: "cedar",
     capabilities: {
       existenceCheck: "filesystem",
+      findPolicy: cedarPolicy,
       configCheck: false,
       catalogEnumeration: false,
       alwaysEnabled: true,
@@ -2102,23 +2103,21 @@ export function checkLinterRule(
     tryNodeResolver(ctx) ??
     tryScopedPlugin(ctx) ??
     tryCliCheck(ctx) ??
-    tryCedarPolicy(ctx) ??
+    tryPolicyFiles(ctx) ??
     tryCustomRulesDir(ctx) ??
     makeResult(ctx, false, "unknown", `Unknown linter: "${linterName}"`)
   );
 }
 
+/** The rule's state in the project's config; `ruleId` when it is not the reference's own name. */
 function checkConfigEnabled(
-  linterName: string,
-  ruleName: string,
-  basePath: string,
-  catalogOnly?: boolean,
+  { ruleName, basePath, catalogOnly }: RuleContext,
+  adapter: LinterAdapter,
+  ruleId = ruleName,
 ): ConfigEnabledStatus {
   if (catalogOnly) return "unknown";
-  const adapter = getLinterAdapter(linterName);
-  if (adapter?.configEnabled === undefined) return "unknown";
   try {
-    return adapter.configEnabled(ruleName, basePath);
+    return adapter.configEnabled?.(ruleId, basePath) ?? "unknown";
   } catch {
     return "unknown";
   }

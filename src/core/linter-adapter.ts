@@ -61,19 +61,41 @@ export type Discovery =
     };
 
 /**
+ * What a linter's existence check needs, by how it checks:
+ * - `node-api`: resolved from an installed package (eslint/stylelint).
+ * - `cli`: a real command asks the tool (ruff/clippy/pylint/rubocop/detekt/…).
+ * - `filesystem`: presence in a file counts (cedar).
+ * - `format-only`: only the reference shape is validated, no tool.
+ */
+export type ExistenceCheck =
+  | { readonly existenceCheck: "node-api" | "format-only" }
+  | { readonly existenceCheck: "cli"; readonly tool: LinterTool }
+  | { readonly existenceCheck: "filesystem"; readonly findPolicy: FindPolicy };
+
+/** The command a `cli` linter is asked through. */
+export interface LinterTool {
+  readonly name: string;
+  /** Is it on PATH? */
+  available(): boolean;
+}
+
+/** Is a policy in the project's files, and if not, a line saying why. */
+export type PolicyAnswer =
+  | { readonly exists: true }
+  | { readonly exists: false; readonly error: string };
+
+type FindPolicy = (
+  name: string,
+  basePath: string,
+  customDirs?: string | readonly string[],
+) => PolicyAnswer;
+
+/**
  * A linter's capabilities — the variance that used to be IMPLICIT in which map
  * had an entry, now DECLARED (mirrors `AdapterCapabilities`). The conformance
  * test cross-checks each flag against the presence of its method.
  */
-export interface LinterCapabilities {
-  /**
-   * How rule existence is verified:
-   * - `node-api`: resolved from an installed package (eslint/stylelint).
-   * - `cli`: a real command asks the tool (ruff/clippy/pylint/rubocop/detekt/…).
-   * - `filesystem`: presence in a file counts (cedar).
-   * - `format-only`: only the reference shape is validated, no tool (ktlint).
-   */
-  existenceCheck: "node-api" | "cli" | "filesystem" | "format-only";
+export type LinterCapabilities = ExistenceCheck & {
   /** Has a real config-enabled read (`configEnabled` present). */
   configCheck: boolean;
   /** Can enumerate its rules for did-you-mean suggestions (`enumerateRules`). */
@@ -82,6 +104,21 @@ export interface LinterCapabilities {
   alwaysEnabled: boolean;
   /** Emits an `<Linter>Rule` .d.ts union via `discoverEnabled`. */
   generateTypes: boolean;
+};
+
+/** A rule named by a plugin's namespace, not by a linter: `@scope/rule`. */
+export interface PluginRuleQuery {
+  readonly namespace: string;
+  readonly rule: string;
+  readonly basePath: string;
+  /** The namespace is also a built-in linter's name. */
+  readonly builtin: boolean;
+}
+
+/** Whether a plugin defines the rule; `where` says which plugin was asked. */
+export interface PluginRuleAnswer {
+  readonly exists: boolean;
+  readonly where: string;
 }
 
 /**
@@ -92,8 +129,6 @@ export interface LinterAdapter {
   /** Matches the `LINTERS` key it is registered under (checked by conformance). */
   name: BuiltinLinter;
   capabilities: LinterCapabilities;
-  /** The PATH tool for a `cli` linter (absent for node-api/filesystem/format-only). */
-  cliTool?: string;
   /**
    * Verify a rule exists. A `cli` linter THROWS (with a user-facing message)
    * when the rule is unknown and otherwise returns `true`; node-api/filesystem
@@ -113,4 +148,11 @@ export interface LinterAdapter {
   enumerateRules?(basePath: string): Set<string>;
   /** Enabled rules discovered from project config, for generate-types. */
   discoverEnabled?(basePath: string): Discovery;
+  /** Does a plugin of this linter define a rule `enumerateRules` does not list? */
+  hasPluginRule?(rule: string, basePath: string): boolean;
+  /**
+   * The rule a plugin NAMESPACE names (`@scope/rule`), for a linter whose
+   * plugins may be referenced without its own name. null: no such plugin.
+   */
+  pluginRule?(query: Readonly<PluginRuleQuery>): PluginRuleAnswer | null;
 }

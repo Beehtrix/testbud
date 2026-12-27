@@ -3291,16 +3291,16 @@
   },
   "src/core/linters.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 11
+      "count": 10
     },
     "boundaries/dependencies": {
       "count": 3
     },
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "functional/immutable-data": {
-      "count": 30
+      "count": 28
     },
     "functional/no-let": {
       "count": 20
@@ -3309,7 +3309,7 @@
       "count": 31
     },
     "functional/prefer-immutable-types": {
-      "count": 83
+      "count": 76
     },
     "local/no-rule-ids": {
       "count": 1
@@ -3321,13 +3321,13 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 13
+      "count": 10
     },
     "max-params": {
-      "count": 5
+      "count": 4
     },
     "max-statements": {
-      "count": 16
+      "count": 13
     },
     "no-console": {
       "count": 1
@@ -3336,7 +3336,7 @@
       "count": 3
     },
     "sonarjs/cognitive-complexity": {
-      "count": 14
+      "count": 11
     },
     "sonarjs/nested-control-flow": {
       "count": 4
@@ -3351,7 +3351,7 @@
       "count": 2
     },
     "sonarjs/no-nested-template-literals": {
-      "count": 4
+      "count": 1
     },
     "sonarjs/no-os-command-from-path": {
       "count": 16
