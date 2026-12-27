@@ -384,6 +384,15 @@ export function runAdapterConformance(
   ).forEach((problem) => {
     need(false, `dialect.experimental_hookMatcherSubjects: ${problem}`);
   });
+  // The hook's own permission-rule field has a second home on the hook
+  // protocol, which the dialect's readers do not get. The two must agree, or
+  // lint would send a rule to a field no hook reads (testbud#1540).
+  const toolNames = adapter.dialect.experimental_hookMatcherSubjects?.toolNames;
+  if (toolNames !== undefined && adapter.hookProtocol !== undefined)
+    need(
+      toolNames.ruleField === adapter.hookProtocol.condition?.field,
+      "dialect toolNames.ruleField is not the field hookProtocol.condition reads",
+    );
   // Agent-file rules say which agents-directory files register, by scope: rules
   // on a layout with no agents, or a project rule with no project scope, would
   // say nothing true about any file (#1123).

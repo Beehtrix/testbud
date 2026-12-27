@@ -1298,6 +1298,8 @@ export default [
       "@decimalturn/toml-patch",
       // The same for JSON with comments: text in, text out.
       "jsonc-parser",
+      // A regex as a syntax tree (core/matcher-language.ts).
+      "@eslint-community/regexpp",
       "minimatch",
       "zod",
       "effect",

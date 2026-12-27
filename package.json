@@ -224,6 +224,7 @@
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@ast-grep/napi": "^0.51.3",
     "@decimalturn/toml-patch": "3.3.5",
+    "@eslint-community/regexpp": "^4.12.4",
     "@iarna/toml": "^2.2.5",
     "@vscode/ripgrep": "1.18.0",
     "@vscode/tree-sitter-wasm": "0.3.1",

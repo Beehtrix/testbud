@@ -17,28 +17,11 @@
  * as it did.
  */
 
-/**
- * What one event's matcher selects: the tool a call names, or one of a closed
- * list of sources the harness reports for that event.
- *
- * @beta
- */
-export type HookMatcherSubject =
-  | { readonly kind: "tool-name" }
-  | { readonly kind: "source"; readonly values: readonly string[] };
-
-/**
- * The events whose matcher subject is recorded, with the vendor artifact the
- * table was read from.
- *
- * @beta
- */
-export interface HookMatcherSubjects {
-  /** Each judged event and what its matcher selects; an event left out is not judged. */
-  readonly events: Readonly<Record<string, HookMatcherSubject>>;
-  /** e.g. `"code.claude.com/docs/en/hooks § Matcher patterns, read 2026-12-09"`. */
-  readonly capturedFrom: string;
-}
+import type {
+  HookMatcherSubject,
+  HookMatcherSubjects,
+  HookToolNames,
+} from "./matcher-facts.js";
 
 /**
  * The subject of `event`'s matcher, or `null` when the table holds a matcher
@@ -58,7 +41,8 @@ export function matcherSubjectOf(
 
 /**
  * What is wrong with a table, one line each: an event the harness does not
- * fire, a source list that is empty or repeats a value, no `capturedFrom`.
+ * fire, a source list that is empty or repeats a value, tool names that
+ * contradict themselves, no `capturedFrom`.
  * Read by the adapter conformance kit.
  */
 export function hookMatcherSubjectProblems(
@@ -70,9 +54,34 @@ export function hookMatcherSubjectProblems(
     ...Object.entries(table.events).flatMap(([event, subject]) =>
       eventProblems(event, subject, hookEvents),
     ),
+    ...(table.toolNames === undefined ? [] : toolNameProblems(table.toolNames)),
     ...(table.capturedFrom.trim() === ""
       ? ["needs `capturedFrom`: the vendor page or probe it was read from"]
       : []),
+  ];
+}
+
+/**
+ * The problems with the tool-name facts: a built-in tool its own alphabet
+ * cannot spell, or a separator a tool name could hold, would each call a
+ * working matcher dead.
+ */
+function toolNameProblems({
+  chars,
+  nameList,
+  builtin = [],
+}: HookToolNames): readonly string[] {
+  return [
+    ...(chars === "" ? ["`toolNames.chars` is empty"] : []),
+    ...builtin
+      .filter((name) => Array.from(name).some((c) => !chars.includes(c)))
+      .map((name) => `\`toolNames.chars\` cannot spell its own tool "${name}"`),
+    ...(nameList?.separators ?? [])
+      .filter((sep) => sep === "" || chars.includes(sep))
+      .map(
+        (sep) =>
+          `\`toolNames.nameList\` holds "${sep}", which a tool name can hold`,
+      ),
   ];
 }
 

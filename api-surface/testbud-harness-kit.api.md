@@ -579,6 +579,7 @@ export type HookMatcherSubject = {
 export interface HookMatcherSubjects {
     readonly capturedFrom: string;
     readonly events: Readonly<Record<string, HookMatcherSubject>>;
+    readonly toolNames?: HookToolNames;
 }
 
 // @public
@@ -618,6 +619,19 @@ export interface HookSignals {
     // (undocumented)
     readonly stdout: string;
     readonly version: string;
+}
+
+// @beta
+export interface HookToolNames {
+    readonly builtin?: readonly string[];
+    readonly chars: string;
+    readonly nameList: {
+        readonly separators: readonly string[];
+        readonly ignoresSpaces: boolean;
+    } | null;
+    readonly regex: "javascript" | "rust";
+    readonly ruleField?: string;
+    readonly trimsMatcher: boolean;
 }
 
 // @public

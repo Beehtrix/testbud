@@ -103,10 +103,7 @@ export type {
   FrontmatterLoadRules,
 } from "../../core/frontmatter-read.js";
 // `HarnessDialect.experimental_hookMatcherSubjects`: what each event's matcher selects.
-export type {
-  HookMatcherSubject,
-  HookMatcherSubjects,
-} from "../../core/matcher-subjects.js";
+export type * from "../../core/matcher-facts.js";
 // `HarnessDialect.experimental_agentFiles`: which agents-directory files register.
 export type {
   AgentFileRules,

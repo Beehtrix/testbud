@@ -32,10 +32,10 @@
  *    (`rit.` fires on `Write`; `mcp__[^_]+__[^_]+` fires on the hyphenated
  *    server because `[^_]+` only has to reach *into* the tool segment).
  *
- * ## What is flagged (five kinds)
+ * ## What is flagged
  *
  * 1. **tool-typo** — a LITERAL bare token that is a close typo (edit distance ≤ 2)
- *    of a real built-in tool (`bash` → `Bash`). Reuses `closestTool`.
+ *    of a real built-in tool (`bash` → `Bash`). The names are the ones a hook sees (#1021).
  * 2. **invalid-regex** — the matcher does not COMPILE. A dead hook no other check
  *    catches, and its own finding rather than a silent skip.
  * 3. **mcp-form** — an MCP-ish matcher that can match NO MCP tool name at all:
@@ -48,9 +48,15 @@
  *    gap but it is NOT "never fires", and the message says so.
  * 5. **mcp-undeclared** — a matcher pinning a literal `mcp__<server>__…` the
  *    plugin doesn't declare. Gated exactly like `mcp-tool-resolves`.
- * 6. **not-a-source** — on an event whose matcher selects a SOURCE rather than
+ * 6. **permission-syntax** — `Bash(git commit*)`: a permission rule, which a
+ *    matcher is not. It reads as a pattern that selects no `Bash` call.
+ * 7. **no-tool-name** — the matcher, or one of its arms, needs a character no
+ *    tool name can hold (`Edit, Write` where a comma is not a separator).
+ *    Both are decided in `./unmatchable-matcher.ts`, on the harness's own
+ *    reading of a matcher, and stay silent without its `toolNames` facts.
+ * 8. **not-a-source** — on an event whose matcher selects a SOURCE rather than
  *    a tool (`SessionStart`: how the session started), a single name that is
- *    none of the event's sources. The five kinds above run only on an event
+ *    none of the event's sources. The kinds above run only on an event
  *    whose matcher is a tool name; the dialect says which is which
  *    (`./matcher-subjects.ts`, #1124).
  *
@@ -83,7 +89,6 @@
  */
 import { uniqueBy } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
-import { closestTool } from "./tool-contract.js";
 import {
   looksMcpIsh,
   mayNameOneTool,
@@ -97,7 +102,14 @@ import {
   spellingOf,
   type Spelling,
 } from "./mcp-matcher.js";
+import { isMalformed } from "./matcher-language.js";
 import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
+import {
+  closestHookTool,
+  namesOf,
+  selectsBuiltin,
+  unmatchableFinding,
+} from "./unmatchable-matcher.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -107,6 +119,8 @@ import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
 export type HookMatcherKind =
   | "tool-typo"
   | "invalid-regex"
+  | "permission-syntax"
+  | "no-tool-name"
   | "mcp-form"
   | "mcp-narrow"
   | "mcp-undeclared"
@@ -192,7 +206,10 @@ function isLiteralMatcher(matcher: string): boolean {
   return !REGEX_META.test(matcher);
 }
 
-/** Compile a matcher, or null when the regex engine rejects it. */
+/**
+ * Compile a matcher to TRY it on names, or null when this Node cannot. Whether
+ * the harness can is another question, asked of {@link isMalformed}.
+ */
 function compileMatcher(matcher: string): RegExp | null {
   try {
     return new RegExp(matcher);
@@ -336,7 +353,7 @@ function toolTypoFinding(
   matcher: string,
   dialect: HarnessDialect,
 ): Untagged | null {
-  if (!isBareToolToken(matcher)) return null;
+  if (!isLiteralMatcher(matcher) || !isBareToolToken(matcher)) return null;
   // It may be an MCP tool, which is no typo of a built-in one.
   const ref = dialect.mcpTool.read({
     token: matcher,
@@ -344,8 +361,9 @@ function toolTypoFinding(
     place: "model",
   });
   if (ref.kind !== "not-mcp") return null;
-  if (new Set(dialect.builtinAgentTools).has(matcher)) return null;
-  const near = closestTool(matcher, dialect);
+  if (namesOf(matcher, dialect).some((n) => selectsBuiltin(n, dialect)))
+    return null;
+  const near = closestHookTool(matcher, dialect);
   if (near === null) return null; // far/unknown → likely a plugin tool, not a typo
   return {
     matcher,
@@ -362,19 +380,35 @@ function matcherFinding(
   dialect: HarnessDialect,
 ): Untagged | null {
   if (MATCH_ALL.has(matcher)) return null;
-  // Alternation: each arm would have to be judged on its own, and a mixed set
-  // (`mcp__x__y|Bash`) is legitimate — skip, same don't-cry-wolf discipline.
-  if (matcher.includes("|")) return null;
+  const spelling = spellingOf(dialect, declaredServers);
+  // Alternation: the MCP and typo checks read one name, and a mixed set
+  // (`mcp__x__y|Bash`) is legitimate, so only its unmatchable arms are judged.
+  const single = !matcher.includes("|") && namesOf(matcher, dialect).length < 2;
+  if (single && spelling !== null && looksMcpIsh(matcher, spelling))
+    return (
+      uncompilableOrNull(matcher, dialect) ??
+      mcpFinding(matcher, declaredServers, spelling)
+    );
+  const found =
+    unmatchableFinding(matcher, dialect) ??
+    uncompilableOrNull(matcher, dialect);
+  return found ?? (single ? toolTypoFinding(matcher, dialect) : null);
+}
+
+/** The checks on a matcher that means an MCP tool. */
+function mcpFinding(
+  matcher: string,
+  declaredServers: readonly string[],
+  spelling: Spelling,
+): Untagged | null {
   const literal = isLiteralMatcher(matcher);
   const re = literal ? null : compileMatcher(matcher);
-  if (!literal && re === null) return invalidRegexFinding(matcher);
-  const spelling = spellingOf(dialect, declaredServers);
-  if (spelling !== null && looksMcpIsh(matcher, spelling))
-    return (
-      mcpShapeFinding(matcher, re, spelling) ??
-      mcpUndeclaredFinding(matcher, declaredServers, spelling)
-    );
-  return literal ? toolTypoFinding(matcher, dialect) : null;
+  // A regex the harness compiles and this Node does not: nothing to try it with.
+  if (!literal && re === null) return null;
+  return (
+    mcpShapeFinding(matcher, re, spelling) ??
+    mcpUndeclaredFinding(matcher, declaredServers, spelling)
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -413,17 +447,21 @@ function entryFinding(
   if (subject.kind === "tool-name")
     return matcherFinding(matcher, declaredServers, dialect);
   const verdict = judgeSourceMatcher({ event, matcher }, subject.values, table);
-  if (verdict.kind === "pattern") return uncompilableOrNull(matcher);
+  if (verdict.kind === "pattern") return uncompilableOrNull(matcher, dialect);
   return verdict.kind === "dead"
     ? { matcher, kind: "not-a-source", message: verdict.message }
     : null;
 }
 
-/** A pattern on a source event: reported only when it cannot compile. */
-function uncompilableOrNull(matcher: string): Untagged | null {
-  return isLiteralMatcher(matcher) || compileMatcher(matcher) !== null
-    ? null
-    : invalidRegexFinding(matcher);
+/** A pattern the harness's own regex engine refuses. */
+function uncompilableOrNull(
+  matcher: string,
+  { experimental_hookMatcherSubjects: table }: HarnessDialect,
+): Untagged | null {
+  return !isLiteralMatcher(matcher) &&
+    isMalformed(matcher, table?.toolNames?.regex ?? "javascript")
+    ? invalidRegexFinding(matcher)
+    : null;
 }
 
 /**

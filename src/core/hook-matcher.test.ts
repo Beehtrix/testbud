@@ -17,7 +17,7 @@ import {
 } from "./hook-matcher.js";
 import { claudeCodeDialect as d } from "../adapters/claude-code/dialect.js";
 import { joinedMcpNames, type McpToolNames } from "./mcp-names.js";
-import { sharedSuite } from "../testing/harnesses.test-support.js";
+import { sharedSuite, suite } from "../testing/harnesses.test-support.js";
 
 // ---------------------------------------------------------------------------
 // tool-typo
@@ -169,49 +169,19 @@ test("GUARD 2: built-in MCP server (ide) is allowlisted even when not in declare
 // FP-safety: wildcards / regex / alternation → all skipped
 // ---------------------------------------------------------------------------
 
-test('pure wildcard "*" → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: "*" }],
+test.each(["*", ".*", "Edit|Write", "Bash.*"])(
+  "%j → no finding (skip)",
+  (matcher) => {
+    assert.deepEqual(
+      hookMatcherIssues(
+        [{ path: "hooks.json", event: "PreToolUse", matcher }],
+        [],
+        d,
+      ),
       [],
-      d,
-    ),
-    [],
-  );
-});
-
-test('".*" → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: ".*" }],
-      [],
-      d,
-    ),
-    [],
-  );
-});
-
-test('"Edit|Write" (alternation) → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: "Edit|Write" }],
-      [],
-      d,
-    ),
-    [],
-  );
-});
-
-test('"Bash.*" (trailing .*) → no finding (skip)', () => {
-  assert.deepEqual(
-    hookMatcherIssues(
-      [{ path: "hooks.json", event: "PreToolUse", matcher: "Bash.*" }],
-      [],
-      d,
-    ),
-    [],
-  );
-});
+    );
+  },
+);
 
 // ---------------------------------------------------------------------------
 // De-duplication
@@ -699,4 +669,33 @@ test("a matcher on a plugin's own server is not undeclared", () => {
 test("a declared server with the separator in its name is read whole", () => {
   // Guards: `a__b` declared, `mcp__a__b__.*` is not a tool of an undeclared `a`.
   assert.deepEqual(kindsOf("mcp__a__b__.*", ["a__b"]), []);
+});
+
+// Guards: each fires on the real program (#1540) and was called a typo or an
+// invalid regex; and #1021, advice naming a tool no hook sees.
+const kindsOn = (dialect: typeof d) => (matcher: string) =>
+  hookMatcherIssues(
+    [{ path: "f", event: "PreToolUse", matcher }],
+    [],
+    dialect,
+  ).map((f) => f.suggestion ?? f.kind);
+suite("a matcher is judged as its harness reads it", {
+  "claude-code": ({ dialect }) => {
+    test("a list, spaces and an inline flag", () => {
+      assert.deepEqual(
+        [" Bash ", "Bash,", "(?i:bash)", "mcp__a__b, Bash"].flatMap(
+          kindsOn(dialect),
+        ),
+        [],
+      );
+    });
+  },
+  codex: ({ dialect }) => {
+    test("Rust syntax, and the shell as a hook sees it", () => {
+      assert.deepEqual(
+        ["(?i)bash", "Bash\\>", "bash"].flatMap(kindsOn(dialect)),
+        ["Bash"],
+      );
+    });
+  },
 });
