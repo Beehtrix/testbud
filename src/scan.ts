@@ -43,7 +43,7 @@ import { dirname, join, relative, resolve } from "node:path";
 // module always passes a layout explicitly (it never wanted the wrapper's
 // Claude Code default), and only the generic one takes the `ExcludeSet` that
 // makes `.testbudrc.json#exclude` reach surface discovery.
-import { notLoadedLines } from "./not-loaded-lines.js";
+import { notLoadedLines, notLoadedNote } from "./not-loaded-lines.js";
 import { describeNotLoaded, loadForScan } from "./plugin-loader.js";
 import {
   hookDiskOf,
@@ -2184,8 +2184,8 @@ export function formatScanReport(
 
 /**
  * One alert, and how the first screen of `audit` shows it. `own-line`: a
- * severe one keeps a line of its own (nothing was read, an instruction file
- * over its budget, frontmatter whose fields are dropped), since each changes
+ * severe one keeps a line of its own (nothing was read, a file no harness
+ * loads, an instruction file over its budget, frontmatter whose fields are dropped), since each changes
  * what the grade means; so does an ungraded group's count, a short line about
  * rules the user turned on. `counted`: the rest (loader warnings, a deprecated
  * `keyFiles`, frontmatter the harness reads anyway) share one count line
@@ -2201,8 +2201,8 @@ const ALERT_FILES = 3;
 
 /**
  * The report's ALERTS: lines about the repo as a whole, not one unit and not
- * inventory — the empty-machine warning, hooks a setting switches off, an always-loaded budget overrun, a
- * file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
+ * inventory — the empty-machine warning, what no harness loads and why, hooks a
+ * setting switches off, an always-loaded budget overrun, a file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
  * unparsable frontmatter, and how much each ungraded group found. The full
  * report (`formatScanReport`, `--verbose`) prints the same facts in place.
  */
@@ -2214,6 +2214,7 @@ export function auditAlertList(
   const lenient = badYamlAlert(r, "loaded-lenient");
   return [
     ...(isEmptyMachine(r) ? [own(NOTHING_READ)] : []),
+    ...notLoadedNote(r.notLoadedSurfaces ?? []).map(own),
     ...unverifiedReferences(r).map(own),
     ...switchedOffLines(r).map(own),
     ...linesPerHarness(r, budgetAlerts).map(own),

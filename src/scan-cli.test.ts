@@ -1923,6 +1923,27 @@ describe("`nothing to audit here` is a distinct outcome, not a grade of F", () =
     }
   });
 
+  it("beside an instruction file they are named too, with no --verbose", async () => {
+    // Guards: the grade gone and "0 skills were read" the only word about it.
+    assert.ok(MD_ADAPTER);
+    const { layout } = MD_ADAPTER;
+    const [folder] = layout.surfaces.agent ?? [];
+    assert.ok(folder);
+    const root = mkdtempSync(join(tmpdir(), "scan-docs-beside-"));
+    try {
+      const dir = join(root, basename(folder.dir));
+      mkdirSync(dir);
+      writeFileSync(join(dir, "design.md"), "# How our agents talk\n");
+      writeFileSync(join(root, layout.instructionFile), "# Repo\n\nUse npm.\n");
+      const r = await run(`audit ${root} ${HARNESS}`);
+      assert.equal(r.exitCode, 0, r.stdout + r.stderr);
+      const said = r.stdout.replace(/\s+/g, " ");
+      assert.match(said, /not loaded:.*design\.md.*only in a plugin.*"roots"/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("--json still emits the report for an empty target (machine contract kept)", async () => {
     const root = mkdtempSync(join(tmpdir(), "scan-empty-json-"));
     try {
