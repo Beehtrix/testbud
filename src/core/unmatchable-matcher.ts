@@ -11,9 +11,11 @@
  *
  * Pure; the harness facts come from the dialect.
  */
+import * as Option from "effect/Option";
 import { unique } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
 import {
+  compileHere,
   intendedArms,
   namesListed,
   readMatcher,
@@ -114,14 +116,11 @@ const outsiders = (text: string, chars: string): readonly string[] =>
  * this Node cannot compile may: Node 22 refuses `(?i:x)`, which Claude Code
  * runs, so a failure here says nothing about the harness.
  */
-function maySelect(arm: string, names: readonly string[]): boolean {
-  try {
-    const re = new RegExp(arm.replaceAll("**", "*?"));
-    return names.some((name) => re.test(name));
-  } catch {
-    return true;
-  }
-}
+const maySelect = (arm: string, names: readonly string[]): boolean =>
+  Option.match(compileHere(arm.replaceAll("**", "*?")), {
+    onNone: () => true,
+    onSome: (re) => names.some((name) => re.test(name)),
+  });
 
 interface Names {
   readonly chars: string;

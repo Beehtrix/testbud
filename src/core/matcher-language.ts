@@ -20,6 +20,7 @@
  * Pure. The facts about one harness come from its dialect ({@link HookToolNames}).
  */
 import { RegExpParser, type AST } from "@eslint-community/regexpp";
+import * as Option from "effect/Option";
 import type { HookToolNames } from "./matcher-facts.js";
 
 /** What the reading needs to know about the harness. */
@@ -71,16 +72,23 @@ export function namesListed(
     .filter((name) => name !== "");
 }
 
-/** The regex's tree, or null when its dialect refuses it. */
-function parsePattern(source: string): Readonly<AST.Pattern> | null {
-  try {
-    // ES2025, not the RegExp of the Node testbud runs on: Claude Code compiles
-    // `(?i:bash)`, which Node 22 refuses.
-    return new RegExpParser({ ecmaVersion: 2025 }).parsePattern(source);
-  } catch {
-    return null;
-  }
-}
+/**
+ * The regex's tree, or none when its dialect refuses it. ES2025, not the RegExp
+ * of the Node testbud runs on: Claude Code compiles `(?i:bash)`, which Node 22
+ * refuses.
+ */
+const parsePattern = Option.liftThrowable(
+  (source: string): Readonly<AST.Pattern> =>
+    new RegExpParser({ ecmaVersion: 2025 }).parsePattern(source),
+);
+
+/**
+ * A matcher as a RegExp to TRY on names, or none when this Node cannot compile
+ * it. None says nothing about the harness: ask {@link isMalformed} that.
+ */
+export const compileHere = Option.liftThrowable(
+  (source: string) => new RegExp(source),
+);
 
 /** Whether a tool name can hold this code point. */
 type InName = (codePoint: number) => boolean;
@@ -166,17 +174,18 @@ function sourceOf(
 function readPattern(matcher: string, syntax: MatcherSyntax): MatcherReading {
   const source = sourceOf(matcher, syntax.regex);
   if (source === null) return { kind: "unread" };
-  const pattern = parsePattern(source);
-  if (pattern === null) return { kind: "malformed" };
   const inName: InName = (cp) =>
     syntax.chars.includes(String.fromCodePoint(cp));
-  return {
-    kind: "arms",
-    arms: pattern.alternatives.map((arm) => ({
-      text: matcher.slice(arm.start, arm.end),
-      verdict: verdictOf(armIsOutside(arm, inName)),
-    })),
-  };
+  return Option.match(parsePattern(source), {
+    onNone: (): MatcherReading => ({ kind: "malformed" }),
+    onSome: ({ alternatives }) => ({
+      kind: "arms",
+      arms: alternatives.map((arm) => ({
+        text: matcher.slice(arm.start, arm.end),
+        verdict: verdictOf(armIsOutside(arm, inName)),
+      })),
+    }),
+  });
 }
 
 /** Read a matcher the way its harness does: a list of names, or a regex. */
@@ -203,12 +212,11 @@ export function readMatcher(
  * a JavaScript regex from compiling, and its author still wrote arms.
  */
 export function intendedArms(matcher: string): readonly string[] {
-  const pattern = parsePattern(withSingleStars(matcher));
-  return (
-    pattern?.alternatives.map((arm) => matcher.slice(arm.start, arm.end)) ?? [
-      matcher,
-    ]
-  );
+  return Option.match(parsePattern(withSingleStars(matcher)), {
+    onNone: () => [matcher],
+    onSome: ({ alternatives }) =>
+      alternatives.map((arm) => matcher.slice(arm.start, arm.end)),
+  });
 }
 
 /** Whether the harness's regex engine refuses the matcher; false when unread. */
@@ -217,5 +225,5 @@ export function isMalformed(
   regex: HookToolNames["regex"],
 ): boolean {
   const source = sourceOf(matcher, regex);
-  return source !== null && parsePattern(source) === null;
+  return source !== null && Option.isNone(parsePattern(source));
 }

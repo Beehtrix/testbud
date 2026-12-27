@@ -87,6 +87,7 @@
  * Pure + ONE detector reused by `scan` + the `hook-matcher` lint rule
  * (one-detector-no-drift). The dialect is injected (core ⊄ adapter).
  */
+import * as Option from "effect/Option";
 import { uniqueBy } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
 import {
@@ -102,7 +103,7 @@ import {
   spellingOf,
   type Spelling,
 } from "./mcp-matcher.js";
-import { isMalformed } from "./matcher-language.js";
+import { compileHere, isMalformed } from "./matcher-language.js";
 import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
 import {
   closestHookTool,
@@ -207,18 +208,6 @@ function isLiteralMatcher(matcher: string): boolean {
 }
 
 /**
- * Compile a matcher to TRY it on names, or null when this Node cannot. Whether
- * the harness can is another question, asked of {@link isMalformed}.
- */
-function compileMatcher(matcher: string): RegExp | null {
-  try {
-    return new RegExp(matcher);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Whether a NON-MCP token should be inspected as a possible tool-name typo. We
  * only inspect a single bare token that could plausibly BE a tool name; regex /
  * glob syntax means it is a pattern over tool names, not one. Conservative by
@@ -291,20 +280,14 @@ function invalidRegexFinding(matcher: string): Untagged {
 // ---------------------------------------------------------------------------
 
 /**
- * The shape half of the MCP check: can this matcher produce an MCP tool name at
- * all, and if so does it reach the ones that occur in the wild? `re` is null for
- * a literal matcher (compared by string equality, so only the shape can be
- * checked).
+ * The shape half of the MCP check on a pattern: can it produce an MCP tool name
+ * at all, and if so does it reach the ones that occur in the wild?
  */
-function mcpShapeFinding(
+function mcpPatternFinding(
   matcher: string,
-  re: RegExp | null,
+  re: RegExp,
   spelling: Spelling,
 ): Untagged | null {
-  if (re === null)
-    return mayNameOneTool(matcher, spelling)
-      ? null
-      : unreachableFinding(matcher, spelling);
   if (!mcpProbes(matcher, spelling).some((p) => re.test(p)))
     return unreachableFinding(matcher, spelling);
   return tooNarrow(matcher, re, spelling);
@@ -401,14 +384,18 @@ function mcpFinding(
   declaredServers: readonly string[],
   spelling: Spelling,
 ): Untagged | null {
-  const literal = isLiteralMatcher(matcher);
-  const re = literal ? null : compileMatcher(matcher);
-  // A regex the harness compiles and this Node does not: nothing to try it with.
-  if (!literal && re === null) return null;
-  return (
-    mcpShapeFinding(matcher, re, spelling) ??
-    mcpUndeclaredFinding(matcher, declaredServers, spelling)
-  );
+  const undeclared = () =>
+    mcpUndeclaredFinding(matcher, declaredServers, spelling);
+  // Compared by string equality, so only its shape can be checked.
+  if (isLiteralMatcher(matcher))
+    return mayNameOneTool(matcher, spelling)
+      ? undeclared()
+      : unreachableFinding(matcher, spelling);
+  return Option.match(compileHere(matcher), {
+    // The harness compiles it and this Node does not: nothing to try it with.
+    onNone: () => null,
+    onSome: (re) => mcpPatternFinding(matcher, re, spelling) ?? undeclared(),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -525,7 +512,8 @@ export function hookMatcherReach(
     if (isLiteralMatcher(matcher))
       return matcher === tool ? "selects" : "misses";
   }
-  const re = compileMatcher(matcher);
-  if (re === null) return "uncompilable";
-  return re.test(tool) ? "selects" : "misses";
+  return Option.match(compileHere(matcher), {
+    onNone: (): MatcherReach => "uncompilable",
+    onSome: (re) => (re.test(tool) ? "selects" : "misses"),
+  });
 }

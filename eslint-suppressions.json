@@ -2832,7 +2832,7 @@
   },
   "src/core/hook-matcher.ts": {
     "functional/prefer-immutable-types": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/cognitive-complexity": {
       "count": 1
