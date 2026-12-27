@@ -16,7 +16,7 @@ import type {
   PluginRuleAnswer,
 } from "./linter-adapter.js";
 import { checkLinterRule } from "./linter-check.js";
-import { LINTER_REGISTRY } from "./linters.js";
+import { LINTER_REGISTRY } from "../linters/registry.io.js";
 import {
   cleanupTmpDir,
   makeEslintProject,
@@ -290,7 +290,7 @@ describe("checkLinterRule: ESLint cannot be resolved", () => {
       "-e",
       script,
       dist("core", "linter-check.js"),
-      dist("core", "linters.js"),
+      dist("linters", "registry.io.js"),
       JSON.stringify([ref, dir, options]),
     ];
     const out = execFileSync(process.execPath, args, {

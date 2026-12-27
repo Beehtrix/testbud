@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { extractDocRefs, findDocRefs } from "./doc-refs.js";
-import { LINTER_REGISTRY } from "./linters.js";
+import { LINTER_REGISTRY } from "../linters/registry.io.js";
 import { makeTmpDir, cleanupTmpDir } from "./test-utils.js";
 
 const docRefsIn = (basePath: string): ReturnType<typeof findDocRefs> =>

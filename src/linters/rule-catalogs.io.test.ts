@@ -4,8 +4,8 @@ import {
   enumeratePylintCatalog,
   eslintCatalogFromView,
   parsePylintCatalog,
-} from "./rule-catalog.js";
-import type { RuleCatalog } from "./available-rules.js";
+} from "./rule-catalogs.io.js";
+import type { RuleCatalog } from "../core/available-rules.js";
 import type { EslintConfigView } from "./eslint-inventory.js";
 
 // Vitest runs from the repo root (see vitest.config.ts).

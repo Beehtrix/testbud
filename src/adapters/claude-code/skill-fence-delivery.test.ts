@@ -22,7 +22,7 @@ import { describe, expect } from "vitest";
 import { scriptModel } from "../../harness-test.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { compileSkill } from "../../core/compile.js";
-import { LINTER_REGISTRY } from "../../core/linters.js";
+import { LINTER_REGISTRY } from "../../linters/registry.io.js";
 import { fenceContext } from "../../core/skill-fence.js";
 import type { SkillSpec } from "../../core/spec.js";
 import {

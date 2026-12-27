@@ -284,8 +284,8 @@ const CLI_ROOT =
  * (#607). Its existing ones are grandfathered in `eslint-suppressions.json`.
  */
 const MACHINE_ROOT = "src/{cli,eval-program,hook-entry}.ts";
-const HOST_AND_HARNESS_ADAPTERS = "src/{adapters/*,host}";
-const IO_FILES = "src/{adapters/*,host}/*.io.ts";
+const HOST_AND_HARNESS_ADAPTERS = "src/{adapters/*,host,linters}";
+const IO_FILES = "src/{adapters/*,host,linters}/*.io.ts";
 /**
  * Test files, and the `*.test-support.ts` modules only tests import (a shared
  * gate or fixture that imports vitest, spawns, or reads `process.env`). Every

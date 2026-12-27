@@ -500,7 +500,7 @@ import { mergeCatalogs } from "./core/available-rules.js";
 import {
   enumerateEslintCatalog,
   enumeratePylintCatalog,
-} from "./core/rule-catalog.js";
+} from "./linters/rule-catalogs.io.js";
 import {
   runAdoptabilityTier,
   placeDrafter,
@@ -632,7 +632,7 @@ import {
   gateLabel,
 } from "./adapters/claude-code/skill-runtime.js";
 import { checkLinterRule } from "./core/linter-check.js";
-import { LINTER_REGISTRY, clearLinterCaches } from "./core/linters.js";
+import { LINTER_REGISTRY, clearLinterCaches } from "./linters/registry.io.js";
 import type { LinterRegistry } from "./core/linter-adapter.js";
 import { enforceGate } from "./core/enforce-gate.js";
 import { claudeAvailable } from "./harness-test.js";

@@ -13,8 +13,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { LINTERS } from "./linters.js";
-import { BUILTIN_LINTERS } from "./spec.js";
+import { LINTERS } from "./registry.io.js";
+import { BUILTIN_LINTERS } from "../core/spec.js";
 
 // BUILTIN_LINTERS is the single source the BuiltinLinter type derives from; the
 // set-equality checks below tie it ⇄ the registry ⇄ the docs, so adding a linter

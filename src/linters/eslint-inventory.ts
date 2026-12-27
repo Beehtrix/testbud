@@ -34,7 +34,7 @@
 import { basename, dirname } from "node:path";
 import { z } from "zod";
 
-import type { ConfigEnabledStatus } from "./linter-adapter.js";
+import type { ConfigEnabledStatus } from "../core/linter-adapter.js";
 
 /** What ESLint's resolved config says about the repo, when it loaded. */
 export interface EslintConfigView {

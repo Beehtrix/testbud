@@ -35,13 +35,14 @@ import {
   golangciOutputListsLinter,
   golangciEnabledStatusFromOutput,
   parseGolangciEnabledLinters,
-} from "./linters.js";
+} from "./registry.io.js";
+import { checkLinterRule, generateTypes } from "./with-linters.test-support.js";
 import {
-  checkLinterRule,
-  generateTypes,
-} from "../linters/with-linters.test-support.js";
-import { makeEslintProject, cleanupTmpDir, REPO_ROOT } from "./test-utils.js";
-import type { LinterRule } from "./spec.js";
+  makeEslintProject,
+  cleanupTmpDir,
+  REPO_ROOT,
+} from "../core/test-utils.js";
+import type { LinterRule } from "../core/spec.js";
 
 function hasBinary(cmd: string): boolean {
   try {

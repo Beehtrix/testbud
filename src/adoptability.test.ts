@@ -54,7 +54,7 @@ import type {
 import { ADAPTERS } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { suite } from "./testing/harnesses.test-support.js";
-import { clearLinterCaches, LINTER_REGISTRY } from "./core/linters.js";
+import { clearLinterCaches, LINTER_REGISTRY } from "./linters/registry.io.js";
 import { cleanupTmpDir, makeEslintProject } from "./core/test-utils.js";
 import { testProc } from "./eval.test-support.js";
 

@@ -14,7 +14,7 @@ import type { DeepReadonly } from "ts-essentials";
 import type { z } from "zod";
 
 import { compileSkill } from "../../core/compile.js";
-import { LINTER_REGISTRY } from "../../core/linters.js";
+import { LINTER_REGISTRY } from "../../linters/registry.io.js";
 import { fenceContext } from "../../core/skill-fence.js";
 import type { SkillSpec } from "../../core/spec.js";
 import { declareSpecHostFormats } from "../../core/spec-host-format.js";

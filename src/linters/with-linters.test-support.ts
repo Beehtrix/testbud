@@ -5,7 +5,7 @@
 import * as compile from "../core/compile.js";
 import * as types from "../core/generate-types.js";
 import * as check from "../core/linter-check.js";
-import { LINTER_REGISTRY } from "../core/linters.js";
+import { LINTER_REGISTRY } from "./registry.io.js";
 
 const linterRegistry = LINTER_REGISTRY;
 

@@ -27,8 +27,8 @@ import {
   enabledRuleIds,
   type EslintConfigView,
 } from "./eslint-inventory.js";
-import type { AvailableRule, RuleCatalog } from "./available-rules.js";
-import { eslintInventory } from "./linters.js";
+import type { AvailableRule, RuleCatalog } from "../core/available-rules.js";
+import { eslintInventory } from "./registry.io.js";
 
 // ---------------------------------------------------------------------------
 // Pure build: the inventory's view → typed catalog (covered by the unit test)

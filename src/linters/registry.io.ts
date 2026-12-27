@@ -72,7 +72,7 @@ import type {
   PluginRuleAnswer,
   PluginRuleQuery,
   PolicyAnswer,
-} from "./linter-adapter.js";
+} from "../core/linter-adapter.js";
 import {
   ESLINT_PROBE_SCRIPT,
   PROJECT_FILES_GLOB,
@@ -84,9 +84,9 @@ import {
   withNestedConfigs,
   type EslintInventory,
 } from "./eslint-inventory.js";
-import type { BuiltinLinter } from "./spec.js";
-import { didYouMean } from "./rule-suggest.js";
-import { makeTmpDir } from "./tmp-root.js";
+import type { BuiltinLinter } from "../core/spec.js";
+import { didYouMean } from "../core/rule-suggest.js";
+import { makeTmpDir } from "../core/tmp-root.js";
 
 // ---------------------------------------------------------------------------
 // ESLint plugin resolution
