@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, ShieldCheck } from "lucide-react";
 import { Term, TermLine, useCopy } from "@/components/Term";
 import { CommandBlock } from "@/components/CommandBlock";
 import { AUDIT_PROMPT } from "@/lib/prompts";
@@ -97,9 +97,9 @@ function AuditLine({ line }: { line: string }): ReactNode {
 }
 
 const PROMPT_LABEL = {
-  idle: "Or copy a prompt for Claude Code",
-  copied: "Copied. Paste it to your agent, in your repo.",
-  failed: "Couldn't copy. The prompt is in the README.",
+  idle: "Or copy a Claude Code prompt",
+  copied: "Copied. Paste it in your repo.",
+  failed: "Couldn't copy. See the README.",
 } as const;
 
 const NAV_LINK =
@@ -112,7 +112,7 @@ function CopyPrompt() {
     <button
       type="button"
       onClick={copy}
-      className="mt-4 flex items-center gap-1.5 text-left text-[13px] font-medium transition-colors hover:text-foreground/70"
+      className="flex items-center gap-1.5 text-left text-[13px] font-medium transition-colors hover:text-foreground/70"
     >
       {state === "copied" ? (
         <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -168,14 +168,17 @@ export function Hero() {
             and skill checked against your repo before it breaks a session, with
             a grade out of 100.
           </p>
-          <CommandBlock command="npx testbud audit" />
-          <CopyPrompt />
-          {/* The line is the link, with no underline: two in a row read as a menu. */}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-5">
+            <CommandBlock command="npx testbud audit" />
+            <CopyPrompt />
+          </div>
+          {/* Apart from the two ways to start, and itself the link: no underline. */}
           <a
             href="./guides/is-testbud-safe/"
-            className="mt-3 inline-block text-[13px] text-muted-foreground no-underline transition-colors hover:text-foreground"
+            className="mt-10 flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground no-underline transition-colors hover:text-foreground"
           >
-            Reads your files, uploads nothing. See what it runs&nbsp;→
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
+            <span>Uploads nothing. See what it runs&nbsp;→</span>
           </a>
         </div>
 
