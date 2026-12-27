@@ -237,7 +237,13 @@ suite("which matchers the harness honours, and what lint says of them", {
     matchAll(bashCall)(adapter);
     ruleField(bashCall, "if")(adapter);
     matcherRows(bashCall, {
-      fires: ["Bash", "^Bash$", "Write|Bash", "(?i:bash)"],
+      fires: [
+        "Bash",
+        "^Bash$",
+        "Write|Bash",
+        "(?i:bash)",
+        "Bash((?i:git commit)?)|Write",
+      ],
       newer: [
         "Write, Bash",
         "Write | Bash",

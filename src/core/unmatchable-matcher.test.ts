@@ -86,6 +86,14 @@ suite("the same text on two harnesses", {
         expect(issuesOf(matcher, dialect)).toEqual([]);
       },
     );
+    // Guards: Node 22 refuses `(?i:x)` and the harness runs it, so a matcher
+    // this Node cannot compile was said to select no Bash call.
+    test("an arm this Node may not compile is not called dead", () => {
+      expect(issuesOf("Bash((?i:git commit)?)|Write", dialect)).toEqual([]);
+      expect(saidOf("Bash(git (?i:commit))", dialect)).toEqual([
+        "permission-syntax → Bash",
+      ]);
+    });
     test("the rule goes to the hook's own field, as written", () => {
       const [{ message }] = issuesOf("Bash|Edit(src/**)", dialect);
       expect(message).toContain('"if": "Edit(src/**)"');

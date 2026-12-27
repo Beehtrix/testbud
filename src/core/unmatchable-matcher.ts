@@ -109,13 +109,17 @@ const outsiders = (text: string, chars: string): readonly string[] =>
     Array.from(text).filter((c) => !chars.includes(c) && !REGEX_META.test(c)),
   );
 
-/** Whether the arm, as the pattern it is, selects one of `names`. */
-function selectsOne(arm: string, names: readonly string[]): boolean {
+/**
+ * Whether the arm, as the pattern it is, may select one of `names`. An arm
+ * this Node cannot compile may: Node 22 refuses `(?i:x)`, which Claude Code
+ * runs, so a failure here says nothing about the harness.
+ */
+function maySelect(arm: string, names: readonly string[]): boolean {
   try {
     const re = new RegExp(arm.replaceAll("**", "*?"));
     return names.some((name) => re.test(name));
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -125,17 +129,26 @@ interface Names {
 }
 
 /**
- * Whether `Tool(rule)` can only be a permission rule: it selects no built-in
- * tool, and the rule holds a character that is neither in a tool name nor
- * regex syntax. Without one, `Bash(git*)` could name a tool `Bashgi`.
+ * Whether `Tool(rule)` can only be a permission rule: the rule holds a
+ * character that is neither in a tool name nor regex syntax, and the arm
+ * selects no built-in tool. Without the first, `Bash(git*)` could name a tool
+ * `Bashgit`; the second is proven by the arm's language, or by trying it.
  */
-const mustBeRule = (arm: string, rule: string, { chars, builtin }: Names) =>
-  outsiders(rule, chars).length > 0 && !selectsOne(arm, builtin);
+const mustBeRule = (
+  {
+    text,
+    rule,
+    impossible,
+  }: Omit<Extract<JudgedArm, { kind: "rule" }>, "kind">,
+  { chars, builtin }: Names,
+) =>
+  outsiders(rule, chars).length > 0 &&
+  (impossible || !maySelect(text, builtin));
 
 /** Judge one arm; `impossible` is what its language says. */
 function judgeArm(text: string, impossible: boolean, names: Names): JudgedArm {
   const shape = ruleShape(text, names.builtin);
-  if (shape !== null && mustBeRule(text, shape.rule, names))
+  if (shape !== null && mustBeRule({ text, impossible, ...shape }, names))
     return { kind: "rule", text, impossible, ...shape };
   return { kind: impossible ? "unmatchable" : "fine", text };
 }
