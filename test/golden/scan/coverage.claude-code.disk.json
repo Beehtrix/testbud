@@ -73,6 +73,7 @@
     ],
     "hooks": [],
     "hookInventory": [],
+    "declaredHooks": [],
     "handWrittenHooks": [],
     "staleHooks": [],
     "hookEventIssues": [],

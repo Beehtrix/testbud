@@ -155,6 +155,8 @@ export type {
 } from "../../core/surface-source.js";
 // `PluginLayout.experimental_enabledPlugins`: the plugins its settings switch on.
 export type * from "../../core/enabled-plugins.js";
+// `PluginLayout.experimental_hookSwitches`: what switches its hooks off.
+export type * from "../../core/hook-switches.js";
 // `HarnessDialect.mcpTool`: how the harness spells an MCP tool. Most harnesses
 // join the server and the tool, which `joinedMcpNames` does both ways.
 export {
@@ -219,10 +221,13 @@ export type {
 export type {
   AgentRunArgs,
   AgentRunner,
+  BuiltInEvalDriver,
   EvalDriver,
   ModelOutputParser,
   NotCaptured,
   ParsedModelRun,
+  PlainParsedModelRun,
+  ReportedModelRun,
   RunOut,
   ServedId,
   ServedModel,
@@ -311,11 +316,6 @@ export { experimental_withReportedRead } from "../../core/parsed-model-run.js";
  * built-in runner's refusal does.
  */
 export { experimental_setupFailure } from "../../core/start-failure.js";
-export type {
-  BuiltInEvalDriver,
-  PlainParsedModelRun,
-  ReportedModelRun,
-} from "../../core/eval-driver.js";
 
 // The layout helpers: `layouts.surfaceDirs`, `layouts.executableSourceDirs`
 // and `layouts.claims`, the helper every shipped adapter's `claims` uses.

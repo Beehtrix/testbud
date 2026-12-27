@@ -496,11 +496,11 @@ import {
   dedupeInstructionFiles,
   type RawInstructionFile,
 } from "./instruction-sources.js";
+import { mergeCatalogs } from "./core/available-rules.js";
 import {
   enumerateEslintCatalog,
   enumeratePylintCatalog,
-  mergeCatalogs,
-} from "./core/rule-catalog.js";
+} from "./linters/rule-catalogs.io.js";
 import {
   runAdoptabilityTier,
   placeDrafter,
@@ -631,7 +631,9 @@ import {
   evaluateSkillPreToolUse,
   gateLabel,
 } from "./adapters/claude-code/skill-runtime.js";
-import { checkLinterRule, clearLinterCaches } from "./core/linters.js";
+import { checkLinterRule } from "./core/linter-check.js";
+import { LINTER_REGISTRY, clearLinterCaches } from "./linters/registry.io.js";
+import type { LinterRegistry } from "./core/linter-adapter.js";
 import { enforceGate } from "./core/enforce-gate.js";
 import { claudeAvailable } from "./harness-test.js";
 import {
@@ -1414,6 +1416,7 @@ async function compileInstructionFileToFile(
     compile: ({ dialect }) =>
       compileInstructionFile(spec, {
         basePath,
+        linterRegistry: LINTER_REGISTRY,
         specFile: specPath,
         dialect,
         maxRules: config.maxRules,
@@ -1565,13 +1568,14 @@ function skillFenceFor(
   root: string,
   skillFile: string,
   specFile: string,
-): SkillFenceContext {
-  return fenceContext({
+): SkillFenceContext & { readonly linterRegistry: LinterRegistry } {
+  const context = fenceContext({
     harnesses: ADAPTERS,
     skillPath: repoPath(root, skillFile),
     specFile,
     agentsOnDisk: readFenceAgents(fenceAgentGlobs(ADAPTERS), root),
   });
+  return { ...context, linterRegistry: LINTER_REGISTRY };
 }
 
 /**
@@ -1686,6 +1690,7 @@ async function compileAgentToFile(
         // An agent spec must declare `purity` where the harness reads agents.
         requirePurity: foldersOf(layout, "agent").length > 0,
         trifecta: TRIFECTA_DETECTORS,
+        linterRegistry: LINTER_REGISTRY,
         catalogOnly: config.catalogOnly,
         linters: config.linters,
       }),
@@ -2831,7 +2836,10 @@ function verifyOneRule(
   const basePath = process.cwd();
   const gate = enforceGate(
     rule.linterRule,
-    checkLinterRule(rule.linterRule, basePath, linterOptions),
+    checkLinterRule(rule.linterRule, basePath, {
+      ...linterOptions,
+      linterRegistry: LINTER_REGISTRY,
+    }),
     basePath,
   );
   switch (gate.kind) {
@@ -3699,6 +3707,7 @@ async function specCompileErrors(
     case "claude": {
       const r = await compileInstructionFile(spec, {
         basePath,
+        linterRegistry: LINTER_REGISTRY,
         specFile: specPath,
         dialect,
         maxRules: config?.maxRules,
@@ -3757,6 +3766,7 @@ async function specCompileErrors(
             basePath,
             specFile: specPath,
             dialect,
+            linterRegistry: LINTER_REGISTRY,
             catalogOnly: config?.catalogOnly,
             linters: config?.linters,
           })
@@ -4324,7 +4334,11 @@ async function lintChecks(
   // whose exit code is discarded gates nothing — after which hand-written CI steps
   // grew to do the gating instead. One unpassed argument, that whole chain.
   const docRefFound: DocRefReport = docRefSeverity
-    ? findDocRefs({ basePath: root, ignore: excludes.globIgnore })
+    ? findDocRefs({
+        basePath: root,
+        ignore: excludes.globIgnore,
+        linterRegistry: LINTER_REGISTRY,
+      })
     : {
         filesScanned: 0,
         filesIgnored: 0,
@@ -4757,7 +4771,10 @@ function discover(excludes: ExcludeSet, silent = false): CoverageTotals {
   };
   log("Scanning project for linter rules...\n");
 
-  const result = generateTypes({ basePath: process.cwd() });
+  const result = generateTypes({
+    basePath: process.cwd(),
+    linterRegistry: LINTER_REGISTRY,
+  });
   const documentedRules = collectDocumentedRules(excludes);
 
   log("Detected linters:\n");
@@ -6290,7 +6307,10 @@ async function setupPillar1(
 
   // Generate types + schema.
   console.log("\nScanning linters and package scripts...");
-  const typesResult = generateTypes({ basePath: cwd });
+  const typesResult = generateTypes({
+    basePath: cwd,
+    linterRegistry: LINTER_REGISTRY,
+  });
   const outDir = resolve(cwd, ".testbud");
   if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
   writeFileSync(resolve(cwd, GENERATED_TYPES), typesResult.dts);
@@ -6307,6 +6327,7 @@ async function setupPillar1(
 
   const schemaResult = generateSchema({
     basePath: cwd,
+    linterRegistry: LINTER_REGISTRY,
     linters: loadConfig().linters,
   });
   writeFileSync(resolve(cwd, GENERATED_SCHEMA), schemaResult.json);
@@ -9776,7 +9797,10 @@ function handleGenerateTypes(args: string[], restArgs: string[]): void {
   const outPath = restArgs[0] ?? ".testbud/generated.d.ts";
 
   console.log("Scanning project...\n");
-  const result = generateTypes({ basePath: process.cwd() });
+  const result = generateTypes({
+    basePath: process.cwd(),
+    linterRegistry: LINTER_REGISTRY,
+  });
 
   for (const l of result.linters) {
     console.log(
@@ -9834,6 +9858,7 @@ function handleGenerateSchema(args: string[], restArgs: string[]): void {
   console.log("Scanning linters...\n");
   const result = generateSchema({
     basePath: process.cwd(),
+    linterRegistry: LINTER_REGISTRY,
     linters: loadConfig().linters,
   });
 
@@ -12487,6 +12512,7 @@ async function adoptabilityStep(
         instructionContent: readFileSync(at.instructionPath, "utf-8"),
         basePath: at.root,
         draft: place.draft,
+        linterRegistry: LINTER_REGISTRY,
       });
       return { kind: "drafted", result };
     });

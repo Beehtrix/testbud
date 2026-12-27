@@ -345,6 +345,7 @@ entry wins over the preset either way.
 | [`skill-resource-resolves`](rules/skill-resource-resolves.md)               | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
 | [`instruction-reference-resolves`](rules/instruction-reference-resolves.md) | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |
 | [`instruction-command-resolves`](rules/instruction-command-resolves.md)     | not measured       | new; whether a code span is a command for this repository (and not for the project a shipped skill is used in) is a judgment                                            |
+| [`hooks-switched-off`](rules/hooks-switched-off.md)                         | not measured       | new; the setting and the hooks are facts, but a repository may switch its hooks off on purpose. `audit` names them without the rule                                     |
 
 ### `rules`
 
@@ -480,7 +481,8 @@ These rules report about the repository or a settings entry rather than one
 file, so an override does not change them — set them in `rules`:
 
 `coverage`, `context-creep`, `hook-events`,
-`hook-script-exists`, `hook-block-ineffective`, `hook-matcher`, `mcp-config`,
+`hook-script-exists`, `hook-block-ineffective`, `hook-matcher`,
+`hooks-switched-off`, `mcp-config`,
 `mcp-hook-target-resolves`, `description-overlap`, `skill-description-budget`.
 
 ### `ruleMarkers`

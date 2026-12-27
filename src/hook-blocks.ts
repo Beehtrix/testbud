@@ -3,7 +3,14 @@
  * with the file it was read from. The loader and the hook inventory both read
  * hooks through {@link hookBlocksOf}, so they never disagree about a file.
  */
-import type { HookBlock, HookOrigin } from "./core/hook-normalize.js";
+import { declaredHookNames, type HookBlock } from "./core/hook-normalize.js";
+import {
+  hookSwitchState,
+  switchesIn,
+  type FoundSwitch,
+  type HookIdentity,
+} from "./core/hook-status.js";
+import type { DeclaredHookState } from "./core/switched-off-hooks.js";
 import { hookDiskOf, type FileView, type HookReads } from "./core/file-view.js";
 import type { ConfigFile, FolderScope, HookFile } from "./core/layout-files.js";
 import type { PluginLayout } from "./core/layout.js";
@@ -80,7 +87,7 @@ export function manifestNameIn(
 }
 
 /** One file that declares hooks; `hooks` is `undefined` when it cannot be read. */
-type Declared = Omit<HookBlock, "origin">;
+type Declared = Omit<HookBlock, "origin" | "declaredBy">;
 
 /** The hooks of a JSON file, whose path is relative to the root. */
 const hooksFileAt = (source: HookSource, file: string): Declared => ({
@@ -136,7 +143,7 @@ const projectHooks = (
 
 /** Each file once, and only those that hold hooks. */
 const blocksOf = (
-  origin: HookOrigin,
+  as: Pick<HookBlock, "origin" | "declaredBy">,
   declared: readonly Declared[],
 ): readonly HookBlock[] =>
   declared
@@ -144,7 +151,7 @@ const blocksOf = (
       ({ file, hooks }, i) =>
         hooks !== undefined && declared.findIndex((d) => d.file === file) === i,
     )
-    .map((d) => ({ origin, ...d }));
+    .map((d) => ({ ...as, ...d }));
 
 /**
  * The hook blocks `layout`'s harness reads in the repository, as written (no
@@ -157,12 +164,13 @@ export function hookBlocksOf(
 ): HookBlocks {
   const plugin = pluginHooks(source, layout);
   const project = projectHooks(source, layout);
+  const own = { declaredBy: "project" } as const;
   return plugin.length > 0
     ? {
-        loaded: blocksOf("loaded", plugin),
-        shadowed: blocksOf("shadowed-settings", project),
+        loaded: blocksOf({ origin: "loaded", declaredBy: "plugin" }, plugin),
+        shadowed: blocksOf({ origin: "shadowed-settings", ...own }, project),
       }
-    : { loaded: blocksOf("loaded", project), shadowed: [] };
+    : { loaded: blocksOf({ origin: "loaded", ...own }, project), shadowed: [] };
 }
 
 /** Every block of {@link hookBlocksOf}, what a run executes first. */
@@ -195,4 +203,59 @@ export function hookFilePaths(
     .filter((name) => name.endsWith(suffix))
     .sort((a, b) => (a < b ? -1 : 1))
     .map((name) => `${dir}/${name}`);
+}
+
+/** The hook files of either scope that are there. */
+const hookFilesThere = (
+  source: HookSource,
+  { hookFiles }: PluginLayout,
+): readonly ConfigFile[] =>
+  (hookFiles ?? [])
+    .flatMap((entry) => hookFilePaths(source, entry))
+    .map((path) => ({ path, codec: jsonSettingsCodec }));
+
+/**
+ * Every switch the repository's committed files set on its hooks, or
+ * `undefined` where the layout names none it can read. A machine's own
+ * settings are left out, so the answer is the same on every machine.
+ */
+function hookSwitchesIn(
+  source: HookSource,
+  layout: PluginLayout,
+): readonly FoundSwitch[] | undefined {
+  const read = layout.experimental_hookSwitches;
+  if (read === undefined) return undefined;
+  const files = [
+    ...(layout.settings?.repo ?? []),
+    ...hookFilesThere(source, layout),
+  ];
+  return switchesIn(
+    files.map((file) => ({
+      path: file.path,
+      settings: parsedAt(source, file) ?? {},
+    })),
+    read,
+  );
+}
+
+/**
+ * Every hook the repository declares for `layout`'s harness, whatever it runs,
+ * and whether one of its files switches it off. The hook inventory holds
+ * command lines alone, so it cannot answer this.
+ */
+export function declaredHooksIn(
+  source: HookSource,
+  layout: PluginLayout,
+): readonly (DeclaredHookState & HookIdentity)[] {
+  const switches = hookSwitchesIn(source, layout);
+  return everyHookBlock(source, layout).flatMap(({ file, declaredBy, hooks }) =>
+    declaredHookNames(hooks).map((names) => {
+      const hook = { file, declaredBy, names };
+      return {
+        ...hook,
+        harness: { name: layout.name },
+        switched: hookSwitchState(hook, switches),
+      };
+    }),
+  );
 }

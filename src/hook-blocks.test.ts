@@ -35,7 +35,14 @@ describe.each(ADAPTERS)("$name", ({ layout }) => {
     const { path } = committedSettings(layout);
     const files = settingsWith(layout, "from-settings");
     expect(hookBlocksOf(sourceOf(files), layout)).toEqual({
-      loaded: [{ origin: "loaded", file: path, hooks: block("from-settings") }],
+      loaded: [
+        {
+          origin: "loaded",
+          declaredBy: "project",
+          file: path,
+          hooks: block("from-settings"),
+        },
+      ],
       shadowed: [],
     });
   });

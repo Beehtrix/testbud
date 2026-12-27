@@ -640,6 +640,30 @@ export interface HookToolNames {
 }
 
 // @public
+export type HookSwitch = {
+    readonly reach: "all";
+    readonly off: boolean;
+    readonly key: string;
+} | {
+    readonly reach: "file";
+    readonly key: string;
+} | {
+    readonly reach: "hook";
+    readonly hook: string;
+    readonly key: string;
+};
+
+// @public
+export type HookSwitchesReader = (file: HookSwitchFile) => readonly HookSwitch[];
+
+// @public
+export interface HookSwitchFile {
+    readonly path: string;
+    // (undocumented)
+    readonly settings: Readonly<Record<string, unknown>>;
+}
+
+// @public
 export interface ImportSource {
     readonly from: string;
     readonly token: string;
@@ -1118,6 +1142,7 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 // @public
 export interface PluginLayout {
     readonly experimental_enabledPlugins?: EnabledPluginsReader;
+    readonly experimental_hookSwitches?: HookSwitchesReader;
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly experimental_sources?: SurfaceSources;
     readonly folderInstructionFiles?: readonly string[];
@@ -1253,7 +1278,7 @@ export type RunHomeDefault = {
 export type RunInterceptDefault = {
     readonly kind: "settings-hook";
     readonly event: string;
-    readonly hooksOff: readonly string[];
+    readonly hooksOn: Readonly<Record<string, unknown>>;
 } | {
     readonly kind: "refused";
     readonly why: string;

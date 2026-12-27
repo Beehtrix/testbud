@@ -95,6 +95,13 @@ import { resolve, isAbsolute } from "node:path";
 import { existsSync } from "node:fs";
 import { loadPlugin } from "./plugin-loader.js";
 import type { FileView } from "./core/file-view.js";
+import type { PluginLayout } from "./core/layout.js";
+import {
+  switchedOffCount,
+  switchedOffHooks,
+  switchedOffReason,
+} from "./core/switched-off-hooks.js";
+import { declaredHooksIn, hookSourceOf } from "./hook-blocks.js";
 import {
   normalizeHooks,
   nonCommandHookActions,
@@ -814,6 +821,19 @@ function sweepNotes(
 }
 
 /**
+ * What the sweep's scores do not say: a hook that blocks everything here still
+ * guards nothing in a session whose settings switch it off.
+ */
+const switchedOffNotes = (
+  view: FileView,
+  layout: PluginLayout,
+): readonly string[] =>
+  switchedOffHooks(declaredHooksIn(hookSourceOf(view), layout)).map(
+    (lost) =>
+      `${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
+  );
+
+/**
  * The plugin-guard sweep over a {@link FileView}: hooks are read from the view,
  * and run against `view.root` (or `opts.cwd`). The public door,
  * `experimental_runPluginGuards`, composes it with the disk view.
@@ -886,7 +906,10 @@ export function runPluginGuards(
     ...base,
     hooks,
     unmeasurable,
-    notes: sweepNotes(root, regs, hooks, unmeasurable, eventName),
+    notes: [
+      ...switchedOffNotes(view, adapter.layout),
+      ...sweepNotes(root, regs, hooks, unmeasurable, eventName),
+    ],
   };
 }
 

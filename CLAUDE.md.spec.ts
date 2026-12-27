@@ -52,7 +52,7 @@ Template literal types ensure linter names (\`eslint/\`, \`ruff/\`, etc.) are ty
 
 Compilation: spec.ts → compiler reads spec, validates references (file paths via existsSync, npm scripts via package.json, linter rules via linter APIs), generates markdown with SHA-256 integrity hash.
 
-Core modules: \`src/core/spec.ts\` (types + builders), \`src/core/compile.ts\` (compiler), \`src/core/linters.ts\` (11-catalog cross-referencing engine), \`src/core/effects.ts\` (static effect-surface / purity ladder), \`src/core/bash-effects.ts\` (deterministic Bash-effect classifier), \`src/core/generate-types.ts\` (type generator), \`src/core/proofs.ts\` (proof algorithms for self-evolving specs), \`src/core/evolve.ts\` (evolution engine).
+Core modules: \`src/core/spec.ts\` (types + builders), \`src/core/compile.ts\` (compiler), \`src/core/linter-check.ts\` (checks a rule reference against the linters it is handed; the 11 catalogs are in \`src/linters/\`), \`src/core/effects.ts\` (static effect-surface / purity ladder), \`src/core/bash-effects.ts\` (deterministic Bash-effect classifier), \`src/core/generate-types.ts\` (type generator), \`src/core/proofs.ts\` (proof algorithms for self-evolving specs), \`src/core/evolve.ts\` (evolution engine).
 
 Harness-adapter layout (hexagonal — see \`docs/harnesses.md\`). The tree is split so a second harness (Codex likely next) sits beside Claude Code without touching the core:
 
@@ -69,7 +69,7 @@ ARCHITECTURE TARGET, not shipped yet (each rung's status is in \`src/CLAUDE.md\`
 
 THE LIBRARY (the one compiled thing):
 
-- \`src/\` — all TypeScript source, compiled to \`dist/\`. The ONLY thing \`eslint src/\` lints, vitest sweeps (\`src/**/*.test.ts\`), and the 100% coverage gate covers. Hexagonal: \`src/core/\` (domain) · \`src/adapters/<harness>/\` (ports) · \`src/host/\` (the adapter for the machine itself — files and processes no harness owns; not a harness, so harness lists skip it) · \`src/entries/\` (every package entry module, mirroring its export path — \`testbud/hook/testing\` is \`src/entries/hook/testing.ts\`; they are COMPOSITION ROOTS that only re-export, each wiring core + an adapter for one \`exports\` subpath; rules in \`src/entries/CLAUDE.md\`) · \`src/*.ts\` (composition root + library). Also \`src/schemas/\` = DEPRECATED mdschema presets, parked (see \`src/schemas/DEPRECATED.md\`). A module's test sits BESIDE it as \`<module>.test.ts\` — found by name, and what it proves is in its own header.
+- \`src/\` — all TypeScript source, compiled to \`dist/\`. The ONLY thing \`eslint src/\` lints, vitest sweeps (\`src/**/*.test.ts\`), and the 100% coverage gate covers. Hexagonal: \`src/core/\` (domain) · \`src/adapters/<harness>/\` (ports) · \`src/host/\` (the adapter for the machine itself — files and processes no harness owns; not a harness, so harness lists skip it) · \`src/linters/\` (the adapters for the linters testbud asks, handed to core as a \`LinterRegistry\`) · \`src/entries/\` (every package entry module, mirroring its export path — \`testbud/hook/testing\` is \`src/entries/hook/testing.ts\`; they are COMPOSITION ROOTS that only re-export, each wiring core + an adapter for one \`exports\` subpath; rules in \`src/entries/CLAUDE.md\`) · \`src/*.ts\` (composition root + library). Also \`src/schemas/\` = DEPRECATED mdschema presets, parked (see \`src/schemas/DEPRECATED.md\`). A module's test sits BESIDE it as \`<module>.test.ts\` — found by name, and what it proves is in its own header.
 - \`dist/\` — compiled JS output (gitignored; the published artifact + the audit-report template).
 
 THE SHIPPED PLUGIN (root-level by Claude Code plugin convention — these MUST sit at the repo root beside the manifest; they are markdown/shell consumed verbatim by the harness, never compiled):
@@ -664,7 +664,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "audit-side-effect-free": guidance(
-      "`testbud audit` and every default lint/report path is safe to run anywhere: it never mutates the user's world or runs a stranger's code unconfined, and every executing check — live MCP, trigger-rate, and the ESLint rule catalog (`src/core/rule-catalog.ts`, which loads the repo's ESLint config) — sits behind the one consent.",
+      "`testbud audit` and every default lint/report path is safe to run anywhere: it never mutates the user's world or runs a stranger's code unconfined, and every executing check — live MCP, trigger-rate, and the ESLint rule catalog (`src/linters/rule-catalogs.io.ts`, which loads the repo's ESLint config) — sits behind the one consent.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "audit-side-effect-free",

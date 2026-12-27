@@ -39,6 +39,7 @@ import { map } from "remeda";
 import { z } from "zod";
 
 import type { NonEmpty } from "./core/harness-evidence.js";
+import { compileAgent } from "./linters/with-linters.test-support.js";
 import {
   scanHarnesses,
   type HarnessToScan,
@@ -56,7 +57,7 @@ import {
   adapterTriggerRateRoute,
   type TriggerRateRoute,
 } from "./core/trigger-rate-route.js";
-import { compileAgent, compileSkill } from "./core/compile.js";
+import { compileSkill } from "./core/compile.js";
 import { experimental_agent, experimental_skill } from "./core/spec.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { ADAPTERS, resolveDeclaredHarnesses } from "./adapter-registry.js";

@@ -8,6 +8,7 @@ import {
   normalizeHooks,
   hookEventNames,
   nonCommandHookActions,
+  declaredHookNames,
 } from "./hook-normalize.js";
 
 describe("normalizeHooks", () => {
@@ -142,9 +143,28 @@ describe("nonCommandHookActions — what normalizeHooks correctly drops", () => 
   });
 });
 
+it("declaredHookNames has one entry per hook, whatever the hook runs", () => {
+  const Stop = [
+    { type: "prompt", prompt: "Done?" },
+    { type: "http", name: "ping" },
+    { type: "command", name: "own", command: "a.sh" },
+    { command: "b.sh" },
+    { type: "command", command: " " },
+    { matcher: "Bash" },
+  ];
+  // Guards: a hook with no command left out, or junk counted as a hook.
+  expect(declaredHookNames({ Stop: [{ hooks: Stop }] })).toEqual([
+    [],
+    ["ping"],
+    ["a.sh", "own"],
+    ["b.sh"],
+  ]);
+});
+
 describe("chosenHooks", () => {
   const block = (file: string, hooks: unknown): HookBlock => ({
     origin: "loaded",
+    declaredBy: "project",
     file,
     hooks,
   });

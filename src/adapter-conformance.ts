@@ -45,6 +45,7 @@ import { agentFileRuleProblems } from "./core/agent-files.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import type { HookProtocol, InitHookCommand } from "./core/hook-protocol.js";
 import { normalizeHooks } from "./core/hook-normalize.js";
+import { hookSwitchProblems } from "./core/hook-switch-problems.js";
 import {
   initHookCommands,
   mergeInitHooksWith,
@@ -355,6 +356,11 @@ export function runAdapterConformance(
         .length === 0,
       `layout.experimental_enabledPlugins finds a plugin in ${JSON.stringify(text) ?? "no settings file"}`,
     );
+  });
+  // The switches are asked about every settings and hook file of a repository,
+  // most of which say nothing of switches.
+  hookSwitchProblems(adapter.layout).forEach((problem) => {
+    need(false, problem);
   });
   // The key set replaced a two-valued profile enum, which means a dialect can
   // now declare a set that no code path honours. Both halves are checkable:
