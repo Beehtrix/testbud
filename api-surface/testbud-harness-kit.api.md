@@ -193,6 +193,7 @@ export interface DetectSignal {
 export interface DiscoverInput {
     readonly layout: PluginLayout;
     readonly listed: readonly FoundSurface[];
+    readonly pluginBy?: string;
     // (undocumented)
     readonly repo: SurfaceRepo;
     readonly roots: readonly string[];
@@ -254,6 +255,9 @@ export interface ExcludeSetting {
     readonly file: string;
     readonly key: string;
 }
+
+// @beta
+export function experimental_mergeAsRegistered(registration: HookProtocol["registration"], projectRootTokens?: readonly string[]): HookProtocol["mergeRegistrations"];
 
 // @beta
 export function experimental_renderResponsesStream(output: ResponsesOutput, model: string): string;
@@ -568,17 +572,30 @@ export type HookFile = {
 };
 
 // @beta
+export type HookMatcherForm = {
+    readonly kind: "names";
+    readonly names: readonly string[];
+} | {
+    readonly kind: "pattern";
+    readonly source: string;
+    readonly syntax: "javascript" | "rust";
+};
+
+// @beta
 export type HookMatcherSubject = {
     readonly kind: "tool-name";
 } | {
     readonly kind: "source";
     readonly values: readonly string[];
+} | {
+    readonly kind: "command-text";
 };
 
 // @beta
 export interface HookMatcherSubjects {
     readonly capturedFrom: string;
     readonly events: Readonly<Record<string, HookMatcherSubject>>;
+    readonly toolNames?: HookToolNames;
 }
 
 // @public
@@ -642,6 +659,15 @@ export interface HookSwitchFile {
     readonly path: string;
     // (undocumented)
     readonly settings: Readonly<Record<string, unknown>>;
+}
+
+// @beta
+export interface HookToolNames {
+    readonly aliases?: readonly string[];
+    readonly builtin?: readonly string[];
+    readonly nameHolds: (character: string) => boolean;
+    readonly readMatcher: (matcher: string) => HookMatcherForm;
+    readonly ruleField?: string;
 }
 
 // @public
@@ -1123,6 +1149,7 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 // @public
 export interface PluginLayout {
     readonly experimental_enabledPlugins?: EnabledPluginsReader;
+    readonly experimental_hookShellTool?: string;
     readonly experimental_hookSwitches?: HookSwitchesReader;
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly experimental_sources?: SurfaceSources;

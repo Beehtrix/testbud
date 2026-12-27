@@ -84,6 +84,7 @@ export const LAYOUT_ROWS = {
   pluginRootTokens: noRow("path tokens"),
   projectRootTokens: noRow("path tokens"),
   hookFailureWiring: noRow("how a hook's failure is wired"),
+  experimental_hookShellTool: noRow("what hooks call the shell tool"),
   initRows: noRow("what init writes"),
   mcpFiles: ["mcp"],
 } as const satisfies Record<keyof PluginLayout, readonly SurfaceRow[] | NoRow>;

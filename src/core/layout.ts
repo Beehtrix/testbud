@@ -329,6 +329,17 @@ export interface PluginLayout {
    */
   readonly hookFailureWiring?: HookFailureWiring;
   /**
+   * What this harness calls its shell tool in a hook event (`tool_name`), when
+   * that is not `Bash`. A compiled hook is written once, for `Bash`: `compile`
+   * writes this name into the matcher and the command line, and the runtime
+   * reads an event of it as a `Bash` one. Without it a guard on a harness that
+   * says `Shell` is wired, runs, and allows everything.
+   *
+   * One word of letters, digits, `_` and `-`. On the layout for the reason
+   * `hookFailureWiring` is.
+   */
+  readonly experimental_hookShellTool?: string;
+  /**
    * The facts the hook rows `testbud init` writes are rendered from, the same
    * value the harness's `HookProtocol` carries. On the layout for the reason
    * `hookFailureWiring` is: `lint` recognises a row by identity, and the

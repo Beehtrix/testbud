@@ -76,6 +76,7 @@ import {
   twoHookFiles,
   twoMcpFiles,
 } from "./testing/two-sources.test-support.js";
+import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 
 const UPDATE = process.env.UPDATE_SCAN_GOLDEN === "1";
 const GOLDEN_DIR = join(REPO_ROOT, "test", "golden", "scan");
@@ -558,8 +559,7 @@ beforeAll(async () => {
   if (UPDATE) rmSync(GOLDEN_DIR, { recursive: true, force: true });
   mkdirSync(GOLDEN_DIR, { recursive: true });
   for (const row of ROWS) {
-    mkdirSync(row.abs, { recursive: true });
-    await row.c.fill(row.abs, row.h);
+    await row.c.fill(fixtureDir(row.abs, row.h.layout), row.h);
   }
 }, 120_000);
 

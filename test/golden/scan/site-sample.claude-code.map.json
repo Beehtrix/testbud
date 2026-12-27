@@ -244,6 +244,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
         "path": "hooks/hooks.json",
         "harnesses": [
           "claude-code"
@@ -622,7 +628,7 @@
       }
     ],
     "coverage": {
-      "checked": 5,
+      "checked": 6,
       "skipped": []
     }
   }

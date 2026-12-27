@@ -96,6 +96,7 @@ const PLACES_BY_FIELD: Readonly<Record<keyof PluginLayout, PlacesOf>> = {
   pluginRootTokens: noPlace("path tokens"),
   projectRootTokens: noPlace("path tokens"),
   hookFailureWiring: noPlace("how a hook's failure is wired"),
+  experimental_hookShellTool: noPlace("what hooks call the shell tool"),
   initRows: noPlace("what init writes"),
 };
 

@@ -22,12 +22,12 @@
  */
 import { posix } from "node:path";
 
-import type {
-  DiscoverInput,
-  FoundSurface,
-  SurfaceSources,
-} from "../../entries/harness/kit.js";
-import { listedByMarketplaces, listedByManifest } from "./skill-paths.js";
+import type { DiscoverInput, FoundSurface } from "../../entries/harness/kit.js";
+import {
+  hasManifest,
+  listedByManifest,
+  listedByMarketplaces,
+} from "./skill-paths.js";
 
 const SKILL_FILE = "SKILL.md";
 
@@ -63,12 +63,6 @@ const homesIn = (
   (layout.surfaces.skill ?? [])
     .filter((f) => f.scope === scope)
     .map(({ dir }) => ({ dir, scope }));
-
-const hasManifest = (
-  { layout, repo }: DiscoverInput,
-  folder: string,
-): boolean =>
-  layout.manifests.some((m) => repo.read(posix.join(folder, m.path)) !== null);
 
 /** The plugins put whole into a project's skills folder. */
 const dropIns = (
@@ -216,7 +210,9 @@ const judgeWith =
   };
 
 /** What the folders list, with the skills Claude Code never reaches marked so. */
-function discover(input: DiscoverInput): readonly FoundSurface[] {
+export function claudeCodeSkillDepth(
+  input: DiscoverInput,
+): readonly FoundSurface[] {
   const at = placesOf(input);
   const judge = judgeWith(at, input);
   const listed = new Set(input.listed.map((f) => f.entry.path));
@@ -240,8 +236,3 @@ function discover(input: DiscoverInput): readonly FoundSurface[] {
       ),
   ];
 }
-
-/** Where Claude Code looks for skills, for `experimental_sources`. */
-export const claudeCodeSkillDepth: NonNullable<SurfaceSources["skill"]> = {
-  discover,
-};

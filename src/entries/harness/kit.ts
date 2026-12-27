@@ -103,10 +103,7 @@ export type {
   FrontmatterLoadRules,
 } from "../../core/frontmatter-read.js";
 // `HarnessDialect.experimental_hookMatcherSubjects`: what each event's matcher selects.
-export type {
-  HookMatcherSubject,
-  HookMatcherSubjects,
-} from "../../core/matcher-subjects.js";
+export type * from "../../core/matcher-facts.js";
 // `HarnessDialect.experimental_agentFiles`: which agents-directory files register.
 export type {
   AgentFileRules,
@@ -292,6 +289,8 @@ export type {
   LegacyHookPlugin,
   HookFailurePolicy,
 } from "../../core/hook-protocol.js";
+// `HookProtocol.mergeRegistrations`, made from the adapter's `registration`.
+export { experimental_mergeAsRegistered } from "../../hook-install.js";
 export type { ModelMock } from "../../core/model-mock.js";
 export type { CanaryContext, HookCanaryTable } from "../../core/canary.js";
 // What a driver's `startMock` returns: a mock whose harness output lacks the

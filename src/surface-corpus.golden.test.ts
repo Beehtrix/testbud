@@ -8,7 +8,8 @@
  * and the fields that differ from a repository with no surface, which say what
  * moved. The rows about how deep a skill sits ("nested skills", "a skill in the
  * folder itself", "a hidden skill") hold what the agents themselves load, which
- * `loading-oracle.binary.test.ts` asks them.
+ * `loading-oracle.binary.test.ts` asks them. So do the rows of a plugin's folders in a
+ * repository that is no plugin.
  *
  * Four headers are read differently on purpose; the file still holds the old
  * reading and the tests below say what each became. Regenerating

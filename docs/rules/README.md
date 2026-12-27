@@ -66,17 +66,17 @@ A compiled file edited by hand is not in this table: [integrity](../spec-format.
 
 ## Hooks &amp; MCP
 
-| Rule                                                      | Default  | What it checks                                                                                                                             |
-| --------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`hook-events`](hook-events.md)                           | `"warn"` | A hook registers under a real event name (a typo never fires)                                                                              |
-| [`hook-matcher`](hook-matcher.md)                         | `"warn"` | A hook `matcher` fires as written (typo · uncompilable · an MCP pattern reaching nothing or missing real server names · undeclared server) |
-| [`hook-block-ineffective`](hook-block-ineffective.md)     | `"warn"` | A hook that looks like it blocks actually can (right event + right deny field)                                                             |
-| [`hook-script-exists`](hook-script-exists.md)             | `"warn"` | A file a compiled hook line needs (runtime, program, stamp) exists                                                                         |
-| [`hooks-switched-off`](hooks-switched-off.md)             | `false`  | **Experimental**, off, never graded. On with `--preset=experimental`. No committed setting switches off a hook the repository declares     |
-| [`hand-written-hook`](hand-written-hook.md)               | `false`  | Every hook line testbud did not write is named, so it can be compiled                                                                      |
-| [`mcp-config`](mcp-config.md)                             | `"warn"` | A declared MCP server can start (has a `command` or `url`)                                                                                 |
-| [`mcp-tool-resolves`](mcp-tool-resolves.md)               | `"warn"` | A subagent's `mcp__server__tool` names a declared (or built-in) server                                                                     |
-| [`mcp-hook-target-resolves`](mcp-hook-target-resolves.md) | `"warn"` | A `type: mcp_tool` hook names a declared server + a tool                                                                                   |
+| Rule                                                      | Default  | What it checks                                                                                                                                                                                                           |
+| --------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`hook-events`](hook-events.md)                           | `"warn"` | A hook registers under a real event name (a typo never fires)                                                                                                                                                            |
+| [`hook-matcher`](hook-matcher.md)                         | `"warn"` | A hook `matcher` fires as written (typo · uncompilable · a permission rule like `Bash(git commit*)` · a character no tool name holds · an MCP pattern reaching nothing or missing real server names · undeclared server) |
+| [`hook-block-ineffective`](hook-block-ineffective.md)     | `"warn"` | A hook that looks like it blocks actually can (right event + right deny field)                                                                                                                                           |
+| [`hook-script-exists`](hook-script-exists.md)             | `"warn"` | A file a compiled hook line needs (runtime, program, stamp) exists                                                                                                                                                       |
+| [`hooks-switched-off`](hooks-switched-off.md)             | `false`  | **Experimental**, off, never graded. On with `--preset=experimental`. No committed setting switches off a hook the repository declares                                                                                   |
+| [`hand-written-hook`](hand-written-hook.md)               | `false`  | Every hook line testbud did not write is named, so it can be compiled                                                                                                                                                    |
+| [`mcp-config`](mcp-config.md)                             | `"warn"` | A declared MCP server can start (has a `command` or `url`)                                                                                                                                                               |
+| [`mcp-tool-resolves`](mcp-tool-resolves.md)               | `"warn"` | A subagent's `mcp__server__tool` names a declared (or built-in) server                                                                                                                                                   |
+| [`mcp-hook-target-resolves`](mcp-hook-target-resolves.md) | `"warn"` | A `type: mcp_tool` hook names a declared server + a tool                                                                                                                                                                 |
 
 ## Skill triggers
 

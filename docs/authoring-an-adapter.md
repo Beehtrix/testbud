@@ -63,6 +63,7 @@ users' hooks:
 
 ```ts
 import {
+  experimental_mergeAsRegistered,
   layouts,
   settingsCodecs,
   type HarnessAdapter,
@@ -128,6 +129,9 @@ const layout: PluginLayout = {
   // Executable hook SCRIPTS, distinct from where hooks are REGISTERED. Omit it
   // when the harness has no scripts dir (in-process code-module hooks).
   hookScriptsDir: ".myagent/hooks",
+  // What a hook event calls your shell tool, when it is not `Bash`. Without it a
+  // compiled guard is wired on a name your harness never sends.
+  experimental_hookShellTool: "Run",
   instructionFile: "AGENTS.md",
   // What says a repository uses YOUR harness. Leave out what other tools read
   // too: `AGENTS.md`, `.agents/`, `.mcp.json`.
@@ -148,6 +152,17 @@ const layout: PluginLayout = {
   },
 };
 
+// One command on one event, in your settings file's entry shape. This one nests
+// commands under a matcher, as Claude Code does.
+const registration: HookProtocol["registration"] = (on, matcher, command) => {
+  const handler = { type: "command", command };
+  const entry =
+    matcher === undefined
+      ? { hooks: [handler] }
+      : { matcher, hooks: [handler] };
+  return { hooks: { [on]: [entry] } };
+};
+
 const hookProtocol: HookProtocol = {
   name: "my-harness",
   blockExitCode: 2,
@@ -157,28 +172,12 @@ const hookProtocol: HookProtocol = {
   // declare at least one. Deprecated in favour of `dialect.eventCapabilities`,
   // but still required until a future major (the two must agree).
   injectableEvents: ["PostToolUse"],
-  // One command on one event, in your settings file's entry shape. This one
-  // nests commands under a matcher, as Claude Code does.
-  registration(on, matcher, command) {
-    const handler = { type: "command", command };
-    const entry =
-      matcher === undefined
-        ? { hooks: [handler] }
-        : { matcher, hooks: [handler] };
-    return { hooks: { [on]: [entry] } };
-  },
-  // Merge a compiled hook file's entries into parsed settings: replace the
-  // entries that mention `managedBy` (that hook file), keep everything else.
-  mergeRegistrations(existing, compiled, managedBy) {
-    const hooks = { ...(existing.hooks as Record<string, unknown[]>) };
-    for (const [event, entries] of Object.entries(compiled)) {
-      const theirs = (hooks[event] ?? []).filter(
-        (entry) => !JSON.stringify(entry).includes(managedBy),
-      );
-      hooks[event] = [...theirs, ...entries];
-    }
-    return { ...existing, hooks };
-  },
+  registration,
+  // What `compile` installs, made from `registration`, so the two cannot differ.
+  mergeRegistrations: experimental_mergeAsRegistered(
+    registration,
+    layout.projectRootTokens,
+  ),
 };
 
 // `satisfies`, not a `: HarnessAdapter` annotation: the annotation widens
@@ -400,7 +399,12 @@ now reads these skills like any other, and the report names each one
 - **testbud reads the files.** `repo` never shows an excluded path or one outside
   the repository. Both functions are synchronous.
 - **Say what you skip.** A `not-loaded` entry is shown in the report with your
-  reason.
+  reason, and it is not graded.
+- **A folder may load only sometimes.** If your harness reads a root `agents/` only
+  in a plugin, `surfaces` cannot say so: return those entries as `not-loaded` when
+  the repository is no plugin. `pluginBy` names a file that says it is one (a
+  marketplace above it, or a neutral `plugin.json`), and `roots` holds `.` when
+  the owner asked for the root to be read anyway.
 - **Do not throw.** If `discover` throws, only the listed entries are read. If
   `parse` throws, that entry is not loaded. The report says so in both cases, and
   the conformance kit tries both functions on an empty repository and on broken
