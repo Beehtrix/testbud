@@ -1,14 +1,23 @@
 /**
- * Test support: the hook half of two agents testbud has no adapter for, each
- * the least layout its files need. They hold the hook ports to agents built
- * differently from the registered ones: hooks in many files, a switch inside
- * one of them, a hook switched off by its name.
+ * Test support: the agents testbud has no adapter for, which hold the ports to
+ * agents built differently from the registered ones. Copilot and Cursor are whole
+ * adapters; Gemini is the least layout its hook files need: one settings file, a
+ * hook switched off by its name.
  *
  * A prototype goes when its agent's adapter ships: the adapter takes its place
  * in every test that reads it.
  */
+import type { HarnessAdapter } from "../core/adapter.js";
 import type { PluginLayout } from "../core/layout.js";
 import { settingsCodecs } from "../core/settings-codec.js";
+import { copilotPrototype } from "./copilot-prototype.test-support.js";
+import { cursorPrototype } from "./cursor-prototype.test-support.js";
+
+/** The prototypes that are whole adapters: every port contract runs over them. */
+export const AGENT_PROTOTYPES = [
+  copilotPrototype,
+  cursorPrototype,
+] as const satisfies readonly HarnessAdapter[];
 
 const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -26,29 +35,6 @@ const NOTHING = {
     redirects: [],
   }),
 } as const satisfies Partial<PluginLayout>;
-
-const COPILOT_SETTINGS = ".github/copilot/settings.json";
-
-/** Copilot CLI: every JSON file of a folder holds hooks, and may switch its own off. */
-export const copilotPrototype: PluginLayout = {
-  ...NOTHING,
-  name: "copilot",
-  instructionFile: "AGENTS.md",
-  owns: { files: [], dirs: [".github/copilot"] },
-  settings: {
-    repo: [{ path: COPILOT_SETTINGS, codec: settingsCodecs.json }],
-  },
-  hookFiles: [
-    { kind: "folder", dir: ".github/hooks", suffix: ".json", scope: "project" },
-  ],
-  experimental_hookSwitches: ({ path, settings }) => {
-    const key = "disableAllHooks";
-    const value = settings[key];
-    if (typeof value !== "boolean") return [];
-    if (path === COPILOT_SETTINGS) return [{ reach: "all", off: value, key }];
-    return value ? [{ reach: "file", key }] : [];
-  },
-};
 
 /** Gemini CLI: one settings file switches every hook off, or the ones it names. */
 export const geminiPrototype: PluginLayout = {

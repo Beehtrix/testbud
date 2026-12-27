@@ -364,9 +364,6 @@
     }
   },
   "src/adapters/claude-code/hook-protocol.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 1
-    },
     "boundaries/dependencies": {
       "count": 2
     },
@@ -798,9 +795,6 @@
     }
   },
   "src/adapters/codex/hook-protocol.ts": {
-    "@typescript-eslint/consistent-type-assertions": {
-      "count": 2
-    },
     "boundaries/dependencies": {
       "count": 2
     }
@@ -1483,7 +1477,7 @@
       "count": 330
     },
     "no-restricted-globals": {
-      "count": 142
+      "count": 141
     },
     "sonarjs/cognitive-complexity": {
       "count": 64
@@ -2779,7 +2773,7 @@
       "count": 1
     },
     "max-params": {
-      "count": 2
+      "count": 1
     }
   },
   "src/core/hook-delivery.ts": {
@@ -2827,10 +2821,7 @@
   },
   "src/core/hook-matcher.ts": {
     "functional/prefer-immutable-types": {
-      "count": 4
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 2
+      "count": 3
     }
   },
   "src/core/hook-normalize.test.ts": {
@@ -2915,7 +2906,7 @@
       "count": 7
     },
     "sonarjs/cognitive-complexity": {
-      "count": 6
+      "count": 5
     },
     "sonarjs/different-types-comparison": {
       "count": 2
@@ -5245,15 +5236,12 @@
       "count": 1
     },
     "functional/prefer-immutable-types": {
-      "count": 8
+      "count": 6
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
-    },
-    "max-params": {
       "count": 2
     },
     "max-statements": {
@@ -5294,9 +5282,6 @@
   },
   "src/hook-matcher-delivery.test.ts": {
     "local/no-harness-names": {
-      "count": 1
-    },
-    "local/no-rule-ids": {
       "count": 1
     }
   },
@@ -7308,9 +7293,6 @@
     "local/no-harness-names": {
       "count": 26
     },
-    "local/no-rule-ids": {
-      "count": 1
-    },
     "max-lines": {
       "count": 1
     },
@@ -7347,7 +7329,7 @@
       "count": 3
     },
     "local/no-rule-ids": {
-      "count": 2
+      "count": 1
     },
     "max-lines": {
       "count": 1

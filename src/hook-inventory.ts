@@ -13,7 +13,7 @@
 import { join, resolve } from "node:path";
 import type { DeclaredHook } from "./core/harness-driver.js";
 import type { PluginLayout } from "./core/layout.js";
-import { hookLinePlan } from "./core/hook-command.js";
+import { hookLinePlan, type HookLineFacts } from "./core/hook-command.js";
 import { ownedInitCommands } from "./core/init-hooks.js";
 import { hookSources } from "./hook-sidecar.js";
 import { HOOKS_DIR } from "./core/hook-paths.js";
@@ -68,6 +68,14 @@ function initRowLines(layout: HookScriptScan["layout"]): ReadonlySet<string> {
     : ownedInitCommands(layout.name, layout.initRows);
 }
 
+/** What decides the exact line `compile` wires under this layout. */
+const lineFactsOf = (layout: HookScriptScan["layout"]): HookLineFacts => ({
+  projectRootTokens: layout.projectRootTokens,
+  shellTool: layout.experimental_hookShellTool,
+  failureWiring: layout.hookFailureWiring,
+  initRows: initRowLines(layout),
+});
+
 /** The hook scan as the view answers it. */
 export function diskHookScan(
   dir: string,
@@ -87,9 +95,7 @@ export function diskHookScan(
     plan: hookLinePlan(
       hookSources(disk.exists(hooksDir) ? disk.list(hooksDir) : [], read),
       read,
-      layout.projectRootTokens,
-      layout.hookFailureWiring,
-      initRowLines(layout),
+      lineFactsOf(layout),
     ),
   };
 }
