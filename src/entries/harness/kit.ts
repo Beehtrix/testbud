@@ -144,6 +144,7 @@ export type {
   DiscoverInput,
   FoundSurface,
   ParseInput,
+  RepositoryInput,
   SkillRecord,
   SurfaceEntry,
   SurfaceHeader,
@@ -153,6 +154,8 @@ export type {
   SurfaceSource,
   SurfaceSources,
 } from "../../core/surface-source.js";
+// `PluginLayout.experimental_load`: what a harness loads in one repository.
+export type * from "../../core/load.js";
 // `PluginLayout.experimental_enabledPlugins`: the plugins its settings switch on.
 export type * from "../../core/enabled-plugins.js";
 // `PluginLayout.experimental_hookSwitches`: what switches its hooks off.

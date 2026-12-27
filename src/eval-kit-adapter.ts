@@ -159,7 +159,7 @@ const livePortOf = <C, V, R>(
       : { unconfinedSh: def.unconfinedSh }),
     services: def.experimental_services?.endpoints,
     declaredHooks: (dir) =>
-      projectHooks(dir, adapter.layout, wiring.machine.hookReads(dir)).declared,
+      projectHooks(wiring.machine.view(dir), adapter.layout).declared,
     ...(adapter.shellHooks ? { hookProtocol: adapter.hookProtocol } : {}),
     ...wiring,
   });

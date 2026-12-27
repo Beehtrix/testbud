@@ -68,7 +68,7 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "SessionStart",
         "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs",
@@ -90,7 +90,7 @@
             "${CLAUDE_PROJECT}"
           ]
         },
-        "source": "loaded",
+        "declaredBy": "plugin",
         "file": "hooks/hooks.json",
         "event": "UserPromptSubmit",
         "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs",

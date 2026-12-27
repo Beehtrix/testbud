@@ -11,7 +11,6 @@ import type { SpawnOutcome } from "../core/eval-kit/run.js";
 import { snapshotExtension, snapshotProject } from "./snapshot.io.js";
 import { linkSkills } from "./link-skills.io.js";
 import { kitWorkspaceHost } from "./kit-workspace.io.js";
-import { hookDiskOf } from "../core/file-view.js";
 import { diskView } from "./disk-view.io.js";
 import { runChild } from "./child-run.io.js";
 import { textFilesUnder } from "./text-files.io.js";
@@ -83,7 +82,6 @@ export const evalKitMachine: KitRunMachine = {
   },
   writeFile: writeText,
   readFile,
-  hookReads: (dir) => hookDiskOf(diskView(dir)),
   textFiles: textFilesUnder,
   view: diskView,
   remove: (paths) => {

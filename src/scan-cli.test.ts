@@ -2092,6 +2092,7 @@ describe("audit → a rule that is off shows nothing", () => {
   };
 
   beforeAll(() => {
+    asPlugin(dir);
     mkdirSync(join(dir, "hooks"), { recursive: true });
     writeFileSync(join(dir, "CLAUDE.md"), "# Instructions\nRun `npm test`.\n");
     writeFileSync(

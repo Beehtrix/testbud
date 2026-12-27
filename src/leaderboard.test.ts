@@ -32,7 +32,7 @@ import { pluginManifest } from "./testing/plugin-dir.test-support.js";
 /** One compiled hook line — what a report's hook FILES come from. */
 const COMPILED_LINE = {
   harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
-  source: "loaded",
+  declaredBy: "project",
   event: "PreToolUse",
   file: "hooks.json",
   command: "bash h",
@@ -369,7 +369,7 @@ test("a hooks-only plugin is a real surface, not score 0", () => {
   // hand-written lines, which testbud does not read — the shape from #199.
   const line = (kind: "hand-written" | "compiled") => ({
     harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
-    source: "loaded" as const,
+    declaredBy: "project" as const,
     event: "Stop",
     file: "hooks.json",
     command: "echo done",

@@ -8,7 +8,7 @@ import type * as Result from "effect/Result";
 
 import type { ChildRequest, ChildRun } from "./child-run.js";
 import type { Confiner } from "./confine.js";
-import type { HookReads } from "./file-view.js";
+import type { ViewOf } from "./file-view.js";
 import type { FileRead } from "./harness-driver.js";
 import type { PlannedExtension, PlannedProject } from "./harness-world.js";
 import type { EnvRouteFacts } from "./env-route-facts.js";
@@ -43,8 +43,8 @@ export interface WorldHost {
   readonly makeDir: (dir: string) => void;
   /** A reader rooted at `dir`. */
   readonly reader: (dir: string) => FileRead;
-  /** The reads the hook inventory makes, on the disk. */
-  readonly hookReads: (dir: string) => HookReads;
+  /** A directory of the run as a file view: which hooks and skills it holds. */
+  readonly view: ViewOf;
   /**
    * The files under `dir` as path → text, the world the instruction check
    * reads (no `.git`, no `node_modules`, no link followed; a file over 256 KB

@@ -1,6 +1,6 @@
 /**
  * What Claude Code reads from the folders a plugin has at its root: `skills/`,
- * `agents/` and `commands/`.
+ * `agents/`, `commands/` and `hooks/`.
  *
  * It reads them only of a plugin (2.1.358, held by
  * `../../loading-oracle.binary.test.ts`). In any other repository an `agents/`
@@ -17,6 +17,8 @@ import { posix } from "node:path";
 import type {
   DiscoverInput,
   FoundSurface,
+  Load,
+  RepositoryInput,
   SurfaceSources,
 } from "../../entries/harness/kit.js";
 import { hasManifest, listedByMarketplaces } from "./skill-paths.js";
@@ -40,7 +42,10 @@ const isUnder =
     path.startsWith(`${dir}/`);
 
 /** Whether the repository itself is a plugin, by its own word or a marketplace's. */
-const isPlugin = (input: DiscoverInput, plugins: readonly string[]): boolean =>
+const isPlugin = (
+  input: RepositoryInput,
+  plugins: readonly string[],
+): boolean =>
   hasManifest(input, "") ||
   plugins.includes(".") ||
   input.pluginBy !== undefined;
@@ -84,8 +89,8 @@ const isProjectFile = (
         input.repo.read(own) !== null,
     );
 
-const whyLeft = (dir: string, { layout }: DiscoverInput): string =>
-  `Claude Code reads ${dir}/ only in a plugin, and this repository is none: add ${layout.manifests.map((m) => m.path).join(" or ")}, or set "roots": ["."] for ${layout.name} in .testbudrc.json to have it read anyway`;
+const whyLeft = (what: string, { layout }: RepositoryInput): string =>
+  `Claude Code reads ${what} only in a plugin, and this repository is none: add ${layout.manifests.map((m) => m.path).join(" or ")}, or set "roots": ["."] for ${layout.name} in .testbudrc.json to have it read anyway`;
 
 /** `found` with the files of a folder nothing loads marked so. */
 function leaveOrdinaryFolders(
@@ -105,7 +110,7 @@ function leaveOrdinaryFolders(
       isInPluginOf(input, plugins, at) ||
       isProjectFile(input, kind, at)
       ? f
-      : { kind: "not-loaded", entry: f.entry, why: whyLeft(dir, input) };
+      : { kind: "not-loaded", entry: f.entry, why: whyLeft(`${dir}/`, input) };
   });
 }
 
@@ -121,4 +126,24 @@ export const claudeCodeSources: SurfaceSources = {
   command: {
     discover: (input) => leaveOrdinaryFolders("command", input.listed, input),
   },
+};
+
+/**
+ * Which hooks Claude Code runs, for `experimental_load`. A plugin's are the
+ * manifest's own, every file it names and `hooks/hooks.json`, all together; a
+ * session in the repository runs the settings' alone (2.1.358, held by
+ * `./hook-loading.binary.test.ts`).
+ */
+export const claudeCodeLoad: Load = ({ listed, ...input }) => {
+  const isRead =
+    isPlugin(input, listedByMarketplaces(input).plugins) ||
+    input.roots.includes(".");
+  const { plugin, project, notLoaded } = listed;
+  if (isRead || plugin === undefined) return listed;
+  const left = plugin.hooks.map(({ file }) => ({
+    surface: "hook" as const,
+    entry: { path: file },
+    why: whyLeft(file, input),
+  }));
+  return { project, notLoaded: [...notLoaded, ...left] };
 };

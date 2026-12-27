@@ -16,7 +16,7 @@ import type {
 import type { PluginLayout } from "./core/layout.js";
 import type { ReadSurfaces } from "./core/read-surface.js";
 import { folderReader } from "./core/folder-reader.js";
-import { hookFilePaths, hookSourceOf } from "./hook-blocks.js";
+import { hookFilePaths } from "./hook-blocks.js";
 import { join, relative } from "./posix-path.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
@@ -113,9 +113,7 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   experimental_enabledPlugins: noFiles("which plugins the settings switch on"),
   experimental_hookSwitches: noFiles("read from the settings and hook files"),
   hookFiles: present((l, view) =>
-    (l.hookFiles ?? []).flatMap((entry) =>
-      hookFilePaths(hookSourceOf(view), entry),
-    ),
+    (l.hookFiles ?? []).flatMap((entry) => hookFilePaths(view, entry)),
   ),
   settings: present((l) => l.settings?.repo.map((f) => f.path) ?? []),
   instructionFile: (read) =>
@@ -129,6 +127,7 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   // An entry left out was read all the same.
   experimental_sources: ({ surfaces }) =>
     surfaces.notLoaded.map((s) => s.entry.path),
+  experimental_load: noFiles("which of the files of `hookFiles` load"),
   manifestSurfaces: noFiles("another place `surfaces` are listed"),
   lspServers: noFiles("nothing in it is checked"),
   rules: loadedAs((cls, key) => cls.isRule(key)),

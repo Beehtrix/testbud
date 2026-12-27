@@ -237,9 +237,11 @@ precedence first**. testbud reverses a list itself when it needs to.
 | `pluginRootTokens`    | every one is expanded; put the main spelling first                |
 | a folder's `suffixes` | nothing: a name loses the longest suffix it ends with             |
 
-Hooks have one more rule. A plugin's own hooks hide the project's. Its own hooks
-are the manifest's `hooks` key, or else the `plugin` hook files. The project's
-hook files and committed settings load together.
+Hooks belong to one of two sessions, and neither hides the other's. A person who
+installed the plugin runs the manifest's `hooks` and the `plugin` hook files. A
+person who works in the repository runs the `project` hook files and the
+committed settings. When a hook file loads only in some repositories, say so with
+[`experimental_load`](#optional-hooks-that-load-only-sometimes).
 
 A folder and a hook file have a `scope`:
 
@@ -413,6 +415,42 @@ now reads these skills like any other, and the report names each one
   finding can name the line. Leave it out otherwise.
 
 The name starts with `experimental_`, so it may still change in any release.
+
+### Optional: hooks that load only sometimes
+
+A list of paths says the same thing in every repository. If your harness runs a
+root `hooks/hooks.json` only in a plugin, add `experimental_load` to the layout,
+a function that gets the repository and says which hooks load:
+
+<!-- testbud:check -->
+
+```ts
+import type { Load } from "testbud/harness/kit";
+
+export const load: Load = ({ repo, roots, listed }) => {
+  const isPlugin = repo.read("plugin.json") !== null || roots.includes(".");
+  if (isPlugin || listed.plugin === undefined) return listed;
+  const why = "this harness reads it only in a plugin";
+  return {
+    project: listed.project,
+    notLoaded: listed.plugin.hooks.map(({ file }) => ({
+      surface: "hook",
+      entry: { path: file },
+      why,
+    })),
+  };
+};
+```
+
+- **`listed` is the default answer**: the hooks of your listed files and manifest,
+  in the two sessions above. Without the function it is the whole answer.
+- **Return `plugin` only when the repository is one.** Its hooks and the project's
+  are both checked.
+- **Name what you leave.** Each `notLoaded` file is shown in the report with your
+  reason, and none of its hooks is counted.
+- **Do not throw.** A function that throws stops the run.
+
+Hooks are the only kind it answers so far.
 
 ### Optional: integration tests
 

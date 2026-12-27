@@ -173,9 +173,8 @@ function preflightHooks(
   dir: string,
 ): readonly DeclaredHook[] {
   const { reading, inventory, declared } = projectHooks(
-    dir,
+    host.view(dir),
     adapter.layout,
-    host.hookReads(dir),
   );
   const { hooks } = scanHookScripts(
     inventory,

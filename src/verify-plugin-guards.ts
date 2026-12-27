@@ -101,7 +101,7 @@ import {
   switchedOffHooks,
   switchedOffReason,
 } from "./core/switched-off-hooks.js";
-import { declaredHooksIn, hookSourceOf } from "./hook-blocks.js";
+import { declaredHooksIn } from "./hook-blocks.js";
 import {
   normalizeHooks,
   nonCommandHookActions,
@@ -834,7 +834,7 @@ const switchedOffNotes = (
   view: FileView,
   layout: PluginLayout,
 ): readonly string[] =>
-  switchedOffHooks(declaredHooksIn(hookSourceOf(view), layout)).map(
+  switchedOffHooks(declaredHooksIn(view, { layout })).map(
     (lost) =>
       `${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
   );

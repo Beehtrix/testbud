@@ -9,7 +9,6 @@ import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
-import { hookDiskOf } from "../core/file-view.js";
 import { makeTmpDir } from "../core/tmp-root.js";
 import type { AgentVersion, WorldHost } from "../core/world-host.js";
 import { runChild } from "./child-run.io.js";
@@ -68,7 +67,7 @@ export const worldHost: WorldHost = {
     mkdirSync(dir, { recursive: true });
   },
   reader: (dir) => (rel) => readAt(dir, rel),
-  hookReads: (dir) => hookDiskOf(diskView(dir)),
+  view: diskView,
   textFiles: textFilesUnder,
   copyProject: snapshotProject,
   copyExtension: snapshotExtension,

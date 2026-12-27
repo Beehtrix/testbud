@@ -10,6 +10,7 @@
  * Paths are repo-relative (POSIX-style, `join`-friendly). The Claude Code
  * implementation is `claudeCodeLayout` in `src/adapters/claude-code/layout.ts`.
  */
+import type { Load } from "./load.js";
 import type { SurfaceSources } from "./surface-source.js";
 import type { OutputStyleRules } from "./output-style.js";
 import type { EnabledPluginsReader } from "./enabled-plugins.js";
@@ -238,6 +239,11 @@ export interface PluginLayout {
    * markdown under a YAML header). See {@link SurfaceSources}.
    */
   readonly experimental_sources?: SurfaceSources;
+  /**
+   * What this harness loads in one repository, where that depends on the
+   * repository (absent = every file listed here loads). See {@link Load}.
+   */
+  readonly experimental_load?: Load;
   /**
    * The plugins a repository's committed settings switch on. Absent means the
    * harness has no such setting.

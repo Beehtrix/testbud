@@ -79,6 +79,7 @@ export const LAYOUT_ROWS = {
   outputStyles: ["outputStyles"],
   skillDiscovery: noRow("how skills are found"),
   experimental_sources: noRow("how the same surfaces are found and read"),
+  experimental_load: noRow("which of the same files load"),
   experimental_redirectTargets: noRow("how a file points at another"),
   hookScriptsDir: noRow("where hook scripts live"),
   pluginRootTokens: noRow("path tokens"),
