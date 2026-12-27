@@ -30,7 +30,7 @@ src/
   cli.ts            CLI entry point (arg parsing, output formatting)
   validate.test.ts  Test suite (node:test)
 src/schemas/        DEPRECATED mdschema YAML presets (parked; require-structure rule never built — see src/schemas/DEPRECATED.md)
-skills/             Shipped consumer skills (test-harness, adopt-spec, strengthen, edit-spec, debug-my-harness, linter-docs)
+skills/             Shipped consumer skills (audit-harness, test-harness, adopt-spec, strengthen, edit-spec, debug-my-harness, linter-docs)
 .claude/skills/     This repo's OWN harness — contributor-only, NOT shipped (auto-loads in-repo): generate-logo, pr-to-lint-rule, enforce-rules-format, audit-feedback-loop, audience-check, code-quality + vendored deep-research, review-docs
 dist/               Compiled JavaScript output (git-ignored)
 ```

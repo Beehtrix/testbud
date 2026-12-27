@@ -562,6 +562,18 @@ const skillFormatFence = {
   },
 };
 
+/**
+ * A program started by bare name runs whatever `PATH` finds first, so shipped
+ * code that starts one says where it looks. Old sites are grandfathered in
+ * eslint-suppressions.json and only shrink. Tests start `git` and `node` in
+ * fixtures of their own.
+ */
+const toolLookupFence = {
+  files: ["src/**/*.ts"],
+  ignores: [TEST_FILES],
+  rules: { "sonarjs/no-os-command-from-path": "error" },
+};
+
 const kitNameFence = {
   files: ["src/core/rule-proof/*.ts"],
   ignores: [TEST_FILES],
@@ -789,9 +801,10 @@ export default [
           .filter((rule) => rule.startsWith("sonarjs/aws-"))
           .map((rule) => [rule, "off"]),
       ),
-      // Security hotspots, not defects: they flag every process spawn, every
-      // command found on PATH and every temp directory. Running the user's
-      // linters and harness binaries in scratch directories is this tool's job.
+      // Security hotspots, not defects: they flag every process spawn and every
+      // temp directory. Running the user's linters and harness binaries in
+      // scratch directories is this tool's job. The third one, a command looked
+      // up on PATH, is on for shipped code (`toolLookupFence`).
       "sonarjs/os-command": "off",
       "sonarjs/no-os-command-from-path": "off",
       "sonarjs/publicly-writable-directories": "off",
@@ -1331,6 +1344,7 @@ export default [
   ...ruleIdFences,
   groupNameFence,
   kitNameFence,
+  toolLookupFence,
   skillFormatFence,
   resultFence,
   guardFence,
