@@ -128,6 +128,38 @@ What the measurement is:
 - Recall (the share of real defects the rule finds) comes from planted defects and is reported beside precision. It does not gate, because buying recall with false positives is the trade this rule forbids.
 - The number goes into the PR that moves the rule, with its method: corpus, sample size, held out or not, raters, agreement. A number without its method cannot be checked later.
 
+**A labelled mistake becomes a case.** When somebody reads a finding and it is wrong, or finds a defect a rule missed, the shape goes into `test/labelled/<name>.yml`: a small made-up repository, plus a label for every finding of the rules it judges. `src/labelled-cases.test.ts` runs `lint` on every case.
+
+```yaml
+about: A box-and-arrow diagram in a fence is not a file tree.
+harness: claude-code
+rules: [instruction-reference-resolves]
+files:
+  CLAUDE.md: |
+    ...
+labels:
+  - rule: instruction-reference-resolves
+    says: "EVALUATE/"
+    verdict: false-positive
+    known: 1538
+  - rule: instruction-reference-resolves
+    says: "docs/release.md"
+    verdict: defect
+```
+
+| the case fails when                               | why                                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| a labelled false positive is reported             | it came back                                                                         |
+| a labelled defect is not reported                 | the rule went blind                                                                  |
+| a finding of a judged rule has no label           | nobody has read it                                                                   |
+| a `known` mistake is gone                         | delete `known`, so the fix cannot be undone unseen                                   |
+| a judged rule reports no defect in the case       | its silence proves nothing: it may be off                                            |
+| a finding opens with a count the label leaves out | "2 surfaces" names no file, so the label would go on matching when one more joins it |
+
+`known` holds the number of the issue that will fix the mistake. The example is synthetic: never copy text or a name from the repository the mistake was found in.
+
+A case is a regression test, not a measurement. Its author chose it, so a rule with every case green still needs the sample above before it counts.
+
 The Google bars are borrowed with one difference: Sadowski et al. count a false positive as "effective" when developers do not act on it, while this method uses a rater's label. The rater's label is stricter for a rule that is right but ignored, and that is the side to err on.
 
 The bucket from `lint-rule-calibration` sets a rule's CEILING; this rule sets whether it may COUNT. A decidable rule can still be wrong on real repositories: a parser gap, a checkout that differs from the author's machine, or a harness release that added a word. So a decidable label is no substitute for a number. The rules already in a graded group predate this rule and stay where they are until they are measured; a NEW rule, or a rule moved into a graded group, carries its measurement in the PR.

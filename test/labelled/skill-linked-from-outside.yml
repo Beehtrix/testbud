@@ -1,0 +1,23 @@
+about: A skill linked in from outside the checked folder brings the files beside it.
+harness: claude-code
+rules: [instruction-reference-resolves]
+runIn: pkg
+files:
+  pkg/CLAUDE.md: "# Package\n\nThe release steps are in [release](docs/release.md).\n"
+  shared/notes/SKILL.md: |
+    ---
+    name: notes
+    description: Formats changelog entries when asked to write release notes.
+    ---
+    Read [the format](refs/format.md).
+  shared/notes/refs/format.md: "# Format\n"
+links:
+  pkg/.claude/skills: shared
+labels:
+  - rule: instruction-reference-resolves
+    says: "refs/format.md"
+    verdict: false-positive
+    known: 1546
+  - rule: instruction-reference-resolves
+    says: "docs/release.md"
+    verdict: defect

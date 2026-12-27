@@ -1,0 +1,19 @@
+about: Documentation in a root agents/ folder, with no plugin manifest, is not a set of subagents.
+harness: claude-code
+rules: [subagent-frontmatter]
+files:
+  CLAUDE.md: "# Project\n\nThe design guidelines live in agents/.\n"
+  agents/01-philosophy.md: "# Philosophy\n\nLess is more.\n"
+  .claude/agents/reviewer.md: |
+    ---
+    name: reviewer
+    ---
+    Review the diff.
+labels:
+  - rule: subagent-frontmatter
+    says: "agents/01-philosophy.md"
+    verdict: false-positive
+    known: 1544
+  - rule: subagent-frontmatter
+    says: ".claude/agents/reviewer.md"
+    verdict: defect

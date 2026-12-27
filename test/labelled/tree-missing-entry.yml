@@ -1,0 +1,17 @@
+about: A real tree drawing with an entry that is gone is a dead path.
+harness: claude-code
+rules: [instruction-reference-resolves]
+files:
+  src/button/index.ts: "export {};\n"
+  CLAUDE.md: |
+    # Layout
+
+    ```
+    src/button/
+    ├── index.ts
+    └── styles.css
+    ```
+labels:
+  - rule: instruction-reference-resolves
+    says: "src/button/styles.css"
+    verdict: defect

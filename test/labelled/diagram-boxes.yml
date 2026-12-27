@@ -1,0 +1,23 @@
+about: A box-and-arrow diagram in a fence is not a file tree.
+harness: claude-code
+rules: [instruction-reference-resolves]
+files:
+  docs/setup.md: "# Setup\n"
+  CLAUDE.md: |
+    # Search
+
+    ```
+    ┌──────────────┐     ┌──────────────┐
+    │  EVALUATE    │ ──▶ │   UPDATE     │
+    └──────────────┘     └──────────────┘
+    ```
+
+    The release steps are in `docs/release.md`.
+labels:
+  - rule: instruction-reference-resolves
+    says: "EVALUATE/"
+    verdict: false-positive
+    known: 1538
+  - rule: instruction-reference-resolves
+    says: "docs/release.md"
+    verdict: defect

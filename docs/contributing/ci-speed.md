@@ -167,3 +167,5 @@ Measured 2026-12-10 on 4 cores, `src/` and `packages/report-view/src`: **254.8 s
 With six shards, on 98d37461: 226, 197, 200, 225, 200 and 249 seconds.
 
 The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twice, once in its own step and once inside `npm run check`, 42 s each. CI now passes `--skip-build` to the second. Its longest command is `lint`, 223 s on that run. On 98d37461 the job took 286 s.
+
+Added on 2026-12-27 for [#674](https://github.com/zernie/testbud/issues/674): `src/labelled-cases.test.ts`, which runs `lint` inside the test process once per file in `test/labelled/`. Measured locally (Linux container, one run): 8 cases in 4 s, about 0.5 s a case. It adds no job and no install step.

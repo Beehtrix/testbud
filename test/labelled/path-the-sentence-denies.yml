@@ -1,0 +1,59 @@
+about: A path the sentence says is not in this repository is not a pointer into it.
+harness: codex
+rules: [instruction-reference-resolves]
+files:
+  src/main.ts: "export {};\n"
+  AGENTS.md: |
+    # Project
+
+    Avoid `src/helpers.ts`; put a helper next to its caller.
+
+    In the other checkout, `src/server.ts` holds the entry.
+
+    Clone acme/infra and edit `src/deploy.ts` there.
+
+    Each feature has `src/feature-name/index.ts`.
+
+    Do not create `src/summary.md`, and name notes `src/<topic>.md`.
+
+    The entry point is `src/app.ts`.
+labels:
+  - {
+      rule: instruction-reference-resolves,
+      says: "src/helpers.ts",
+      verdict: false-positive,
+      known: 1547,
+    }
+  - {
+      rule: instruction-reference-resolves,
+      says: "src/server.ts",
+      verdict: false-positive,
+      known: 1547,
+    }
+  - {
+      rule: instruction-reference-resolves,
+      says: "src/deploy.ts",
+      verdict: false-positive,
+      known: 1547,
+    }
+  - {
+      rule: instruction-reference-resolves,
+      says: "src/feature-name/index.ts",
+      verdict: false-positive,
+      known: 1547,
+    }
+  - {
+      rule: instruction-reference-resolves,
+      says: "src/summary.md",
+      verdict: false-positive,
+    }
+  - {
+      rule: instruction-reference-resolves,
+      says: "src/<topic>.md",
+      verdict: false-positive,
+    }
+  - {
+      rule: instruction-reference-resolves,
+      says: "src/app.ts",
+      verdict: defect,
+    }
