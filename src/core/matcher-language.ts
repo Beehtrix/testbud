@@ -33,6 +33,8 @@ type MatcherSyntax = Pick<
 export interface MatcherArm {
   readonly text: string;
   readonly verdict: "possible" | "impossible";
+  /** Letters every name it matches holds, in this order: `Bash(git:*)` → `Bashgit`. */
+  readonly needs: string;
 }
 
 /** A matcher as its harness reads it. */
@@ -155,6 +157,44 @@ const allOutside = (
   inName: InName,
 ): boolean => arms.every((arm) => armIsOutside(arm, inName));
 
+/**
+ * The characters every match of an arm holds, in order. What is optional, has
+ * alternatives or is not a plain character adds nothing, so the answer can only
+ * be too short, never wrong, whatever else the regex uses.
+ */
+function neededBy(arm: Readonly<AST.Alternative>): string {
+  return arm.elements.map(neededByElement).join("");
+}
+
+function neededByElement(node: Readonly<AST.Element>): string {
+  switch (node.type) {
+    case "Character":
+      return String.fromCodePoint(node.value);
+    case "Quantifier":
+      return node.min > 0 ? neededByElement(node.element) : "";
+    case "Group":
+    case "CapturingGroup":
+      return node.alternatives.length === 1
+        ? node.alternatives.map(neededBy).join("")
+        : "";
+    default:
+      return "";
+  }
+}
+
+/**
+ * Whether an arm that needs `needs` may match inside `name`: its letters are
+ * there in that order. Case is ignored, since a regex may ignore it too.
+ */
+export function mayMatch(needs: string, name: string): boolean {
+  const rest = Array.from(needs.toLowerCase());
+  const left = Array.from(name.toLowerCase()).reduce(
+    (at, c) => (rest[at] === c ? at + 1 : at),
+    0,
+  );
+  return left === rest.length;
+}
+
 const verdictOf = (impossible: boolean): MatcherArm["verdict"] =>
   impossible ? "impossible" : "possible";
 
@@ -183,6 +223,7 @@ function readPattern(matcher: string, syntax: MatcherSyntax): MatcherReading {
       arms: alternatives.map((arm) => ({
         text: matcher.slice(arm.start, arm.end),
         verdict: verdictOf(armIsOutside(arm, inName)),
+        needs: neededBy(arm),
       })),
     }),
   });
@@ -203,6 +244,7 @@ export function readMatcher(
       verdict: verdictOf(
         Array.from(text).some((c) => !syntax.chars.includes(c)),
       ),
+      needs: text,
     })),
   };
 }

@@ -11,14 +11,14 @@
  *
  * Pure; the harness facts come from the dialect.
  */
-import * as Option from "effect/Option";
 import { unique } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
 import {
-  compileHere,
   intendedArms,
+  mayMatch,
   namesListed,
   readMatcher,
+  type MatcherArm,
   type MatcherReading,
 } from "./matcher-language.js";
 import type { HookToolNames } from "./matcher-facts.js";
@@ -111,17 +111,6 @@ const outsiders = (text: string, chars: string): readonly string[] =>
     Array.from(text).filter((c) => !chars.includes(c) && !REGEX_META.test(c)),
   );
 
-/**
- * Whether the arm, as the pattern it is, may select one of `names`. An arm
- * this Node cannot compile may: Node 22 refuses `(?i:x)`, which Claude Code
- * runs, so a failure here says nothing about the harness.
- */
-const maySelect = (arm: string, names: readonly string[]): boolean =>
-  Option.match(compileHere(arm.replaceAll("**", "*?")), {
-    onNone: () => true,
-    onSome: (re) => names.some((name) => re.test(name)),
-  });
-
 interface Names {
   readonly chars: string;
   readonly builtin: readonly string[];
@@ -129,25 +118,27 @@ interface Names {
 
 /**
  * Whether `Tool(rule)` can only be a permission rule: the rule holds a
- * character that is neither in a tool name nor regex syntax, and the arm
- * selects no built-in tool. Without the first, `Bash(git*)` could name a tool
- * `Bashgit`; the second is proven by the arm's language, or by trying it.
+ * character that is neither in a tool name nor regex syntax, and no built-in
+ * tool's name holds the letters the arm needs. Without the first, `Bash(git*)`
+ * could name a tool `Bashgit`. Both are read off the matcher; it is never tried
+ * on this Node's RegExp, which is not the harness's.
  */
 const mustBeRule = (
-  {
-    text,
-    rule,
-    impossible,
-  }: Omit<Extract<JudgedArm, { kind: "rule" }>, "kind">,
+  rule: string,
+  needs: string,
   { chars, builtin }: Names,
-) =>
+): boolean =>
   outsiders(rule, chars).length > 0 &&
-  (impossible || !maySelect(text, builtin));
+  !builtin.some((tool) => mayMatch(needs, tool));
 
-/** Judge one arm; `impossible` is what its language says. */
-function judgeArm(text: string, impossible: boolean, names: Names): JudgedArm {
+/** Judge one arm by what its language says. */
+function judgeArm(
+  { text, verdict, needs }: MatcherArm,
+  names: Names,
+): JudgedArm {
+  const impossible = verdict === "impossible";
   const shape = ruleShape(text, names.builtin);
-  if (shape !== null && mustBeRule({ text, impossible, ...shape }, names))
+  if (shape !== null && mustBeRule(shape.rule, needs, names))
     return { kind: "rule", text, impossible, ...shape };
   return { kind: impossible ? "unmatchable" : "fine", text };
 }
@@ -168,9 +159,7 @@ function judgedArms(
 ): readonly JudgedArm[] {
   switch (reading.kind) {
     case "arms":
-      return reading.arms.map(({ text, verdict }) =>
-        judgeArm(text, verdict === "impossible", at),
-      );
+      return reading.arms.map((arm) => judgeArm(arm, at));
     case "malformed":
       return intendedArms(matcher).map((text) => judgeBrokenArm(text, at));
     case "unread":

@@ -88,8 +88,10 @@ suite("the same text on two harnesses", {
     );
     // Guards: Node 22 refuses `(?i:x)` and the harness runs it, so a matcher
     // this Node cannot compile was said to select no Bash call.
-    test("an arm this Node may not compile is not called dead", () => {
+    // Cut out of its matcher, `\\2` meant an octal escape, not a group.
+    test("an arm is judged where it stands, not on this Node's RegExp", () => {
       expect(issuesOf("Bash((?i:git commit)?)|Write", dialect)).toEqual([]);
+      expect(issuesOf("(Read)|Bash(\\2:?)", dialect)).toEqual([]);
       expect(saidOf("Bash(git (?i:commit))", dialect)).toEqual([
         "permission-syntax → Bash",
       ]);

@@ -243,6 +243,7 @@ suite("which matchers the harness honours, and what lint says of them", {
         "Write|Bash",
         "(?i:bash)",
         "Bash((?i:git commit)?)|Write",
+        "(Read)|Bash(\\2:?)",
       ],
       newer: [
         "Write, Bash",
