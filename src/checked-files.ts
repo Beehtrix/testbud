@@ -144,6 +144,7 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   pluginRootTokens: noFiles("path tokens"),
   projectRootTokens: noFiles("path tokens"),
   hookFailureWiring: noFiles("how a hook's failure is wired"),
+  experimental_hookShellTool: noFiles("what hooks call the shell tool"),
   initRows: noFiles("what init writes"),
   mcpFiles: ({ mcpFiles }) => mcpFiles,
 };

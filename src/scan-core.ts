@@ -884,6 +884,7 @@ export type HookHarness = Pick<
   | "pluginRootTokens"
   | "projectRootTokens"
   | "hookFailureWiring"
+  | "experimental_hookShellTool"
   | "initRows"
 >;
 

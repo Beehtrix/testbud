@@ -356,6 +356,18 @@ describe("boundaries — a harness adapter imports testbud only through the kit 
     expect(await findings(path, code)).toEqual([]);
   });
 
+  it.each(["copilot", "cursor"])(
+    "the %s prototype is held to the kit alone",
+    async (name) => {
+      const path = `src/testing/${name}-prototype.test-support.ts`;
+      const toKit = KIT_VALUE.replace("../../", "../");
+      const toCore = CORE_TYPE.replace("../../", "../");
+      expect(await findings(path, toKit)).toEqual([]);
+      // Guards: a kit that is enough only because the adapter reached past it.
+      expect(await findings(path, toCore)).toEqual(["no-restricted-imports"]);
+    },
+  );
+
   it("the kit never imports a harness adapter", async () => {
     expect(
       await findings(

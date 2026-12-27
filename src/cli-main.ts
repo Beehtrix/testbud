@@ -557,11 +557,11 @@ import { compileGeneratorSkill } from "./core/compile-generator.js";
 import { evaluateAction, loadActionGates } from "./action-gate.js";
 import { runGuardHook } from "./core/guards.js";
 import {
-  compileHookProgram,
   checkHookImports,
   HookCompileError,
   dispatchKind,
   hookRouting,
+  SHELL_TOOL,
   type DispatchKind,
 } from "./core/hook-program.js";
 import {
@@ -569,18 +569,12 @@ import {
   discoverProviderFiles,
   readHookRuntime,
   writtenHookNotice,
-  normalizeHookRef,
   partitionHookArgs,
   invalidArgMessage,
   unclaimedReport,
 } from "./hook-install.js";
-import {
-  hookGateRef,
-  hookRuntimeRef,
-  runProgramCommand,
-  type HookRuntime,
-} from "./core/hook-command.js";
-import { hookSidecar } from "./hook-sidecar.js";
+import { type HookRuntime } from "./core/hook-command.js";
+import { installCompiledHook } from "./compiled-hook-install.js";
 import { installHookCheck } from "./hook-check-install.js";
 import { unsafeProvider } from "./core/hook-providers.js";
 // The named-state STORE. Lifted out of this file so a TEST can seed a fact
@@ -895,12 +889,7 @@ import {
   type PrintedFinding,
 } from "./lint-findings.js";
 import type { DocRefReport } from "./core/doc-refs.js";
-import {
-  loadHookProgram,
-  loadProvider,
-  hookStampPath,
-  runHookProgramCommand,
-} from "./hook-runtime.js";
+import { loadProvider, runHookProgramCommand } from "./hook-runtime.js";
 import { createRequire } from "node:module";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous loads.
 const require = createRequire(import.meta.url);
@@ -11389,7 +11378,7 @@ export async function handleHookRuntime(
 ): Promise<void> {
   switch (kind) {
     case "run-program":
-      await runHookProgramCommand(restArgs[0]);
+      await runHookProgramCommand(restArgs[0], restArgs[1]);
       return;
     case "agent":
       agentHookCommand();
@@ -11762,75 +11751,17 @@ async function installHookFile(
   registeredProviders: readonly string[],
   runtime: HookRuntime,
 ): Promise<HookInstallResult> {
-  // `shellHooks` narrows the adapter union: a harness whose hooks are code
-  // modules has no settings block to install into, and the type says so.
-  const target = settingsTarget(adapter.layout);
-  if (!adapter.shellHooks || target === undefined) {
-    throw new Error(
-      `Harness "${adapter.name}" has no shell-hook settings to install into.`,
-    );
-  }
-  const source = readFileSync(resolve(process.cwd(), file), "utf-8");
-  const program = await loadHookProgram(file);
-  // Emit the CANONICAL path so two spellings of the same file produce the same
-  // command — the merge key and the emitted command must agree, or recompiling
-  // appends a duplicate block instead of replacing the existing one.
-  const ref = normalizeHookRef(file);
-  const compiled = compileHookProgram(source, program, {
-    // 🔴 ANCHORED AT THE PROJECT ROOT. A hook command does not run with a stable cwd —
-    // this codebase says so twice (`bareToken`'s header, `PluginLayout.projectRootTokens`)
-    // and `projectRootOf` relies on the anchored spelling "by construction", but the
-    // emitter never produced it. Measured 2026-09-10 in a consumer repo: after a compile,
-    // one `cd` into a subdirectory made a PreToolUse gate fail to load, and a gate that
-    // cannot load must block — the repo seized, every command refused including the repair.
-    //
-    // 🔴 AND LAUNCHED LOCALLY, NOT THROUGH `npx` — 193 ms against 2545 ms on a warm
-    // cache, thirteen times, on every tool call. What a failure does — that file
-    // cannot start, the hook cannot load — is the hook's failure policy, an
-    // `onFailure` key or a `|| exit N` ending as the layout says.
-    // `compileHookProgram` writes it (see `wireHookCommand`), so it is not here.
-    gateCommand: runProgramCommand(
-      hookRuntimeRef(adapter.layout.projectRootTokens, runtime),
-      hookGateRef(ref, adapter.layout.projectRootTokens),
-    ),
-    dialect: adapter.dialect,
-    hookProtocol: adapter.hookProtocol,
-    hookFailureWiring: adapter.layout.hookFailureWiring,
-    settings: target.codec,
-    registeredProviders,
-  });
-
-  // Tamper-evident stamp beside the source (one dir → basename is unique). The
-  // role is recorded with it: `lint` rebuilds the exact line compile writes
-  // from it (`hookLinePlan`), so a wired line is read by identity, not parsed.
-  // Written through the codec every reader decodes with (`hookSidecar`).
-  mkdirSync(dirname(hookStampPath(file)), { recursive: true });
-  writeFileSync(
-    hookStampPath(file),
-    hookSidecar.encode({
-      file,
-      stamp: compiled.stamp,
-      role: dispatchKind(program),
-    }),
-  );
-
-  // Merge into the harness's native config, idempotently.
-  //
-  // 🔴 THREE FORMAT BRANCHES BECAME ZERO, and they were three because the ONE
-  // enum they all read was standing in for two different questions. Reading
-  // and writing the file is the ENCODING (the file's codec); folding
-  // our registrations into what is already there is the entry SHAPE
-  // (`hookProtocol.mergeRegistrations` — CC nests several commands under one
-  // matcher, Codex carries one command per entry). A TOML harness with
-  // CC-shaped entries was expressible under the enum and would have been
-  // merged wrong; neither port can be wrong about its own half.
-  const settingsAbs = resolve(process.cwd(), target.path);
-  // Over the file as it is, so the user's comments survive (#1039).
-  const { text } = editSettings(target, read(settingsAbs), (existing) =>
-    adapter.hookProtocol.mergeRegistrations(existing, compiled.hooks, ref),
-  );
-  mkdirSync(dirname(settingsAbs), { recursive: true });
-  writeFileSync(settingsAbs, text);
+  const { program, compiled, settingsPath, hookProtocol } =
+    await installCompiledHook(file, adapter, {
+      root: process.cwd(),
+      registeredProviders,
+      runtime,
+      read,
+      write: (path, text) => {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      },
+    });
 
   // No silent skips: warn loudly only where a hook's OUTPUT genuinely may not
   // apply on this harness. INJECT's `additionalContext` shape is now CONFIRMED
@@ -11843,7 +11774,7 @@ async function installHookFile(
   const injectable = injectableEventsOf(
     adapter.dialect,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the legacy list is the FALLBACK an adapter without a capability table still relies on; reading it here is the point
-    adapter.hookProtocol?.injectableEvents,
+    hookProtocol.injectableEvents,
   );
   const matcher = hookRouting(program).matcher;
   let warning: string | undefined;
@@ -11870,7 +11801,7 @@ async function installHookFile(
         `react output is confirmed only for Claude Code; on ${adapter.name} this ` +
         `hook's react output is unverified (the gate deny→exit 2 path IS ` +
         `cross-harness). Confirm against the real binary first.`;
-    } else if (matcher !== undefined) {
+    } else if (matcher !== undefined && matcher !== SHELL_TOOL) {
       // A tool-matched gate carries TOOL NAMES in its matcher. testbud does not
       // yet translate tool vocabularies across dialects, so a matcher authored
       // with Claude Code names (`Edit`/`Write`/`Bash`) won't fire on a harness
@@ -11889,7 +11820,7 @@ async function installHookFile(
   // path at all — a nudge with no delivery, inside the check for exactly that.
   return {
     role,
-    settingsPath: target.path,
+    settingsPath,
     warnings: [...(compiled.warnings ?? []), ...(warning ? [warning] : [])],
   };
 }
