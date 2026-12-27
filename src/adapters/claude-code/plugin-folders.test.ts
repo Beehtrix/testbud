@@ -176,3 +176,15 @@ it("a copy of the project's own skill is not read a second time", () => {
     left: [SKILL],
   });
 });
+
+describe("a root the owner names below one of these folders", () => {
+  it("is read, and the rest of the folder is not", () => {
+    // Guards: a folder the owner named in the config, reported as not loaded.
+    const own = "agents/team/agents/y.md";
+    const dir = repo({ [AGENT]: HEADER, [own]: HEADER });
+    const { read, left } = split(dir, ["agents/team"]);
+    expect(read).toEqual([own]);
+    // TODO(#725): the file is listed through both folders, so `left` names the repeat too.
+    expect(left).toContain(AGENT);
+  });
+});

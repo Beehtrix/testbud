@@ -6,9 +6,9 @@
  * `../../loading-oracle.binary.test.ts`). In any other repository an `agents/`
  * is a folder like `docs/`, so what is in it is reported and never graded. The
  * root is a plugin when it has a manifest, its own or the vendor-neutral one,
- * when a marketplace lists the root itself, or when the repository's owner says
- * so with a root of `.`. A marketplace file alone says nothing: its plugins are
- * mostly in other folders.
+ * or when a marketplace lists the root itself. A marketplace file alone says
+ * nothing: its plugins are mostly in other folders. A root the repository's
+ * owner names is read whether or not the repository is a plugin.
  *
  * 🔴 NO `remeda` HERE: a compiled hook loads the layout this is part of.
  */
@@ -43,8 +43,15 @@ const isUnder =
 const isPlugin = (input: DiscoverInput, plugins: readonly string[]): boolean =>
   hasManifest(input, "") ||
   plugins.includes(".") ||
-  input.pluginBy !== undefined ||
-  input.roots.includes(".");
+  input.pluginBy !== undefined;
+
+/** Whether `path` is in a folder the repository's owner named a root for. */
+const isDeclared = (input: DiscoverInput, kind: Kind, path: string): boolean =>
+  input.roots.some((root) =>
+    (input.layout.surfaces[kind] ?? [])
+      .map(({ dir }) => posix.join(root, dir))
+      .some(isUnder(path)),
+  );
 
 /** Whether `path` is in a plugin of its own below `dir`: listed, or with a manifest. */
 const isInPluginOf = (
@@ -94,7 +101,9 @@ function leaveOrdinaryFolders(
     const dir = dirs.find(isUnder(path));
     if (f.kind === "not-loaded" || dir === undefined) return f;
     const at = { path, dir };
-    return isInPluginOf(input, plugins, at) || isProjectFile(input, kind, at)
+    return isDeclared(input, kind, path) ||
+      isInPluginOf(input, plugins, at) ||
+      isProjectFile(input, kind, at)
       ? f
       : { kind: "not-loaded", entry: f.entry, why: whyLeft(dir, input) };
   });
