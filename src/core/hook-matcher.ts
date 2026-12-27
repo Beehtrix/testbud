@@ -405,9 +405,24 @@ function entryFinding(
   const table = dialect.experimental_hookMatcherSubjects;
   const subject = matcherSubjectOf(table, event);
   if (subject === null || MATCH_ALL.has(matcher)) return null;
-  if (subject.kind === "tool-name")
-    return matcherFinding(matcher, declaredServers, dialect);
-  const verdict = judgeSourceMatcher({ event, matcher }, subject.values, table);
+  switch (subject.kind) {
+    case "tool-name":
+      return matcherFinding(matcher, declaredServers, dialect);
+    case "command-text":
+      return uncompilableOrNull(matcher, dialect);
+    case "source":
+      return sourceFinding({ event, matcher }, subject.values, dialect);
+  }
+}
+
+/** The finding for a matcher on an event whose matcher names a source. */
+function sourceFinding(
+  { event, matcher }: Pick<HookMatcherEntry, "event" | "matcher">,
+  values: readonly string[],
+  dialect: HarnessDialect,
+): Untagged | null {
+  const table = dialect.experimental_hookMatcherSubjects;
+  const verdict = judgeSourceMatcher({ event, matcher }, values, table);
   if (verdict.kind === "pattern") return uncompilableOrNull(matcher, dialect);
   return verdict.kind === "dead"
     ? { matcher, kind: "not-a-source", message: verdict.message }

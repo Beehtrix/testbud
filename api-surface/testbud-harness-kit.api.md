@@ -135,6 +135,21 @@ export type CapabilityRunner = (harness: Harness, spec: HarnessTestSpec) => Prom
 // @beta
 export type CommandRecord = SurfaceRecord;
 
+// @beta
+export interface CompiledHookHandler {
+    // (undocumented)
+    readonly command: string;
+    readonly onFailure?: HookFailurePolicy;
+    // (undocumented)
+    readonly type: "command";
+}
+
+// @beta
+export type CompiledHooks = Readonly<Record<string, readonly {
+    readonly matcher?: string;
+    readonly hooks: readonly CompiledHookHandler[];
+}[]>>;
+
 // @public
 export interface ConfigFile {
     // (undocumented)
@@ -254,6 +269,9 @@ export interface ExcludeSetting {
     readonly file: string;
     readonly key: string;
 }
+
+// @beta
+export function experimental_mergeAsRegistered(registration: HookProtocol["registration"], projectRootTokens?: readonly string[]): HookProtocol["mergeRegistrations"];
 
 // @beta
 export function experimental_renderResponsesStream(output: ResponsesOutput, model: string): string;
@@ -583,6 +601,8 @@ export type HookMatcherSubject = {
 } | {
     readonly kind: "source";
     readonly values: readonly string[];
+} | {
+    readonly kind: "command-text";
 };
 
 // @beta
@@ -607,15 +627,21 @@ export interface HookProtocol {
     readonly legacyInitHooks?: readonly string[];
     readonly matcherStyle?: "exact" | "regex";
     mergeInitHooks?(existing: Readonly<Record<string, unknown>>, rows: readonly InitHookCommand[], retired: ReadonlySet<string>): Readonly<Record<string, unknown>>;
-    mergeRegistrations(existing: Record<string, unknown>, compiled: Readonly<Record<string, readonly unknown[]>>, managedBy: string): Record<string, unknown>;
+    mergeRegistrations(existing: Record<string, unknown>, compiled: CompiledHooks, managedBy: string): Record<string, unknown>;
     readonly name: string;
     readonly projectDirBase?: "project" | "git-root";
     readonly projectDirExpr?: string;
     registration(on: string, matcher: string | undefined, command: string,
-    onFailure?: HookFailurePolicy): {
-        readonly hooks: Readonly<Record<string, readonly unknown[]>>;
-    };
+    onFailure?: HookFailurePolicy): HookRegistration;
     readonly writtenHooksDoNotRun?: string;
+}
+
+// @public
+export interface HookRegistration {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly hooks: Readonly<Record<string, readonly unknown[]>>;
 }
 
 // @public
@@ -629,14 +655,6 @@ export interface HookSignals {
     // (undocumented)
     readonly stdout: string;
     readonly version: string;
-}
-
-// @beta
-export interface HookToolNames {
-    readonly builtin?: readonly string[];
-    readonly nameHolds: (character: string) => boolean;
-    readonly readMatcher: (matcher: string) => HookMatcherForm;
-    readonly ruleField?: string;
 }
 
 // @public
@@ -661,6 +679,15 @@ export interface HookSwitchFile {
     readonly path: string;
     // (undocumented)
     readonly settings: Readonly<Record<string, unknown>>;
+}
+
+// @beta
+export interface HookToolNames {
+    readonly aliases?: readonly string[];
+    readonly builtin?: readonly string[];
+    readonly nameHolds: (character: string) => boolean;
+    readonly readMatcher: (matcher: string) => HookMatcherForm;
+    readonly ruleField?: string;
 }
 
 // @public
@@ -1142,6 +1169,7 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 // @public
 export interface PluginLayout {
     readonly experimental_enabledPlugins?: EnabledPluginsReader;
+    readonly experimental_hookShellTool?: string;
     readonly experimental_hookSwitches?: HookSwitchesReader;
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly experimental_sources?: SurfaceSources;

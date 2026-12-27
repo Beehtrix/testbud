@@ -281,7 +281,10 @@ export type {
 export type { ModelEgress } from "../../core/sandbox-route.js";
 export type { HarnessImageRecipe } from "../../core/container.js";
 export type {
+  CompiledHookHandler,
+  CompiledHooks,
   HookProtocol,
+  HookRegistration,
   InitHookCommand,
   InitHookKind,
   InitHookRow,
@@ -289,6 +292,8 @@ export type {
   LegacyHookPlugin,
   HookFailurePolicy,
 } from "../../core/hook-protocol.js";
+// `HookProtocol.mergeRegistrations`, made from the adapter's `registration`.
+export { experimental_mergeAsRegistered } from "../../hook-install.js";
 export type { ModelMock } from "../../core/model-mock.js";
 export type { CanaryContext, HookCanaryTable } from "../../core/canary.js";
 // What a driver's `startMock` returns: a mock whose harness output lacks the

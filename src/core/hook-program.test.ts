@@ -949,6 +949,35 @@ test("compile: a real name and a REGEX pattern both still compile", () => {
   );
 });
 
+const REACT_SOURCE = `import { experimental_defineReact, tools, nothing } from "testbud/hook";`;
+const reactOn = (
+  tool: string,
+  opts: Parameters<typeof compileHookProgram>[2],
+) =>
+  compileHookProgram(
+    REACT_SOURCE,
+    experimental_defineReact({
+      on: "PostToolUse",
+      match: tools(tool),
+      react: () => nothing(),
+    }),
+    opts,
+  ).hooks.PostToolUse[0].matcher;
+
+test("compile: a harness with its own shell name gets it in the matcher", () => {
+  const opts = { hookShellTool: "Shell" };
+  assert.equal(
+    compileHookProgram(REACT_SOURCE, forcePushGuard, opts).hooks.PreToolUse[0]
+      .matcher,
+    "Shell",
+  );
+  assert.equal(reactOn("Bash", opts), "Shell");
+  // The runtime hands the event over as `Bash`, so this one would never run.
+  assert.throws(() => reactOn("Shell", opts), /Write `tools\("Bash"\)`/);
+  // A pattern that reaches both names is no mistake.
+  assert.equal(reactOn(".*", opts), ".*");
+});
+
 // ---------------------------------------------------------------------------
 // PROBE 2 — the vocabulary across two genuinely different shapes
 // ---------------------------------------------------------------------------

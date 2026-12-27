@@ -8,10 +8,8 @@ import {
   describeHookSwitches,
   hookNamed,
 } from "./hook-switch-runs.test-support.js";
-import {
-  copilotPrototype,
-  geminiPrototype,
-} from "./agent-prototypes.test-support.js";
+import { geminiPrototype } from "./agent-prototypes.test-support.js";
+import { copilotLayout } from "./copilot-prototype.test-support.js";
 
 const file = (name: string, more: object) => ({
   [`.github/hooks/${name}.json`]: JSON.stringify({
@@ -31,7 +29,7 @@ const gemini = (hooksConfig: object) => ({
   }),
 });
 
-describeHookSwitches("Copilot CLI 1.0.129", copilotPrototype, [
+describeHookSwitches("Copilot CLI 1.0.129", copilotLayout, [
   { says: "nothing", files: copilot({}, {}), ran: BOTH },
   {
     says: "one file off",

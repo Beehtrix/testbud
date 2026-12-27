@@ -54,8 +54,10 @@ type BadArm = Exclude<JudgedArm, { kind: "fine" }>;
 const factsOf = (dialect: HarnessDialect): HookToolNames | undefined =>
   dialect.experimental_hookMatcherSubjects?.toolNames;
 
-const builtinOf = (dialect: HarnessDialect): readonly string[] =>
-  factsOf(dialect)?.builtin ?? dialect.builtinAgentTools;
+const builtinOf = (dialect: HarnessDialect): readonly string[] => [
+  ...(factsOf(dialect)?.builtin ?? dialect.builtinAgentTools),
+  ...(factsOf(dialect)?.aliases ?? []),
+];
 
 /** The closest built-in tool a hook can be asked for, for a "did you mean". */
 export function closestHookTool(
@@ -65,7 +67,10 @@ export function closestHookTool(
   const builtin = factsOf(dialect)?.builtin;
   return builtin === undefined
     ? closestTool(name, dialect)
-    : suggest(vocabularyFromLists("hook tool", dialect.name, builtin), name);
+    : suggest(
+        vocabularyFromLists("hook tool", dialect.name, builtinOf(dialect)),
+        name,
+      );
 }
 
 /** The names a matcher without regex syntax is compared with: a list's, or itself. */

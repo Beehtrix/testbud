@@ -100,17 +100,9 @@ export const codexDialect: HarnessDialect = {
           ? { kind: "names", names: matcher.split("|") }
           : { kind: "pattern", source: matcher, syntax: "rust" },
       nameHolds: (character) => /[\w-]/.test(character),
-      // The shell is `Bash` to a hook, whatever the model calls it (#1021);
-      // the last three are the aliases the docs list.
-      builtin: [
-        "Bash",
-        "apply_patch",
-        "update_plan",
-        "spawn_agent",
-        "Edit",
-        "Write",
-        "Agent",
-      ],
+      // The shell is `Bash` to a hook, whatever the model calls it (#1021).
+      builtin: ["Bash", "apply_patch", "update_plan", "spawn_agent"],
+      aliases: ["Edit", "Write", "Agent"],
     },
     capturedFrom:
       "developers.openai.com/codex/hooks § Matcher patterns, read 2026-12-09; toolNames probed live on codex-cli 0.153.0, 2026-12-27",

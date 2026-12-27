@@ -10,17 +10,15 @@ import type { HookSwitchesReader } from "./hook-switches.js";
 import { hooksOnProblems, hookSwitchProblems } from "./hook-switch-problems.js";
 import type { PluginLayout } from "./layout.js";
 import { UNDECLARED_RUN_DEFAULTS, type RunDefaults } from "./live-driver.js";
-import {
-  copilotPrototype,
-  geminiPrototype,
-} from "../testing/agent-prototypes.test-support.js";
+import { geminiPrototype } from "../testing/agent-prototypes.test-support.js";
+import { copilotLayout } from "../testing/copilot-prototype.test-support.js";
 
 const reading = (read: HookSwitchesReader): PluginLayout => ({
-  ...copilotPrototype,
+  ...copilotLayout,
   experimental_hookSwitches: read,
 });
 const SILENT: PluginLayout = {
-  ...copilotPrototype,
+  ...copilotLayout,
   experimental_hookSwitches: undefined,
 };
 const lays = (hooksOn: Readonly<Record<string, unknown>>): RunDefaults => ({
@@ -29,7 +27,7 @@ const lays = (hooksOn: Readonly<Record<string, unknown>>): RunDefaults => ({
 });
 
 describe("hookSwitchProblems", () => {
-  it.each([copilotPrototype, geminiPrototype, SILENT])(
+  it.each([copilotLayout, geminiPrototype, SILENT])(
     "$name draws nothing",
     (layout) => {
       expect(hookSwitchProblems(layout)).toEqual([]);
@@ -49,8 +47,8 @@ describe("hookSwitchProblems", () => {
 describe("hooksOnProblems", () => {
   it("draws nothing where hooksOn reads as every hook on, or nothing is laid", () => {
     const on = lays({ disableAllHooks: false });
-    expect(hooksOnProblems(on, copilotPrototype)).toEqual([]);
-    expect(hooksOnProblems(undefined, copilotPrototype)).toEqual([]);
+    expect(hooksOnProblems(on, copilotLayout)).toEqual([]);
+    expect(hooksOnProblems(undefined, copilotLayout)).toEqual([]);
     expect(hooksOnProblems(UNDECLARED_RUN_DEFAULTS, SILENT)).toEqual([]);
   });
 
@@ -59,7 +57,7 @@ describe("hooksOnProblems", () => {
     ["a setting the layout does not know", { hooks: "on" }],
   ])("refuses %s", (_what, hooksOn) => {
     // Guards: an eval whose deny hook the run's own settings leave off.
-    expect(hooksOnProblems(lays(hooksOn), copilotPrototype)).toHaveLength(1);
+    expect(hooksOnProblems(lays(hooksOn), copilotLayout)).toHaveLength(1);
   });
 
   it("refuses a deny hook on a layout that names no switches", () => {

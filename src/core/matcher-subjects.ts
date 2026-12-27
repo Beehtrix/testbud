@@ -73,7 +73,7 @@ export function hookMatcherSubjectProblems(
  * name, would have a working matcher called dead.
  */
 function toolNameProblems(
-  { nameHolds, readMatcher, builtin }: HookToolNames,
+  { nameHolds, readMatcher, builtin, aliases = [] }: HookToolNames,
   agentTools: readonly string[],
 ): readonly string[] {
   const readsAsItself = (name: string): boolean => {
@@ -82,7 +82,7 @@ function toolNameProblems(
       ? form.source.includes(name)
       : form.names.join() === name;
   };
-  return (builtin ?? agentTools).flatMap((name) => [
+  return [...(builtin ?? agentTools), ...aliases].flatMap((name) => [
     ...(Array.from(name).every(nameHolds)
       ? []
       : [`\`toolNames.nameHolds\` refuses a character of its tool "${name}"`]),
@@ -101,7 +101,7 @@ function eventProblems(
   const unknown = hookEvents.includes(event)
     ? []
     : [`names "${event}", which is not in hookEvents`];
-  if (subject.kind === "tool-name") return unknown;
+  if (subject.kind !== "source") return unknown;
   return [
     ...unknown,
     ...(subject.values.length === 0

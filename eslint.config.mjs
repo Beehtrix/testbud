@@ -1417,6 +1417,27 @@ export default [
     },
   },
   testSizes([TEST_FILES]),
+  // An agent testbud does not ship an adapter for, written as a third party
+  // would write one: from the public kit alone. A fact the kit cannot express
+  // then fails here, not in a stranger's package. The last block for these
+  // files, so nothing replaces its options.
+  {
+    files: ["src/testing/{copilot,cursor}-prototype.test-support.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: String.raw`^(?!\.\./entries/harness/kit\.js$)`,
+              message:
+                "This adapter proves the public kit is enough: import testbud/harness/kit only. A fact it cannot express is a gap in the kit.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // One real-binary gate (testbud#984). Tests only: the gate itself lives in a
   // `.test-support.ts` file and probes `--version` by design. Restates
   // AS_UNKNOWN_AS: flat config replaces a rule's options per block.

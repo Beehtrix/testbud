@@ -13,6 +13,8 @@ import assert from "node:assert/strict";
 import { hookMatcherIssues, type HookMatcherEntry } from "./hook-matcher.js";
 import { claudeCodeDialect as d } from "../adapters/claude-code/dialect.js";
 import { joinedMcpNames, type McpToolNames } from "./mcp-names.js";
+import { copilotPrototype } from "../testing/copilot-prototype.test-support.js";
+import { cursorPrototype } from "../testing/cursor-prototype.test-support.js";
 import { sharedSuite, suite } from "../testing/harnesses.test-support.js";
 
 // ---------------------------------------------------------------------------
@@ -635,4 +637,39 @@ suite("a matcher is judged as its harness reads it", {
       );
     });
   },
+});
+
+// ---------------------------------------------------------------------------
+// Agents in no registry: what their adapters say, through the same check
+// ---------------------------------------------------------------------------
+
+const row = (
+  adapter: { readonly name: string; readonly dialect: typeof d },
+  event: string,
+  { silent, reported }: Readonly<Record<"silent" | "reported", string[]>>,
+) => [
+  ...silent.map((matcher) => ({ adapter, event, matcher, count: 0 })),
+  ...reported.map((matcher) => ({ adapter, event, matcher, count: 1 })),
+];
+test.each([
+  // Copilot CLI 1.0.129: one hook per matcher, a real `bash` call offered to each.
+  ...row(copilotPrototype, "PreToolUse", {
+    silent: ["Bash", "bash", "^Bash$", "Bash.*", "Write|bash", " Bash ", "**"],
+    reported: ["zzz, Bash", "Bash(echo hi*)", "BASH"],
+  }),
+  // Cursor searches this one in the command text: only a broken pattern is dead.
+  ...row(cursorPrototype, "beforeShellExecution", {
+    silent: ["^git push", "curl|wget", "shell", "MCP:x"],
+    reported: ["git (push"],
+  }),
+  // Its MCP names carry no server, so no declared set can call one unknown.
+  ...row(cursorPrototype, "preToolUse", {
+    silent: ["MCP:search", "MCP:.*", "MCP:a b/c"],
+    reported: ["shell"],
+  }),
+])("$adapter.name $event $matcher: $count", ({ count, ...of }) => {
+  const { event, matcher } = of;
+  const entry = { path: "f", event, matcher };
+  const found = hookMatcherIssues([entry], ["github"], of.adapter.dialect);
+  assert.equal(found.length, count);
 });

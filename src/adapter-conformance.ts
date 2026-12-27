@@ -10,7 +10,7 @@ import { seal } from "./core/future.js";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 
-import { keys } from "remeda";
+import { isDeepEqual, keys } from "remeda";
 import { z } from "zod";
 
 import type { HarnessAdapter, HarnessTestCaps } from "./core/adapter.js";
@@ -108,6 +108,29 @@ const roundTrip = (
   codec: Readonly<SettingsCodec>,
   value: SettingsValue,
 ): SettingsValue => codec.parse(codec.render(value));
+
+/**
+ * What `compile` would install is not what `registration` writes: the harness
+ * then ignores the installed hook, or drops the whole file.
+ */
+function installedShapeProblems(
+  { dialect }: HarnessAdapter,
+  protocol: HookProtocol,
+): readonly string[] {
+  const event = dialect.hookEvents[0] ?? "PreToolUse";
+  const command = "testbud hook-runtime run-program .testbud/hooks/x.hook.mjs";
+  const installed = protocol.mergeRegistrations(
+    {},
+    { [event]: [{ matcher: "Bash", hooks: [{ type: "command", command }] }] },
+    ".testbud/hooks/x.hook.mjs",
+  );
+  const written = protocol.registration(event, "Bash", command);
+  return isDeepEqual<unknown>(installed, written)
+    ? []
+    : [
+        `hookProtocol.mergeRegistrations installs ${JSON.stringify(installed)}, and registration writes ${JSON.stringify(written)}: make the merge with experimental_mergeAsRegistered(registration, layout.projectRootTokens)`,
+      ];
+}
 
 /** Settings holding a user's command, a look-alike, the legacy lines and a foreign key. */
 function initHookFixture(
@@ -530,6 +553,11 @@ export function runAdapterConformance(
           `hookProtocol.injectableEvents disagrees with dialect.eventCapabilities — the list says [${[...declaredInject].sort().join(", ")}], the table says [${derived.join(", ")}]; they describe the same fact and must match`,
         );
       }
+      installedShapeProblems(adapter, adapter.hookProtocol).forEach(
+        (problem) => {
+          need(false, problem);
+        },
+      );
       canaryProblems(adapter, adapter.hookProtocol).forEach((problem) => {
         need(false, problem);
       });

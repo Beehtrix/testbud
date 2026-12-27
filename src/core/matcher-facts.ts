@@ -7,14 +7,17 @@
  */
 
 /**
- * What one event's matcher selects: the tool a call names, or one of a closed
- * list of sources the harness reports for that event.
+ * What one event's matcher selects: the tool a call names, one of a closed list
+ * of sources the harness reports for that event, or the text of a shell command,
+ * which a regex is searched in (`^git push`). Any text can match a command, so
+ * there only a regex the harness cannot compile is reported.
  *
  * @beta
  */
 export type HookMatcherSubject =
   | { readonly kind: "tool-name" }
-  | { readonly kind: "source"; readonly values: readonly string[] };
+  | { readonly kind: "source"; readonly values: readonly string[] }
+  | { readonly kind: "command-text" };
 
 /**
  * What a harness takes a tool-name matcher for: names it compares whole, or a
@@ -50,10 +53,16 @@ export interface HookToolNames {
    */
   readonly nameHolds: (character: string) => boolean;
   /**
-   * The built-in tools as a hook sees them, when that is not what the model
-   * calls them (`HarnessDialect.builtinAgentTools`).
+   * The built-in tools as a hook event names them (`tool_name`), when that is
+   * not what the model calls them (`HarnessDialect.builtinAgentTools`). A
+   * compiled hook may name only these.
    */
   readonly builtin?: readonly string[];
+  /**
+   * Names a matcher selects a built-in tool by though the event carries another
+   * (`Edit` for a call that arrives as `apply_patch`).
+   */
+  readonly aliases?: readonly string[];
   /**
    * The hook's own field that takes a permission rule (`Tool(pattern)`), where
    * a rule written as a matcher belongs. Absent: the harness has none.
