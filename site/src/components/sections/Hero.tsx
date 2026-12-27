@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { Term, TermLine, useCopy } from "@/components/Term";
 import { CommandBlock } from "@/components/CommandBlock";
 import { AUDIT_PROMPT } from "@/lib/prompts";
@@ -111,8 +112,13 @@ function CopyPrompt() {
     <button
       type="button"
       onClick={copy}
-      className="mt-3 block text-left text-[13px] font-medium underline underline-offset-4 transition-colors hover:text-foreground/70"
+      className="mt-4 flex items-center gap-1.5 text-left text-[13px] font-medium transition-colors hover:text-foreground/70"
     >
+      {state === "copied" ? (
+        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      ) : (
+        <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      )}
       <span aria-live="polite">{PROMPT_LABEL[state]}</span>
     </button>
   );
@@ -164,10 +170,13 @@ export function Hero() {
           </p>
           <CommandBlock command="npx testbud audit" />
           <CopyPrompt />
-          <p className="mt-4 text-[13px] text-muted-foreground">
-            Runs locally with no API key, uploads nothing, and asks before it
-            runs a model.
-          </p>
+          {/* The line is the link, with no underline: two in a row read as a menu. */}
+          <a
+            href="./guides/is-testbud-safe/"
+            className="mt-3 inline-block text-[13px] text-muted-foreground no-underline transition-colors hover:text-foreground"
+          >
+            Reads your files, uploads nothing. See what it runs&nbsp;→
+          </a>
         </div>
 
         {/* Phone: the ring rows and the first fix of the same capture, cut, never edited. */}
