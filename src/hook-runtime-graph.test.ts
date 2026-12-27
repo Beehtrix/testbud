@@ -41,7 +41,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { encodeStub } from "./core/stub-rules.js";
@@ -597,7 +597,22 @@ describe("typescript loads on first use, not at CLI start (#603)", () => {
 // ---------------------------------------------------------------------------
 let entryRuns = 0;
 const HOOK_ENTRY = resolve(REPO_ROOT, "dist", "hook-entry.js");
-const ENTRY_HEAVY = ["core/compile.js", "core/linters.js", "cli-main.js"];
+const DIST = resolve(REPO_ROOT, "dist");
+const ENTRY_HEAVY = [
+  "core/compile.js",
+  "core/linter-check.js",
+  "linters/",
+  "cli-main.js",
+];
+
+/**
+ * The heavy modules in a graph, matched from the start of the path INSIDE
+ * `dist/`: the checkout's own folder may have any name, `linters` included.
+ */
+const heavyIn = (graph: readonly string[]): readonly string[] => {
+  const built = graph.map((m) => relative(DIST, m).split(sep).join("/"));
+  return ENTRY_HEAVY.filter((heavy) => built.some((m) => m.startsWith(heavy)));
+};
 
 /** Run the built entry under the preload; return the modules it loaded. */
 function entryGraph(args: string[], file: string): string[] {
@@ -636,8 +651,7 @@ describe("hook-entry module graph", () => {
       const graph = entryGraph([name, "pre-edit"], join(dir, "PLAIN.md"));
       // Guards: the positive half — the entry and its decision module ran.
       expect(has(graph, "core/edit-hook.js")).toBe(true);
-      for (const heavy of ENTRY_HEAVY)
-        expect(has(graph, heavy), `pre-edit pulled ${heavy}`).toBe(false);
+      expect(heavyIn(graph)).toEqual([]);
     },
   );
 
@@ -646,8 +660,7 @@ describe("hook-entry module graph", () => {
     (name) => {
       const graph = entryGraph([name, "post-edit"], "src/x.ts");
       expect(has(graph, "core/edit-hook.js")).toBe(true);
-      for (const heavy of ENTRY_HEAVY)
-        expect(has(graph, heavy), `post-edit pulled ${heavy}`).toBe(false);
+      expect(heavyIn(graph)).toEqual([]);
     },
   );
 
@@ -656,7 +669,8 @@ describe("hook-entry module graph", () => {
     (name, instructionFile) => {
       writeFileSync(join(dir, instructionFile), "# x\n");
       const graph = entryGraph([name, "post-edit"], join(dir, instructionFile));
-      expect(has(graph, "cli-main.js")).toBe(true);
+      // Guards: every name above still names a real module.
+      expect(heavyIn(graph)).toEqual(ENTRY_HEAVY);
     },
   );
 });

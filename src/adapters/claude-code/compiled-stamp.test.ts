@@ -12,8 +12,9 @@ import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
 import { claudeCodeDialect } from "./dialect.js";
+import { compileAgent } from "../../linters/with-linters.test-support.js";
 import { claudeCodeLayout } from "./layout.js";
-import { compileAgent, compileSkill } from "../../core/compile.js";
+import { compileSkill } from "../../core/compile.js";
 import { experimental_agent, experimental_skill } from "../../core/spec.js";
 import type { AuthoredPurity } from "../../core/spec.js";
 import { scanPlugin } from "../../scan.js";

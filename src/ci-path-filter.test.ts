@@ -305,7 +305,7 @@ describe("no root test depends on a file under site/ (#219)", () => {
   // 🔴 THE INVARIANT THE FILTER RESTS ON, checked instead of asserted in a
   // comment. `root` goes false for a site-only diff, which is only safe while
   // nothing outside site/ depends on anything inside it. That was untrue twice:
-  // src/core/linter-contract.test.ts read two site files off disk (#219 deleted
+  // src/linters/linter-contract.test.ts read two site files off disk (#219 deleted
   // one in a site-only PR, the root jobs were skipped, and main went red on an
   // ENOENT behind a green merge), and src/comparison-snapshot.test.ts read the
   // /comparison snapshot the same way. The snapshot now lives at the root and
