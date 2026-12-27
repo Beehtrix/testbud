@@ -33,6 +33,7 @@ import type {
   SurfaceSources,
 } from "./core/surface-source.js";
 import type { ExcludeSet } from "./exclude.js";
+import { marketplaceAbove } from "./marketplace.js";
 import type { LoadedPlugin } from "./plugin-loader.js";
 import { basename, dirname, join } from "./posix-path.js";
 import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
@@ -81,7 +82,16 @@ function foundBy(
   const discover = layout.experimental_sources?.[kind]?.discover;
   if (discover === undefined) return { found: listed, failures: [] };
   try {
-    const found = [...discover({ repo, layout, roots, listed })];
+    const listedBy = marketplaceAbove(at.view, layout);
+    const found = [
+      ...discover({
+        repo,
+        layout,
+        roots,
+        listed,
+        ...(listedBy === undefined ? {} : { listedBy }),
+      }),
+    ];
     return { found, failures: [] };
   } catch (e) {
     const failure = `the ${layout.name} adapter failed to find its own ${kind}s (${said(e)}); only the ones in its listed folders were read.`;

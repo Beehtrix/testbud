@@ -150,8 +150,16 @@ export interface DiscoverInput {
   readonly repo: SurfaceRepo;
   /** The layout being scanned, which may be a copy of yours with other folders. */
   readonly layout: PluginLayout;
-  /** The extra folders the repository's config names for this harness. */
+  /**
+   * The extra folders the repository's config names for this harness; `.` is
+   * the repository's own root.
+   */
   readonly roots: readonly string[];
+  /**
+   * The marketplace file above `repo` that lists it as a plugin, which `repo`
+   * cannot show: the root is one plugin of a larger repository. Absent: none does.
+   */
+  readonly listedBy?: string;
   /** The default answer: what the layout's folders and the manifest list. */
   readonly listed: readonly FoundSurface[];
 }
