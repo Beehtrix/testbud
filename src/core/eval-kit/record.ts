@@ -86,6 +86,11 @@ const KitRecordSchema = Schema.Struct({
     tokensUnreportedRuns: Schema.Number,
     /** Absent in a lock whose eval called no judge. */
     judgeCostUsd: Schema.optional(Schema.Number),
+    /**
+     * Beside a `judgeCostUsd`: the total holds it. Absent in a lock written
+     * while the total was the runs' alone, which {@link billOfRecord} completes.
+     */
+    totalHoldsJudge: Schema.optional(Schema.Literal(true)),
   }),
   /** The report, each statistic marked `$stat`, escaped as every key is (see `./restored-report.ts`). */
   report: Schema.Unknown,
@@ -211,6 +216,12 @@ export function lockEntryOf(
   }
 }
 
+/** The bill as the lock holds it; one with a judge says what its total covers. */
+const recordedBill = (bill: UsageSummary): KitRecord["bill"] =>
+  bill.judgeCostUsd === undefined
+    ? { ...bill }
+    : { ...bill, totalHoldsJudge: true };
+
 function recorded(
   { bill, rows }: { readonly bill: UsageSummary } & Pick<RanUnder, "rows">,
   marking: Marking,
@@ -224,7 +235,7 @@ function recorded(
     {
       onSuccess: (json): LockEntry => ({
         kind: "recorded",
-        record: { bill: { ...bill }, report: json, rows },
+        record: { bill: recordedBill(bill), report: json, rows },
       }),
       onFailure: (refusal): LockEntry => ({
         kind: "unrecorded",
@@ -260,6 +271,10 @@ export const comparedEntry = (raw: unknown): unknown =>
     onFailure: () => raw,
   });
 
-/** A recorded bill, as the engine's own. */
-export const billOfRecord = (r: KitRecord): UsageSummary =>
-  restoredBill(r.bill);
+/** A recorded bill, as the engine's own: its total holds the judge, however old the lock. */
+export function billOfRecord({
+  bill: { totalHoldsJudge, ...bill },
+}: KitRecord): UsageSummary {
+  const missing = totalHoldsJudge === true ? 0 : (bill.judgeCostUsd ?? 0);
+  return restoredBill({ ...bill, totalCostUsd: bill.totalCostUsd + missing });
+}

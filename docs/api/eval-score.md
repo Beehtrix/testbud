@@ -171,8 +171,8 @@ What one judgement costs and where it runs:
   approved. The files of the eval's `env.home` are left out, so instructions
   under test never grade their own run; with `inherit: "all"` the judge reads
   your real home, as the runs do;
-- **billed and capped**: the bill shows it as `judgeCostUsd`, it counts against
-  `maxCostUsd`, and each turn is capped at its share of what is left before it
+- **billed and capped**: it is in the bill's `totalCostUsd`, which also names it
+  as `judgeCostUsd`, it counts against `maxCostUsd`, and each turn is capped at its share of what is left before it
   starts;
 - **cannot tell, never 0**, when the judge gives no verdict: it timed out, its
   reply had no score, or the budget was already spent;
