@@ -1453,6 +1453,7 @@ export function collectDelegationTrifecta(
   const nodes: CapabilityNode[] = agents.map((a) => {
     const canDispatch =
       a.tools === null ||
+      // TODO(#1559): the dialect says which tools start an agent; `Agent` is missed here.
       a.tools.some((t) => t === "Task" || t.startsWith("Task("));
     return {
       name: a.name,

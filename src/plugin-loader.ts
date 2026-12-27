@@ -486,6 +486,7 @@ function instructionTree(
   layout: PluginLayout,
   excluded: Excluded,
 ): Tree {
+  // TODO(#1560): the chain says which root file loads; this is only its first choice.
   const path = join(view.root, layout.instructionFile);
   return hookDiskOf(view).exists(path) && !excluded(path)
     ? fileTree(view, path, layout.instructionFile)

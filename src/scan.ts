@@ -1438,6 +1438,7 @@ export function scanPlugin(
   const instructionFiles = boundedInstructionFiles(view, lay);
   const views = instructionViews(lay, instructionFiles);
   const instructions = scanInstructions(view, loaded.files, {
+    // TODO(#1560): the chain says which root file loads; this is only its first choice.
     file: lay.instructionFile,
     harnesses: [own],
   });

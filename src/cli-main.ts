@@ -4698,6 +4698,7 @@ function printLintSummary(report: LintReport): void {
   });
 }
 
+// TODO(#1560): ask the instruction chain; a rule in AGENTS.md is not counted.
 function collectDocumentedRules(excludes: ExcludeSet): Set<string> {
   const documented = new Set<string>();
   const mdFiles = globSync("**/CLAUDE.md", {
@@ -6032,6 +6033,7 @@ interface DetectedProject {
  * one `init` must still see. Verified identical before and after over the
  * registry as it stands: union = `["CLAUDE.md", "AGENTS.md"]`.
  */
+// TODO(#293): derive from the registered adapters.
 const KNOWN_INSTRUCTION_FILES = [
   ...new Set(ADAPTERS.flatMap((a) => a.dialect.instructionTargets)),
 ];
