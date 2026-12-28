@@ -1,0 +1,52 @@
+{
+  "readAt": "2026-12-28",
+  "pulls": {
+    "giuseppe-trisciuoglio/developer-kit#206": {
+      "state": "merged",
+      "date": "2026-09-10"
+    },
+    "strapi/strapi#29325": {
+      "state": "merged",
+      "date": "2026-12-28"
+    },
+    "continuedev/continue#13622": {
+      "state": "open",
+      "date": "2026-12-24"
+    },
+    "getsentry/sentry#135929": {
+      "state": "open",
+      "date": "2026-12-24"
+    },
+    "mui/material-ui#50244": {
+      "state": "open",
+      "date": "2026-12-24"
+    },
+    "cline/cline#16215": {
+      "state": "open",
+      "date": "2026-12-24"
+    },
+    "shadcn-ui/ui#13331": {
+      "state": "open",
+      "date": "2026-12-24"
+    },
+    "mozilla/pdf.js#22835": {
+      "state": "open",
+      "date": "2026-12-24"
+    },
+    "rails/rails#60979": {
+      "state": "open",
+      "date": "2026-12-24"
+    }
+  },
+  "stars": {
+    "giuseppe-trisciuoglio/developer-kit": 383,
+    "strapi/strapi": 73700,
+    "continuedev/continue": 36700,
+    "getsentry/sentry": 46100,
+    "mui/material-ui": 99600,
+    "cline/cline": 72400,
+    "shadcn-ui/ui": 131700,
+    "mozilla/pdf.js": 54300,
+    "rails/rails": 59300
+  }
+}

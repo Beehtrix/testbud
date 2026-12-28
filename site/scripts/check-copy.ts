@@ -50,12 +50,14 @@ async function renderPages(dir: string): Promise<readonly string[]> {
     const load = (path: string) => server.ssrLoadModule(path);
     const { App } = await load("/src/App.tsx");
     const { ComparisonPage } = await load("/src/comparison/ComparisonPage.tsx");
+    const { FixedPage } = await load("/src/fixed/FixedPage.tsx");
     const { CheckPage } = await load("/src/checks/CheckPage.tsx");
     const { CHECKS } = await load("/src/checks/checks.ts");
 
     const pages: [string, ReactElement][] = [
       ["home", createElement(App)],
       ["comparison", createElement(ComparisonPage)],
+      ["fixed", createElement(FixedPage)],
       ...Object.keys(CHECKS as Record<string, unknown>).map(
         (slug) =>
           [`check-${slug}`, createElement(CheckPage, { slug })] as [

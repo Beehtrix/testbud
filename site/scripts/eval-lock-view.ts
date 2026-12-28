@@ -53,8 +53,6 @@ export interface AbLockView {
   readonly with: Passes;
   /** The line the CLI prints for the field's delta (`reportLines`). */
   readonly deltaLine: string;
-  /** In how many runs of the `with` arm the skill fired. */
-  readonly fired: Passes;
   readonly usage: {
     readonly runs: number;
     /** The CLI's own line for this bill (`billLine`), as a run prints it. */
@@ -71,15 +69,20 @@ const passes = (stat: unknown): Passes => {
   return { passed: value.successes, runs: value.n };
 };
 
-/** The lock `name` under `dir` as the page shows its field `field`; throws with the fix when it is not a readable A/B lock. */
+/**
+ * The lock `name` under `dir` as the page shows its field `field`; throws with
+ * the fix when it is not a readable A/B lock. `file` is the lock's path under
+ * `dir` for one eval of a file that holds several.
+ */
 export function abLockView(
   dir: string,
   name: string,
   field: string,
+  file?: string,
 ): AbLockView {
   const fix = `record it again: \`node dist/cli.js eval <the ${name} eval file> --update\``;
   try {
-    const lock = readLock(dir, name);
+    const lock = readLock(dir, name, file);
     if (lock === null) throw new Error(`no eval lock ${name} under ${dir}`);
     const record = recordOfEntry(lock.report);
     const r = decodeReport(restoredReport(record.report, {}));
@@ -90,7 +93,6 @@ export function abLockView(
       deltaLine: reportLines({ deltas: { [field]: r.deltas[field] } }).join(
         "\n",
       ),
-      fired: passes(r.arms.with["fired"]),
       usage: {
         runs: record.bill.runs,
         billLine: billLine(billOfRecord(record)),

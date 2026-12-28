@@ -9,6 +9,7 @@ import { Check, Copy, Link2, Star, Lock } from "lucide-react";
 import { band, TEXT, type AuditReport } from "@testbud/report-view";
 import { Term } from "@/components/Term";
 import { Section, SectionLink } from "@/components/Section";
+import { glanceOf } from "@/demo/screen";
 import { AuditLines, plainText } from "@/components/AuditTerminal";
 import { CachedBadge } from "@/components/CachedBadge";
 import { normalizeSlug } from "@/lib/deeplink";
@@ -421,7 +422,9 @@ export function DemoAudit() {
   const canShare = frameView.k === "report";
 
   const screen =
-    isEdge || frameView.k === "loading" ? null : frameScreen(frameView);
+    isEdge || frameView.k === "loading"
+      ? null
+      : glanceOf(frameScreen(frameView));
   const label =
     frameView.k === "featured"
       ? "example"
@@ -535,7 +538,7 @@ export function DemoAudit() {
         // moves the page. A phone needs no floor: the result sits under the
         // examples, so only what is below it moves, and a floor is an empty card.
         className={cn(
-          "min-[1000px]:min-h-[54rem]",
+          "min-[1000px]:min-h-[34rem]",
           screen !== null && "term-cli",
         )}
       >

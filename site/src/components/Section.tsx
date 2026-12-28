@@ -3,14 +3,14 @@ import { cn } from "@/lib/utils";
 
 /**
  * One landing section, the only pattern the page uses: a full-width band
- * (white, or zinc-50 when `tint`, alternating down the page, no border lines),
+ * (white, or cream when `tint`; `divided` draws a hairline between two of one colour),
  * a 1180px column, one H2 stated as a sentence, a lead of at most two lines,
  * then the section's content.
  */
 export function Section({
   id,
   tint = false,
-  blue = false,
+  divided = false,
   verb,
   title,
   lead,
@@ -18,8 +18,8 @@ export function Section({
 }: {
   id: string;
   tint?: boolean;
-  /** The real-model band: only the Evals section, so blue means "a model runs here". */
-  blue?: boolean;
+  /** A hairline on top, for a band the same colour as the one above it. */
+  divided?: boolean;
   /** The command this section is about, shown in mono before the title, as the hero once listed it. */
   verb?: string;
   title: string;
@@ -31,18 +31,14 @@ export function Section({
       id={id}
       className={cn(
         "scroll-mt-4",
-        blue ? "band-blue" : tint ? "bg-[#f6f3ee]" : "bg-white",
+        tint ? "bg-[#f6f3ee]" : "bg-white",
+        divided && "border-t border-border",
       )}
     >
-      <div className="mx-auto w-full max-w-[1180px] px-6 py-16 sm:py-24">
+      <div className="mx-auto w-full max-w-[1180px] px-6 py-14 sm:py-20">
         <h2 className="section-title">
           {verb === undefined ? null : (
-            <span
-              className={cn(
-                "mr-[0.4em] font-mono font-normal",
-                blue ? "text-blue-700" : "text-muted-foreground",
-              )}
-            >
+            <span className="mr-[0.4em] font-mono font-normal text-muted-foreground">
               {verb}
             </span>
           )}

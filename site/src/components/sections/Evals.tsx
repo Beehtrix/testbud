@@ -1,6 +1,8 @@
-import { RunExample, type Run } from "@/components/RunExample";
+import { CodeFold, RunExample, type Run } from "@/components/RunExample";
 import { Section, SectionLink } from "@/components/Section";
 import skillEval from "@/snippets/skill.eval.ts?raw";
+import repoRoot from "./__fixtures__/rule-repo-root.json";
+import stayInFolder from "./__fixtures__/rule-stay-in-folder.json";
 import lock from "./__fixtures__/tdd-skill-works.json";
 
 const REPO = "https://github.com/zernie/testbud/blob/main";
@@ -13,77 +15,79 @@ const EVAL: Run = {
   output: `${lock.usage.billLine}\n${lock.deltaLine}`,
 };
 
-/** One arm: its name, its count, and the same share as a bar. */
-function Arm({
+interface Passes {
+  readonly passed: number;
+  readonly runs: number;
+}
+
+const count = ({ passed, runs }: Passes) =>
+  `${String(passed)} of ${String(runs)}`;
+
+/** One change to the setup: its count with it, the same share as a bar, and the count without it. */
+function Result({
+  kind,
   name,
-  passed,
-  runs,
-  strong = false,
+  result,
 }: {
+  kind: string;
   name: string;
-  passed: number;
-  runs: number;
-  strong?: boolean;
+  result: { readonly with: Passes; readonly without: Passes };
 }) {
+  const share = (result.with.passed / result.with.runs) * 100;
   return (
     <div className="border-t border-black/10 py-5">
-      <div className="flex items-baseline justify-between gap-4">
-        <span className="text-[17px]">{name}</span>
-        <span
-          className={`text-4xl font-bold tracking-tight tabular-nums sm:text-5xl ${strong ? "text-blue-700" : ""}`}
-        >
-          {passed} of {runs}
+      <p className="text-sm text-muted-foreground">{kind}</p>
+      <div className="mt-1 flex items-baseline justify-between gap-4">
+        <span className="text-[17px] leading-snug">{name}</span>
+        <span className="shrink-0 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+          {count(result.with)}
         </span>
       </div>
       <div aria-hidden className="mt-3 h-2 rounded-full bg-black/10">
         <div
-          className="h-2 rounded-full bg-blue-700"
-          style={{ width: `${String((passed / runs) * 100)}%` }}
+          className="h-2 rounded-full bg-good"
+          style={{ width: `${String(share)}%` }}
         />
       </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Without it: {count(result.without)}
+      </p>
     </div>
   );
 }
 
-/** `#evals`: the real-model tier, one skill measured with and without it. */
+/** `#evals`: the real-model tier, a skill and two CLAUDE.md rules, each measured with and without it. */
 export function Evals() {
   return (
     <Section
       id="evals"
-      blue
       verb="eval"
-      title="measures whether your skill works."
-      lead="Run the same tasks on a real model with the skill and without it, and count how often Claude does the right thing. Works for a line in CLAUDE.md too."
+      title="measures whether your setup works."
+      lead="Run the same tasks on a real model with and without a skill, a CLAUDE.md rule or a hook, and count how often Claude does the right thing."
     >
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:gap-16">
-        <div className="min-w-0">
-          <p className="mb-3 text-sm text-muted-foreground">
-            Did Claude write the test before the code?
-          </p>
-          <Arm name="Without the TDD skill" {...lock.without} />
-          <Arm name="With the TDD skill" {...lock.with} strong />
-          <p className="border-t border-black/10 pt-5 text-[15px] leading-[1.6] text-muted-foreground">
-            A skill can only help when it loads. Here it loaded in{" "}
-            {lock.fired.passed} of {lock.fired.runs} runs, and an eval counts
-            that too.
-          </p>
-        </div>
-        <div className="min-w-0">
-          <p className="mb-3 text-sm text-muted-foreground">
-            Example: the TDD skill from superpowers, {lock.usage.runs} runs
-          </p>
+      <div className="grid grid-cols-[minmax(0,1fr)] min-[1000px]:grid-cols-3 min-[1000px]:gap-12">
+        <Result kind="TDD skill" name="Write the test first" result={lock} />
+        <Result
+          kind="CLAUDE.md rule"
+          name="Stay in the package"
+          result={stayInFolder}
+        />
+        <Result
+          kind="CLAUDE.md rule"
+          name="Run tests from the root"
+          result={repoRoot}
+        />
+      </div>
+      <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
+        <CodeFold label="Show the TDD eval">
           <RunExample run={EVAL} />
-          <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
-            <SectionLink href={`${REPO}/docs/evals.md`}>
-              How evals work →
-            </SectionLink>
-            <SectionLink
-              href={`${REPO}/examples/evals/tdd-skill-works.eval.ts`}
-            >
-              The full eval →
-            </SectionLink>
-          </div>
-        </div>
+        </CodeFold>
+        <SectionLink href={`${REPO}/docs/evals.md#what-you-can-measure`}>
+          What you can measure →
+        </SectionLink>
+        <SectionLink href={`${REPO}/examples/evals/tdd-skill-works.eval.ts`}>
+          The full eval →
+        </SectionLink>
       </div>
     </Section>
   );

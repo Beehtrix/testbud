@@ -16,7 +16,7 @@ import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { allChecks } from "../src/checks/checks.ts";
-import { robotsMeta, ROOT_SLOT } from "../site-pages.ts";
+import { pageUrl, robotsMeta, ROOT_SLOT } from "../site-pages.ts";
 
 const COMPARISON_GIST =
   "Every harness failure testbud checks for — a dropped tool, a hook on an event that does not exist, a script nobody committed — and whether `claude plugin validate` catches it. Measured, with the command to re-run.";
@@ -80,6 +80,30 @@ const comparison = `<!doctype html>
 </html>
 `;
 
+const FIXED_GIST =
+  "Fixes to the AGENTS.md, skills, subagents and hooks of open source projects: what each pull request does, how it was checked, and its status.";
+
+/** The /fixed page: every setup fix sent to another project. */
+const fixedPage = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="../logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agent setup fixes in open source | testbud</title>
+    <meta name="description" content="${esc(FIXED_GIST)}" />
+    <meta property="og:title" content="Agent setup fixes in open source" />
+    <meta property="og:description" content="${esc(FIXED_GIST)}" />
+    <meta property="og:type" content="article" />
+    <link rel="canonical" href="${pageUrl("fixed")}" />
+  </head>
+  <body>
+    ${ROOT_SLOT}
+    <script type="module" src="/src/fixed/main.tsx"></script>
+  </body>
+</html>
+`;
+
 /** The /report page: one repo's full audit report, read from `?repo=`. Not
  *  indexed — its content is whichever repo the link names. */
 const reportPage = `<!doctype html>
@@ -102,6 +126,8 @@ const reportPage = `<!doctype html>
 rmSync(join(siteRoot, "checks"), { recursive: true, force: true });
 mkdirSync(join(siteRoot, "comparison"), { recursive: true });
 writeFileSync(join(siteRoot, "comparison", "index.html"), comparison);
+mkdirSync(join(siteRoot, "fixed"), { recursive: true });
+writeFileSync(join(siteRoot, "fixed", "index.html"), fixedPage);
 mkdirSync(join(siteRoot, "report"), { recursive: true });
 writeFileSync(join(siteRoot, "report", "index.html"), reportPage);
 for (const c of allChecks) {
