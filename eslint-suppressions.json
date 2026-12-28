@@ -1094,7 +1094,7 @@
   },
   "src/audit-score.test.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 44
+      "count": 32
     },
     "local/no-harness-names": {
       "count": 1
@@ -1112,7 +1112,7 @@
       "count": 1
     },
     "no-restricted-syntax": {
-      "count": 22
+      "count": 16
     }
   },
   "src/audit-score.ts": {
@@ -1129,7 +1129,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 3
     }
   },
   "src/audit-serve.test.ts": {

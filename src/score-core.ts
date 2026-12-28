@@ -90,14 +90,11 @@ export const W_NO_DESCRIPTION = 10; // a skill with no usable description → ca
 export const W_DANGLING_REF = 8; // a referenced intra-plugin file that's missing → broken path
 export const W_OVERLAP = 8; // a description collision → the wrong skill fires
 export const W_NO_CONTRACT = 5; // generic small-footgun weight (disallowedTools typo, invalid model/color)
-export const W_TRIFECTA = 10; // per-unit cost of a lethal-trifecta unit (all three legs, explicit OR inherited) → a prompt-injection exfil path. HALF the old 20: a DING, not a fail — a trifecta is a real risk worth surfacing in the grade, but official plugins ship the pattern by design, so it dents the score (e.g. feature-dev's 3-of-3 hard units → −30 → C) without a catastrophic F.
+export const W_TRIFECTA = 10; // cost of a skill whose own file lets all three legs run unasked → a prompt-injection exfil path. HALF the old 20: a DING, not a fail — a trifecta is a real risk worth surfacing in the grade, but nothing proves the data leaves, so it dents the score without a catastrophic F.
 /**
  * CAP on the TOTAL lethal-trifecta penalty, charged against the SHARE of the
- * model-invocable surface that holds the trifecta (see {@link trifectaExposure}).
- * A pure per-unit count saturates the clamp on any sizeable harness — which is
- * how the old model reported a HARDENED harness as strictly worse than its
- * unhardened self. Same value as the `feature-dev` anchor (3-of-3 units → −30),
- * so a fully-exposed harness still lands on a C-band ding, never an automatic F.
+ * model-invocable surface that is exposed (see {@link trifectaExposure}), so a
+ * fully exposed harness lands on a C-band ding, never an automatic F.
  */
 export const W_TRIFECTA_MAX = 30;
 /**
@@ -111,49 +108,26 @@ export const W_TRIFECTA_MAX = 30;
  * class, never global: two independent breakages still add up.
  */
 export const W_CLASS_MAX = 30;
-/**
- * The plain words for what a lethal-trifecta unit can do, shared by both
- * trifecta rows so they name the same three capabilities the same way.
- */
+/** The plain words for what a lethal-trifecta unit can do. */
 const CAN_LEAK = "read private data, take in outside content and send data out";
 
 /**
- * The one canonical finding string for a HARD lethal-trifecta unit: one whose
- * OWN tool list grants all three — shared by the Safety category card
- * (audit-score) AND the verdict sentence / overall deduction (reportDeductions
- * here), so the copy can't drift between surfaces (one-detector-no-drift).
- *
- * It names its CAUSE, the unit's own tool list, because the session row below
- * counts OTHER units of the same detector: a report printing "6 … with every
- * session tool" beside "2 of 15 … can do all three" read as two counts of one
- * thing that disagree, when the two are disjoint (6 + 2 = 8 of 15). The jargon
- * name is kept only as a parenthetical, after the plain words. The `(s)`
- * placeholder is resolved by the caller's pluralizer against the count.
+ * The charged trifecta row, one string for the Safety ring, the verdict and the
+ * leaderboard. The `(s)` is resolved by the caller's pluralizer.
  */
-export const TRIFECTA_LABEL = `skill(s) or subagent(s) whose own tool list lets them ${CAN_LEAK}, so a prompt injection could leak your secrets`;
+export const TRIFECTA_LABEL = `skill(s) that can ${CAN_LEAK} without asking you, so a prompt injection could leak your secrets`;
+
 /**
- * The label for the units that hold the trifecta only through what the session
- * hands them — no tool list (`cause: "session"`, #392) or a list that closes no
- * leg (`cause: "fence"`) — one cause, so one deduction however many units hold
- * it. Worded to be true of both causes: a fenced unit does not get EVERY session
- * tool, only enough of them. Shared by the overall deduction and the Safety ring.
+ * The units the check finds and the grade leaves alone: they hold the three
+ * legs only where the session lets them (#392). Shown on the Safety ring.
  */
-export const SESSION_TRIFECTA_LABEL = `skill(s) or subagent(s) whose tools from the session still let them ${CAN_LEAK}`;
+export const UNSCORED_TRIFECTA_LABEL = `skill(s) or subagent(s) could ${CAN_LEAK} if your session allows it (not scored)`;
 
-/** What the trifecta does, in one sentence, with its jargon name last. */
-const LEAK_CONSEQUENCE =
-  'so a prompt injection could leak your secrets (the "lethal trifecta")';
-
-/** The trifecta rows' text: the full label, and a short one for a headline with the line under it. */
+/** The charged row's text: the full label, and a short one for a headline with the line under it. */
 const TRIFECTA_TEXT = {
   label: TRIFECTA_LABEL,
-  short: "skill(s) or subagent(s) whose own tools can leak data",
-  explain: `Their own tool lists let them ${CAN_LEAK}, ${LEAK_CONSEQUENCE}.`,
-} as const;
-const SESSION_TRIFECTA_TEXT = {
-  label: SESSION_TRIFECTA_LABEL,
-  short: "skill(s) or subagent(s) that keep enough session tools to leak data",
-  explain: `The tools the session hands them, minus any they deny, let them ${CAN_LEAK}, ${LEAK_CONSEQUENCE}.`,
+  short: "skill(s) that can leak data without asking you",
+  explain: `Their \`allowed-tools:\` approves in advance the tools that ${CAN_LEAK}, so a prompt injection could leak your secrets (the "lethal trifecta").`,
 } as const;
 
 /**
@@ -179,11 +153,11 @@ export function importDeduction(r: ScanReport): Deduction {
   };
 }
 
-// Two things are advisory, NOT graded penalties (shown, never scored — see scoreReport):
+// Three things are advisory, NOT graded penalties (shown, never scored — see scoreReport):
 //   - untested surfaces — a hardening gap, not breakage.
 //   - an agent that inherits all tools (no `tools:` line) — see ringDeductions for why.
-// NB: an inherits-all TRIFECTA finding (severity "advisory") IS graded — see
-// trifectaExposure. Only the tool-CONTRACT nudge above stays ungraded.
+//   - a lethal-trifecta unit that adds nothing to what the session allows — see
+//     trifectaExposure.
 
 /** Map a 0–100 structural-health score to its letter grade (A ≥90 … F <60). */
 /** A letter grade. */
@@ -305,7 +279,6 @@ export const PRINTED_RINGS: readonly PrintedRing[] = [
 /** Every graded deduction, by name: the key of {@link HEADLINE_RANK}. */
 export type DeductionId =
   | "trifecta-unit"
-  | "trifecta-session"
   | "missing-hook"
   | "hook-event"
   | "import"
@@ -337,8 +310,6 @@ export interface Deduction {
    * (see {@link trifectaExposure}). `n` still drives the human-readable label.
    */
   readonly points?: number;
-  /** The surface `n` is out of (`2 of 15 units`), printed by {@link deductionLine}. */
-  readonly outOf?: number;
   /** A shorter `label` for a one-line headline; `explain` then says the rest. */
   readonly short?: string;
   /** The sentence a headline built from `short` leaves out. */
@@ -563,7 +534,7 @@ export function ringDeductions(r: ScanReport): {
     Truthfulness: truthfulnessRows(r),
     Triggering: triggeringRows(r),
     Structure: [...contractRows(r), ...layoutRows(r)],
-    Safety: trifectaDeductions(r),
+    Safety: [trifectaDeduction(r)],
   };
 }
 
@@ -575,7 +546,6 @@ export function ringDeductions(r: ScanReport): {
  */
 const HEADLINE_RANK: Record<DeductionId, number> = {
   "trifecta-unit": 0,
-  "trifecta-session": 1,
   "missing-hook": 2,
   "hook-event": 3,
   import: 4,
@@ -741,27 +711,10 @@ export function byCost(a: Deduction, b: Deduction): number {
 
 /**
  * The ONE "N label" renderer, for every surface that prints a deduction: the
- * count, `of M` when the row has a surface it is out of, and the label with
- * its `(s)` resolved against the count.
+ * count, and the label with its `(s)` resolved against it.
  */
 export function deductionLine(d: Deduction): string {
-  return `${deductionCount(d)} ${countedLabel(d, d.label)}`;
-}
-
-/**
- * A deduction's label (or its `short`) with `(s)` resolved against what the
- * count reads as: `2 of 15 skills`, and `1 of 15 skills` too, since the noun
- * there is the surface's, not the one unit's.
- */
-export function countedLabel(d: Deduction, label: string): string {
-  return pluralizeLabel(d.outOf ?? d.n, label);
-}
-
-/** A deduction's count as its line leads with it: `6`, or `2 of 15`. */
-export function deductionCount(d: Deduction): string {
-  return d.outOf === undefined
-    ? String(d.n)
-    : `${String(d.n)} of ${String(d.outOf)}`;
+  return `${String(d.n)} ${pluralizeLabel(d.n, d.label)}`;
 }
 
 /** Resolve the terse "thing(s)" plural placeholder against a count:
@@ -774,78 +727,28 @@ export function pluralizeLabel(n: number, label: string): string {
 export interface TrifectaExposure {
   /** The harness it is worst under; the other numbers are that harness's. */
   readonly harness: string;
-  /** Units whose OWN file adds a leg (`cause: "unit"`), charged per unit. */
+  /** Units whose own file lets all three legs run unasked, charged per unit. */
   readonly exposed: number;
-  /** Units that hold only what the session hands them (`cause: "session"` or `"fence"`), charged once. */
-  readonly inherited: number;
+  /** Units the check finds and the grade leaves alone. */
+  readonly unscored: number;
   /** Model-invocable units that could hold them (subagents + non-user-invoked skills). */
   readonly assessable: number;
-  /** The units' row: `min(W_TRIFECTA × exposed, W_TRIFECTA_MAX × exposed/assessable)`, rounded, within `penalty`. */
-  readonly unitPenalty: number;
-  /** The session's row: `penalty − unitPenalty` (its share is `min(W_TRIFECTA, W_TRIFECTA_MAX × inherited/assessable)`). */
-  readonly sessionPenalty: number;
-  /** The graded total: both shares summed, capped at `W_TRIFECTA_MAX`, rounded once. See {@link trifectaPenalty}. */
+  /** {@link trifectaPenalty} of `exposed` out of `assessable`. */
   readonly penalty: number;
 }
 
 /**
- * The trifecta penalty, rounded once on the total.
- *
- * `exposed` units add a leg in their own file and are charged per unit;
- * `inherited` units hold only the session's legs and are charged once, at most
- * `W_TRIFECTA`. Each share is capped against `assessable`. The shares are summed
- * BEFORE rounding: rounding each one let a safer move cost a point (12 units:
- * 2 + 2 → 10, but 1 + 3 → 11).
+ * What `exposed` units cost: `W_TRIFECTA` each, and never more than their share
+ * of `W_TRIFECTA_MAX`. Without the share, 17 and 35 exposed units of 35 would
+ * both hit the clamp, and halving the exposure would show as no change.
  */
-export function trifectaPenalty(
-  exposed: number,
-  inherited: number,
-  assessable: number,
-): Pick<TrifectaExposure, "unitPenalty" | "sessionPenalty" | "penalty"> {
-  const findings = exposed + inherited;
-  if (findings === 0) return { unitPenalty: 0, sessionPenalty: 0, penalty: 0 };
-  const share = (n: number): number =>
-    (W_TRIFECTA_MAX * n) / Math.max(assessable, findings);
-  const unitShare = Math.min(W_TRIFECTA * exposed, share(exposed));
-  const sessionShare = Math.min(W_TRIFECTA, share(inherited));
-  // a report with a finding is never charged a free 0
-  const penalty = Math.max(
-    1,
-    Math.round(Math.min(W_TRIFECTA_MAX, unitShare + sessionShare)),
-  );
-  // the two rows split the total; with no inherited units it is all the units'
-  const unitPenalty =
-    inherited === 0 ? penalty : Math.min(penalty, Math.round(unitShare));
-  return { unitPenalty, sessionPenalty: penalty - unitPenalty, penalty };
+export function trifectaPenalty(exposed: number, assessable: number): number {
+  if (exposed === 0) return 0;
+  const share = (W_TRIFECTA_MAX * exposed) / Math.max(assessable, exposed);
+  // a report with a charged finding is never charged a free 0
+  return Math.max(1, Math.round(Math.min(W_TRIFECTA * exposed, share)));
 }
 
-/**
- * The lethal-trifecta exposure a report incurs — the ONE number the Safety ring
- * and the overall grade both read.
- *
- * TWO properties this model must have, both learned the hard way from dogfooding
- * (2026-08-03, a 35-skill repo):
- *
- * 1. **MONOTONE in risk.** A unit that INHERITS all tools holds the full trifecta
- *    *implicitly* and is strictly WORSE than one whose explicit `allowed-tools`
- *    happens to name all three legs — it holds every other capability too. The old
- *    model graded the explicit case at −10 and left the inherited case UNGRADED, so
- *    declaring a tool contract (a genuine risk reduction) could only ever LOWER the
- *    score: a repo measured 70 with 31 of 35 units inheriting everything, then 0
- *    after `allowed-tools` was added to all 35 and the units holding the full
- *    trifecta fell 35/35 → 17/35. The tool called the safer configuration strictly
- *    worse and said nothing about the unsafe one. So BOTH severities count here.
- *
- * 2. **Non-saturating.** With a flat per-unit weight, 35 exposed units and 17
- *    exposed units both blow past the clamp and score 0 — halving your exposure
- *    shows up as no change at all. So the total is ALSO capped against the SHARE
- *    of the model-invocable surface that is exposed: a 35-unit harness with 3
- *    exposed units is genuinely safer than a 3-unit harness where all 3 are.
- *
- * The `min` of the two keeps every existing calibration anchor for small harnesses
- * (1 exposed unit of 1 → −10; the `feature-dev` 3-of-3 shape → −30 → C) while
- * giving a large harness real resolution (34/35 → −29, 17/35 → −15).
- */
 /**
  * A skill the Safety ring assesses: model-invocable (attacker content can steer
  * it) and the repo's own, not one an installed package ships (#752).
@@ -874,7 +777,18 @@ export function installedSkillsLine(r: ScanReport): readonly string[] {
 }
 
 /**
- * The exposure under the harness it is worst under. A unit is exposed by the
+ * The lethal-trifecta exposure a report incurs: the ONE number the Safety ring
+ * and the overall grade both read.
+ *
+ * Only a unit whose own file lets all three legs run with nobody asked is
+ * charged (`TrifectaFinding.unasked`). The rest hold the legs only where the
+ * session lets them, which is the default of nearly every skill (406 of 409 on
+ * 77 repositories), so charging them graded the harness's defaults against the
+ * author. That also makes the charge monotone: a `tools:` list or a
+ * `disallowed-tools:` line can only take tools away, so writing one never costs
+ * a point.
+ *
+ * It is the exposure under the harness it is worst under. A unit is exposed by the
  * tools ONE harness hands it, so its share is of the units that harness loads:
  * counted over both, the clean skills of a second harness would dilute a real
  * exposure in the first. Equal charges go to the one with more units exposed,
@@ -888,7 +802,7 @@ export function trifectaExposure(r: ScanReport): TrifectaExposure {
 /** Whether `a` is the exposure to charge, of the two. */
 function isWorse(a: TrifectaExposure, b: TrifectaExposure): boolean {
   const byCharge = a.penalty - b.penalty;
-  const byUnits = a.exposed + a.inherited - (b.exposed + b.inherited);
+  const byUnits = a.exposed + a.unscored - (b.exposed + b.unscored);
   return (byCharge || byUnits || (a.harness < b.harness ? 1 : -1)) > 0;
 }
 
@@ -897,65 +811,35 @@ function exposureUnder(
   r: ScanReport,
   { name, safetyUnits }: HarnessReading,
 ): TrifectaExposure {
-  // 🔴 #392: a unit that only INHERITS the session's tools is one fact about the
-  // session, not one per unit — measured 2026-11-23, 406 of 409 skills on 77 real
-  // repos were in that state, so per-unit charging graded the session's defaults
-  // against every skill directory. Those units are charged ONCE: at most
-  // W_TRIFECTA (one cause costs what one exposed unit costs), and never more than
-  // their share would have cost before, so a small inheriting minority is not
-  // charged more than it was. A fence that closes nothing (`cause: "fence"`) holds
-  // no more than the session, so it joins that charge: charging it per unit would
-  // make a half-done fence score worse than none. Units whose own file adds a leg
-  // keep the per-unit model below. The total stays within W_TRIFECTA_MAX, a ding not a fail.
-  // TODO(#461): interim — replace with per-unit legs from the session baseline
   const found = r.trifectaFindings.filter((t) => t.harnesses.includes(name));
-  const inherited = found.filter(
-    (t) => t.finding.cause === "session" || t.finding.cause === "fence",
-  ).length;
-  const all = found.length;
-  const exposed = all - inherited;
+  const exposed = found.filter((t) => t.finding.unasked).length;
   // The assessable surface mirrors the Safety ring's own n/a rule: subagents plus
   // model-invocable skills (a user-invoked skill can't be hijacked by attacker
-  // content, so it is neither exposed nor assessable). Never below the exposed
+  // content, so it is neither exposed nor assessable). Never below the finding
   // count — a finding always comes FROM a unit, so a report that carries findings
   // without the units (a hand-built fixture) still charges for them.
-  const assessable = Math.max(safetyUnits, all);
+  const assessable = Math.max(safetyUnits, found.length);
   return {
     harness: name,
     exposed,
-    inherited,
+    unscored: found.length - exposed,
     assessable,
-    ...trifectaPenalty(exposed, inherited, assessable),
+    penalty: trifectaPenalty(exposed, assessable),
   };
 }
 
-/** The detector both trifecta rows count, one finding per unit. */
-const TRIFECTA_DETECTOR = "lethalTrifectaIssues";
-
-/** The two trifecta rows: units that add a leg (per unit) and the session (once). */
-function trifectaDeductions(r: ScanReport): readonly Deduction[] {
+/** The Safety row: the units whose own file lets the three legs run unasked. */
+function trifectaDeduction(r: ScanReport): Deduction {
   const trifecta = trifectaExposure(r);
-  return [
-    {
-      id: "trifecta-unit",
-      caps: false,
-      detector: TRIFECTA_DETECTOR,
-      n: trifecta.exposed,
-      outOf: trifecta.assessable,
-      weight: W_TRIFECTA,
-      points: trifecta.unitPenalty,
-      ...TRIFECTA_TEXT,
-    },
-    {
-      id: "trifecta-session",
-      caps: false,
-      detector: TRIFECTA_DETECTOR,
-      n: trifecta.inherited,
-      weight: W_TRIFECTA,
-      points: trifecta.sessionPenalty,
-      ...SESSION_TRIFECTA_TEXT,
-    },
-  ];
+  return {
+    id: "trifecta-unit",
+    caps: false,
+    detector: "lethalTrifectaIssues",
+    n: trifecta.exposed,
+    weight: W_TRIFECTA,
+    points: trifecta.penalty,
+    ...TRIFECTA_TEXT,
+  };
 }
 
 /**

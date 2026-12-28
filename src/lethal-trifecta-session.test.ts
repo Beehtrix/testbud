@@ -1,6 +1,6 @@
 /**
- * #392 — a unit that only INHERITS the session's tools is one fact about the
- * session, not a finding about the unit.
+ * #392: a unit costs points for what its own file adds, never for what the
+ * session hands every unit.
  *
  * One fixture holds every shape, per registered harness: units that only inherit
  * (an unfenced skill; one whose `allowed-tools:` supplies no leg; a subagent with
@@ -11,10 +11,11 @@
  *   - the finding's `cause` is the same in the disk and the browser engine;
  *   - `lint` reports each `fence`/`unit` finding at its own file and nothing,
  *     not even a grouped line, for the inheriting units;
- *   - `audit` states the session cause once; Safety charges it once, a broken
- *     fence with it, so a half-done fence never scores worse than none;
+ *   - `audit` lists every unit and charges only a skill whose own file lets the
+ *     three legs run with nobody asked;
  *   - a harness with no skill fence and no subagents reports none of it;
- *   - moving a unit from "adds a leg" to "inherits" never raises the penalty.
+ *   - writing a `tools:` list or a `disallowed-tools:` line never costs a point,
+ *     and neither does dropping a pre-approval.
  */
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
@@ -34,9 +35,7 @@ import { projectHome } from "./core/layout-lists.js";
 import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { sessionShare } from "./core/trifecta-fix.js";
-import { auditScore } from "./audit-score.js";
 import {
-  W_TRIFECTA,
   W_TRIFECTA_MAX,
   trifectaExposure,
   trifectaPenalty,
@@ -58,6 +57,9 @@ const shown = <S extends ScanInput>(scan: S) =>
 
 const unitMd = (name: string, extra = ""): string =>
   `---\nname: ${name}\ndescription: A unit used by the session fixture here\n${extra}---\nbody\n`;
+
+/** The skills below whose own file lets the three legs run unasked: the charged ones. */
+const CHARGED = ["shell", "shellempty", "shellhalf"];
 
 /** Skill name → frontmatter lines, and the cause each must carry. */
 const SKILLS: Record<string, readonly [string, string]> = {
@@ -190,49 +192,48 @@ for (const a of ADAPTERS.filter(fenced)) {
     cleanupTmpDir(dir);
   });
 
-  test(`Safety charges the inheriting units once, however many (#392, ${a.name})`, () => {
-    const safety = (count: number): number | null | undefined => {
-      const sk = projectHome(a.layout, "skill") ?? "skills";
-      const dir = put(
-        Object.fromEntries(
-          Array.from({ length: count }, (_, i) => [
-            `${sk}/s${String(i)}/SKILL.md`,
-            unitMd(`s${String(i)}`),
-          ]),
-        ),
-      );
-      const s = auditScore(scan(dir)).categories.find(
-        (c) => c.key === "Safety",
-      )?.score;
-      cleanupTmpDir(dir);
-      return s;
-    };
-    assert.equal(safety(1), 100 - W_TRIFECTA);
-    assert.equal(safety(60), 100 - W_TRIFECTA);
-  });
-
-  test(`a unit that adds a leg is charged per unit, a broken fence with the session (#392, ${a.name})`, () => {
+  test(`only a skill that lets the legs run unasked costs points (#392, ${a.name})`, () => {
     const dir = put(fixtureFiles(a));
-    const e = trifectaExposure(scan(dir));
-    const c = Object.values(expectedCauses(a));
-    assert.equal(e.exposed, c.filter((x) => x === "unit").length);
-    assert.equal(e.inherited, c.filter((x) => x !== "unit").length);
-    assert.ok(e.penalty <= W_TRIFECTA_MAX);
+    const r = scan(dir);
+    const e = trifectaExposure(r);
+    const unasked = r.trifectaFindings.filter((t) => t.finding.unasked);
+    assert.deepEqual(new Set(unasked.map((t) => t.name)), new Set(CHARGED));
+    assert.equal(e.exposed, CHARGED.length);
+    // Guards: a finding that is neither charged nor counted as shown.
+    assert.equal(e.exposed + e.unscored, r.trifectaFindings.length);
     cleanupTmpDir(dir);
   });
 
-  test(`fencing never lowers Safety: none → a fence that closes nothing → one that closes a leg (${a.name})`, () => {
+  test(`the harness's defaults cost nothing, however many units (${a.name})`, () => {
+    const plain = { plain: SKILLS.plain ?? ["", "session"] } as const;
+    const dir = put(fixtureFiles(a, plain));
+    const r = scan(dir);
+    // Guards: a clean repository graded down for what every session allows.
+    assert.ok(r.trifectaFindings.length > 0, "precondition: units are found");
+    assert.equal(trifectaExposure(r).penalty, 0);
+    cleanupTmpDir(dir);
+  });
+
+  test(`taking tools away never costs a point (${a.name})`, () => {
     const penalty = (fm: string): number => {
-      const dir = put(fixtureFiles(a, { ...SKILLS, plain: [fm, ""] }));
+      const dir = put(fixtureFiles(a, { one: [fm, ""] }));
       const p = trifectaExposure(scan(dir)).penalty;
       cleanupTmpDir(dir);
       return p;
     };
-    const none = penalty("");
-    const broken = penalty("disallowed-tools: WebFetch\n");
-    const closed = penalty("disallowed-tools: WebFetch, WebSearch, Bash\n");
-    assert.ok(broken <= none, `${String(broken)} > ${String(none)}`);
-    assert.ok(closed <= broken);
+    const denials = ["[]", "Read", "WebFetch", "Bash", "WebFetch, WebSearch"];
+    for (const approved of ["", "Bash", "WebFetch", "Read, WebFetch, Bash"]) {
+      const allow = approved === "" ? "" : `allowed-tools: ${approved}\n`;
+      const before = penalty(allow);
+      // Guards: dropping a pre-approval scored worse than keeping it.
+      assert.ok(penalty("") <= before, approved);
+      for (const denied of denials)
+        // Guards: a half-done fence scored worse than no fence.
+        assert.ok(
+          penalty(`${allow}disallowed-tools: ${denied}\n`) <= before,
+          `${approved} − ${denied}`,
+        );
+    }
   });
 }
 
@@ -328,38 +329,16 @@ for (const a of ADAPTERS.filter(fenced))
     lintAnnotates(a);
   });
 
-/** Every (exposed ≥ 1, inherited, assessable ≤ 60) split a report can have. */
-const SPLITS = range(1, 61).flatMap((assessable) =>
-  range(1, assessable + 1).flatMap((exposed) =>
-    range(0, assessable - exposed + 1).map(
-      (inherited) => [exposed, inherited, assessable] as const,
-    ),
-  ),
-);
-
-/** Move one unit from "adds a leg" to "inherits": never dearer, rows add up. */
-function checkMove(
-  exposed: number,
-  inherited: number,
-  assessable: number,
-): void {
-  const before = trifectaPenalty(exposed, inherited, assessable);
-  const after = trifectaPenalty(exposed - 1, inherited + 1, assessable);
-  const at = `${String(exposed)}+${String(inherited)}/${String(assessable)}`;
-  assert.ok(after.penalty <= before.penalty, at);
-  assert.ok(before.penalty >= 1 && before.penalty <= W_TRIFECTA_MAX, at);
-  assert.equal(before.unitPenalty + before.sessionPenalty, before.penalty, at);
-  // each row charges only its own kind of unit
-  if (inherited === 0) assert.equal(before.sessionPenalty, 0, at);
-  if (exposed === 1) assert.equal(after.unitPenalty, 0, at);
-}
-
-test("moving a unit from adds-a-leg to inherits never raises the trifecta penalty (#392)", () => {
-  // The mixed case a reviewer found: 12 assessable units, dropping one
-  // pre-approval took 2 + 2 to 1 + 3, and two separately rounded shares went 10 → 11.
-  assert.ok(
-    trifectaPenalty(1, 3, 12).penalty <= trifectaPenalty(2, 2, 12).penalty,
-  );
-  for (const [exposed, inherited, assessable] of SPLITS)
-    checkMove(exposed, inherited, assessable);
+test("one more exposed unit never lowers the trifecta penalty, which stays in 1..max", () => {
+  for (const assessable of range(1, 61)) {
+    const penalties = range(0, assessable + 1).map((n) =>
+      trifectaPenalty(n, assessable),
+    );
+    assert.equal(penalties[0], 0);
+    for (const [i, p] of penalties.slice(1).entries()) {
+      const at = `${String(i + 1)}/${String(assessable)}`;
+      assert.ok(p >= (penalties[i] ?? 0), at);
+      assert.ok(p >= 1 && p <= W_TRIFECTA_MAX, at);
+    }
+  }
 });

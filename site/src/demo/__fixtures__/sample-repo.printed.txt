@@ -1,15 +1,17 @@
 Harness: claude-code (from --harness=)
 
-widgets                                                [33mC  74/100[39m
+widgets                                                [33mB  84/100[39m
   [90m2 skills · 1 agent · 1 hook[39m
 [90m────────────────────────────────────────────────────────────────[39m
 
   Integrity    [33m84[39m  [33m⚠[39m 1 pair of skills look alike
-  Safety       [32m90[39m  [33m⚠[39m 2 of 3 skills and agents can leak data
+  Safety      [32m100[39m  [32m✓[39m nothing here can leak data without asking
   Tests & evals –  [90m○ 0/3 tested · evals not run[39m
 
   ℹ 1 hand-written hook line not checked
   [90m  run them in a test: testbud test (runHook)[39m
+  ℹ 2 skills could leak data if the session allows
+  [90m  not graded · names: run with --verbose[39m
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
     verify them: /adopt-spec
   [90mℹ 1 info finding, not graded · run with --verbose[39m
@@ -20,12 +22,7 @@ Fix first
      [32m→[39m use "Grep"
 [90m                                          subagent-tool-contract[39m
 
-  2. 2 skills inherit every tool because they have no
-     `disallowed-tools:` line
-     [32m→[39m add `disallowed-tools: WebFetch, WebSearch, Bash`
-[90m     deploy, release                             lethal-trifecta[39m
-
-  3. skills "deploy" (skills/deploy/SKILL.md) and "release"
+  2. skills "deploy" (skills/deploy/SKILL.md) and "release"
      (skills/release/SKILL.md) have near-identical descriptions
      (100% alike) — the model can't reliably tell them apart, so
      the wrong one may fire. Differentiate their descriptions.

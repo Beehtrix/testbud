@@ -20,8 +20,8 @@
     "dir": "acme/widgets"
   },
   "score": {
-    "overall": 74,
-    "grade": "C",
+    "overall": 84,
+    "grade": "B",
     "categories": [
       {
         "key": "Truthfulness",
@@ -50,14 +50,17 @@
       },
       {
         "key": "Safety",
-        "score": 90,
+        "score": 100,
         "weight": 1,
         "findings": [
-          "deploy, release: no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+          "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
         ],
-        "groups": [
+        "advisoryFindings": [
+          "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
+        ],
+        "advisoryGroups": [
           {
-            "problem": "no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)",
+            "problem": "no `disallowed-tools:` line, so every session tool is inherited",
             "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
             "harnesses": ["claude-code"],
             "names": ["deploy", "release"]
@@ -87,11 +90,11 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "One fix away from a B.",
-    "headline": "One fix away from a B.",
+    "sentence": "One fix away from an A.",
+    "headline": "One fix away from an A.",
     "detail": null,
     "lead": null,
-    "grade": "C",
+    "grade": "B",
     "pointsToNextGrade": 6,
     "fixesToNextGrade": 1,
     "perRecommendation": [
@@ -101,7 +104,7 @@
       },
       {
         "index": 1,
-        "pointsIfFixed": 8
+        "pointsIfFixed": 5
       }
     ]
   },

@@ -21,8 +21,8 @@
     "dir": "claude-code-hooks-mastery"
   },
   "score": {
-    "overall": 81,
-    "grade": "B",
+    "overall": 100,
+    "grade": "A",
     "categories": [
       {
         "key": "Truthfulness",
@@ -53,15 +53,39 @@
       },
       {
         "key": "Safety",
-        "score": 81,
+        "score": 100,
         "weight": 1,
         "findings": [
-          "10 of 19 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets",
-          "team:builder, team:validator: no `tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → list only the tools it needs in `tools:`, so it cannot do all three"
+          "12 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
         ],
-        "groups": [
+        "advisoryFindings": [
+          "12 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
+        ],
+        "advisoryGroups": [
           {
-            "problem": "no `tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)",
+            "problem": "reads (Bash), takes untrusted (WebSearch), sends out (Bash)",
+            "edit": "remove Bash, it both reads and sends out",
+            "harnesses": ["claude-code"],
+            "names": [
+              "crypto:crypto-coin-analyzer-haiku",
+              "crypto:crypto-coin-analyzer-opus",
+              "crypto:crypto-coin-analyzer-sonnet",
+              "crypto:crypto-investment-plays-haiku",
+              "crypto:crypto-investment-plays-opus",
+              "crypto:crypto-investment-plays-sonnet",
+              "crypto:macro-crypto-correlation-scanner-haiku",
+              "crypto:macro-crypto-correlation-scanner-opus",
+              "crypto:macro-crypto-correlation-scanner-sonnet"
+            ]
+          },
+          {
+            "problem": "reads (Bash), takes untrusted (WebFetch), sends out (Bash +1)",
+            "edit": "remove Bash, it both reads and sends out",
+            "harnesses": ["claude-code"],
+            "names": ["llm-ai-agents-and-eng-research"]
+          },
+          {
+            "problem": "no `tools:` line, so every session tool is inherited",
             "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
             "harnesses": ["claude-code"],
             "names": ["team:builder", "team:validator"]
@@ -93,12 +117,12 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "B: 10 of 19 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets; nothing on testbud's fix list applies, and an A is 9 points away.",
-    "headline": "10 of 19 skills or subagents whose own tools can leak data",
-    "detail": "Their own tool lists let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing on testbud's fix list applies, and an A is 9 points away.",
-    "lead": "10 of 19 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets",
-    "grade": "B",
-    "pointsToNextGrade": 9,
+    "sentence": "A: nothing blocks the grade.",
+    "headline": "Nothing blocks the grade.",
+    "detail": null,
+    "lead": null,
+    "grade": "A",
+    "pointsToNextGrade": null,
     "fixesToNextGrade": null,
     "perRecommendation": []
   },

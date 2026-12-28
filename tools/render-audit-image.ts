@@ -8,7 +8,8 @@
  * This is the ONE sample run: the site hero cuts its lines from the same
  * `.txt`, and docs/audit.md shows the same fixture's first screen. The fixture,
  * `test/fixtures/acme-app`, is a CLAUDE.md importing a file that is not there,
- * a subagent asking for the tool "Bassh" and a skill described as "Helps.".
+ * a subagent asking for the tool "Bassh" and a skill described as "Helps." that
+ * approves the whole shell in advance.
  *
  *   npm run build && node tools/render-audit-image.ts
  *

@@ -3,7 +3,7 @@ acme-app                                               D  64/100
 ────────────────────────────────────────────────────────────────
 
   Integrity    74  ⚠ 1 skill lacks a usable description
-  Safety       90  ⚠ 1 of 2 skills and agents can leak data
+  Safety       90  ⚠ 1 skill can leak data without asking
   Tests & evals –  ○ 0/2 tested · evals not run
 
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
@@ -16,9 +16,8 @@ Fix first
      → use "Bash"
                                           subagent-tool-contract
 
-  2. 1 skill inherits every tool because it has no
-     `disallowed-tools:` line
-     → add `disallowed-tools: WebFetch, WebSearch, Bash`
+  2. 1 skill pre-approves `Bash`, so it runs without asking you
+     → drop the pre-approval from `allowed-tools:`
      release                                     lethal-trifecta
 
   3. CLAUDE.md imports a file that is not there:

@@ -132,7 +132,7 @@ const SAY: { readonly [K in TrifectaFix["kind"]]: Say<K> } = {
         : "fix the YAML",
   }),
   "drop-pre-approval": (fix, v) => ({
-    problem: `${v.who} ${verb(v, "pre-approves", "pre-approve")} ${ticked(fix.tools)}, which completes a leak path`,
+    problem: `${v.who} ${verb(v, "pre-approves", "pre-approve")} ${ticked(fix.tools)}, so it runs without asking you`,
     edit: "drop the pre-approval from `allowed-tools:`",
   }),
   "add-fence": (fix, v) => ({

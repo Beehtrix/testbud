@@ -14,7 +14,7 @@
 import { uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { sortBy, unique, uniqueBy } from "remeda";
 import type { AuditReport } from "./audit-report.js";
-import { unknownFoldersFinding } from "./audit-score.js";
+import { unknownFoldersFinding, unscoredTrifectaLine } from "./audit-score.js";
 import { groupFindings, type NamedFinding } from "./core/finding-groups.js";
 import {
   deadToolBrief,
@@ -71,21 +71,16 @@ export type FixSlot =
 
 type TrifectaFinding = ScanReport["trifectaFindings"][number];
 
-/** A trifecta finding's row: the session's (inherited or fenced) or the units'. */
-export const sessionCause = (t: TrifectaFinding): boolean =>
-  t.finding.cause === "session" || t.finding.cause === "fence";
-
 /** The key two findings share when they say the same problem and edit. */
 const sayKey = (t: TrifectaFinding): string =>
   JSON.stringify([t.finding.problem, t.finding.edit]);
 
-/** The trifecta findings of one row, grouped by problem and edit. */
+/** The charged trifecta findings, grouped by problem and edit. */
 function trifectaBodies(
   r: GradedView<ScanReport>,
-  session: boolean,
   rule: RuleOwner,
 ): readonly SlotBody[] {
-  const row = r.trifectaFindings.filter((t) => sessionCause(t) === session);
+  const row = r.trifectaFindings.filter((t) => t.finding.unasked);
   return uniqueBy(row, sayKey).map((first) => {
     const members = uniqueBy(
       row.filter((t) => sayKey(t) === sayKey(first)),
@@ -145,8 +140,7 @@ function groupBodies(
     d.detector === undefined ? { kind: "none" } : ruleOf(rules, d.detector);
   switch (d.id) {
     case "trifecta-unit":
-    case "trifecta-session":
-      return trifectaBodies(r, d.id === "trifecta-session", rule);
+      return trifectaBodies(r, rule);
     case "dead-matcher":
       return matcherBodies(r, rule);
     case "import":
@@ -246,13 +240,19 @@ function scanNotes(r: GradedView<ScanReport>): readonly SlotBody[] {
 /**
  * Notes that move no grade: the scan's, then each graded ring's advisories,
  * but for the ones the lines under the rings already say and the one that asks
- * for nothing (skills graded in their own package).
+ * for nothing (skills graded in their own package). An uncharged trifecta unit
+ * is said above: a repository with nothing but the harness's defaults has
+ * nothing to fix first.
  */
 function noteBodies(
   r: GradedView<ScanReport>,
   score: AuditReport["score"],
 ): readonly SlotBody[] {
-  const saidAbove = [uncheckedHooksFinding(r), unknownFoldersFinding(r)];
+  const saidAbove = [
+    uncheckedHooksFinding(r),
+    unknownFoldersFinding(r),
+    unscoredTrifectaLine(r),
+  ];
   // Where a skill is graded, not something to fix: `--verbose` says it.
   const notAFix = installedSkillsLine(r);
   const advisories = score.categories

@@ -136,7 +136,7 @@ describe.each(LAYOUTS)("$layout", ({ build }) => {
     build();
     // Guards: a shared file counted once per harness, or not found at all.
     expect(await audit()).toEqual({
-      score: { overall: 90 },
+      score: { overall: 100 },
       inventory: { skills: NAMES.length, untestedHarness: NAMES.length },
     });
   });

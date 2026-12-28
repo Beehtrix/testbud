@@ -21,8 +21,8 @@
     "dir": "claude-code-templates"
   },
   "score": {
-    "overall": 76,
-    "grade": "C",
+    "overall": 89,
+    "grade": "B",
     "categories": [
       {
         "key": "Truthfulness",
@@ -53,15 +53,17 @@
       },
       {
         "key": "Safety",
-        "score": 86,
+        "score": 100,
         "weight": 1,
         "findings": [
-          "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list only the tools it needs in `tools:`, so it cannot do all three",
-          "2 of 15 skills or subagents whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets"
+          "8 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
         ],
-        "groups": [
+        "advisoryFindings": [
+          "8 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
+        ],
+        "advisoryGroups": [
           {
-            "problem": "no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding)",
+            "problem": "no `tools:` line, so every session tool is inherited",
             "edit": "list only the tools it needs in `tools:`, so it cannot do all three",
             "harnesses": ["claude-code"],
             "names": [
@@ -72,6 +74,18 @@
               "linear-tracker",
               "mcp-expert"
             ]
+          },
+          {
+            "problem": "reads (Read +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
+            "edit": "remove Bash, it both reads and sends out",
+            "harnesses": ["claude-code"],
+            "names": ["blog-writer"]
+          },
+          {
+            "problem": "reads (Read), takes untrusted (WebSearch +1), sends out (WebFetch)",
+            "edit": "remove one of those tools, usually the untrusted input",
+            "harnesses": ["claude-code"],
+            "names": ["component-researcher"]
           }
         ]
       },
@@ -98,15 +112,19 @@
       }
     ],
     "empty": false,
-    "instructionsOnly": false
+    "instructionsOnly": false,
+    "cap": {
+      "summed": 90,
+      "at": 89
+    }
   },
   "verdict": {
-    "sentence": "C: 6 skills or subagents whose tools from the session still let them read private data, take in outside content and send data out; nothing on testbud's fix list applies, and a B is 4 points away.",
-    "headline": "6 skills or subagents that keep enough session tools to leak data",
-    "detail": "The tools the session hands them, minus any they deny, let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing on testbud's fix list applies, and a B is 4 points away.",
-    "lead": "agent-expert, catalog-generator, command-expert, deployer, linear-tracker +1 more: no `tools:` line, so every session tool is inherited (6 skills or subagents, counted as one finding) → list only the tools it needs in `tools:`, so it cannot do all three",
-    "grade": "C",
-    "pointsToNextGrade": 4,
+    "sentence": "B: 1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there); nothing on testbud's fix list applies, and an A is 1 point away.",
+    "headline": "1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
+    "detail": "Nothing on testbud's fix list applies, and an A is 1 point away.",
+    "lead": "1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
+    "grade": "B",
+    "pointsToNextGrade": 1,
     "fixesToNextGrade": null,
     "perRecommendation": []
   },
