@@ -500,7 +500,7 @@ jobs:
           bash /tmp/install-cursor.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/cursor-agent" --version
-      - run: npx vitest run --project unit src/loading-oracle.binary.test.ts src/skill-load.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts src/adapters/claude-code/surface-loading.binary.test.ts src/adapters/claude-code/mcp-loading.binary.test.ts src/adapters/claude-code/unit-approvals.binary.test.ts src/adapters/codex/mcp-loading.binary.test.ts
+      - run: npx vitest run --project unit src/loading-oracle.binary.test.ts src/skill-load.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts src/adapters/claude-code/hook-block.binary.test.ts src/adapters/claude-code/surface-loading.binary.test.ts src/adapters/claude-code/mcp-loading.binary.test.ts src/adapters/claude-code/unit-approvals.binary.test.ts src/adapters/codex/mcp-loading.binary.test.ts
 
   # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The
   # first red night opens it, the next ones comment on it, and the first green night after a red

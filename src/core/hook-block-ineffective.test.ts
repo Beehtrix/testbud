@@ -163,17 +163,26 @@ describe("FP-safety: feedback + blocking events are not flagged", () => {
 // ---------------------------------------------------------------------------
 
 describe("wrong-field (permission-gated events)", () => {
-  it('PreToolUse with top-level "decision":"block" (no permissionDecision) → wrong-field', () => {
-    const entries: HookScriptEntry[] = [
-      {
-        event: "PreToolUse",
-        command: `echo '{"decision":"block"}'`,
-        scriptPath: null,
-      },
-    ];
-    const findings = hookBlockIssues(entries, CC_OPTS);
-    assert.equal(findings.length, 1);
-    assert.equal(findings[0].kind, "wrong-field");
+  const onPreToolUse = (command: string) =>
+    hookBlockIssues([{ event: "PreToolUse", command }], CC_OPTS).map(
+      ({ kind }) => kind,
+    );
+
+  it('"decision":"deny" is flagged', () => {
+    assert.deepEqual(onPreToolUse(`echo '{"decision":"deny"}'`), [
+      "wrong-field",
+    ]);
+  });
+
+  // Guards (P0): a hook that does block, called broken (#1641). What blocks is
+  // held to the real program in hook-block.binary.test.ts.
+  it.each([
+    `echo '{"decision":"block"}'`,
+    `echo '{"decision":"block"}'; exit 2`,
+    `echo '{"decision":"deny"}'; exit 2`,
+    `test -n "$A" && echo '{"decision":"deny"}' || echo '{"decision":"block"}'`,
+  ])("a hook that blocks is not: %s", (command) => {
+    assert.deepEqual(onPreToolUse(command), []);
   });
 
   it("PreToolUse using the correct permissionDecision deny → NO finding", () => {
@@ -219,7 +228,7 @@ describe("robustness", () => {
 });
 
 // ---------------------------------------------------------------------------
-// `continue: false` — a suppressor, never a block attempt (#174)
+// `continue: false` — never a block attempt (#174)
 // ---------------------------------------------------------------------------
 
 describe("the halt-the-turn field", () => {
@@ -238,47 +247,12 @@ describe("the halt-the-turn field", () => {
     assert.deepEqual(findings, [], "a working halt must not be called broken");
   });
 
-  it("a halt SUPPRESSES wrong-field when paired with the legacy decision", () => {
-    // The legacy field is ignored on PreToolUse, but the halt beside it still
-    // stops the action — so there is nothing to warn about.
-    const script = "/hooks/belt-and-braces.sh";
-    const entries: HookScriptEntry[] = [
-      { event: "PreToolUse", command: `bash ${script}`, scriptPath: script },
-    ];
+  it('beside "deny" does not save it: the whole answer is dropped', () => {
+    const command = `printf '{"decision":"deny","continue":false}'`;
     const findings = hookBlockIssues(
-      entries,
-      withFiles({
-        [script]: `printf '{"decision":"block","continue":false}'\n`,
-      }),
+      [{ event: "PreToolUse", command }],
+      CC_OPTS,
     );
-    assert.deepEqual(findings, []);
-  });
-
-  it("the legacy decision ALONE is still flagged wrong-field", () => {
-    // The other half: the suppressor must not blanket-silence the rule.
-    const script = "/hooks/legacy-only.sh";
-    const entries: HookScriptEntry[] = [
-      { event: "PreToolUse", command: `bash ${script}`, scriptPath: script },
-    ];
-    const findings = hookBlockIssues(
-      entries,
-      withFiles({ [script]: `printf '{"decision":"block"}'\n` }),
-    );
-    assert.equal(findings.length, 1);
     assert.equal(findings[0]?.kind, "wrong-field");
-  });
-
-  it("`continue: true` suppresses nothing", () => {
-    const script = "/hooks/continue-true.sh";
-    const entries: HookScriptEntry[] = [
-      { event: "PreToolUse", command: `bash ${script}`, scriptPath: script },
-    ];
-    const findings = hookBlockIssues(
-      entries,
-      withFiles({
-        [script]: `printf '{"decision":"block","continue":true}'\n`,
-      }),
-    );
-    assert.equal(findings.length, 1, "only a `false` halt is a halt");
   });
 });

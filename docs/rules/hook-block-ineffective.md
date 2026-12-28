@@ -35,25 +35,28 @@ exit 2
 > feedback, so flagging it would cry wolf on every nudge hook. The don't-cry-wolf line: flag only events where
 > a block does **nothing at all**.
 
-### wrong-field — correct event, legacy JSON field
+### wrong-field: `"deny"` in the field that knows only `"block"`
 
-A hook on a permission-gated event (`PreToolUse`) that emits the **legacy**
-top-level `"decision":"block"` field instead of the required structured form.
-Claude Code ignores the legacy field on permission events; the hook appears to
-block but nothing is denied:
+A `PreToolUse` hook that answers `{"decision":"deny"}`. The top-level `decision`
+field knows `"block"`. Claude Code drops `"deny"` there and runs the call:
 
 ```sh
 #!/bin/sh
-# On PreToolUse the harness only reads permissionDecision — this
-# top-level "decision" field is silently discarded.
-echo '{"decision":"block"}'
+echo '{"decision":"deny"}'
 ```
 
-→ flagged as `wrong-field`. The correct output is:
+→ flagged as `wrong-field`. Either of these blocks:
 
 ```sh
-echo '{"hookSpecificOutput":{"permissionDecision":"deny"}}'
+echo '{"decision":"block","reason":"why"}'
+echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}'
 ```
+
+Keep `hookEventName`: without it Claude Code drops the answer and runs the call.
+This rule does not report a missing one.
+
+Each answer was run on Claude Code 2.1.187 and 2.1.358, and a test runs them
+again on every change.
 
 ## FP-safety
 
@@ -65,6 +68,8 @@ The detector is **conservative by design** — default severity is `warn`, never
   `--exit-code 2` as an argument are NOT matched.
 - **JSON patterns** (`"decision":"block"`, `"permissionDecision":"deny"`) are
   matched as literal substrings — no partial JSON walking.
+- A hook that also blocks in a way that works (`exit 2`, `"decision":"block"`,
+  `permissionDecision`) is never flagged as `wrong-field`.
 - Only events in the dialect's **no-effect set** (`SessionStart` / `SessionEnd` /
   `Notification` / `Interrupt` / `PostModelSwitch`) are flagged for `wrong-event`; everything else —
   including `PostToolUse` (feedback) and the genuinely-blocking events — is left

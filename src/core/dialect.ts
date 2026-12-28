@@ -142,10 +142,10 @@ export interface HarnessDialect {
    */
   readonly noEffectHookEvents?: readonly string[];
   /**
-   * The subset of blocking events whose deny REQUIRES the structured
-   * `permissionDecision` field (e.g. Claude Code's `PreToolUse`), where the
-   * legacy top-level `decision` field is silently ignored. The basis for the
-   * `hook-block-ineffective` "wrong-field" check. Optional (additive).   *
+   * The subset of blocking events with a structured `permissionDecision` field
+   * (e.g. Claude Code's `PreToolUse`), where a top-level `"decision":"deny"` is
+   * dropped. The basis for the `hook-block-ineffective` "wrong-field" check.
+   * Optional (additive).   *
    * @deprecated Superseded by {@link eventCapabilities} (`denyShape:
    * "permission-decision"`), from which this list is derived and against which it
    * is asserted. Kept for third-party adapters; goes in a future major.

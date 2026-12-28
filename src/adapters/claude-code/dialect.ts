@@ -138,9 +138,9 @@ export const claudeCodeDialect: HarnessDialect = {
   // above are kept for now and are ASSERTED against this table in
   // event-capability.test.ts, so there is one source rather than two truths.
   eventCapabilities: claudeCodeEventCapabilities,
-  // PreToolUse is the one event whose deny needs the structured
-  // `hookSpecificOutput.permissionDecision:"deny"`; the legacy top-level
-  // `decision` field is ignored there.
+  // PreToolUse is the one event with the structured
+  // `hookSpecificOutput.permissionDecision`. The top-level `decision` still
+  // blocks there with "block", not with "deny" (hook-block.binary.test.ts).
   permissionDecisionHookEvents: ["PreToolUse"],
   // 🔴 THIS LIST GAINED `AGENTS.md` ON 2026-09-21, REVERSING WHAT STOOD HERE.
   // The comment it replaces read "Claude Code natively reads CLAUDE.md only — it
