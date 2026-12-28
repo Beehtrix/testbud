@@ -371,6 +371,7 @@ export async function withEvalLock<R>(
       args.name,
       {
         existing,
+        spec: args.spec,
         specHash,
       },
     ),

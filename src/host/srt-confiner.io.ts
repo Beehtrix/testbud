@@ -11,7 +11,7 @@
  * The proxy is injected (`EgressProxyStarter`), so this file does not depend
  * on how it is built, and a test can hand in a fake.
  */
-import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { pick } from "remeda";
@@ -26,6 +26,7 @@ import {
   type Confiner,
   type ProxyNetwork,
 } from "../core/confine.js";
+import type { FolderWrites } from "../core/folder-writes.js";
 import type { HarnessSecretFiles } from "../core/harness-secrets.js";
 import { secretHomes } from "../core/srt-policy.js";
 import { builtBaseEnv } from "../core/run-env.js";
@@ -43,6 +44,7 @@ import {
   type SrtRun,
   type SrtRunResult,
 } from "./srt.io.js";
+import { snapshotTree, watchFolders } from "./tree-snapshot.io.js";
 
 /** A running egress proxy: its port, what it saw so far, and how to stop it. */
 export interface EgressProxyHandle {
@@ -70,39 +72,6 @@ export interface SrtConfinerDeps {
   readonly startProxy: EgressProxyStarter;
 }
 
-type Signature = readonly (readonly [string, string])[];
-
-/** One entry's signature: a link by itself (never followed), a dir by its contents. */
-function signatureOf(full: string, rel: string): Signature {
-  try {
-    const st = lstatSync(full);
-    return st.isDirectory()
-      ? walkTree(full, rel)
-      : [[rel, `${String(st.size)}:${String(st.mtimeMs)}`]];
-  } catch {
-    return []; // removed mid-walk
-  }
-}
-
-function walkTree(dir: string, rel: string): Signature {
-  try {
-    return readdirSync(dir).flatMap((name) =>
-      signatureOf(join(dir, name), rel ? `${rel}/${name}` : name),
-    );
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Map every file under `dir` to a content signature (size:mtime), recursively.
- * A link is one entry and is never followed, so a dangling link costs nothing
- * and a link out of the tree is not walked.
- */
-export function snapshotTree(dir: string): Readonly<Record<string, string>> {
-  return Object.fromEntries(walkTree(dir, ""));
-}
-
 /**
  * Names the sandbox sets, which an inherited environment must not replace:
  * the temp directory is the run's own. `HOME` and `PATH` are inherited on
@@ -126,6 +95,8 @@ interface RunScope {
   readonly ioDir: string;
   readonly placement: Placement;
   readonly before: Readonly<Record<string, string>>;
+  /** What the run changed in the folders `extraWritable` added, read after it. */
+  readonly elsewhere: () => readonly FolderWrites[];
   readonly proxy: EgressProxyHandle | undefined;
   readonly run: SrtRun;
 }
@@ -190,9 +161,16 @@ function scopeIn(
   const placement = place(writableOf(req), ioDir);
   const before =
     placement.watched === undefined ? {} : snapshotTree(placement.watched);
+  const elsewhere = watchFolders(req.extraWritable ?? [], {
+    skip: [
+      ioDir,
+      ...(placement.watched === undefined ? [] : [placement.watched]),
+    ],
+  });
   const proxy = startProxyFor(deps, req, ioDir);
   const ctx = { ioDir, placement, proxyPort: proxy?.port };
-  return { ioDir, placement, before, proxy, run: srtRunFor(deps, req, ctx) };
+  const run = srtRunFor(deps, req, ctx);
+  return { ioDir, placement, before, elsewhere, proxy, run };
 }
 
 /**
@@ -232,6 +210,7 @@ function finish(scope: RunScope, res: SrtRunResult): ConfineResult {
   const { watched } = scope.placement;
   const filesWritten =
     watched === undefined ? [] : diffTrees(scope.before, snapshotTree(watched));
+  const writesElsewhere = scope.elsewhere();
   const created = createdDangerous(scope.placement);
   if (!res.launched) return { launched: false, stderr: notLaunchedReason(res) };
   return {
@@ -241,6 +220,7 @@ function finish(scope: RunScope, res: SrtRunResult): ConfineResult {
     stdout: res.stdout,
     stderr: res.stderr,
     filesWritten,
+    writesElsewhere,
     createdDangerous: created,
     timedOut: res.timedOut,
     egress,

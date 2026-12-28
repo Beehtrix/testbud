@@ -68,7 +68,7 @@ export const claudeCodeDialect: HarnessDialect = {
   // plugin declaring it, so a contract that lists those must NOT be flagged as
   // referencing an undeclared server (the mcp-tool-resolves allowlist).
   knownMcpServers: ["ide"],
-  // The real Claude Code hook events — all 31 the vendor documents, derived from
+  // The real Claude Code hook events — every one the vendor documents, derived from
   // `claudeCodeHookEventNames`. This list held 9 until 2026-08-17; `Setup` was
   // reported as "never fires" and the other 21 absentees drew nothing at all,
   // because whether an unknown name was accused or ignored came down to its edit
@@ -83,7 +83,8 @@ export const claudeCodeDialect: HarnessDialect = {
     "SessionStart",
     "SessionEnd",
     "Notification",
-    "PreCompact",
+    "Interrupt",
+    "PostModelSwitch",
   ],
   // What Claude Code loads unasked, and what it does with too much of it.
   //
@@ -132,8 +133,8 @@ export const claudeCodeDialect: HarnessDialect = {
   // The session-start skill listing — part of the always-loaded context; see
   // ./skill-listing.ts for each rule and its source.
   skillListing: claudeCodeSkillListing,
-  // The capability table — what each event CARRIES and HONOURS. Nine of the 31
-  // events, each with its basis; see ./event-capability.ts. The three flat lists
+  // The capability table — what each event CARRIES and HONOURS. The events
+  // a basis exists for, each with its basis; see ./event-capability.ts. The three flat lists
   // above are kept for now and are ASSERTED against this table in
   // event-capability.test.ts, so there is one source rather than two truths.
   eventCapabilities: claudeCodeEventCapabilities,
@@ -257,10 +258,10 @@ export const claudeCodeDialect: HarnessDialect = {
   },
 
   // What each event's matcher selects (#1124). The tool events match the tool
-  // name; the five lifecycle events below match a source from a closed list.
+  // name; the six lifecycle events below match a source from a closed list.
   // Every other event is left out, and so not judged: its matcher selects an
   // agent type, a file, a model, a server or a notification type, or nothing.
-  // Docs, § Matcher patterns, read 2026-12-09. Live on 2.1.340, 2026-12-09:
+  // Docs, § Matcher patterns, read 2026-12-28. Live on 2.1.340, 2026-12-09:
   // `SessionStart` hooks with matchers `init` and `maintenance` fired neither
   // under `claude -p` nor under `claude --init-only`, while `Setup` with `init`
   // fired under `--init-only` (payload `trigger: "init"`) and `SessionStart`
@@ -272,6 +273,7 @@ export const claudeCodeDialect: HarnessDialect = {
       PostToolUse: { kind: "tool-name" },
       PostToolUseFailure: { kind: "tool-name" },
       PermissionDenied: { kind: "tool-name" },
+      PreSkillShellCommand: { kind: "tool-name" },
       SessionStart: {
         kind: "source",
         values: ["startup", "resume", "clear", "compact", "fork"],
@@ -283,6 +285,7 @@ export const claudeCodeDialect: HarnessDialect = {
       },
       PreCompact: { kind: "source", values: ["manual", "auto"] },
       PostCompact: { kind: "source", values: ["manual", "auto"] },
+      Interrupt: { kind: "source", values: ["user", "session", "system"] },
     },
     // Live on 2.1.358, 2026-12-27, with a `.*` control in every run: `Write,
     // Bash`, `Write | Bash` and ` Bash ` fired on a Bash call, `Write Bash`
@@ -303,7 +306,7 @@ export const claudeCodeDialect: HarnessDialect = {
       ruleField: "if",
     },
     capturedFrom:
-      "code.claude.com/docs/en/hooks § Matcher patterns, read 2026-12-09; SessionStart/Setup sources probed live on claude-code 2.1.340, 2026-12-09; toolNames probed live on claude-code 2.1.358, 2026-12-27",
+      "code.claude.com/docs/en/hooks § Matcher patterns, read 2026-12-28; SessionStart/Setup sources probed live on claude-code 2.1.340, 2026-12-09; toolNames probed live on claude-code 2.1.358, 2026-12-27",
   },
 
   // Which agents-directory files register (#1123). Docs, sub-agents § "Subagent

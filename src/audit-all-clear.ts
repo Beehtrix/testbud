@@ -3,11 +3,13 @@
  * line that reads "nothing broken" must not cover what no check read (#1244).
  * The lines under the rings live here too: they say what was not checked.
  */
+import { unique } from "remeda";
 import { unitNoun } from "./audit-fix-brief.js";
 import type { FixSlot } from "./audit-fix-first.js";
 import type { FixScan } from "./audit-fix-source.js";
 import type { Paint } from "./term-render.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
+import { pluralizeLabel } from "./score-core.js";
 import { checkedCoverage } from "./checked-files.js";
 import { coverageLines } from "./coverage-lines.js";
 import {
@@ -20,8 +22,8 @@ import {
  * What an empty Fix first may claim. `unscored`: no grade, so no all-clear;
  * `dropped`: an alert above names a file whose frontmatter the agent ignores,
  * so no tick may stand under it;
- * `partial`: graded, but the instruction file's references, some hook lines or
- * whole files were not checked;
+ * `partial`: graded, but the instruction file's references, some hook lines, an
+ * unknown hook event or whole files were not checked;
  * `full`: everything the audit reads was checked.
  */
 export type Coverage = "unscored" | "dropped" | "partial" | "full";
@@ -32,6 +34,7 @@ export function coverageOf(graded: boolean, scan: FixScan): Coverage {
   if (dropsFrontmatter(scan)) return "dropped";
   return unverifiedInstructions(scan).length > 0 ||
     uncheckedHooks(scan) !== null ||
+    unknownEvents(scan).length > 0 ||
     checkedCoverage(scan).skipped.length > 0
     ? "partial"
     : "full";
@@ -66,6 +69,29 @@ function uncheckedHookLines(scan: FixScan, paint: Paint): readonly string[] {
       ];
 }
 
+/** The hook events of the repository testbud does not know, each once. */
+const unknownEvents = (scan: FixScan): readonly string[] =>
+  unique(scan.vocabularyNotes.flatMap((n) => n.unknownEvent ?? []));
+
+/** The hook events testbud does not know: newer than it, or never fired. */
+function unknownEventLines(scan: FixScan, paint: Paint): readonly string[] {
+  const events = unknownEvents(scan);
+  return events.length === 0
+    ? []
+    : [
+        `ℹ ${String(events.length)} hook ${pluralizeLabel(events.length, "event(s)")} testbud does not know: ${events.join(", ")}`,
+        paint(
+          "muted",
+          "  newer than this testbud, or a wrong name that never fires",
+        ),
+      ];
+}
+
+const hookLines = (scan: FixScan, paint: Paint): readonly string[] => [
+  ...uncheckedHookLines(scan, paint),
+  ...unknownEventLines(scan, paint),
+];
+
 /** The units that hold the trifecta only where the session lets them: no fix, no charge. */
 function sessionTrifectaLines(scan: FixScan, paint: Paint): readonly string[] {
   const units = scan.trifectaFindings.filter((t) => !t.finding.unasked);
@@ -79,7 +105,8 @@ function sessionTrifectaLines(scan: FixScan, paint: Paint): readonly string[] {
 }
 
 /**
- * The lines under the rings: the hook lines no ring speaks for, the units that
+ * The lines under the rings: the hook lines no ring speaks for, the hook events
+ * testbud does not know, the units that
  * are exposed only where the session lets them, then the severe alerts one line each and the rest counted on one line naming `--verbose`.
  */
 export function underRingLines(
@@ -99,7 +126,7 @@ export function underRingLines(
           ),
         ];
   const lines = [
-    ...uncheckedHookLines(scan, paint),
+    ...hookLines(scan, paint),
     ...sessionTrifectaLines(scan, paint),
     ...own.map((a) => a.line),
     ...skippedLines(scan),

@@ -245,6 +245,8 @@ export default defineEval({
 
 > `score` reads one finished run and returns a record of numbers or booleans; `abTest` compares the arms field by field, and `better` says which direction is an improvement. To score one configuration with no A/B, write the eval by hand with your own `score` and `report` ([What an eval can measure](eval-measurements.md#build-your-own)).
 
+**Score the files, not the edit tools.** An agent often writes with the shell (`cat > a.js`, `sed -i`), so counting `Write` and `Edit` calls misses real changes: 12 of 27 runs in one of our own evals. Read the result with `run.file("a.js")`, or ask git with `run.sh("git diff --stat")`.
+
 An arm is a set of request fields: any field of the request `task` returns but `prompt`. Each arm runs in a copy of its project, so arms never see each other. The [`env`](#where-a-trial-runs-env) you pick decides whether it also sees your machine.
 
 - **`project`**: `{ files: { … } }` (files you write) or `{ dir: "." }` (your working tree). Drop a `SKILL.md` or config into the files: the clean A/B-able shape for an injectable skill.

@@ -17,12 +17,7 @@ import {
 // injection). noEffectEvents = where a block is silently ignored ENTIRELY (no
 // veto, no model feedback); PostToolUse is deliberately NOT here (it feeds back).
 const CC_OPTS: HookBlockOptions = {
-  noEffectEvents: new Set([
-    "SessionStart",
-    "SessionEnd",
-    "Notification",
-    "PreCompact",
-  ]),
+  noEffectEvents: new Set(["SessionStart", "SessionEnd", "Notification"]),
   permissionDecisionEvents: new Set(["PreToolUse"]),
   // readFileSync is now REQUIRED; these inline-command cases never resolve a
   // script file, so an empty read is never consulted (a file-backed case uses

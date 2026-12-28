@@ -1793,9 +1793,9 @@ function renderSettingsBlock(
  *   error: the worked case is a gate on `PostToolUse`, whose exit 2 feeds the
  *   model instead of vetoing, and that is a channel this very repo ships a hook
  *   on. Failing it would be the cry-wolf `lint-rule-calibration` names.
- * - `unknown` — the event is not in the capability table. SILENT. We record 9
- *   of Claude Code's 31 events; rejecting an author for using one of the other
- *   22 would be punishing them for our gap.
+ * - `unknown` — the event is not in the capability table. SILENT. We record
+ *   some of Claude Code's events, not all; rejecting an author for using one
+ *   of the others would be punishing them for our gap.
  */
 export type RoleEventFit =
   | { readonly kind: "ok" }

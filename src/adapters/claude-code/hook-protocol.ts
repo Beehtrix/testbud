@@ -58,6 +58,9 @@ export const claudeCodeHookProtocol: HookProtocol = {
   // plausibly differ (headless has nobody to ask) — but `ask` is a GATE
   // channel, not this inject one, so it does not bear on this list.
   // `SubagentStop`/`PreCompact` stay out: not measured, so not claimed.
+  // So does `PostModelSwitch`: the vendor documents `additionalContext` there
+  // (since 2.1.251), but the Claude Code this repo tests against is older and
+  // never fires it, so nothing here has seen it deliver.
   injectableEvents: [
     "SessionStart",
     "UserPromptSubmit",

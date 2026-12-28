@@ -12,8 +12,8 @@ Two distinct failure shapes are detected:
 
 ### wrong-event — blocking mechanism on a NO-EFFECT event
 
-A hook registered on `SessionStart`, `SessionEnd`, `Notification`, or
-`PreCompact` that contains a blocking mechanism (`exit 2`, `"decision":"block"`,
+A hook registered on `SessionStart`, `SessionEnd`, `Notification`,
+`Interrupt` or `PostModelSwitch` that contains a blocking mechanism (`exit 2`, `"decision":"block"`,
 `"permissionDecision":"deny"`). On these events a block decision is **silently
 ignored entirely** — it can neither veto nor feed the model back (`exit 2` there
 writes stderr only to the user). The author believes a gate is in place; nothing
@@ -26,7 +26,7 @@ exit 2
 ```
 
 → flagged as `wrong-event`. Move the gate to a **blocking event** (`PreToolUse`,
-`UserPromptSubmit`, `Stop`, or `SubagentStop`) so the deny fires before the action.
+`UserPromptSubmit`, `Stop`, `SubagentStop` or `PreCompact`) so the deny fires before the action.
 
 > **`PostToolUse` is deliberately NOT flagged.** There, `exit 2` feeds stderr
 > back to the model — a legitimate **feedback** channel (a nudge/lint hook), not
@@ -66,7 +66,7 @@ The detector is **conservative by design** — default severity is `warn`, never
 - **JSON patterns** (`"decision":"block"`, `"permissionDecision":"deny"`) are
   matched as literal substrings — no partial JSON walking.
 - Only events in the dialect's **no-effect set** (`SessionStart` / `SessionEnd` /
-  `Notification` / `PreCompact`) are flagged for `wrong-event`; everything else —
+  `Notification` / `Interrupt` / `PostModelSwitch`) are flagged for `wrong-event`; everything else —
   including `PostToolUse` (feedback) and the genuinely-blocking events — is left
   alone.
 - The **no-effect event set is injected** from the dialect (`noEffectHookEvents`,

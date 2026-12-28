@@ -1572,6 +1572,9 @@ export function collectVocabularyNotes(
     ...advisoryIssues(hookEventIssues).map((i) => ({
       where: `hook event "${i.event}"`,
       message: i.message,
+      ...(i.verdict === "unrecognised" && i.suggestion === null
+        ? { unknownEvent: i.event }
+        : {}),
     })),
     ...agents.flatMap((a) => groupAgentToolNotes(a)),
   ];

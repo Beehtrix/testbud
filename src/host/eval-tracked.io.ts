@@ -9,6 +9,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { sha256short } from "../core/hash.js";
+import type { FileHash } from "../core/eval-file-hash.js";
 import { RECORDER_SLOT } from "../core/eval-recorder-slot.js";
 import {
   importsOf,
@@ -17,7 +18,7 @@ import {
   type ResolvedNow,
   type Resolver,
 } from "../core/eval-imports.js";
-import { withoutHooks } from "../core/eval-hook-cut.js";
+import { hooklessText, withoutHooks } from "../core/eval-hook-cut.js";
 import {
   byText,
   closureOf,
@@ -78,11 +79,14 @@ export function lockTrackingFor(
 ): LockTracking {
   const entry = realpathSync(resolve(evalFile));
   const root = projectRoot(dirname(entry));
-  const hashFile = (path: string): string =>
-    path === entry
-      ? sha256short(withoutHooks(entry, readFileSync(path, "utf8")))
-      : sha256short(readFileSync(path));
-  const at = { entry, root, hashFile, own: (r: RecordedRun) => r, notes: [] };
+  const ownHash = (): Required<FileHash> => {
+    const text = readFileSync(entry, "utf8");
+    return {
+      hash: sha256short(withoutHooks(entry, text)),
+      hookless: sha256short(hooklessText(entry, text)),
+    };
+  };
+  const at = { entry, root, ownHash, own: (r: RecordedRun) => r, notes: [] };
   return trackingAt(at, () => resolverFor(root));
 }
 
@@ -129,7 +133,8 @@ function readinessOf(run: RecordedRun | undefined): TrackingReadiness {
 export interface Place {
   readonly entry: string;
   readonly root: string;
-  readonly hashFile: (path: string) => string;
+  /** What stands for `entry` in this eval's lock. */
+  readonly ownHash: () => Required<FileHash>;
   /** The part of a recorded run that is this eval's. */
   readonly own: (run: RecordedRun) => RecordedRun;
   /** What `--update` says about how the eval is tracked. */
@@ -139,6 +144,10 @@ export interface Place {
 interface At extends Place {
   readonly declaredEnv: readonly string[];
 }
+
+/** What stands for the file at `path` of the eval's code in its lock. */
+const hashAt = (path: string, at: Place): FileHash =>
+  path === at.entry ? at.ownHash() : { hash: sha256short(readFileSync(path)) };
 
 const ENUMERATED_NOTE =
   "the eval's code enumerates process.env (a spread, or a child process's env): " +
@@ -187,9 +196,14 @@ function trackedOf(
   at: At,
 ): TrackedInputs {
   const keyOf = (u: string): string => keyOfUrl(u, at.root);
+  const { hash, hookless } = at.ownHash();
   return {
+    // Beside `code`, which an earlier testbud reads, so it can replay this lock.
+    ...(hookless === hash ? {} : { hookless }),
     code: sortedRecord(
-      closure.map((u) => [keyOf(u), at.hashFile(fileURLToPath(u))] as const),
+      closure.map(
+        (u) => [keyOf(u), hashAt(fileURLToPath(u), at).hash] as const,
+      ),
     ),
     ...resolutionsOf(r, new Set(closure), at.root),
     reads: sortedRecord(Object.entries(reads.tracked)),
@@ -247,7 +261,7 @@ function currentInputs(
   const now = resolutionsNow(tracked, at, resolver);
   const hashOf = (path: string | undefined): Current =>
     path !== undefined && existsSync(path)
-      ? { kind: "hash", hash: at.hashFile(path) }
+      ? { kind: "hash", ...hashAt(path, at) }
       : { kind: "missing" };
   const fileOf = (url: string | undefined): string | undefined =>
     url?.startsWith("file:") === true ? fileURLToPath(url) : undefined;

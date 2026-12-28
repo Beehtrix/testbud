@@ -10,6 +10,7 @@
  * tried", "reach only these hosts" and "the model host is the mock" are four
  * different promises.
  */
+import type { FolderWrites } from "./folder-writes.js";
 import { futureArm } from "./future.js";
 import type { Writable } from "./confinement.js";
 import type { HarnessSecretFiles } from "./harness-secrets.js";
@@ -187,6 +188,8 @@ export type ConfineResult =
       readonly stderr: string;
       /** Paths under the writable start dir the run created or changed, relative, sorted. */
       readonly filesWritten: readonly string[];
+      /** The folders `extraWritable` added and what changed there; absent where the backend did not look. */
+      readonly writesElsewhere?: readonly FolderWrites[];
       /**
        * `caller-dir`: dangerous paths (srt's list) that did not exist before the
        * run and do now. An absent path cannot be denied, so it is reported.

@@ -32,6 +32,7 @@ import { isAbsolute, relative, sep } from "node:path";
 import * as Schema from "effect/Schema";
 import * as R from "remeda";
 
+import { sameButForHooks, type FileHash } from "./eval-file-hash.js";
 import type { ReadsSoFar } from "./eval-reads-so-far.js";
 
 /** How a module was asked for: `require` resolves under other conditions than `import`. */
@@ -55,6 +56,12 @@ export type UnresolvedImport = Omit<TrackedImport, "to">;
 export interface TrackedInputs {
   /** The eval's code closure: its file, what it imports, the packages it reaches. */
   readonly code: Readonly<Record<string, string>>;
+  /**
+   * The eval file's hash as if its hooks (`assert`, `skipIf`) had never been
+   * written, when that is not its hash in `code`: with it, removing the last
+   * hook is no change. Absent on a lock an earlier testbud recorded.
+   */
+  readonly hookless?: string;
   /** Every resolution inside the closure, re-made at `--check`. */
   readonly imports: readonly TrackedImport[];
   /** Resolutions from the closure that failed (an optional import): one resolving now is a change. */
@@ -74,6 +81,7 @@ export interface TrackedInputs {
 /** The schema a lock's `tracked` field is parsed with on read. */
 export const TrackedInputsSchema = Schema.Struct({
   code: Schema.Record(Schema.String, Schema.String),
+  hookless: Schema.optionalKey(Schema.String),
   imports: Schema.Array(
     Schema.Struct({
       from: Schema.String,
@@ -269,7 +277,7 @@ export function unlockedEnv(
 
 /** One tracked input as it is now: its hash, or why it has none. */
 export type Current =
-  | { readonly kind: "hash"; readonly hash: string }
+  | ({ readonly kind: "hash" } & FileHash)
   | { readonly kind: "missing" };
 
 /** What a `--check` sees now for the keys a lock recorded. */
@@ -293,8 +301,8 @@ export function driftOf(
 ): readonly string[] {
   return [
     ...now.resolutions,
-    ...moved("code", recorded.code, now.code),
-    ...moved("read", recorded.reads, now.read),
+    ...moved("code", recorded, now.code),
+    ...moved("read", { code: recorded.reads }, now.read),
     ...recorded.absent.flatMap((key) =>
       now.read(key).kind === "hash" ? [`read ${key}: now exists`] : [],
     ),
@@ -304,13 +312,15 @@ export function driftOf(
 
 function moved(
   what: string,
-  recorded: Readonly<Record<string, string>>,
+  recorded: Pick<TrackedInputs, "code" | "hookless">,
   now: (key: string) => Current,
 ): readonly string[] {
-  return Object.entries(recorded).flatMap(([key, hash]) => {
+  return Object.entries(recorded.code).flatMap(([key, hash]) => {
     const cur = now(key);
     if (cur.kind === "missing") return [`${what} ${key}: no longer found`];
-    return cur.hash === hash ? [] : [`${what} ${key}: changed`];
+    return sameButForHooks(cur, { ...recorded, hash })
+      ? []
+      : [`${what} ${key}: changed`];
   });
 }
 

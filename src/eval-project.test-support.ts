@@ -9,12 +9,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, relative, resolve } from "node:path";
 
 import { toCamelCase } from "remeda";
 
@@ -197,6 +198,16 @@ export class EvalProject {
 
   read(path: string): string {
     return readFileSync(join(this.dir, path), "utf8");
+  }
+
+  /** Every file under the project's folder `path`, from the project's root. */
+  filesIn(path: string): readonly string[] {
+    return readdirSync(join(this.dir, path), {
+      recursive: true,
+      withFileTypes: true,
+    })
+      .filter((e) => e.isFile())
+      .map((e) => relative(this.dir, join(e.parentPath, e.name)));
   }
 
   remove(path: string): void {

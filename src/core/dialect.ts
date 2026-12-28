@@ -121,7 +121,7 @@ export interface HarnessDialect {
   /**
    * The subset of `hookEvents` where a block decision (`exit 2` / a deny field)
    * is SILENTLY IGNORED ENTIRELY — no veto AND no model feedback (Claude Code's
-   * SessionStart / SessionEnd / Notification / PreCompact: exit 2 there writes
+   * SessionStart / SessionEnd / Notification: exit 2 there writes
    * stderr only to the user). The basis for the `hook-block-ineffective`
    * "wrong-event" check, which fires ONLY on these (so it stays FP-safe and never
    * cries wolf on a PostToolUse feedback/nudge hook). Optional (additive,

@@ -31,11 +31,12 @@ function codeOf(e: unknown): string {
     : "EUNKNOWN";
 }
 
-type Failure =
+export type Failure =
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable"; readonly code: string };
 
-function failure(e: unknown): Failure {
+/** Why a read failed: nothing is there, or something is and refused it. */
+export function failure(e: unknown): Failure {
   const code = codeOf(e);
   return ABSENT.has(code) ? { kind: "missing" } : { kind: "unreadable", code };
 }

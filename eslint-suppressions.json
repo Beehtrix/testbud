@@ -1262,7 +1262,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 8
+      "count": 7
     },
     "max-params": {
       "count": 1
@@ -2182,7 +2182,7 @@
   },
   "src/core/dialect.test.ts": {
     "local/no-harness-names": {
-      "count": 17
+      "count": 16
     }
   },
   "src/core/doc-refs.test.ts": {
@@ -2774,7 +2774,7 @@
   },
   "src/core/hook-events.test.ts": {
     "local/no-harness-names": {
-      "count": 6
+      "count": 5
     },
     "local/no-rule-ids": {
       "count": 1

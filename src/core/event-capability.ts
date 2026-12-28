@@ -25,8 +25,8 @@
  * would have meant widening a public signature to carry one list to the place
  * three already are.
  *
- * WHY IT IS PARTIAL, AND WHY THAT IS THE HONEST SHAPE: Claude Code documents 31
- * hook events. We know the capabilities of nine. Filling in the other 22 would
+ * WHY IT IS PARTIAL, AND WHY THAT IS THE HONEST SHAPE: Claude Code documents
+ * more hook events than we know the capabilities of. Filling in the rest would
  * be inventing facts about somebody else's product, which is the failure mode
  * `vocabulary.ts` was written to stop — so this mirrors it: a recorded capture,
  * a partial table, and a TOTAL classifier whose fourth answer is `unknown`.
