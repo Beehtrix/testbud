@@ -135,10 +135,11 @@ export const claudeCodeEventCapabilities: EventCapabilityTable = {
     },
     // doc (§ PostModelSwitch, since 2.1.251): "It can't block, because the model
     // has already changed"; plain stdout and `additionalContext` reach Claude
-    // "with the next request after the switch".
+    // "with the next request after the switch". `inject` is left out until a real
+    // run has seen it arrive: a compiled hook's notice is sent on that claim.
     PostModelSwitch: {
       carries: "none",
-      honours: ["inject", STDOUT_CONTEXT, "halt"],
+      honours: [STDOUT_CONTEXT, "halt"],
       matcher: false,
       denyShape: "exit-code",
     },
