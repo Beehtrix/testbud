@@ -76,7 +76,7 @@ export function Evals() {
           />
           <Result
             kind="CLAUDE.md rule"
-            name="Run from the repo root"
+            name="Run tests from the root"
             result={repoRoot}
           />
         </div>
