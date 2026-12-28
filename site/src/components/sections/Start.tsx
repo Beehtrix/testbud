@@ -31,13 +31,13 @@ export function Start() {
             </summary>
             <p className="mt-2">
               No files are uploaded. <code className={code}>audit</code> reads
-              your files, writes only its report, to{" "}
-              <code className={code}>.testbud/report/</code>, and runs none of
-              your code. <code className={code}>lint</code> also loads your
-              linter config to check that a rule is on. The grader on this page
-              fetches only the public repo you name, from GitHub&apos;s API, in
-              your browser. In a terminal, <code className={code}>audit</code>{" "}
-              asks you first before it starts your MCP servers or calls a model.
+              your files, writes only its own files, to{" "}
+              <code className={code}>.testbud/</code>, and runs none of your
+              code. <code className={code}>lint</code> also loads your linter
+              config to check that a rule is on. The grader on this page fetches
+              only the public repo you name, from GitHub&apos;s API, in your
+              browser. In a terminal, <code className={code}>audit</code> asks
+              you first before it starts your MCP servers or calls a model.
               Those checks use your Claude plan, or your API key if one is set.
             </p>
           </details>
@@ -46,10 +46,11 @@ export function Start() {
             <p className="mt-2">
               Evals run on your own Claude subscription, through your{" "}
               <code className={code}>claude</code> CLI. Each run prints what it
-              cost, like{" "}
-              <code className={`${code} break-words`}>{u.billLine}</code>. Runs
-              are billed to your Claude subscription, $0 metered, unless an API
-              key is set. These numbers come from the eval on this page.
+              used, like{" "}
+              <code className={`${code} break-words`}>{u.billLine}</code>. It
+              counts as your normal Claude usage, which some company plans bill
+              for. If an API key is set, the key is billed instead. Set{" "}
+              <code className={code}>maxCostUsd</code> to cap a run.
             </p>
           </details>
           <details className="mb-2.5">

@@ -24,6 +24,8 @@ result                A, 90/100
 
 This is testbud itself, after `npx` has downloaded it from npm.
 
+[A test](https://github.com/zernie/testbud/blob/main/src/audit-syscalls.test.ts) records the same three things. A change that breaks one of them cannot be merged.
+
 ## How can I check this myself?
 
 Download testbud, then run the audit with the network switched off. It gives the same answer, and `git status` shows it wrote nothing.
@@ -59,26 +61,50 @@ Or ask your agent: _"Read the testbud source on GitHub and tell me what `npx tes
 
 ## What does each command do?
 
-| Command        | Runs                                                                                                                                                                                  | Writes in your repository                                                 | Sends                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `audit --json` | none of your code                                                                                                                                                                     | nothing                                                                   | nothing                                                                                    |
-| `audit`        | none of your code; asks your own `git`, `npm` and `claude` where things are. At a terminal it opens the report in your browser, and asks before it starts your MCP servers or a model | a report, in `.testbud/`; if you answer no, that no, in `.testbudrc.json` | nothing, unless you say yes to a check that runs a model                                   |
-| `lint`         | your linter configs, installed linters and `.spec.ts` files, like your own lint script                                                                                                | nothing                                                                   | nothing of its own                                                                         |
-| `test`         | your test files, like any test runner. The hooks and scripts they test run in a sandbox, or are refused without one ([one exception](../safety.md#when-there-is-no-sandbox))          | what your tests write                                                     | nothing of its own ([on CI it may fetch from git or install the sandbox](../safety.md#ci)) |
-| `init`         | your package manager, to add testbud                                                                                                                                                  | the files `init --dry-run` lists first                                    | nothing beyond the install                                                                 |
-| `eval`         | a real model, through your own `claude`                                                                                                                                               | the saved result                                                          | what your agent sends when you use it yourself                                             |
+| Command               | Runs                                                                                                                                                                                  | Writes in your repository                                                 | Sends                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `audit --json`        | none of your code                                                                                                                                                                     | nothing                                                                   | nothing                                                                                    |
+| `audit`               | none of your code; asks your own `git`, `npm` and `claude` where things are. At a terminal it opens the report in your browser, and asks before it starts your MCP servers or a model | a report, in `.testbud/`; if you answer no, that no, in `.testbudrc.json` | nothing, unless you say yes to a check that runs a model                                   |
+| `lint`                | your linter configs, installed linters and `.spec.ts` files, like your own lint script                                                                                                | nothing                                                                   | nothing of its own                                                                         |
+| `test`                | your test files, like any test runner. The hooks and scripts they test run in a sandbox, or are refused without one ([one exception](../safety.md#when-there-is-no-sandbox))          | what your tests write                                                     | nothing of its own ([on CI it may fetch from git or install the sandbox](../safety.md#ci)) |
+| `init`                | your package manager, to add testbud                                                                                                                                                  | the files `init --dry-run` lists first                                    | nothing beyond the install                                                                 |
+| `eval`                | a real model, through your own `claude`                                                                                                                                               | the saved result                                                          | what your agent sends when you use it yourself                                             |
+| the hooks `init` adds | in Claude Code, **your linter configs and `.spec.ts` files, with no sandbox**: after the agent edits one, and when a session starts. In Codex, none of your code                      | the files `compile` and `generate types` write                            | nothing of their own                                                                       |
+
+**The hooks matter if your agent may edit files but not run commands.** Editing a linter config or a `.spec.ts` then runs that file, without asking you. To leave the hooks out, run `npx testbud init --no-plugin`. [What each hook does](../install.md#what-the-hooks-cost-per-call).
+
+On GitHub, the Action's comment and job summary show your scores as images from `img.shields.io`. Each image's address holds a score's name and number, not your repository's name or code. `comment: false` and `audit-summary: false` turn them off.
 
 testbud has no server, no account and no telemetry. The full tables, with every exception: [what a test can touch](../safety.md#what-each-entry-point-can-touch) and [what leaves your machine](../safety.md#does-testbud-send-my-code-anywhere).
+
+## What do I send my security team?
+
+Ask for the smallest thing first. Put in the version you checked:
+
+```text
+Please approve one command: npx testbud@<version> audit --json
+
+- npx downloads testbud from npm. Everything below is true from then on.
+- It reads the repository and prints a grade for our Claude Code setup.
+- It runs none of our code, starts no other program, sends nothing and writes nothing.
+- It needs no account, no API key and no admin rights.
+- It is open source (MIT). Each release is signed and shows the commit it was built from.
+
+How to check this in a minute: https://testbud.dev/guides/is-testbud-safe/
+Everything else testbud can do (hooks, evals, CI) is a separate request.
+```
 
 ## Is npx safe?
 
 `npx` downloads a package from npm and runs it, with your permissions. That is as safe as the package, and the same is true of `npm install`. For testbud you can check:
 
 - **Where it came from.** Each release is built on GitHub Actions and signed with [npm provenance](https://docs.npmjs.com/generating-provenance-statements), so npm shows the commit it was built from.
+- **How the project is run.** testbud answers the [OpenSSF Best Practices questionnaire](https://www.bestpractices.dev/projects/18916) in public. The answers are our own, and each one says why.
 - **What installing runs.** Nothing: neither testbud nor its dependencies have an install script.
+- **Who is behind it.** One person maintains testbud. [How to report a problem, and how fast to expect an answer](https://github.com/zernie/testbud/blob/main/SECURITY.md).
 - **Which version you get.** `npx testbud@latest` asks npm for the newest one. To pin it, name a version, or let `init` add it to your `package.json` and lockfile.
 
-`npm audit` lists three high findings for testbud. They are one problem: the sandbox library testbud uses brings an old `zod`, which can run out of memory on an oversized list. testbud's own copy is a fixed version. We are [tracking the update](https://github.com/zernie/testbud/issues/1155).
+`npm audit` lists three high findings for testbud. They are one problem: the sandbox library testbud uses brings an old `zod`, which can run out of memory on an oversized list. That copy reads one thing: the sandbox settings testbud writes for your own tests. `audit` never loads it, and testbud's own copy is a fixed version. The newest sandbox library, 0.0.84, still asks for the old `zod`, so there is no update to install yet. We are [tracking it](https://github.com/zernie/testbud/issues/1155).
 
 ## What about a repository I do not trust?
 

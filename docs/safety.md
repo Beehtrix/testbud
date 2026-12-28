@@ -909,13 +909,15 @@ what testbud itself sends.
 | `testbud audit` + measure consent     | It starts **your own** MCP servers and spends **your own** model quota. Both are asked at a terminal on every run and never taken headless.                                                                                                                              |
 | `testbud test` (unit and integration) | **Nothing.** No model, no key: the mock runs locally. With `--changed` on a pull request whose base is missing from the clone, it may `git fetch` that base from your own remote. On a GitHub-hosted runner it may run `apt-get` to install the sandbox (see [CI](#ci)). |
 | `testbud eval`                        | It drives **your own** `claude` CLI, so your content reaches Anthropic as it does when you use Claude Code yourself, under your account and terms. No third party.                                                                                                       |
+| the hooks `init` adds                 | **Nothing of their own.** In Claude Code they load your linter configs and `.spec.ts` files with no sandbox, after the agent edits one and when a session starts, so whatever those do, they do here.                                                                    |
+| the GitHub Action                     | Your scores, as `img.shields.io` image addresses in its comment and job summary. No repository name and no code.                                                                                                                                                         |
 
 There is **no telemetry, no analytics, no usage reporting, and no licence or
 version check**, and testbud ships no HTTP client. Its runtime dependencies are:
 
 - **parsers and matchers:** `@ast-grep/napi`, `@vscode/tree-sitter-wasm`,
   `@iarna/toml`, `@decimalturn/toml-patch`, `js-yaml`, `markdown-it`,
-  `sh-syntax`, `glob`, `minimatch`, `ci-info`, `typescript`;
+  `jsonc-parser`, `@eslint-community/regexpp`, `sh-syntax`, `glob`, `minimatch`, `ci-info`, `typescript`;
 - **libraries for its own code:** `effect`, `remeda`, `ts-essentials`, `zod`,
   and `pako` (compression, used to compare texts for near-duplicates);
 - **process runners:** `tinyexec`, and `nypm`, which `init` uses to run **your

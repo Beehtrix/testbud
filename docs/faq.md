@@ -61,7 +61,7 @@ config. testbud ships as a conformant plugin itself
 
 **Most of testbud needs no model and no key.** Lint, unit and integration tests are free and run on every commit.
 
-The only thing that needs a model is a real-model **eval**. That runs on **your own Claude Pro/Max subscription** via the `claude` CLI, **$0 of metered API tokens**. Tools like promptfoo / DeepEval hit a metered API and bill per token on every run. See [evals](evals.md).
+The only thing that needs a model is a real-model **eval**. That runs on **your own Claude subscription** via the `claude` CLI and counts as your normal usage. On a plan billed by usage, as some company plans are, that usage costs money. Tools like promptfoo / DeepEval hit a metered API and bill per token on every run. See [evals](evals.md).
 
 ## What does `testbud audit` actually run, and why did it "find nothing"?
 

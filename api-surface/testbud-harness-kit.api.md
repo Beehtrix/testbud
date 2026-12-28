@@ -961,7 +961,7 @@ export type ModelAccess = {
     readonly kind: "none";
     readonly fix: string;
 }
-/** Reachable on a plan the user already pays for: $0 metered for this run. */
+/** Reachable on a plan the user already pays for: the run is that plan's normal usage. */
 | {
     readonly kind: "subscription";
 }

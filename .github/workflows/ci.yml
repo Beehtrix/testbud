@@ -266,8 +266,8 @@ jobs:
           # the sandbox tests then refused for "socat not installed". So the
           # update only warns, and the install, which must succeed, fails loud.
           sudo apt-get update || echo "::warning::apt-get update reported errors; installing from the indexes that did load"
-          sudo apt-get install -y bubblewrap socat ripgrep
-          command -v socat && command -v bwrap && command -v rg
+          sudo apt-get install -y bubblewrap socat ripgrep strace
+          command -v socat && command -v bwrap && command -v rg && command -v strace
           # Both binaries must run here: a missing or broken one FAILS the
           # tests gated on it instead of skipping them (testbud#984,
           # src/testing/binaries.test-support.ts).
