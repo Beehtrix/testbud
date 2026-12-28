@@ -9,11 +9,12 @@
  *
  * Never into `node_modules`, and never into another checkout: a folder with its
  * own `.git` (`.claude/worktrees/x`) is a copy of a repository, and its files
- * are judged when `lint` runs there.
+ * are judged when `lint` runs there. A symbolic link is left out too: its
+ * target is judged at its own path, or is not in this repository.
  *
  * TODO(#1620): goes once the adapter discovers its instruction files itself.
  */
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { globSync } from "glob";
 
@@ -48,5 +49,6 @@ export function hiddenInstructionFiles(
     },
   })
     .filter((abs) => underHiddenFolder(relative(dir, abs)))
+    .filter((abs) => lstatSync(abs).isFile())
     .sort((a, b) => a.localeCompare(b));
 }

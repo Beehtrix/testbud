@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { afterEach, expect, test } from "vitest";
 
@@ -48,6 +48,18 @@ test("stays out of another checkout, though the root is one", () => {
       ".b/A.md",
     ]),
   ).toEqual([".a/A.md"]);
+});
+
+test("leaves out a symbolic link, such as one to a file outside", () => {
+  const outside = makeTmpDir();
+  const root = makeTmpDir();
+  made.push(outside, root);
+  writeFileSync(join(outside, "A.md"), "x");
+  mkdirSync(join(root, ".a"));
+  symlinkSync(join(outside, "A.md"), join(root, ".a", "A.md"));
+  expect(
+    hiddenInstructionFiles(root, ["**/A.md"], excludeSet(root, []).globIgnore),
+  ).toEqual([]);
 });
 
 test("stays out of node_modules and of what the repository excludes", () => {

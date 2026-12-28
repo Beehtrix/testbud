@@ -657,7 +657,7 @@ Integrity is a fixed check, like a parse error in a linter: it always runs, it c
 
 A mismatch is not a finding: it is counted apart, as `fatal`, in the summary line and in `--json`.
 
-An instruction file is checked in every folder, hidden ones such as `.claude/` and `.github/` included. A hidden folder that is its own git checkout, such as a worktree under `.claude/worktrees/`, is checked when `lint` runs there.
+An instruction file is checked in every folder, hidden ones such as `.claude/` and `.github/` included. Another git checkout inside a hidden folder, such as a worktree under `.claude/worktrees/`, is checked when `lint` runs there.
 
 Compiled skills and subagents are checked wherever the harness reads them, `.claude/skills/` and `.claude/agents/` included. `testbud audit` reads the same verdict and lists a hand-edited skill or subagent on its Structure ring (printed under Integrity), as advisory.
 
