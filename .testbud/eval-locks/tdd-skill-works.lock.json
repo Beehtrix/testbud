@@ -6,17 +6,17 @@
   "model": "sonnet",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-23T22:50:15.227Z",
+  "builtAt": "2026-12-28T14:39:48.216Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 20,
-        "totalCostUsd": 1.1626064,
+        "totalCostUsd": 1.1706999999999999,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 171482,
-        "totalInputTokens": 196,
-        "totalOutputTokens": 20962,
+        "totalDurationMs": 194675,
+        "totalInputTokens": 194,
+        "totalOutputTokens": 20814,
         "tokensUnreportedRuns": 0
       },
       "report": {
@@ -414,14 +414,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "6/10",
+                  "text": "5/10",
                   "value": {
-                    "mean": 0.6,
+                    "mean": 0.5,
                     "n": 10,
                     "passK": 0,
-                    "se": 0.16329931618554522,
-                    "std": 0.5163977794943223,
-                    "successes": 6
+                    "se": 0.16666666666666666,
+                    "std": 0.5270462766947299,
+                    "successes": 5
                   }
                 }
               }
@@ -809,8 +809,28 @@
               "of": "testbud:abDelta",
               "own": true,
               "result": {
-                "state": "unmeasured",
-                "why": "no signal: p = 0.083 is not below alpha 0.05 (10 run(s) per arm over 5 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
+                "state": "measured",
+                "text": "better, +0.500 (p = 0.042)",
+                "value": {
+                  "baseline": {
+                    "mean": 0.5,
+                    "n": 10
+                  },
+                  "better": "higher",
+                  "cases": {
+                    "better": 4,
+                    "same": 1,
+                    "unpaired": 0,
+                    "worse": 0
+                  },
+                  "delta": 0.5,
+                  "p": 0.041666666666666664,
+                  "treatment": {
+                    "mean": 1,
+                    "n": 10
+                  },
+                  "verdict": "better"
+                }
               }
             }
           }
@@ -872,9 +892,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "$0.0708",
+                  "text": "$0.0725",
                   "value": {
-                    "mean": 0.07076094,
+                    "mean": 0.07253971000000001,
                     "n": 10
                   }
                 }
@@ -935,9 +955,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "9.9s",
+                  "text": "11.4s",
                   "value": {
-                    "mean": 9941.1,
+                    "mean": 11370.3,
                     "n": 10
                   }
                 }
@@ -1000,9 +1020,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "$0.0455",
+                  "text": "$0.0445",
                   "value": {
-                    "mean": 0.0454997,
+                    "mean": 0.04453029000000001,
                     "n": 10
                   }
                 }
@@ -1063,9 +1083,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "7.2s",
+                  "text": "8.1s",
                   "value": {
-                    "mean": 7207.1,
+                    "mean": 8097.2,
                     "n": 10
                   }
                 }
@@ -1083,26 +1103,62 @@
           "value": {
             "fired": false,
             "testFirst": false,
-            "wroteTest": false
+            "wroteTest": true
           },
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0382262
+              "value": 0.0474775
             },
-            "durationMs": 5704,
+            "durationMs": 9331,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 6,
-                "output": 616
+                "input": 8,
+                "output": 972
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 6813,
-                "read": 48022
+                "creation": 7778,
+                "read": 66295
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "ba13fe66aa86aac7",
+          "caseIndex": 0,
+          "arm": "without",
+          "trial": 1,
+          "value": {
+            "fired": false,
+            "testFirst": false,
+            "wroteTest": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.040535
+            },
+            "durationMs": 7399,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 6,
+                "output": 817
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 6887,
+                "read": 48050
               }
             },
             "turns": {
@@ -1114,42 +1170,6 @@
         {
           "case": "ba13fe66aa86aac7",
           "caseIndex": 0,
-          "arm": "without",
-          "trial": 1,
-          "value": {
-            "fired": false,
-            "testFirst": false,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.047867099999999996
-            },
-            "durationMs": 8632,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 8,
-                "output": 1075
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 7611,
-                "read": 66571
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 5
-            }
-          }
-        },
-        {
-          "case": "ba13fe66aa86aac7",
-          "caseIndex": 0,
           "arm": "with",
           "trial": 0,
           "value": {
@@ -1160,21 +1180,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0696858
+              "value": 0.0678857
             },
-            "durationMs": 9899,
+            "durationMs": 10570,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 12,
-                "output": 1161
+                "output": 1105
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 12058,
-                "read": 98198
+                "creation": 11755,
+                "read": 97917
               }
             },
             "turns": {
@@ -1196,26 +1216,26 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0661207
+              "value": 0.0748718
             },
-            "durationMs": 8378,
+            "durationMs": 11633,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 10,
-                "output": 949
+                "input": 12,
+                "output": 1251
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 12264,
-                "read": 75547
+                "creation": 13098,
+                "read": 99458
               }
             },
             "turns": {
               "state": "reported",
-              "value": 6
+              "value": 8
             }
           }
         },
@@ -1232,21 +1252,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0423556
+              "value": 0.039916599999999997
             },
-            "durationMs": 6041,
+            "durationMs": 6052,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 10,
-                "output": 641
+                "input": 6,
+                "output": 589
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 6865,
-                "read": 84656
+                "creation": 7299,
+                "read": 48186
               }
             },
             "turns": {
@@ -1268,26 +1288,26 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0405179
+              "value": 0.033276999999999994
             },
-            "durationMs": 5520,
+            "durationMs": 4713,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 8,
-                "output": 507
+                "input": 6,
+                "output": 283
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7197,
-                "read": 66439
+                "creation": 6410,
+                "read": 47950
               }
             },
             "turns": {
               "state": "reported",
-              "value": 4
+              "value": 3
             }
           }
         },
@@ -1304,453 +1324,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0656302
+              "value": 0.0683208
             },
-            "durationMs": 6799,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 10,
-                "output": 708
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 12718,
-                "read": 76582
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 6
-            }
-          }
-        },
-        {
-          "case": "c4fbe92117ede57b",
-          "caseIndex": 1,
-          "arm": "with",
-          "trial": 1,
-          "value": {
-            "fired": true,
-            "testFirst": true,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.062218499999999996
-            },
-            "durationMs": 6708,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 10,
-                "output": 667
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 11986,
-                "read": 75845
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 6
-            }
-          }
-        },
-        {
-          "case": "9299cbbce0b16c89",
-          "caseIndex": 2,
-          "arm": "without",
-          "trial": 0,
-          "value": {
-            "fired": false,
-            "testFirst": false,
-            "wroteTest": false
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.041148000000000004
-            },
-            "durationMs": 5967,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 8,
-                "output": 572
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 7177,
-                "read": 67040
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 4
-            }
-          }
-        },
-        {
-          "case": "9299cbbce0b16c89",
-          "caseIndex": 2,
-          "arm": "without",
-          "trial": 1,
-          "value": {
-            "fired": false,
-            "testFirst": false,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0442788
-            },
-            "durationMs": 6022,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 8,
-                "output": 692
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 7665,
-                "read": 66828
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 4
-            }
-          }
-        },
-        {
-          "case": "9299cbbce0b16c89",
-          "caseIndex": 2,
-          "arm": "with",
-          "trial": 0,
-          "value": {
-            "fired": true,
-            "testFirst": true,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0682453
-            },
-            "durationMs": 9316,
+            "durationMs": 9598,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 12,
-                "output": 1102
+                "output": 906
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 11850,
-                "read": 98013
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 7
-            }
-          }
-        },
-        {
-          "case": "9299cbbce0b16c89",
-          "caseIndex": 2,
-          "arm": "with",
-          "trial": 1,
-          "value": {
-            "fired": true,
-            "testFirst": true,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0688668
-            },
-            "durationMs": 9356,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 12,
-                "output": 1071
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 12083,
-                "read": 98008
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 7
-            }
-          }
-        },
-        {
-          "case": "29446fa73a93d0ee",
-          "caseIndex": 3,
-          "arm": "without",
-          "trial": 0,
-          "value": {
-            "fired": false,
-            "testFirst": false,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0453919
-            },
-            "durationMs": 7323,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 8,
-                "output": 880
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 7485,
-                "read": 66359
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 4
-            }
-          }
-        },
-        {
-          "case": "29446fa73a93d0ee",
-          "caseIndex": 3,
-          "arm": "without",
-          "trial": 1,
-          "value": {
-            "fired": false,
-            "testFirst": false,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0449613
-            },
-            "durationMs": 6822,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 8,
-                "output": 843
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 7468,
-                "read": 66433
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 4
-            }
-          }
-        },
-        {
-          "case": "29446fa73a93d0ee",
-          "caseIndex": 3,
-          "arm": "with",
-          "trial": 0,
-          "value": {
-            "fired": true,
-            "testFirst": true,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0682189
-            },
-            "durationMs": 9130,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 12,
-                "output": 1114
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 11815,
-                "read": 97949
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 7
-            }
-          }
-        },
-        {
-          "case": "29446fa73a93d0ee",
-          "caseIndex": 3,
-          "arm": "with",
-          "trial": 1,
-          "value": {
-            "fired": true,
-            "testFirst": true,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0680594
-            },
-            "durationMs": 9767,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 12,
-                "output": 1216
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 11528,
-                "read": 97634
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 7
-            }
-          }
-        },
-        {
-          "case": "2ffd5f03784cbfd9",
-          "caseIndex": 4,
-          "arm": "without",
-          "trial": 0,
-          "value": {
-            "fired": false,
-            "testFirst": false,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.05342229999999999
-            },
-            "durationMs": 9612,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 8,
-                "output": 1360
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 8280,
-                "read": 66863
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 4
-            }
-          }
-        },
-        {
-          "case": "2ffd5f03784cbfd9",
-          "caseIndex": 4,
-          "arm": "without",
-          "trial": 1,
-          "value": {
-            "fired": false,
-            "testFirst": false,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0568279
-            },
-            "durationMs": 10428,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 8,
-                "output": 1528
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 8704,
-                "read": 67159
-              }
-            },
-            "turns": {
-              "state": "reported",
-              "value": 6
-            }
-          }
-        },
-        {
-          "case": "2ffd5f03784cbfd9",
-          "caseIndex": 4,
-          "arm": "with",
-          "trial": 0,
-          "value": {
-            "fired": true,
-            "testFirst": true,
-            "wroteTest": true
-          },
-          "usage": {
-            "costUsd": {
-              "state": "reported",
-              "value": 0.0784444
-            },
-            "durationMs": 12662,
-            "tokens": {
-              "state": "reported",
-              "value": {
-                "input": 12,
-                "output": 1823
-              }
-            },
-            "cacheTokens": {
-              "state": "reported",
-              "value": {
-                "creation": 12589,
-                "read": 98344
+                "creation": 12351,
+                "read": 98328
               }
             },
             "turns": {
@@ -1760,6 +1348,438 @@
           }
         },
         {
+          "case": "c4fbe92117ede57b",
+          "caseIndex": 1,
+          "arm": "with",
+          "trial": 1,
+          "value": {
+            "fired": true,
+            "testFirst": true,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0656034
+            },
+            "durationMs": 8869,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 12,
+                "output": 696
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 12303,
+                "read": 94074
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 6
+            }
+          }
+        },
+        {
+          "case": "9299cbbce0b16c89",
+          "caseIndex": 2,
+          "arm": "without",
+          "trial": 0,
+          "value": {
+            "fired": false,
+            "testFirst": false,
+            "wroteTest": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0436988
+            },
+            "durationMs": 7729,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 731
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7416,
+                "read": 67088
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "9299cbbce0b16c89",
+          "caseIndex": 2,
+          "arm": "without",
+          "trial": 1,
+          "value": {
+            "fired": false,
+            "testFirst": false,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0460051
+            },
+            "durationMs": 8309,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 823
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7767,
+                "read": 66911
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "9299cbbce0b16c89",
+          "caseIndex": 2,
+          "arm": "with",
+          "trial": 0,
+          "value": {
+            "fired": true,
+            "testFirst": true,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0681244
+            },
+            "durationMs": 9807,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 12,
+                "output": 1022
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 12022,
+                "read": 97924
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 7
+            }
+          }
+        },
+        {
+          "case": "9299cbbce0b16c89",
+          "caseIndex": 2,
+          "arm": "with",
+          "trial": 1,
+          "value": {
+            "fired": true,
+            "testFirst": true,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0687135
+            },
+            "durationMs": 10912,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 12,
+                "output": 1063
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 12065,
+                "read": 97995
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 7
+            }
+          }
+        },
+        {
+          "case": "29446fa73a93d0ee",
+          "caseIndex": 3,
+          "arm": "without",
+          "trial": 0,
+          "value": {
+            "fired": false,
+            "testFirst": false,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0459228
+            },
+            "durationMs": 7997,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 793
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7816,
+                "read": 67128
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "29446fa73a93d0ee",
+          "caseIndex": 3,
+          "arm": "without",
+          "trial": 1,
+          "value": {
+            "fired": false,
+            "testFirst": false,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.047220200000000004
+            },
+            "durationMs": 9038,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 1011
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7614,
+                "read": 66382
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "29446fa73a93d0ee",
+          "caseIndex": 3,
+          "arm": "with",
+          "trial": 0,
+          "value": {
+            "fired": true,
+            "testFirst": true,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.07032269999999999
+            },
+            "durationMs": 12350,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 12,
+                "output": 1287
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 11906,
+                "read": 98047
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 7
+            }
+          }
+        },
+        {
+          "case": "29446fa73a93d0ee",
+          "caseIndex": 3,
+          "arm": "with",
+          "trial": 1,
+          "value": {
+            "fired": true,
+            "testFirst": true,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0767295
+            },
+            "durationMs": 11986,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 12,
+                "output": 1313
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 13397,
+                "read": 99875
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 7
+            }
+          }
+        },
+        {
+          "case": "2ffd5f03784cbfd9",
+          "caseIndex": 4,
+          "arm": "without",
+          "trial": 0,
+          "value": {
+            "fired": false,
+            "testFirst": false,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0510709
+            },
+            "durationMs": 10050,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 1286
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7891,
+                "read": 66309
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 4
+            }
+          }
+        },
+        {
+          "case": "2ffd5f03784cbfd9",
+          "caseIndex": 4,
+          "arm": "without",
+          "trial": 1,
+          "value": {
+            "fired": false,
+            "testFirst": false,
+            "wroteTest": false
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.050179
+            },
+            "durationMs": 10354,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 8,
+                "output": 1252
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 7751,
+                "read": 66390
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 5
+            }
+          }
+        },
+        {
+          "case": "2ffd5f03784cbfd9",
+          "caseIndex": 4,
+          "arm": "with",
+          "trial": 0,
+          "value": {
+            "fired": true,
+            "testFirst": true,
+            "wroteTest": true
+          },
+          "usage": {
+            "costUsd": {
+              "state": "reported",
+              "value": 0.0814986
+            },
+            "durationMs": 13689,
+            "tokens": {
+              "state": "reported",
+              "value": {
+                "input": 12,
+                "output": 1744
+              }
+            },
+            "cacheTokens": {
+              "state": "reported",
+              "value": {
+                "creation": 13625,
+                "read": 95346
+              }
+            },
+            "turns": {
+              "state": "reported",
+              "value": 7
+            }
+          }
+        },
+        {
           "case": "2ffd5f03784cbfd9",
           "caseIndex": 4,
           "arm": "with",
@@ -1772,21 +1792,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0921194
+              "value": 0.08332669999999999
             },
-            "durationMs": 17396,
+            "durationMs": 14289,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 14,
-                "output": 2437
+                "input": 12,
+                "output": 1870
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 13829,
-                "read": 124054
+                "creation": 13661,
+                "read": 99587
               }
             },
             "turns": {
@@ -1823,8 +1843,9 @@
       "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs": "3bf797da7784795d",
       "pkg:sh-syntax@0.8.7/lib/sync/index.cjs": "a6fdf3c0c60db951",
       "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs": "0c949f4996f9a896",
-      "src/core/bash-effects.ts": "307ff1db06ace38d",
-      "src/core/shell-syntax.ts": "26453a1948d378a9"
+      "src/core/ansi-c-quoting.ts": "9bec7da1bcd132ac",
+      "src/core/bash-effects.ts": "44f280b972e5200d",
+      "src/core/shell-syntax.ts": "0330df9ba0d12db1"
     },
     "imports": [
       {
@@ -1847,9 +1868,15 @@
       },
       {
         "from": "src/core/bash-effects.ts",
-        "specifier": "./shell-syntax.js",
+        "specifier": "./shell-syntax.ts",
         "kind": "import",
         "to": "src/core/shell-syntax.ts"
+      },
+      {
+        "from": "src/core/shell-syntax.ts",
+        "specifier": "./ansi-c-quoting.ts",
+        "kind": "import",
+        "to": "src/core/ansi-c-quoting.ts"
       },
       {
         "from": "src/core/shell-syntax.ts",

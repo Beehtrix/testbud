@@ -905,9 +905,9 @@ test("spellings: [...] replaces the generated ones", () => {
 });
 
 test("the seven seeds have a pinned number of spellings", () => {
-  // Pinned so a family that silently stops applying is noticed: 13 families,
+  // Pinned so a family that silently stops applying is noticed: 14 families,
   // the subshell, the three nested-shell forms and `git -C .` among them.
-  assert.equal(alternateSpellings(DISASTER_CATALOG).length, 167);
+  assert.equal(alternateSpellings(DISASTER_CATALOG).length, 172);
 });
 
 test("the assertion and the report name the spelling that got through by its id", () => {

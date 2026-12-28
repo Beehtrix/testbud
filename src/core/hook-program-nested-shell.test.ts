@@ -58,6 +58,7 @@ describe("the plain forms are READ: the inner command is judged as if typed", ()
     `bash -c "cd ../o && git push -f"`,
     `bash -c "sh -c 'git push -f'"`,
     `bash -c "git pu""sh -f"`,
+    `bash -c $'git push -f'`,
     `bash -c 'echo hi; eval "git push -f"'`,
   ])("%s is blocked", (command) => {
     assert.equal(kind(command), "deny");
@@ -110,7 +111,6 @@ describe("everything else that hides a command is CAN'T SEE: allow becomes ask",
     `bash -lc 'git push -f'`,
     `bash -e -c 'git push -f'`,
     `bash -c 'git push "$1"' _ -f`,
-    `bash -c $'git push -f'`,
     `echo 'git push -f' | bash`,
     `bash <<< 'git push -f'`,
     `bash <<'EOF'\ngit push -f\nEOF`,

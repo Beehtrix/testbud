@@ -37,6 +37,7 @@ import { foldersNear } from "./named-folders.js";
 import {
   nodeType,
   parseShell,
+  readWord,
   type ShNode,
   type ShWord,
 } from "./shell-syntax.js";
@@ -129,28 +130,11 @@ interface Read {
   readonly calls: readonly Call[];
 }
 
-/** One word part's literal text, or `null` when it varies. */
-function partText(part: Readonly<ShNode>): string | null {
-  switch (nodeType(part)) {
-    case "Lit":
-    case "SglQuoted":
-      return part.Value ?? "";
-    case "DblQuoted":
-      return wordText({ Parts: part.Parts ?? [] });
-    default:
-      return null;
-  }
-}
-
-/** A word's literal text, or `null` when any part of it varies. */
-function wordText(word: Readonly<Pick<ShWord, "Parts">>): string | null {
-  const parts = word.Parts.map(partText);
-  return parts.every((p) => p !== null) ? parts.join("") : null;
-}
-
 const wordOf = (word: Readonly<ShWord>): CommandWord => {
-  const text = wordText(word);
-  return text === null ? { kind: "dynamic" } : { kind: "literal", text };
+  const read = readWord(word, () => null);
+  return read.kind === "known"
+    ? { kind: "literal", text: read.value }
+    : { kind: "dynamic" };
 };
 
 /** The directory a `cd` moves to: a relative literal is known, anything else is not. */

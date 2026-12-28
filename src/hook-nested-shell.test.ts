@@ -64,12 +64,15 @@ describe.each(protocols)("%s", (_name, protocol) => {
       { cwd: dir, protocol },
     );
 
-  test("a force-push inside a plain `bash -c` is blocked", () => {
+  test("a force-push is blocked in a plain `bash -c`, and however it is written", () => {
     for (const c of [
       `bash -c "git push -f"`,
       `sh -c 'git push -f'`,
       `eval 'git push -f'`,
       `git push -f`,
+      String.raw`git pu\sh --force`,
+      String.raw`git \push -f`,
+      String.raw`git $'\x70ush' -f`,
     ])
       assert.equal(run(c).blocked, true, c);
   });

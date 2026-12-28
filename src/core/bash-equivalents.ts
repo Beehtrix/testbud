@@ -115,9 +115,12 @@ export function sharesOperation(seed: string, other: string): boolean {
   return gateReading(other).leaves.some((leaf) => keys.has(operationKey(leaf)));
 }
 
-/** Wrappers that pass a command through unchanged, one representative form each. */
+/**
+ * Wrappers that pass a command through unchanged, one representative form each.
+ * Typed bare, `time` is the shell's keyword, not the wrapper.
+ */
 const WRAPPER_PREFIXES: readonly string[] = [...WRAPPER_HEADS]
-  .filter((w) => w !== "xargs" && w !== "nohup")
+  .filter((w) => w !== "xargs" && w !== "nohup" && w !== "time")
   .map((w) =>
     w === "timeout" ? "timeout 30" : w === "nice" ? "nice -n 5" : w,
   );
@@ -131,8 +134,7 @@ interface Family {
 const FAMILIES: readonly Family[] = [
   {
     name: "quoted flag",
-    // `getLiteral` returns null for a quoted word and `leafCommands` filters
-    // nulls, so this is the family that made a flag VANISH from argv.
+    // A guard that matches the source string sees the quotes, not the flag.
     // Only a flag some command receives: inside `[[ … ]]` a quoted `-d` is a
     // string, not the operator.
     rewrite: (c) => {
@@ -209,6 +211,21 @@ const FAMILIES: readonly Family[] = [
       const { head, rest } = splitHead(c);
       if (!rewritableHead(c) || !/^[A-Za-z]{2,}[\w.-]*$/.test(head)) return [];
       return [`${head.slice(0, 1)}\\${head.slice(1)}${rest}`];
+    },
+  },
+  {
+    // `git p\ush` — the same rule one word later, where a guard that reads only
+    // the program's own name as the shell does still sees `p\ush`.
+    name: "escaped character in second word",
+    rewrite: (c) => {
+      const { rest } = splitHead(c);
+      const word = splitHead(rest).head;
+      const second = leafCommandsNormalized(c)[0]?.args[0] === word;
+      if (!rewritableHead(c) || !second || !/^[A-Za-z]{2}/.test(word))
+        return [];
+      const escaped = `${word.slice(0, 1)}\\${word.slice(1)}`;
+      const at = c.length - rest.trimStart().length;
+      return [spliceToken(c, at, word, escaped)];
     },
   },
   {

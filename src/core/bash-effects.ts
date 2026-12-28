@@ -2,7 +2,10 @@ import type { Known } from "./future.js";
 import {
   nodeType,
   parseShell,
+  readWord,
+  splitsWords,
   walk,
+  type KnownWord,
   type ShNode,
   type ShRedirect,
   type ShWord,
@@ -238,35 +241,17 @@ function classifySed(staticArgs: readonly string[]): Effect {
   return "read-only";
 }
 
-// ---------------------------------------------------------------------------
-// Helpers: literal extraction from a Word node.
-// ---------------------------------------------------------------------------
-
-/** Returns the static string value of a Word iff it is a single Lit part. */
-function getLiteral(word: ShWord | undefined): string | null {
-  if (!word?.Parts || word.Parts.length !== 1) return null;
-  const part = word.Parts[0];
-  if (!part) return null;
-  if (nodeType(part) === "Lit") return part.Value ?? null;
-  return null;
+/**
+ * A word exactly as the program receives it, or `null` when any byte depends on
+ * the run. `$HOME` depends on the run too: a string parsed again as code, or a
+ * program name, needs the real bytes, not the `~` a path question reads.
+ */
+function literalText(word: Readonly<ShWord> | undefined): string | null {
+  const read = readWord(word, () => null);
+  return read.kind === "known" ? read.value : null;
 }
 
-/** Like getLiteral but also unwraps a single-Lit DblQuoted word. */
-function getLiteralDeep(word: ShWord | undefined): string | null {
-  if (!word?.Parts || word.Parts.length !== 1) return null;
-  const p = word.Parts[0];
-  if (!p) return null;
-  const t = nodeType(p);
-  if (t === "Lit") return p.Value ?? null;
-  if (t === "DblQuoted") {
-    const inner = p as ShWord;
-    if (!inner.Parts || inner.Parts.length !== 1) return null;
-    const ip = inner.Parts[0];
-    if (!ip || nodeType(ip) !== "Lit") return null;
-    return ip.Value ?? null;
-  }
-  return null;
-}
+const isLiteral = (t: string | null): t is string => t !== null;
 
 // ---------------------------------------------------------------------------
 // Internal verdict type and combiner.
@@ -301,22 +286,9 @@ function combine(a: Effect, b: Effect): Effect {
 // Per-leaf classifier.
 // ---------------------------------------------------------------------------
 
-/** Collect static (literal) arg strings from a CallExpr's args, skipping i=0 (head). */
-function staticCallArgs(args: readonly ShWord[]): string[] {
-  const result: string[] = [];
-  for (let i = 1; i < args.length; i++) {
-    const lit = getLiteralDeep(args[i]);
-    if (lit !== null) result.push(lit);
-  }
-  return result;
-}
-
-/** Resolve the head of a CallExpr to a static string, or null if dynamic. */
-function resolveHead(args: readonly ShWord[]): string | null {
-  const headWord = args[0];
-  if (!headWord) return null;
-  return getLiteral(headWord);
-}
+/** The literal arguments of a CallExpr, its head and every dynamic word left out. */
+const staticCallArgs = (args: readonly Readonly<ShWord>[]): string[] =>
+  args.slice(1).map(literalText).filter(isLiteral);
 
 /** Classify a flag-sensitive command once the head and static args are known. */
 function classifyFlagSensitive(
@@ -347,7 +319,7 @@ function classifyCall(node: ShNode): Effect {
   const args = node.Args;
   if (!args || args.length === 0) return "side-effecting";
 
-  const head = resolveHead(args);
+  const head = literalText(args[0]);
   if (head === null) return "undecidable"; // dynamic head
 
   if (SHELL_ESCAPE_HEADS.has(head)) return "undecidable";
@@ -465,7 +437,8 @@ export function isReadOnlyBash(command: string): boolean {
 
 /**
  * Extract the static argv of every simple command (CallExpr) in `command`, each
- * as an array of literal words (dynamic / quoted-interpolated words are dropped).
+ * as an array of literal words, read as bash passes them on (a word that
+ * depends on the run is dropped).
  * AST-backed, so a leaf nested in a pipeline, `&&`/`;`/`|`, a subshell, or a
  * compound command is still found — the structural query a robust matcher needs
  * (a regex over the raw string misses `cd x && git push`). Parse failure → [].
@@ -475,39 +448,44 @@ export function isReadOnlyBash(command: string): boolean {
  * native `Bash(git:*)` glob (issue #30519) and a hand-written `grep` both miss.
  */
 export function leafCommands(command: string): string[][] {
-  const file = parseOrNull(command);
-  if (!file) return [];
-  const out: string[][] = [];
-  walk(file, (node) => {
-    if (nodeType(node) === "CallExpr" && node.Args) {
-      const argv = node.Args.map((w) => getLiteral(w)).filter(
-        (s): s is string => s !== null,
-      );
-      if (argv.length > 0) out.push(argv);
-    }
-    return true;
-  });
-  return out;
+  return leafWords(command).map((words) => words.map((w) => w.value));
 }
 
+/** {@link leafCommands}, each word in both of its spellings. */
+export function leafWords(command: string): readonly (readonly KnownWord[])[] {
+  const file = parseOrNull(command);
+  if (!file) return [];
+  const out: (readonly KnownWord[])[] = [];
+  walk(file, (node) => {
+    if (nodeType(node) === "CallExpr") out.push(literalWords(node.Args ?? []));
+    return true;
+  });
+  return out.filter((words) => words.length > 0);
+}
+
+/** The words of `args` whose every byte is known before the run. */
+const literalWords = (
+  args: readonly Readonly<ShWord>[],
+): readonly KnownWord[] =>
+  args.flatMap((w) => {
+    const read = readWord(w, () => null);
+    return read.kind === "known" ? [read] : [];
+  });
+
 // ===========================================================================
-// OPERATION-NORMALIZED leaf extraction (additive — does NOT touch getLiteral,
-// leafCommands, or the read-only classifier above).
+// OPERATION-NORMALIZED leaf extraction.
 //
-// The plain `leafCommands` primitive extracts LITERAL words only (`getLiteral`),
-// so a token-level matcher built on it is defeated by semantics-preserving
-// obfuscations that a POSIX shell executes identically to the plain form:
+// `leafCommands` gives a command's words; the same operation can still be typed
+// in many ways that a matcher should not have to list:
 //
-//   quoted flags        git push '--force'        (SglQuoted / DblQuoted word)
 //   absolute-path head  /bin/rm -rf /             (basename ≠ literal head)
-//   backslash-escaped   \rm -rf /                 (leading backslash on head)
 //   short-flag aliases  git commit -n             (-n ≡ --no-verify)
+//   a wrapper in front  sudo git push --force     (the head is not `sudo`)
 //   $HOME for ~         cat "$HOME/.ssh/id_rsa"    (ParamExp instead of ~)
 //
 // `leafCommandsNormalized` canonicalizes each of these to a single operation
 // representation so a matcher can compare against the OPERATION, not the surface
-// string. This is the ingredient that closes the mutation-evasion gap the
-// Lit-only extractor leaves open (see research/ before/after measurement).
+// string.
 // ===========================================================================
 
 /**
@@ -525,12 +503,14 @@ export interface LeafRedirect {
   /** The operator as written: `>`, `>>`, `>|`, `&>`, `&>>`, `<`, `<<`, `>&`, … */
   readonly op: string;
   /**
-   * The redirection target, quote-unwrapped and `$HOME`-canonicalized like every
-   * other word. `null` when the target is dynamic (`> "$out"`, `> $(f)`) — present
+   * The redirection target, as bash reads the word and with `$HOME` as `~`.
+   * `null` when the target is dynamic (`> "$out"`, `> $(f)`) — present
    * but unresolvable, never silently dropped. For an fd-dup (`2>&1`) this is the
    * fd, not a path; for a heredoc it's the delimiter.
    */
   readonly target: string | null;
+  /** {@link target} with its backslashes kept: a bare Windows path is one only here. */
+  readonly written: string | null;
   /** The explicit source fd (`2> f` → 2), or `null` when omitted. */
   readonly fd: number | null;
   /**
@@ -547,12 +527,14 @@ export interface LeafRedirect {
  * Not on any entry (v53): `ShellEffect` names it, so it carries no internal tag.
  */
 export interface NormalizedLeaf {
-  /** Head normalized to its basename, backslash-stripped: `/bin/rm`→`rm`, `\rm`→`rm`. */
+  /** Head normalized to its basename: `/bin/rm`→`rm`, `\rm`→`rm`. */
   readonly head: string;
-  /** `[head, ...args]` — every word quote-unwrapped and $HOME/~-canonicalized. */
+  /** `[head, ...args]` — every word as bash reads it, `$HOME` as `~`. */
   readonly argv: readonly string[];
   /** The normalized args (argv without the head). */
   readonly args: readonly string[];
+  /** {@link args} in both spellings, for a question about a path. */
+  readonly words: readonly KnownWord[];
   /**
    * Canonical flag tokens present on this leaf. Short clusters are split
    * (`-rf`→`r`,`f`) and a flag is recorded in BOTH short and long form where
@@ -603,6 +585,8 @@ export interface NormalizedLeaf {
    * whole leaf is already unnormalizable in that case.
    */
   readonly chdir: string | null;
+  /** {@link chdir} with its backslashes kept, as {@link LeafRedirect.written}. */
+  readonly chdirWritten: string | null;
 }
 
 /**
@@ -848,67 +832,9 @@ export function flagAliases(
   );
 }
 
-/**
- * Reconstruct a Word's static text, unwrapping single/double quotes and
- * canonicalizing `$HOME`/`${HOME}` to `~`. Returns null if the word contains a
- * truly dynamic segment (command substitution, arithmetic, a non-HOME parameter)
- * — such a word can't be soundly reduced to a literal operation token.
- */
-function normalizeParts(
-  parts: readonly ShNode[] | undefined,
-  inDoubleQuotes = false,
-  unescape = false,
-): string | null {
-  if (!parts) return null;
-  let out = "";
-  for (const p of parts) {
-    const t = nodeType(p);
-    if (t === "Lit") {
-      out += unescape
-        ? unescapeLit(p.Value ?? "", inDoubleQuotes)
-        : (p.Value ?? "");
-    } else if (t === "SglQuoted") {
-      out += p.Value ?? "";
-    } else if (t === "DblQuoted") {
-      const inner = normalizeParts((p as ShWord).Parts, true, unescape);
-      if (inner === null) return null;
-      out += inner;
-    } else if (t === "ParamExp") {
-      // Canonicalize the home directory; any other parameter is dynamic.
-      if (p.Param?.Value === "HOME") out += "~";
-      else return null;
-    } else {
-      return null; // CmdSubst / ArithmExp / ProcSubst / … → dynamic
-    }
-  }
-  return out;
-}
-
-/**
- * Resolve the backslashes a shell removes before it runs a word. The parser keeps
- * them as written (`g\it` parses as `Lit("g\\it")`), yet `sh -c 'g\it --version'`
- * runs git: outside quotes a backslash makes the next character literal and is
- * itself dropped; inside double quotes it does so only before `$`, `` ` ``, `"`, `\\`
- * and a newline. Without this, `g\it push --force` normalized to head `g\it` — a
- * spelling the shell reads as the dangerous command and a `runs("git push")` guard
- * did not (found 2026-09-02 by a reader, not by the battery, which shares this
- * normalizer and so could not). Deliberately NOT expansion: `$VAR`, `eval`, `$(…)`
- * and friends still return null one level up.
- */
-function unescapeLit(raw: string, inDoubleQuotes: boolean): string {
-  if (!raw.includes("\\")) return raw;
-  const joined = raw.replace(/\\\n/g, ""); // `\<newline>` is a continuation: both go
-  return inDoubleQuotes
-    ? joined.replace(/\\([$`"\\])/g, "$1")
-    : joined.replace(/\\(.)/g, "$1");
-}
-
-/** Normalize a command head to its basename, stripping one leading backslash. */
-function normalizeHead(raw: string): string {
-  const unescaped = raw.startsWith("\\") ? raw.slice(1) : raw;
-  const slash = unescaped.lastIndexOf("/");
-  return slash >= 0 ? unescaped.slice(slash + 1) : unescaped;
-}
+/** The program a head names: its last path segment. */
+const programName = (head: string): string =>
+  head.slice(head.lastIndexOf("/") + 1);
 
 /**
  * Build the canonical flag set for a leaf's args: short clusters split, and each
@@ -967,6 +893,9 @@ export const WRAPPER_HEADS = new Set([
   "sudo",
   "xargs",
   "nohup",
+  // The program. Unquoted, `time` is bash's keyword and the parser removes it;
+  // `"time" git push`, `\time git push` and `/usr/bin/time git push` run this one.
+  "time",
 ]);
 
 /**
@@ -1036,6 +965,7 @@ const WRAPPER_VALUE_OPTS: Readonly<Record<string, ReadonlySet<string>>> = {
     "--arg-file",
   ]),
   nohup: new Set(),
+  time: new Set(["-f", "--format", "-o", "--output"]),
 };
 
 /**
@@ -1050,22 +980,38 @@ const WRAPPER_CHDIR_OPTS: Readonly<Record<string, ReadonlySet<string>>> = {
   sudo: new Set(["-D", "--chdir"]),
 };
 
+/** Where a wrapper names the directory it moves to: a word, or its `=value`. */
+interface ChdirAt {
+  readonly index: number;
+  readonly attached: boolean;
+}
+
 /**
- * The directory carried by an option WORD, when that word is one of this
+ * Where the word at `index` says to change directory, when it is one of this
  * wrapper's chdir options — covering both spellings, since `--chdir=dir` is a
  * single token that never reaches the separate-value table.
  */
-function chdirValue(
+function chdirAt(
   word: string,
-  next: string | undefined,
+  index: number,
   chdirOpts: ReadonlySet<string>,
-): string | undefined {
-  if (chdirOpts.has(word)) return next; // `-C dir`, `--chdir dir`
+): readonly ChdirAt[] {
+  if (chdirOpts.has(word)) return [{ index: index + 1, attached: false }]; // `-C dir`
   const eq = word.indexOf("=");
   return eq > 0 && chdirOpts.has(word.slice(0, eq))
-    ? word.slice(eq + 1) // `--chdir=dir`
-    : undefined;
+    ? [{ index, attached: true }] // `--chdir=dir`
+    : [];
 }
+
+/** The directory `at` names in `argv`, each layer inside the one before it. */
+const chdirOf = (
+  argv: readonly string[],
+  at: readonly ChdirAt[],
+): string | null =>
+  at.reduce<string | null>((dir, { index, attached }) => {
+    const word = argv[index];
+    return nestChdir(dir, attached ? word?.slice(word.indexOf("=") + 1) : word);
+  }, null);
 
 /** Layer a wrapper's chdir onto the one an outer wrapper already applied. */
 function nestChdir(
@@ -1083,22 +1029,32 @@ const WRAPPER_SKIP_POSITIONALS: Readonly<Record<string, number>> = {
   timeout: 1,
 };
 
-/** True iff a normalized word is a `NAME=value` env-assignment (used by `env`). */
-/** The slot of a word {@link normalizeParts} cannot reduce, until wrappers are resolved. */
+/** The slot of a word whose value depends on the run, until wrappers are resolved. */
 const DYNAMIC_WORD = "\u0000";
 const isKnown = (w: string): boolean => !w.includes(DYNAMIC_WORD);
 
+/** The start of a `NAME=value` word. */
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
 /**
- * The placeholder for a word whose bytes depend on the run. An assignment with
- * a dynamic value (`TOKEN="$TOKEN"`) keeps its literal `NAME=`: `env`'s grammar
- * is `[NAME=VALUE]… [COMMAND [ARG]…]`, so the word is still an assignment the
- * wrapper table consumes, not an unknown command (Codex on #497).
+ * A word in both spellings, or a placeholder when its bytes depend on the run.
+ * An assignment with a dynamic value (`TOKEN="$TOKEN"`) keeps its literal
+ * `NAME=`: `env`'s grammar is `[NAME=VALUE]… [COMMAND [ARG]…]`, so the word is
+ * still an assignment the wrapper table consumes, not an unknown command
+ * (Codex on #497).
  */
-function dynamicSlot(word: Readonly<ShWord>): string {
-  const first = word.Parts[0];
-  const lit = first && nodeType(first) === "Lit" ? (first.Value ?? "") : "";
-  const name = /^[A-Za-z_][A-Za-z0-9_]*=/.exec(lit);
-  return name ? `${name[0]}${DYNAMIC_WORD}` : DYNAMIC_WORD;
+function slotOf(word: Readonly<ShWord>): KnownWord {
+  const read = readWord(word);
+  if (read.kind === "known") return read;
+  const slot = (ASSIGNMENT.exec(read.prefix)?.[0] ?? "") + DYNAMIC_WORD;
+  return { value: slot, written: slot };
+}
+
+/** A simple command's words, the first one as the program it names. */
+function slotsOf(words: readonly Readonly<ShWord>[]): readonly KnownWord[] {
+  return words
+    .map(slotOf)
+    .map((w, i) => (i === 0 ? { ...w, value: programName(w.value) } : w));
 }
 
 /**
@@ -1113,16 +1069,13 @@ function resolveWords(words: readonly Readonly<ShWord>[]): {
 } {
   // A dynamic word stays in place so the wrapper table, which drops words
   // only off the FRONT, keeps the positions of the AST words.
-  const probe = words.map((w, i) => {
-    const t = normalizeParts(w.Parts, false, true) ?? dynamicSlot(w);
-    return i === 0 ? normalizeHead(t) : t;
-  });
-  const resolved = stripWrappers(probe).argv;
-  return { probe, resolved, at: probe.length - resolved.length };
+  const probe = slotsOf(words).map((w) => w.value);
+  const { at } = wrapperLayers(probe);
+  return { probe, resolved: probe.slice(at), at };
 }
 
 function isAssignmentWord(word: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_]*=/.test(word);
+  return ASSIGNMENT.test(word);
 }
 
 /** Split a `NAME=value` word into its name and value. */
@@ -1154,23 +1107,33 @@ export function stripWrappers(argv: readonly string[]): {
   envAssigns: Map<string, string | null>;
   chdir: string | null;
 } {
+  const { at, envAssigns, chdirs } = wrapperLayers(argv);
+  return { argv: argv.slice(at), envAssigns, chdir: chdirOf(argv, chdirs) };
+}
+
+/** {@link stripWrappers} by position: `at` is where the real command starts. */
+interface WrapperLayers {
+  readonly at: number;
+  readonly envAssigns: Map<string, string | null>;
+  readonly chdirs: readonly ChdirAt[];
+}
+
+function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const envAssigns = new Map<string, string | null>();
-  let chdir: string | null = null;
-  let cur: readonly string[] = argv;
+  const chdirs: ChdirAt[] = [];
+  let at = 0;
   for (let guard = 0; guard < 8; guard++) {
-    const head = cur[0];
+    const head = argv[at];
     if (head === undefined || !WRAPPER_HEADS.has(head)) break;
     const valueOpts = WRAPPER_VALUE_OPTS[head] ?? new Set<string>();
     const chdirOpts = WRAPPER_CHDIR_OPTS[head] ?? new Set<string>();
     let positionalsToSkip = WRAPPER_SKIP_POSITIONALS[head] ?? 0;
-    let i = 1; // start after the wrapper head
-    let ended = false;
-    for (; i < cur.length; i++) {
-      const a = cur[i];
+    let i = at + 1; // start after the wrapper head
+    for (; i < argv.length; i++) {
+      const a = argv[i];
       if (a === undefined) break;
       if (a === "--") {
         i++;
-        ended = true;
         break;
       }
       if (a.length > 1 && a.startsWith("-")) {
@@ -1178,7 +1141,7 @@ export function stripWrappers(argv: readonly string[]): {
         // here — reading it is how the loop knows to skip past it — and then
         // discarded, so every relative operand of the wrapped command resolved
         // against the wrong directory downstream.
-        chdir = nestChdir(chdir, chdirValue(a, cur[i + 1], chdirOpts));
+        chdirs.push(...chdirAt(a, i, chdirOpts));
         if (valueOpts.has(a)) i++; // skip this option's separate value too
         continue;
       }
@@ -1191,25 +1154,22 @@ export function stripWrappers(argv: readonly string[]): {
         positionalsToSkip--;
         continue;
       }
-      break; // cur[i] is the real command head
+      break; // argv[i] is the real command head
     }
-    void ended;
-    if (i >= cur.length) break; // wrapper with no following command → keep as-is
-    const next = cur.slice(i);
-    if (next.length === cur.length) break; // no progress → stop
-    cur = next;
+    if (i >= argv.length) break; // wrapper with no following command → keep as-is
+    at = i;
   }
-  return { argv: cur, envAssigns, chdir };
+  return { at, envAssigns, chdirs };
 }
 
 /**
  * Extract every simple command as a {@link NormalizedLeaf} — the operation-level
  * twin of {@link leafCommands}. Same AST-backed structural coverage (a leaf nested
- * in a pipeline / `&&` / subshell is still found), but each word is quote-unwrapped
- * and $HOME-canonicalized, the head is reduced to its backslash-stripped basename,
+ * in a pipeline / `&&` / subshell is still found), but `$HOME` reads as `~`, a
+ * wrapper in front is resolved, the head is reduced to its basename,
  * and flags are expanded to short+long canonical forms. A matcher built on this
  * compares against the OPERATION rather than the surface tokens, so it is robust
- * to quoting, interpreter path, backslash escaping, flag aliasing, and $HOME/~.
+ * to wrappers, interpreter path, flag aliasing, and $HOME/~.
  *
  * Each leaf also carries its REDIRECTIONS ({@link LeafRedirect}), which live on
  * the enclosing `Stmt` rather than the `CallExpr` — walking CallExprs alone
@@ -1309,28 +1269,7 @@ function stmtEffects(stmt: Readonly<ShNode>): readonly ShellEffect[] {
 /** {@link subcommandUnknown} over a simple command's words, wrappers resolved, slots kept. */
 function leafSubcommandUnknown(words: readonly Readonly<ShWord>[]): boolean {
   const { resolved } = resolveWords(words);
-  return subcommandUnknown(normalizeHead(resolved[0] ?? ""), resolved.slice(1));
-}
-
-/**
- * Does bash turn this argument word into words the parser cannot know?
- *
- * Unquoted, a parameter expansion or a command substitution is split on
- * whitespace after it is expanded: `F=-f; git push $F` hands git `-f`, and
- * `F="-f origin"` hands it two words. Inside double quotes the value is ONE
- * word, and it is not split — `"$F"` is how a script passes a path, a message
- * or a branch as data, so it is not counted (else every `cp "$SRC" "$DST"`
- * would count). The exception is `"$@"` and `"${a[@]}"`, which expand to one
- * word per element even when quoted. `$HOME` is canonicalized to `~` by the
- * normalizer, and `$((…))` yields digits, so neither counts.
- */
-function splitsWords(word: Readonly<ShWord>): boolean {
-  return (word.Parts ?? []).some((p) => {
-    const t = nodeType(p);
-    if (t === "CmdSubst") return true;
-    if (t === "ParamExp") return p.Param?.Value !== "HOME";
-    return t === "DblQuoted" && (p.Parts ?? []).some(expandsToMany);
-  });
+  return subcommandUnknown(programName(resolved[0] ?? ""), resolved.slice(1));
 }
 
 /**
@@ -1342,15 +1281,6 @@ function programArgs(
   words: readonly Readonly<ShWord>[],
 ): readonly Readonly<ShWord>[] {
   return words.slice(resolveWords(words).at + 1);
-}
-
-/** `$@` or `${a[@]}`: one word per element, quoted or not. */
-function expandsToMany(p: Readonly<ShNode>): boolean {
-  if (nodeType(p) !== "ParamExp") return false;
-  const index = p.Index?.Parts ?? [];
-  return (
-    p.Param?.Value === "@" || (index.length === 1 && index[0]?.Value === "@")
-  );
 }
 
 // ===========================================================================
@@ -1365,7 +1295,7 @@ function expandsToMany(p: Readonly<ShNode>): boolean {
 //  - READ. `<shell> -c '<literal>'` with nothing else on the shell, and
 //    `eval '<literal>' …`. The string is parsed again by the same parser and
 //    its effects join the command's, as if typed directly. Literal means the
-//    parser knows every byte: no `$VAR`, no `$(…)`, no `$'…'`.
+//    parser knows every byte: no `$VAR`, no `$(…)`.
 //  - HIDDEN. Every other way a program in {@link SHELL_HEADS} or
 //    {@link RUNNER_HEADS} is handed a command — options on the shell, a
 //    dynamic string, a shell reading stdin, `find -exec`, `su`, `env -S`,
@@ -1431,7 +1361,7 @@ const MAX_NESTED_LENGTH = 256 * 1024;
 
 /** Why a handed-on command could not be read. */
 export type HiddenReason =
-  /** `bash -c "$CMD"`, `eval "$X"`, `bash -c $'…'`: the string is not literal. */
+  /** `bash -c "$CMD"`, `eval "$X"`: the string is not literal. */
   | "dynamic-command-string"
   /** `$CMD`, `$G push -f`, `$(which git) push`: the program itself is not literal. */
   | "dynamic-program"
@@ -1546,27 +1476,43 @@ function followCarried(stmt: Readonly<ShNode>, depth: number): ShellReading {
   const inner = readFile(file, depth + 1);
   // The inner command starts where the outer program was moved to
   // (`env -C dir sh -c '…'`); a `cd` inside it stays inside it.
-  const dir = call ? (normalizeCallExpr(call, [])?.chdir ?? null) : null;
+  const outer = call ? normalizeCallExpr(call, []) : null;
   return {
-    effects: inner.effects.map((e) => underDirectory(e, dir)),
+    effects: outer
+      ? inner.effects.map((e) => underDirectory(e, outer))
+      : inner.effects,
     inner: [c.text, ...inner.inner],
     hidden: inner.hidden,
   };
 }
 
 /** An effect of a nested command, placed under the directory its shell started in. */
-function underDirectory(e: ShellEffect, dir: string | null): ShellEffect {
-  if (dir === null) return e;
+function underDirectory(
+  e: ShellEffect,
+  outer: Pick<NormalizedLeaf, "chdir" | "chdirWritten">,
+): ShellEffect {
+  if (outer.chdir === null) return e;
   if (e.kind === "leaf")
     return {
       ...e,
-      leaf: { ...e.leaf, chdir: nestChdir(dir, e.leaf.chdir ?? undefined) },
+      leaf: {
+        ...e.leaf,
+        chdir: nestChdir(outer.chdir, e.leaf.chdir ?? undefined),
+        chdirWritten: nestChdir(
+          outer.chdirWritten,
+          e.leaf.chdirWritten ?? undefined,
+        ),
+      },
     };
-  const t = e.redirect.target;
-  if (t === null || t.startsWith("~") || !e.redirect.writes) return e;
+  const { target, written, writes } = e.redirect;
+  if (target === null || target.startsWith("~") || !writes) return e;
   return {
     kind: "redirect",
-    redirect: { ...e.redirect, target: nestChdir(dir, t) },
+    redirect: {
+      ...e.redirect,
+      target: nestChdir(outer.chdir, target),
+      written: nestChdir(outer.chdirWritten, written ?? undefined),
+    },
   };
 }
 
@@ -1582,8 +1528,8 @@ function carriedBy(call: Readonly<ShNode>): Carried {
   const wrapped = wrapperHides(probe, at);
   if (wrapped !== null) return hiddenBy(wrapped, "runner");
   if (resolved[0]?.includes(DYNAMIC_WORD))
-    return hiddenBy(sourceParts(words[at]?.Parts) ?? "$(…)", "dynamic-program");
-  const head = normalizeHead(resolved[0] ?? "");
+    return hiddenBy(sourceText(words[at]) ?? "$(…)", "dynamic-program");
+  const head = programName(resolved[0] ?? "");
   const args = resolved.slice(1);
   const argWords = words.slice(at + 1);
   if (SHELL_HEADS.has(head)) return shellCarries(head, args, argWords);
@@ -1671,74 +1617,24 @@ function evalCarries(
   if (args.length === 0) return NONE;
   if (args[0]?.startsWith("-")) return hiddenBy("eval", "shell-options");
   const texts = argWords.map(literalText);
-  return texts.every((t): t is string => t !== null)
+  return texts.every(isLiteral)
     ? { kind: "read", runner: "eval", text: texts.join(" ") }
     : hiddenBy("eval", "dynamic-command-string");
 }
 
 /**
- * A word exactly as the program receives it, or `null` when any byte depends on
- * the run: an expansion, a substitution, `$'…'` or `$"…"`. Not
- * {@link normalizeParts}, which keeps path backslashes and turns `$HOME` into
- * `~` on purpose — a string re-parsed as CODE needs the bytes the inner shell
- * reads.
- */
-function literalText(word: Readonly<ShWord> | undefined): string | null {
-  const parts = (word?.Parts ?? []).map((p) => literalPart(p, false));
-  return word && parts.every((t): t is string => t !== null)
-    ? parts.join("")
-    : null;
-}
-
-function literalPart(p: Readonly<ShNode>, inDq: boolean): string | null {
-  switch (nodeType(p)) {
-    case "Lit":
-      return unescapeLit(p.Value ?? "", inDq);
-    case "SglQuoted":
-      return p.Dollar ? null : (p.Value ?? "");
-    case "DblQuoted": {
-      const inner = (p.Parts ?? []).map((q) => literalPart(q, true));
-      return !p.Dollar && inner.every((t): t is string => t !== null)
-        ? inner.join("")
-        : null;
-    }
-    default:
-      return null;
-  }
-}
-
-/**
- * Reconstruct a Word's SOURCE-level text: quotes unwrapped, parameter references
- * kept verbatim (`${CLAUDE_PROJECT_DIR}` → `$CLAUDE_PROJECT_DIR`). `null` when a
- * segment cannot be reconstructed at all (command substitution, arithmetic,
- * process substitution).
+ * A word with its parameter references kept as references
+ * (`"${CLAUDE_PROJECT_DIR}"/x.sh` → `$CLAUDE_PROJECT_DIR/x.sh`), or `null` when
+ * another part varies (command substitution, arithmetic, process substitution).
  *
- * The twin of {@link normalizeParts}, and deliberately NOT the same function.
- * `normalizeParts` answers "what OPERATION is this" and therefore collapses
- * `$HOME` to `~` and gives up on every other parameter; a caller that needs the
- * PATH a word names can use neither behaviour — `$CLAUDE_PROJECT_DIR/.claude/hooks/x.sh`
- * has to survive as written, because a file resolver matches it by suffix.
+ * A caller that needs the FILE a word names cannot use the `~`-for-`$HOME`
+ * reading, which gives up on every other parameter:
+ * `$CLAUDE_PROJECT_DIR/.claude/hooks/x.sh` has to survive, because a file
+ * resolver matches it by suffix.
  */
-function sourceParts(parts: readonly ShNode[] | undefined): string | null {
-  if (!parts) return null;
-  let out = "";
-  for (const p of parts) {
-    const t = nodeType(p);
-    if (t === "Lit" || t === "SglQuoted") {
-      out += p.Value ?? "";
-    } else if (t === "DblQuoted") {
-      const inner = sourceParts((p as ShWord).Parts);
-      if (inner === null) return null;
-      out += inner;
-    } else if (t === "ParamExp") {
-      const name = p.Param?.Value;
-      if (!name) return null;
-      out += `$${name}`;
-    } else {
-      return null; // CmdSubst / ArithmExp / ProcSubst / … → unreconstructable
-    }
-  }
-  return out;
+function sourceText(word: Readonly<ShWord> | undefined): string | null {
+  const read = readWord(word, (name) => `$${name}`);
+  return read.kind === "known" ? read.value : null;
 }
 
 /**
@@ -1787,7 +1683,7 @@ export function leafArgvSource(command: string): string[][] {
   const out: string[][] = [];
   const emit = (node: ShNode): void => {
     if (!node.Args?.length) return;
-    const argv = node.Args.map((w) => sourceParts(w.Parts) ?? "");
+    const argv = node.Args.map((w) => sourceText(w) ?? "");
     // `command -v x` DESCRIBES x; it does not run it. Without this the wrapper
     // table unwrapped both words and the operand looked executed.
     if (inspectsOnly(argv)) return;
@@ -1795,7 +1691,7 @@ export function leafArgvSource(command: string): string[][] {
     // detection runs on a basenamed copy while the returned words stay verbatim.
     // Wrappers only ever drop words off the FRONT, so a count maps the result
     // back onto the original spellings.
-    const probe = [normalizeHead(argv[0] ?? ""), ...argv.slice(1)];
+    const probe = [programName(argv[0] ?? ""), ...argv.slice(1)];
     const dropped = probe.length - stripWrappers(probe).argv.length;
     out.push(argv.slice(dropped));
   };
@@ -1875,7 +1771,7 @@ export function leafArgvSource(command: string): string[][] {
  *    does not. The exec'd program itself is emitted as a leaf like any other.
  */
 function terminates(call: ShNode): boolean {
-  const head = call.Args?.[0] ? getLiteral(call.Args[0]) : null;
+  const head = literalText(call.Args?.[0]);
   if (head === "exit" || head === "return") return true;
   // `exec` with at least one more word. A word that is only an option
   // (`exec -c`) counts too: mistaking it for a terminator drops later leaves,
@@ -1953,7 +1849,7 @@ function mayTerminate(node: ShNode): boolean {
  * statement-list truncation landed.
  */
 function inspectsOnly(argv: readonly string[]): boolean {
-  if (normalizeHead(argv[0] ?? "") !== "command") return false;
+  if (programName(argv[0] ?? "") !== "command") return false;
   for (const w of argv.slice(1)) {
     if (!w.startsWith("-") || w === "-") return false; // reached the operand
     if (w === "--") return false;
@@ -1970,9 +1866,12 @@ const PIPE_ALL_OP = 14;
 function normalizeRedirects(redirs: readonly ShRedirect[]): LeafRedirect[] {
   return redirs.map((r) => {
     const fd = Number(r.N?.Value);
+    const target = readWord(r.Word);
+    const known = target.kind === "known" ? target : null;
     return {
       op: REDIR_OP_NAMES.get(r.Op) ?? String(r.Op),
-      target: r.Word ? normalizeParts(r.Word.Parts) : null,
+      target: known?.value ?? null,
+      written: known?.written ?? null,
       fd: Number.isInteger(fd) ? fd : null,
       writes: WRITE_REDIR_OPS.has(r.Op),
     };
@@ -1986,10 +1885,49 @@ function collectAssigns(node: ShNode): Map<string, string | null> {
     const name = a.Name?.Value;
     if (!name) continue;
     // A naked `NAME=` has no Value word → empty string; a dynamic RHS → null.
-    const value = a.Value ? normalizeParts(a.Value.Parts) : "";
-    assigns.set(name, value);
+    const value = a.Value ? readWord(a.Value) : null;
+    if (value === null) assigns.set(name, "");
+    else assigns.set(name, value.kind === "known" ? value.value : null);
   }
   return assigns;
+}
+
+/** A simple command's words past its wrappers, and what the wrappers said. */
+interface Resolved {
+  /** The program and its arguments, a placeholder where a word is dynamic. */
+  readonly words: readonly KnownWord[];
+  readonly envAssigns: ReadonlyMap<string, string | null>;
+  readonly chdir: string | null;
+  readonly chdirWritten: string | null;
+}
+
+/** Resolve through any command-wrapper (`env`/`command`/`sudo`/`timeout`/…). */
+function pastWrappers(words: readonly KnownWord[]): Resolved {
+  const values = words.map((w) => w.value);
+  const { at, envAssigns, chdirs } = wrapperLayers(values);
+  const written = words.map((w) => w.written);
+  return {
+    words: words.slice(at),
+    envAssigns,
+    chdir: chdirOf(values, chdirs),
+    chdirWritten: chdirOf(written, chdirs),
+  };
+}
+
+/**
+ * {@link pastWrappers} with every dynamic word still in its slot: dropped
+ * first, `sudo -u $U git push -f` read as `sudo -u git push -f`, the option
+ * took `git` as its value, and the leaf became `push -f`. When the dynamic word
+ * lands where the program would be (`sudo $CMD`, `env $X git push -f`) the slot
+ * cannot be resolved, and the leaf is read with the word dropped: the gate then
+ * answers about the words it can see, and `readShell` reports the program as
+ * hidden.
+ */
+function resolveLeaf(words: readonly KnownWord[]): Resolved {
+  const placed = pastWrappers(words);
+  return isKnown(placed.words[0]?.value ?? "")
+    ? placed
+    : pastWrappers(words.filter((w) => isKnown(w.value)));
 }
 
 /**
@@ -2001,56 +1939,32 @@ function normalizeCallExpr(
   redirs: readonly ShRedirect[],
 ): NormalizedLeaf | null {
   if (nodeType(node) !== "CallExpr" || !node.Args?.length) return null;
-  const headRaw = normalizeParts(node.Args[0]?.Parts, false, true);
-  if (headRaw === null) return null; // dynamic head → not normalizable
-  const rawHead = normalizeHead(headRaw);
-  // Backslash resolution answers "what OPERATION is this" — the head and its
-  // FLAGS — and must not touch a PATH operand. The two need opposite answers for
-  // the SAME bytes: `sh` reads `--fo\rce` as `--force` (so a `{force:true}` guard
-  // that missed it was open), while `\\SERVER\SHARE\repo\SECRETS\x` is a real
-  // Windows UNC path whose backslashes a denylist must keep, or the write it
-  // names stops matching `secrets` and the guard allows it. A word starting `-`
-  // is never a path, so the split is decidable per word rather than guessed.
-  // A dynamic word keeps its slot as a NUL until the wrapper table has run:
-  // dropped first, `sudo -u $U git push -f` read as `sudo -u git push -f`, the
-  // option took `git` as its value, and the leaf became `push -f`.
-  const rawArgs = node.Args.slice(1).map((w) => {
-    const raw = normalizeParts(w.Parts);
-    if (raw === null) return dynamicSlot(w);
-    if (!raw.startsWith("-")) return raw;
-    return normalizeParts(w.Parts, false, true) ?? raw;
-  });
-
-  // Resolve through any command-wrapper (`env`/`command`/`sudo`/`timeout`/…) so
-  // the leaf reflects the REAL operation, not the wrapper head.
-  // When the dynamic word lands where the program would be (`sudo $CMD`,
-  // `env $X git push -f`) the slot cannot be resolved, and the leaf is read as
-  // before, with the word dropped: the gate then answers about the words it
-  // can see, and `readShell` reports the program as hidden.
-  const placed = stripWrappers([rawHead, ...rawArgs]);
-  const stripped = placed.argv[0]?.includes(DYNAMIC_WORD)
-    ? stripWrappers([rawHead, ...rawArgs.filter(isKnown)])
-    : placed;
-  const head = normalizeHead(stripped.argv[0] ?? rawHead);
-  const args = stripped.argv.slice(1).filter(isKnown);
-
+  const slots = slotsOf(node.Args);
+  if (!isKnown(slots[0]?.value ?? "")) return null; // dynamic head → not normalizable
+  const { words, envAssigns, chdir, chdirWritten } = resolveLeaf(slots);
+  const head = programName(words[0]?.value ?? "");
+  const known = words.slice(1).filter((w) => isKnown(w.value));
+  const args = known.map((w) => w.value);
   // Command-level assignments: the leading `CallExpr.Assigns` plus any
   // `NAME=value` words an `env` wrapper consumed on the way to the real command.
-  const assigns = collectAssigns(node);
-  for (const [k, v] of stripped.envAssigns) assigns.set(k, v);
-
+  const assigns = new Map([...collectAssigns(node), ...envAssigns]);
   // Flags are read with every dynamic word still in its slot, so the
   // subcommand is found where it really is; a slot is never itself a flag.
-  const flags = buildFlags(head, stripped.argv.slice(1));
+  const flags = buildFlags(
+    head,
+    words.slice(1).map((w) => w.value),
+  );
   return {
     head,
     argv: [head, ...args],
     args,
+    words: known,
     flags,
     hasFlag: (...names) => names.some((n) => flags.has(n)),
     assigns,
     hasAssign: (...names) => names.some((n) => assigns.has(n)),
     redirects: normalizeRedirects(redirs),
-    chdir: stripped.chdir,
+    chdir,
+    chdirWritten,
   };
 }
