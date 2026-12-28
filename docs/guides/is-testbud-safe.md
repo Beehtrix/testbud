@@ -24,6 +24,8 @@ result                A, 90/100
 
 This is testbud itself, after `npx` has downloaded it from npm.
 
+[A test](https://github.com/zernie/testbud/blob/main/src/audit-syscalls.test.ts) records the same three things. A change that breaks one of them cannot be merged.
+
 ## How can I check this myself?
 
 Download testbud, then run the audit with the network switched off. It gives the same answer, and `git status` shows it wrote nothing.
@@ -74,6 +76,23 @@ Or ask your agent: _"Read the testbud source on GitHub and tell me what `npx tes
 On GitHub, the Action's comment and job summary show your scores as images from `img.shields.io`. Each image's address holds a score's name and number, not your repository's name or code. `comment: false` and `audit-summary: false` turn them off.
 
 testbud has no server, no account and no telemetry. The full tables, with every exception: [what a test can touch](../safety.md#what-each-entry-point-can-touch) and [what leaves your machine](../safety.md#does-testbud-send-my-code-anywhere).
+
+## What do I send my security team?
+
+Ask for the smallest thing first. Put in the version you checked:
+
+```text
+Please approve one command: npx testbud@<version> audit --json
+
+- npx downloads testbud from npm. Everything below is true from then on.
+- It reads the repository and prints a grade for our Claude Code setup.
+- It runs none of our code, starts no other program, sends nothing and writes nothing.
+- It needs no account, no API key and no admin rights.
+- It is open source (MIT). Each release is signed and shows the commit it was built from.
+
+How to check this in a minute: https://testbud.dev/guides/is-testbud-safe/
+Everything else testbud can do (hooks, evals, CI) is a separate request.
+```
 
 ## Is npx safe?
 
