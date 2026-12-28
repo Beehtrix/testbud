@@ -1471,7 +1471,7 @@
       "count": 330
     },
     "no-restricted-globals": {
-      "count": 141
+      "count": 140
     },
     "sonarjs/cognitive-complexity": {
       "count": 64

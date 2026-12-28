@@ -4,12 +4,14 @@
  * themselves run in the e2e tier.
  */
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { cleanupTmpDir, makeTmpDir } from "../core/test-utils.js";
 import {
   changedLockfiles,
   detectManager,
+  hasCommittableLockfile,
   lockfileSnapshot,
   lockfileToCreate,
   managerFacts,
@@ -54,6 +56,18 @@ describe("detection", () => {
     expect(pnpmFacts.name).toBe("pnpm");
     expect(pnpmFacts.pnpmWorkspace).toBe(true);
     expect(pnpmFacts.yarnrcYml).toBeNull();
+  });
+
+  test("a lockfile git ignores is not one CI will find", async () => {
+    const ask = async (dir: string): Promise<boolean> =>
+      hasCommittableLockfile(await detectManager(dir), dir);
+    const lock = { "package-lock.json": "{}" };
+    const ignored = project({ ...lock, ".gitignore": "package-lock.json\n" });
+    spawnSync("git", ["init", "--quiet"], { cwd: ignored });
+    expect(await ask(project(lock))).toBe(true);
+    expect(await ask(project({}))).toBe(false);
+    // Guards: a generated `npm ci` failing in every checkout of such a repo.
+    expect(await ask(ignored)).toBe(false);
   });
 
   test("a lockfile that exists is not one the install creates", async () => {

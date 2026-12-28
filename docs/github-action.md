@@ -237,17 +237,34 @@ is a thin composite that runs the published `npx testbud@<version>` CLI, so:
   The log line says which of these it used. Set `version:` to override it: a
   major (`'34'`), an exact release (`'34.1.2'`) or `latest`.
 
-So `uses: zernie/testbud@v1` with no `version:` runs **your** testbud through the
-v1 Action wrapper, the one pin is your `package.json`. The `@v1` does **not**
-mean "testbud 1.x". To run a different CLI than your repo declares:
+So `uses: zernie/testbud@v1` with no `version:` runs the testbud your repo
+declares. The wrapper itself still moves with `v1`: pin it to a commit if it must
+not. When testbud is not installed first, npx fetches it and resolves its
+dependencies fresh, without your lockfile. The `@v1` does **not** mean
+"testbud 1.x". To run a different CLI than your repo declares:
 
 ```yaml
 - uses: zernie/testbud@v1
   with:
-    version: "latest" # ignore package.json; @v1 pins the Action wrapper
+    version: "latest" # ignore package.json
 ```
 
-The workflow `npx testbud init` generates sets no `version:` for this reason.
+### What `init` writes
+
+`npx testbud init` pins the workflow to the release that wrote it:
+
+- **The Action** is a commit SHA, with the version in a comment beside it.
+- **Your repo declares testbud:** the lint job first installs from your lockfile
+  (`npm ci`, or the frozen install of pnpm, Yarn or Bun), without install scripts.
+  The Action then runs that copy, so there is no `version:`.
+- **It does not:** the step also gets the exact `version:`. A tool that bumps the
+  commit can leave that line behind, so change the two together.
+
+```yaml
+- uses: zernie/testbud@<commit> # v<version>
+  with:
+    version: "<version>" # the testbud that runs; change it together with the commit above
+```
 
 To verify generated types are fresh in CI:
 

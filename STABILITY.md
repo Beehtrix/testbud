@@ -1,8 +1,8 @@
 # Stability
 
-**Since version 83.2 (25 December 2026), testbud's stable API only grows.**
-Breaking changes are rare, collected into one version, and come with
-[what to change](docs/api/migrating.md).
+**Since version 83.2 (25 December 2026), an update within a major version does not
+break the stable API.** A breaking change waits for the next major version and
+comes with [what to change](docs/api/migrating.md).
 
 | Word             | What it promises                                      |
 | ---------------- | ----------------------------------------------------- |
@@ -19,15 +19,22 @@ starts with `experimental_` ([details](docs/experimental.md)).
 
 ## Why is the version number so high?
 
-Until 25 December 2026, each feature or fix was released as soon as it merged,
-and any incompatible change made a new major version. That included the kit for
-writing your own adapter, which nobody outside testbud had used, as far as we
-know.
+Until 25 December 2026, every incompatible change, however small, was released as
+its own major version. Now they are collected into one.
+
+## Which versions get fixes?
+
+Only the latest one on npm, security fixes included
+([security policy](SECURITY.md#disclosure)).
 
 ## Can an update turn my CI red?
 
-Yes: an existing lint rule may find more real mistakes in a minor release. Pin
-the exact version to choose when:
+Only if you update: an existing lint rule may find more real mistakes in a minor
+release. The CI file `init` writes does not update testbud by itself: it names one
+exact version, or installs from your lockfile. An older file that says
+`zernie/testbud@v1` can: [pin it the same way](docs/github-action.md#what-init-writes).
+
+To pin your local copy too:
 
 ```bash
 npm install --save-dev --save-exact testbud

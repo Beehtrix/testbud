@@ -100,6 +100,29 @@ export function initHookCommands(
 }
 
 /**
+ * What the rows in `file` run, in the two lines `init` says before writing
+ * them. A harness with a session-start row also gets `compile` and
+ * `generate types` after an edit (the table in `src/hook-entry.ts`), and those
+ * two and the session's lint are what load the repo's own code.
+ */
+export function initHookNotice(
+  protocol: InitRowFacts,
+  file: string,
+): readonly string[] {
+  const kinds = (protocol.initHooks ?? []).map((row) => row.kind);
+  if (kinds.length === 0) return [];
+  return kinds.includes("session-start")
+    ? [
+        `The hooks in ${file} run when the agent edits a file and when a session starts.`,
+        "They load your linter config and .spec.ts files, outside the sandbox. `--no-plugin` leaves them out, and the skills.",
+      ]
+    : [
+        `The hook in ${file} runs after the agent edits a file.`,
+        "It reads the edited file and runs none of your code. `--no-plugin` leaves it out, and the skills.",
+      ];
+}
+
+/**
  * `node_modules/testbud` as seen from a project `depth` directories below the
  * one holding it, for depth 0..`maxDepth` — every place the walk up can find it.
  */

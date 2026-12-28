@@ -140,7 +140,8 @@ export function ComparisonPage() {
         {/* ONE line, not a two-column header: at 390px the two-column version
             collapsed into a four-line stack ("TESTBUD / CATCHES / EVERY / ROW"). */}
         <p className="mt-8 text-sm text-foreground">
-          testbud reports each of the rows below. The verdict shown on each is{" "}
+          testbud reports each of the rows below (a missing hook script, only
+          for a hook testbud compiled). The verdict shown on each is{" "}
           <code className="rounded bg-muted/60 px-1 py-0.5 font-mono text-xs">
             {snapshot.tool}
           </code>{" "}
