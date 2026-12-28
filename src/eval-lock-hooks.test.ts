@@ -98,3 +98,23 @@ describe.each([
     expect(r.code, r.out).toBe(0);
   });
 });
+
+test("in a file tracked whole, an edit to a hook asks for a run", async () => {
+  // Guards (P0): `b` scores by what `a`'s hook sets, so it must not replay.
+  const file = (weight: number): string =>
+    `${IMPORTS}let weight = 1;
+console.log("a statement, so the file is tracked whole");
+export default {
+  a: defineEval(${specWith(`\n    assert: (weight = ${String(weight)}, (r) => r.n.atLeast(1)),`)}),
+  b: defineEval(${specWith(NONE, "weight")}),
+};
+`;
+  const p = projects.project({ "x.eval.mjs": file(2) });
+  const recorded = await p.run("eval", "--update", "x.eval.mjs");
+  expect(recorded.code, recorded.out).toBe(0);
+  const same = await check(p, file(2));
+  expect(same.code, same.out).toBe(0);
+  const r = await check(p, file(3));
+  expect(r.code, r.out).toBe(1);
+  expect(r.out).toContain("STALE");
+});

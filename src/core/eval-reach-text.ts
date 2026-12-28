@@ -11,7 +11,7 @@ import { ts } from "./typescript-lazy.js";
 /** What an eval's lock hashes of its file, twice. */
 export interface EvalTexts {
   readonly text: string;
-  /** `text` as if what it leaves out had never been written: see `hooklessSource`. */
+  /** `text` as if what it leaves out had never been written: see `hooklessText`. */
   readonly hookless: string;
 }
 

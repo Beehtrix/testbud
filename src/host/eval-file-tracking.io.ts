@@ -20,6 +20,7 @@ import type {
   RecordedRun,
   TrackedEval,
 } from "../core/eval-tracked.js";
+import type { FileHash } from "../core/eval-file-hash.js";
 import { withoutHooks } from "../core/eval-hook-cut.js";
 import { sha256short } from "../core/hash.js";
 import { nodeResolver, projectRoot } from "./eval-code-files.io.js";
@@ -65,10 +66,7 @@ function partTracking(
   const modules = modulesOf(url, { resolver, isTestbud: isOwnCode });
   const file = { name: entry, text: readFileSync(entry, "utf8") };
   const reach = evalReach(file, key, modules);
-  const ownHash = {
-    hash: partHash(reach.kind, hashedText(reach, entry, key)),
-    hookless: partHash(reach.kind, reach.hookless),
-  };
+  const ownHash = hashOf(reach, entry, key);
   const at = {
     entry,
     root,
@@ -77,6 +75,23 @@ function partTracking(
     notes: reach.kind === "whole" ? [wholeNote(reach.why, key)] : [],
   };
   return { kind: reach.kind, tracking: trackingAt(at, () => resolver) };
+}
+
+/**
+ * What stands for the eval file. Hashed whole, it has no text without hooks:
+ * what an `assert` there can change is not known, so adding one asks again.
+ */
+function hashOf(
+  reach: EvalReach,
+  entry: string,
+  key: string | undefined,
+): Required<FileHash> {
+  const hash = partHash(reach.kind, hashedText(reach, entry, key));
+  return {
+    hash,
+    hookless:
+      reach.kind === "whole" ? hash : partHash(reach.kind, reach.hookless),
+  };
 }
 
 /** The hash that stands for the eval file: of what its eval reaches, and how. */

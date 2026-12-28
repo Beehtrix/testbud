@@ -10,7 +10,7 @@
  * never too seldom.
  */
 import type TS from "typescript";
-import { hooklessSource, isHook, isTargets } from "./eval-hook-cut.js";
+import { isHook, isTargets } from "./eval-hook-cut.js";
 import {
   boundBy,
   type EffectScope,
@@ -48,7 +48,7 @@ interface Part extends EvalTexts {
 /** What one eval's lock hashes of its file. */
 export type EvalReach =
   | Part
-  | (EvalTexts & { readonly kind: "whole"; readonly why: string });
+  | { readonly kind: "whole"; readonly text: string; readonly why: string };
 
 /** The part an eval reaches, or why the code does not say. */
 type Found = Part | { readonly kind: "unclear"; readonly why: string };
@@ -196,19 +196,6 @@ function reachIn(
   return partOf(root, units, uncounted(root, units));
 }
 
-/**
- * The whole file as if no hook had been written in it. A hook that can leave
- * something behind stays: another eval of the file may score by it.
- */
-function hooklessWhole(source: EvalSource, modules: ModuleView): string {
-  const all = [...unitsOf(source, new Map()), ...defaultUnits(source)];
-  const units: Units = { source, modules, all, holder: undefined };
-  return hooklessSource(
-    source.sf,
-    (node) => effectAmong([{ kind: "value", node }], units) === undefined,
-  );
-}
-
 /** What the lock of the eval `key`, or of the file's one eval, hashes of its file, whose text is `text`. */
 export function evalReach(
   file: { readonly name: string; readonly text: string },
@@ -221,12 +208,7 @@ export function evalReach(
     source === undefined ? unclear(UNPARSED) : reachIn(source, key, modules);
   return found.kind === "part"
     ? found
-    : {
-        kind: "whole",
-        text,
-        hookless: source === undefined ? text : hooklessWhole(source, modules),
-        why: found.why,
-      };
+    : { kind: "whole", text, why: found.why };
 }
 
 /** What one module of the project does, apart from what the modules it loads do. */

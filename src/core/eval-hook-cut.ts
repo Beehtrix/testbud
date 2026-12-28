@@ -34,23 +34,13 @@ export function withoutHooks(fileName: string, text: string): string {
  * The eval file's text as if its hooks had never been written: each hook goes
  * with its comma, the comments above it and the one on its own line.
  */
-export const hooklessText = (fileName: string, text: string): string =>
-  hooklessSource(
-    ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true),
-    () => true,
+export function hooklessText(fileName: string, text: string): string {
+  const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  return withoutSpans(
+    text,
+    specsOf(sf, sf).flatMap((spec) => propertySpans(spec, isHook)),
   );
-
-/** {@link hooklessText} of a parsed file, taking out only the hooks `leaves` says yes to. */
-export const hooklessSource = (
-  sf: Readonly<TS.SourceFile>,
-  leaves: (hook: Readonly<TS.ObjectLiteralElementLike>) => boolean,
-): string =>
-  withoutSpans(
-    sf.text,
-    specsOf(sf, sf).flatMap((spec) =>
-      propertySpans(spec, (p) => isHook(p) && leaves(p)),
-    ),
-  );
+}
 
 /** A stretch of a file's text. */
 export interface Span {
