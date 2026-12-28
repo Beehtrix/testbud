@@ -13,11 +13,10 @@
  * SAFETY is fed by the STATIC lethal-trifecta capability check
  * (`lethalTrifectaIssues` → `report.trifectaFindings`): a unit holding all three
  * capability legs is a prompt-injection exfil path detectable from the tool-SET
- * alone — nothing executes, so it sidesteps the confinement blocker. A `"hard"`
- * (explicit all-three) finding AND an `"advisory"` (inherits-all) one are BOTH
- * graded — an inherited contract holds the three legs implicitly and every other
- * capability besides, so grading only the explicit case made hardening LOWER the
- * score. The cost is capped against the SHARE of the surface exposed
+ * alone — nothing executes, so it sidesteps the confinement blocker. Only a
+ * skill whose own file approves the three legs in advance is graded; a unit that
+ * holds them where the session lets it is shown, not scored. The cost is capped
+ * against the SHARE of the surface exposed
  * (`W_TRIFECTA=10` per unit, `W_TRIFECTA_MAX=30` total — a DING, not a fail: it
  * dents the grade without a catastrophic F for a pattern official plugins ship by
  * design). NB the EXECUTING
@@ -46,7 +45,6 @@ import {
   gradeFor,
   CONFIDENT_BREAKAGE_CAP,
   computeIntegrityScore,
-  deductionCount,
   byCost,
   deductionLine,
   derivationLine,
@@ -58,6 +56,7 @@ import {
   type NotScored,
   type Grade,
   pluralizeLabel,
+  UNSCORED_TRIFECTA_LABEL,
   PRINTED_RINGS,
   ringDeductions,
   SKILL_REFS_GRADED,
@@ -129,6 +128,11 @@ export interface CategoryScore {
    * loses nothing. Absent when the ring has nothing to group.
    */
   readonly groups?: readonly FindingGroup[];
+  /**
+   * The units behind an {@link advisoryFindings} line that only counts them,
+   * by name. Shown, never charged; absent when there are none.
+   */
+  readonly advisoryGroups?: readonly FindingGroup[];
   /**
    * The ring holds a finding that means a surface is definitively dead
    * (`Deduction.caps`). The NUMBER stays what the ring charges, so the graded
@@ -452,53 +456,63 @@ function structure(r: ScanReport): CategoryScore {
   });
 }
 
-/**
- * The Safety ring's trifecta lines: the units row, and the session row with the
- * groups that name its units (its own line only when no group carries the count),
- * the costlier row first ({@link byCost}), so the ring opens on what the verdict's
- * headline names.
- */
-function trifectaLines(
-  rows: readonly Deduction[],
-  groups: readonly FindingGroup[],
-  folded: boolean,
-): readonly string[] {
-  const line = (d: Deduction): readonly string[] =>
-    d.n > 0 ? [deductionLine(d)] : [];
-  // rows are [units, session] (`trifectaDeductions`).
-  const blocks = rows.map((d, i) => ({
-    d,
-    lines:
-      i === 0
-        ? line(d)
-        : [...(folded ? [] : line(d)), ...groups.map(groupLine)],
-  }));
-  return [...blocks].sort((a, b) => byCost(a.d, b.d)).flatMap((b) => b.lines);
+type TrifectaItem = ScanReport["trifectaFindings"][number];
+
+/** One unit's finding, saying whose it is when not every harness shares it. */
+const namedTrifecta = (r: ScanReport, f: TrifectaItem): NamedFinding => ({
+  name: f.name,
+  problem: `${f.finding.problem}${heldLabel(r, f)}`,
+  edit: f.finding.edit,
+  harnesses: f.harnesses,
+});
+
+/** The charged trifecta findings, or the uncharged ones, one group per problem. */
+const trifectaGroups = (
+  r: ScanReport,
+  charged: boolean,
+): readonly FindingGroup[] =>
+  groupFindings(
+    r.trifectaFindings
+      .filter((f) => f.finding.unasked === charged)
+      .map((f) => namedTrifecta(r, f)),
+  );
+
+/** One line counting the units the trifecta check found and the grade leaves alone. */
+export function unscoredTrifectaLine(r: ScanReport): string | null {
+  const n = r.trifectaFindings.filter((f) => !f.finding.unasked).length;
+  return n === 0
+    ? null
+    : `${String(n)} ${pluralizeLabel(n, UNSCORED_TRIFECTA_LABEL)}`;
 }
 
+/** The Safety ring's lines that never cost points: see `advisoryFindings`. */
+const safetyNotes = (r: ScanReport): readonly string[] => [
+  ...[unscoredTrifectaLine(r) ?? []].flat(),
+  // Skills graded in their own package.
+  ...installedSkillsLine(r),
+  // Units whose author accepted the session's tools in their own spec.
+  // Author-attested — the stamp proves testbud wrote the marker from a spec
+  // that exists, not that the risk is gone.
+  ...unitsLine(
+    stampedUnits(r, accepted),
+    "unit(s) accepted as dangerously-unrestricted by their author (author-attested, not scored)",
+  ),
+];
+
 /**
- * SAFETY — fed by the STATIC lethal-trifecta check (`report.trifectaFindings`), a
- * GRADED ring. EVERY unit holding all three capability legs counts — the ones
- * that only inherit the session once, as one cause (#392) — whether a
- * subagent's `tools:` NAMED them (`"hard"`) or the unit INHERITED them
- * (`"advisory"` — a subagent with no `tools:` line, or a skill with no
- * `disallowed-tools:` fence, which is every skill by default: `allowed-tools:` is
- * a pre-approval and restricts nothing). Grading only the explicit case made the
- * ring non-monotone:
- * declaring a tool contract — a genuine risk REDUCTION — could only ever lower the
- * score. The penalty is the shared {@link trifectaExposure} (capped against the
- * share of the surface exposed), the SAME number `reportDeductions` sums into the
- * overall, so the ring and the headline agree.
+ * SAFETY — fed by the STATIC lethal-trifecta check (`report.trifectaFindings`),
+ * a GRADED ring. It charges the skills whose own file lets the three legs run
+ * with nobody asked, and only shows the units that hold them where the session
+ * lets them: see {@link trifectaExposure}, the SAME number `reportDeductions`
+ * sums into the overall, so the ring and the headline agree.
  *
  * Scores `null` (n/a, excluded from the overall) when there's NO tool-bearing
  * surface to assess at all — no subagents AND no model-invocable skills. A
  * user-invoked skill carries no model-driven trifecta risk, so it doesn't count
- * as an assessable surface. When there ARE assessable surfaces but no trifecta,
- * the ring is a clean 100.
+ * as an assessable surface.
  */
 function safety(r: ScanReport): CategoryScore {
-  const exposure = trifectaExposure(r);
-  if (exposure.assessable === 0) {
+  if (trifectaExposure(r).assessable === 0) {
     return {
       key: "Safety",
       score: null,
@@ -510,103 +524,16 @@ function safety(r: ScanReport): CategoryScore {
     };
   }
   const rows = ringDeductions(r).Safety;
-  // One line per distinct finding, naming every unit in it (`groupFindings`): a
-  // cause the session supplies to eight skills is one fact, and so is the same
-  // pre-approval in three. 🔴 #392: the session's units are still charged once —
-  // that is `trifectaExposure`'s arithmetic, not this text.
-  const { groups, folded } = withSessionCount(r, sessionCount(rows));
+  const groups = trifectaGroups(r, true);
+  const shown = trifectaGroups(r, false);
   return {
     ...gradedRing("Safety", rows, {
-      findings: trifectaLines(rows, groups, folded),
-      // Shown, never charged: skills graded in their own package, and units
-      // whose author accepted the session's tools in their own spec.
-      // Author-attested — the stamp proves testbud wrote the marker from a spec
-      // that exists, not that the risk is gone.
-      advisory: [
-        ...installedSkillsLine(r),
-        ...unitsLine(
-          stampedUnits(r, accepted),
-          "unit(s) accepted as dangerously-unrestricted by their author (author-attested, not scored)",
-        ),
-      ],
+      findings: [...rowLines(rows), ...groups.map(groupLine)],
+      advisory: safetyNotes(r),
       notApplicable: false,
     }),
     ...(groups.length > 0 ? { groups } : {}),
-  };
-}
-
-/**
- * The session row's count alone, for a group header that already says what
- * the units share: `6 skills or subagents, counted as one finding` (`N of M` when the row
- * counts out of the surface). Empty when nothing inherits.
- */
-function sessionCount(rows: readonly Deduction[]): readonly string[] {
-  const row = rows.find((d) => d.id === "trifecta-session");
-  return row === undefined || row.n === 0
-    ? []
-    : [
-        `${deductionCount(row)} ${pluralizeLabel(row.n, "skill(s) or subagent(s)")}, counted as one finding`,
-      ];
-}
-
-const groupKey = (f: Omit<FindingGroup, "names">) =>
-  JSON.stringify([f.problem, f.edit, f.harnesses]);
-
-type TrifectaItem = ScanReport["trifectaFindings"][number];
-
-/** One unit's finding, saying whose it is when not every harness shares it. */
-const namedTrifecta = (r: ScanReport, f: TrifectaItem): NamedFinding => ({
-  name: f.name,
-  problem: `${f.finding.problem}${heldLabel(r, f)}`,
-  edit: f.finding.edit,
-  harnesses: f.harnesses,
-});
-
-/** One group holds every unit the session row counts, and no other. */
-const holdsTheCount = (
-  r: ScanReport,
-  inheriting: number,
-  holders: readonly FindingGroup[],
-): boolean =>
-  holders.length === 1 && trifectaExposure(r).inherited === inheriting;
-
-/**
- * The advisory trifecta groups, with the session row's count (`6 skills or
- * subagents, counted as one finding`) folded into the header of the one group that holds
- * every inheriting unit; the header already says what they share, so only the
- * count is added. #622: the verdict names that count, so the ring must show it
- * too, and as part of the group that names the units rather than as a second
- * finding about the same cause. `folded` is false when no single group holds them
- * all (none, or several: #1053), or when the group also names units another
- * harness loads, which the count leaves out: the caller then prints the full
- * session line.
- */
-function withSessionCount(
-  r: ScanReport,
-  session: readonly string[],
-): { readonly groups: readonly FindingGroup[]; readonly folded: boolean } {
-  const advisory = r.trifectaFindings.filter(
-    (f) => f.finding.severity === "advisory",
-  );
-  const said = (f: TrifectaItem): NamedFinding => namedTrifecta(r, f);
-  const groups = groupFindings(advisory.map(said));
-  const inheriting = advisory.filter(
-    (f) => f.finding.cause === "session" || f.finding.cause === "fence",
-  );
-  const inherited = new Set(inheriting.map((f) => groupKey(said(f))));
-  if (session.length === 0) return { groups, folded: true };
-  const holders = groups.filter((g) => inherited.has(groupKey(g)));
-  // #1053: the count goes beside the names only when ONE group names every
-  // inheriting unit. Split across groups, it would sit beside a part of them,
-  // so it stays the ring's own line, printed once.
-  const [only] = holders;
-  if (!holdsTheCount(r, inheriting.length, holders))
-    return { groups, folded: false };
-  return {
-    groups: groups.map((g) =>
-      g === only ? { ...g, problem: `${g.problem} (${session.join("")})` } : g,
-    ),
-    folded: true,
+    ...(shown.length > 0 ? { advisoryGroups: shown } : {}),
   };
 }
 

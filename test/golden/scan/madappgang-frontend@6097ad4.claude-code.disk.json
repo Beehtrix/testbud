@@ -109,6 +109,7 @@
             "kind": "remove-shell",
             "shell": "Bash"
           },
+          "unasked": false,
           "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
           "edit": "remove Bash, it both reads and sends out",
           "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out"
@@ -416,6 +417,7 @@
             "kind": "remove-shell",
             "shell": "Bash"
           },
+          "unasked": false,
           "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
           "edit": "remove Bash, it both reads and sends out",
           "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out"
@@ -462,7 +464,7 @@
       "dir": "<ROOT>"
     },
     "score": {
-      "overall": 82,
+      "overall": 89,
       "grade": "B",
       "categories": [
         {
@@ -490,10 +492,25 @@
         },
         {
           "key": "Safety",
-          "score": 90,
+          "score": 100,
           "weight": 1,
           "findings": [
-            "1 of 1 skill or subagent whose own tool list lets them read private data, take in outside content and send data out, so a prompt injection could leak your secrets"
+            "1 skill or subagent could read private data, take in outside content and send data out if your session allows it (not scored)"
+          ],
+          "advisoryFindings": [
+            "1 skill or subagent could read private data, take in outside content and send data out if your session allows it (not scored)"
+          ],
+          "advisoryGroups": [
+            {
+              "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
+              "edit": "remove Bash, it both reads and sends out",
+              "harnesses": [
+                "claude-code"
+              ],
+              "names": [
+                "tester"
+              ]
+            }
           ]
         },
         {
@@ -518,7 +535,11 @@
         }
       ],
       "empty": false,
-      "instructionsOnly": false
+      "instructionsOnly": false,
+      "cap": {
+        "summed": 92,
+        "at": 89
+      }
     },
     "verdict": {
       "sentence": "One fix away from an A.",
@@ -526,12 +547,12 @@
       "detail": null,
       "lead": null,
       "grade": "B",
-      "pointsToNextGrade": 8,
+      "pointsToNextGrade": 1,
       "fixesToNextGrade": 1,
       "perRecommendation": [
         {
           "index": 0,
-          "pointsIfFixed": 8
+          "pointsIfFixed": 11
         }
       ]
     },

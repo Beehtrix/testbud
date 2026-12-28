@@ -48,8 +48,6 @@ import {
 import type { Recommendation } from "./optimize.js";
 import {
   byCost,
-  countedLabel,
-  deductionCount,
   deductionLine,
   notScoredLine,
   type NotScored,
@@ -59,6 +57,7 @@ import {
   GRADED_RINGS,
   type Deduction,
   type PluginScore,
+  pluralizeLabel,
 } from "./score-core.js";
 import type { ScanReport } from "./scan.js";
 import type { MergedAgent } from "./scan-report.js";
@@ -374,6 +373,10 @@ type BlockedGap =
   | { readonly kind: "fixes-fall-short" }
   | { readonly kind: "no-fix"; readonly points: number };
 
+/** Nothing to say beside the grade: no unread hook, and no unit shown uncharged. */
+const isClean = (report: ScanReport): boolean =>
+  uncheckedHooks(report) === null && report.trifectaFindings.length === 0;
+
 /** The verdict for a report already graded A (nothing blocks the next band). */
 function aCase(input: ScoredInput): VerdictCase {
   const { score, recommendations, report } = input;
@@ -381,8 +384,7 @@ function aCase(input: ScoredInput): VerdictCase {
   // claim "clean" at a real 100 (zero graded deductions); when graded findings
   // pulled the score below 100, name them so the verdict never contradicts a
   // finding the report shows (the superpowers "92 but structurally clean" bug).
-  if (score.overall === 100)
-    return { k: uncheckedHooks(report) === null ? "clean" : "a" };
+  if (score.overall === 100) return { k: isClean(report) ? "clean" : "a" };
   if (recommendations.length > 0)
     return { k: "a-fixes", n: recommendations.length };
   // Graded findings, but no auto-fix maps to them — name the dominant one so an
@@ -463,7 +465,7 @@ function headlineOf(d: Deduction): {
   readonly explain: string | null;
 } {
   return {
-    headline: `${deductionCount(d)} ${countedLabel(d, d.short ?? d.label)}`,
+    headline: `${String(d.n)} ${pluralizeLabel(d.n, d.short ?? d.label)}`,
     explain: d.short === undefined ? null : (d.explain ?? null),
   };
 }

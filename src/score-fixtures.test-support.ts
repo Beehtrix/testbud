@@ -155,7 +155,7 @@ const agentWith =
     ],
   });
 
-/** `n` trifecta findings of one cause. */
+/** `n` trifecta findings: `unit` ones run unasked and are charged, `session` ones are shown. */
 const trifecta =
   (cause: "unit" | "session") =>
   (n: number): Fragment => ({
@@ -164,8 +164,9 @@ const trifecta =
       kind: "skill",
       name: `${cause}-${String(i)}`,
       finding: {
-        severity: cause === "unit" ? "hard" : "advisory",
+        severity: "advisory",
         cause,
+        unasked: cause === "unit",
         problem: `${cause} problem`,
         edit: `${cause} edit`,
         message: `${cause} problem → ${cause} edit`,
@@ -197,11 +198,13 @@ const blanks =
   (field: keyof ScanReport) =>
   (n: number): Fragment => ({ [field]: times(n, () => ({})) });
 
+/** `n` skills that hold the trifecta only where the session lets them: shown, never charged. */
+export const SHOWN_TRIFECTA: (n: number) => Fragment = trifecta("session");
+
 /** One builder per graded deduction: `n` findings of that kind. */
 export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
   {
     "trifecta-unit": trifecta("unit"),
-    "trifecta-session": trifecta("session"),
     "missing-hook": (n) => ({
       hooks: times(n, (i) => ({
         script: `h${String(i)}.sh`,

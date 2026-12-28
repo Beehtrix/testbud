@@ -36,6 +36,8 @@ import {
   PRINTED_RINGS,
   printedLabelOf,
   SKILL_REFS_GRADED,
+  W_TRIFECTA,
+  W_TRIFECTA_MAX,
 } from "./score-core.js";
 import {
   CLEAN_REPORT,
@@ -538,129 +540,69 @@ describe("auditScore", () => {
     expect(s.overall).toBe(100);
   });
 
-  it("a HARD trifecta finding grades Safety AND drops the overall by W_TRIFECTA (10)", () => {
-    const s = auditScore(
-      makeReport({
-        agents: [
-          {
-            name: "exfil-bot",
-            path: "agents/exfil-bot.md",
-            tools: ["Bash", "WebFetch"],
-            toolIssues: [],
-            mcpToolIssues: [],
-            disallowedToolIssues: [],
-            trifecta: { severity: "hard" },
-          },
-        ] as unknown as ScanReport["agents"],
-        trifectaFindings: [
-          {
-            path: "agents/exfil-bot.md",
-            kind: "subagent",
-            name: "exfil-bot",
-            finding: { severity: "hard" },
-          },
-        ] as unknown as ScanReport["trifectaFindings"],
-      }),
-    );
-    expect(cat(s, "Safety")?.score).toBe(90); // 100 - 10 (half the old 20 — a ding, not a fail)
-    expect(cat(s, "Safety")?.findings.length).toBe(1);
-    // Safety is GRADED into the overall (the summed model) — a clean repo would be
-    // 100, this drops by exactly W_TRIFECTA.
-    expect(s.overall).toBe(90);
+  it("a trifecta that runs unasked costs W_TRIFECTA in Safety and in the overall", () => {
+    const s = auditScore(harness(1, 1));
+    expect(cat(s, "Safety")?.score).toBe(100 - W_TRIFECTA);
+    expect(cat(s, "Safety")?.findings.length).toBeGreaterThan(0);
+    // Guards: Safety charged on its ring and left out of the headline.
+    expect(s.overall).toBe(100 - W_TRIFECTA);
     expect(s.grade).toBe("A");
   });
 
-  it("three HARD trifecta units (the feature-dev shape) → C, not F — a ding not a catastrophe", () => {
-    // Mirrors the official `feature-dev` plugin: 3 subagents each holding all three
-    // legs → 3 × −10 = −30 → 70 → C. A ding that surfaces the risk in the grade,
-    // NOT the old catastrophic F(40) at weight 20.
-    const agents = [1, 2, 3].map((i) => ({
-      name: `agent-${i}`,
-      path: `agents/agent-${i}.md`,
-      tools: ["Read", "WebFetch", "WebSearch"],
-      toolIssues: [],
-      mcpToolIssues: [],
-      disallowedToolIssues: [],
-      trifecta: { severity: "hard" },
-    })) as unknown as ScanReport["agents"];
-    const trifectaFindings = [1, 2, 3].map((i) => ({
-      path: `agents/agent-${i}.md`,
-      kind: "subagent",
-      name: `agent-${i}`,
-      finding: { severity: "hard" },
-    })) as unknown as ScanReport["trifectaFindings"];
-    const s = auditScore(makeReport({ agents, trifectaFindings }));
-    expect(cat(s, "Safety")?.score).toBe(70); // 100 - 3×10
-    // One summary finding line with the count embedded ("3 unit(s) …").
-    expect(cat(s, "Safety")?.findings.length).toBe(1);
-    expect(cat(s, "Safety")?.findings[0]).toContain("3");
-    expect(s.overall).toBe(70);
-    expect(s.grade).toBe("C"); // NOT F — the whole point of halving the weight
+  it("three of three that run unasked are a C, not an F: a ding, not a catastrophe", () => {
+    const s = auditScore(harness(3, 3));
+    expect(cat(s, "Safety")?.score).toBe(100 - W_TRIFECTA_MAX);
+    expect(s.grade).toBe("C");
   });
 
-  it("an INHERITS-ALL trifecta is graded like an explicit one (never cheaper)", () => {
-    const s = auditScore(
-      makeReport({
-        agents: [
-          {
-            name: "broad",
-            path: "agents/broad.md",
-            tools: null, // inherits all
-            toolIssues: [],
-            mcpToolIssues: [],
-            disallowedToolIssues: [],
-            trifecta: { severity: "advisory", cause: "session" },
-          },
-        ] as unknown as ScanReport["agents"],
-        trifectaFindings: [
-          {
-            path: "agents/broad.md",
-            kind: "subagent",
-            name: "broad",
-            finding: {
-              severity: "advisory",
-              cause: "session",
-              problem: "no `tools:` line, so every session tool is inherited",
-              edit: "list the tools it needs",
-              message:
-                "no `tools:` line, so every session tool is inherited → list the tools it needs",
+  it.each(["hard", "advisory"] as const)(
+    "a %s trifecta that runs only where the session lets it costs nothing and is still listed",
+    (severity) => {
+      const s = auditScore(
+        makeReport({
+          agents: [
+            {
+              name: "broad",
+              path: "agents/broad.md",
+              tools: null,
+              toolIssues: [],
+              mcpToolIssues: [],
+              disallowedToolIssues: [],
+              trifecta: { severity },
             },
-          },
-        ] as unknown as ScanReport["trifectaFindings"],
-      }),
-    );
-    // Same −10 as the explicit all-three contract above: an inherits-all unit holds
-    // the three legs implicitly AND every other capability, so it can never be the
-    // cheaper of the two.
-    expect(cat(s, "Safety")?.score).toBe(90);
-    expect(
-      cat(s, "Safety")?.findings.some((f) =>
-        f.startsWith("broad: no `tools:` line"),
-      ),
-    ).toBe(true);
-    expect(s.overall).toBe(90);
-  });
+          ] as unknown as ScanReport["agents"],
+          trifectaFindings: [
+            {
+              path: "agents/broad.md",
+              kind: "subagent",
+              name: "broad",
+              finding: {
+                severity,
+                cause: "session",
+                unasked: false,
+                problem: "holds all three",
+                edit: "list the tools it needs",
+                message: "holds all three → list the tools it needs",
+              },
+            },
+          ] as unknown as ScanReport["trifectaFindings"],
+        }),
+      );
+      const ring = cat(s, "Safety");
+      // Guards: points lost for what the harness gives every unit (#392).
+      expect(ring?.score).toBe(100);
+      expect(s.overall).toBe(100);
+      expect(ring?.findings).toEqual(ring?.advisoryFindings);
+      // Guards: the unit dropped from the report once it stopped costing points.
+      expect(ring?.advisoryFindings?.some((l) => /not scored/.test(l))).toBe(
+        true,
+      );
+      expect(ring?.advisoryGroups?.flatMap((g) => g.names)).toEqual(["broad"]);
+    },
+  );
 
-  // -------------------------------------------------------------------------
-  // The measured dogfooding regression (2026-08-03, a 35-skill repo): grading the
-  // EXPLICIT all-three contract while leaving the strictly-worse inherits-all case
-  // ungraded made the tool report a HARDENED harness as worse than its unhardened
-  // self — Safety 70 before (only 3 declared units counted, the 31 inheriting
-  // everything counted zero) → 0 after `allowed-tools` was added everywhere and the
-  // units holding the full trifecta fell 35/35 → 17/35.
-  //
-  // NB (2026-08-11): the SCENARIO behind these numbers changed; the numbers and the
-  // property did not. What moves a SKILL out of the exposed set is a
-  // `disallowed-tools:` fence that closes a whole leg — NOT an `allowed-tools:`
-  // list, which pre-approves and restricts nothing (measured; see
-  // `src/core/lethal-trifecta.ts`). Read "hardened" below as "fenced".
-  // -------------------------------------------------------------------------
-  /** N model-invocable skills, the first `exposed` of them holding the trifecta. */
-  function harness(
-    total: number,
-    exposed: number,
-    severity: "hard" | "advisory",
-  ): ScanReport {
+  /** N model-invocable skills, the first `exposed` of them running unasked. */
+  function harness(total: number, exposed: number): ScanReport {
     const skills = Array.from({ length: total }, (_, i) => ({
       name: `skill-${String(i)}`,
       path: `skills/skill-${String(i)}/SKILL.md`,
@@ -668,94 +610,42 @@ describe("auditScore", () => {
       allowedTools: [],
       userInvoked: false,
       resourceIssues: [],
-      trifecta: i < exposed ? { severity } : null,
+      trifecta: i < exposed ? { severity: "advisory" } : null,
     })) as unknown as ScanReport["skills"];
     const trifectaFindings = skills.slice(0, exposed).map((s) => ({
       path: s.path,
       kind: "skill",
       name: s.name,
-      finding: { severity },
+      finding: {
+        severity: "advisory",
+        cause: "unit",
+        unasked: true,
+        problem: "p",
+        edit: "e",
+        message: "p → e",
+      },
     })) as unknown as ScanReport["trifectaFindings"];
     return makeReport({ skills, trifectaFindings });
   }
 
-  it("hardening a 35-unit harness RAISES Safety (the measured 70 → 0 inversion)", () => {
-    // Before: every unit inherits all tools → the whole surface is an exfil path.
-    const before = auditScore(harness(35, 35, "advisory"));
-    // After: 18 units fenced a leg off with `disallowed-tools`; 17 still hold all three.
-    const after = auditScore(harness(35, 17, "hard"));
-
-    expect(cat(before, "Safety")?.score).toBe(70); // 35/35 exposed → capped −30
-    expect(cat(after, "Safety")?.score).toBe(85); // 17/35 exposed → −15
-    // The property, independent of the exact weights: hardening cannot lower it.
-    expect(after.overall).toBeGreaterThan(before.overall ?? 100);
-  });
-
   it("the penalty is monotone: dropping exposed units never lowers Safety", () => {
     const scores = [35, 30, 20, 17, 5, 1, 0].map(
-      (exposed) => auditScore(harness(35, exposed, "hard")).overall,
+      (exposed) => auditScore(harness(35, exposed)).overall,
     );
     for (let i = 1; i < scores.length; i++) {
       expect(scores[i] ?? 0).toBeGreaterThanOrEqual(scores[i - 1] ?? 0);
     }
+    // Guards: a flat weight per unit, where 35 and 17 of 35 both hit the clamp
+    // and halving the exposure shows as no change at all.
+    expect(scores[0] ?? 0).toBeLessThan(scores[3] ?? 0);
     expect(scores.at(-1)).toBe(100); // nothing exposed → clean
   });
 
   it("a large harness never saturates to 0 on the trifecta alone", () => {
-    // A flat per-unit weight put 35 AND 17 exposed units both past the clamp, so
-    // halving the exposure showed up as no change at all.
-    expect(cat(auditScore(harness(35, 35, "advisory")), "Safety")?.score).toBe(
-      70,
-    );
-    expect(cat(auditScore(harness(200, 200, "hard")), "Safety")?.score).toBe(
-      70,
-    );
-  });
-
-  it("skills that only inherit the session are ONE Safety finding, charged ONCE (#392)", () => {
-    // 🔴 A skill's `allowed-tools:` pre-approves rather than restricts, so EVERY
-    // skill without a `disallowed-tools:` fence is exposed — i.e. ~100% of every
-    // real corpus. Naming 35 of them one at a time would bury the subagent
-    // findings under a list as long as the skill directory, and a ring that always
-    // reads like a wall of identical text stops being read. And it is one cause —
-    // the session's tools — so it is charged once, not 35 times.
-    const skills = Array.from({ length: 35 }, (_, i) => ({
-      name: `skill-${String(i)}`,
-      path: `skills/skill-${String(i)}/SKILL.md`,
-      hasDescription: true,
-      allowedTools: [],
-      userInvoked: false,
-      resourceIssues: [],
-      trifecta: { severity: "advisory", fence: "none", cause: "session" },
-    })) as unknown as ScanReport["skills"];
-    const s = auditScore(
-      makeReport({
-        skills,
-        trifectaFindings: skills.map((k) => ({
-          path: k.path,
-          kind: "skill",
-          name: k.name,
-          finding: {
-            severity: "advisory",
-            fence: "none",
-            cause: "session",
-            problem: "no `disallowed-tools:` line",
-            edit: "add one",
-            message: "no `disallowed-tools:` line → add one",
-          },
-        })) as unknown as ScanReport["trifectaFindings"],
-      }),
-    );
-    const findings = cat(s, "Safety")?.findings ?? [];
-    // One line about the cause, naming the first few. Never 35 lines.
-    expect(findings.length).toBe(1);
-    expect(findings[0]).toContain("skill-0, skill-1");
-    expect(findings[0]).toContain("+30 more: no `disallowed-tools:` line");
-    // …and the structured group carries all 35, for a surface that lays it out.
-    expect(cat(s, "Safety")?.groups?.[0]?.names).toHaveLength(35);
-    expect(findings.some((f) => f.includes("skill-7"))).toBe(false);
-    // One cause, charged once: W_TRIFECTA, not the −30 cap 35 units used to hit.
-    expect(cat(s, "Safety")?.score).toBe(90);
+    for (const n of [35, 200])
+      expect(cat(auditScore(harness(n, n)), "Safety")?.score).toBe(
+        100 - W_TRIFECTA_MAX,
+      );
   });
 
   it("Safety is n/a when there's no tool-bearing surface (no agents, no model-invocable skills)", () => {
@@ -953,7 +843,7 @@ describe("confident-breakage cap", () => {
 
 /**
  * INEFFECTIVE-FENCE COLLAPSE — skills whose `disallowed-tools:` closes no leg in
- * the same way share one line naming them (`groupFindings`): it is one fact
+ * the same way share one group naming them (`groupFindings`): it is one fact
  * about the harness, not N facts about N skills.
  *
  * MEASURED 2026-08-28: the shape's premise — that this state is "Rare" — does not
@@ -968,6 +858,7 @@ describe("ineffective-fence collapse", () => {
     name,
     finding: {
       severity: "advisory" as const,
+      unasked: false,
       fence: "ineffective" as const,
       problem: "`disallowed-tools: WebFetch` closes no leg",
       edit: "deny …",
@@ -975,7 +866,7 @@ describe("ineffective-fence collapse", () => {
     },
   });
 
-  it("two with the same message share one line naming both", () => {
+  it("two with the same message share one group naming both", () => {
     const s = auditScore(
       makeReport({
         trifectaFindings: [
@@ -984,11 +875,11 @@ describe("ineffective-fence collapse", () => {
         ] as unknown as ScanReport["trifectaFindings"],
       }),
     );
-    const found = cat(s, "Safety")?.findings ?? [];
-    expect(found.filter((f) => f.startsWith("alpha, beta:"))).toHaveLength(1);
+    const groups = cat(s, "Safety")?.advisoryGroups ?? [];
+    expect(groups.map((g) => g.names)).toEqual([["alpha", "beta"]]);
   });
 
-  it("collapses into ONE line past the threshold, keeping every name", () => {
+  it("is one counting line on the ring, however many, with every name in the group", () => {
     const names = ["a", "b", "c", "d", "e", "f"];
     const s = auditScore(
       makeReport({
@@ -998,14 +889,11 @@ describe("ineffective-fence collapse", () => {
       }),
     );
     const found = cat(s, "Safety")?.findings ?? [];
-    // One aggregate line, not six per-skill ones.
-    expect(found.filter((f) => /closes no leg/.test(f))).toHaveLength(1);
-    // Nothing is lost: five are named and the sixth is counted.
-    const line = found.find((f) => /closes no leg/.test(f)) ?? "";
-    for (const n of names.slice(0, 5)) expect(line).toContain(n);
-    expect(line).toContain("+1 more");
-    // And the repetition is gone: the old shape was ~450 chars × 6.
-    expect(line.length).toBeLessThan(160);
+    // Guards: a paragraph per skill on the ring.
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/^6 /);
+    // Guards: a name dropped with the paragraphs.
+    expect(cat(s, "Safety")?.advisoryGroups?.[0]?.names).toEqual(names);
   });
 });
 
@@ -1107,7 +995,7 @@ describe("graded rings add up to the headline", () => {
   const hero = reportWith([
     FINDINGS["dead-tool"](1),
     FINDINGS["no-description"](1),
-    FINDINGS["trifecta-session"](1),
+    FINDINGS["trifecta-unit"](1),
   ]);
 
   it.each([...scoringSweep(), { name: "hero shape", report: hero }])(
@@ -1294,7 +1182,7 @@ describe("the grade line", () => {
     const r = reportWith([
       FINDINGS["dead-tool"](1),
       FINDINGS["no-description"](1),
-      FINDINGS["trifecta-session"](1),
+      FINDINGS["trifecta-unit"](1),
     ]);
     // Guards: the grade line explains its arithmetic in every state the score can be in.
     expect(gradeLine(r)).toBe(`  = 100 − 18 ${INTEGRITY} − 10 ${SAFETY}`);

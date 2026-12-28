@@ -56,6 +56,7 @@ import {
   type TrifectaLeg,
   type TrifectaLegs,
 } from "./trifecta-fix.js";
+import { grantsWholeTool, restriction } from "./whole-grant.js";
 
 export type { TrifectaLeg, TrifectaLegs } from "./trifecta-fix.js";
 
@@ -84,25 +85,23 @@ export type TrifectaSeverity = "hard" | "advisory";
 export type SkillFenceState = "none" | "ineffective";
 
 /**
- * WHERE a finding's three legs come from — the distinction #392 turned on. Two
- * questions hang off it: is there a defect AT THE UNIT'S FILE to report (lint,
- * the report's per-unit lines), and does the unit hold more than the session
- * already hands every unit (the score).
+ * WHERE a finding's three legs come from (#392): is there a defect AT THE UNIT'S
+ * FILE for `lint` to report, or is it one fact about the whole session. It does
+ * not decide points: that is {@link TrifectaFinding.unasked}.
  *
  * - `"session"` — nothing in the unit's own file: a skill with no
  *   `disallowed-tools:` line whose `allowed-tools:` (if any) pre-approves no leg
  *   tool, or a subagent with no `tools:` line. It holds the trifecta only because
- *   it inherits the session's tools, and every such unit is the SAME fact: stated
- *   once, charged once, no lint finding. Measured 2026-11-23 on 77 real repos:
+ *   it inherits the session's tools, and every such unit is the SAME fact: `lint`
+ *   states it once for the repository. Measured 2026-11-23 on 77 real repos:
  *   406 of 409 model-invocable skills were in this state.
  * - `"fence"` — the author wrote a fence or contract that does not work (a
  *   `disallowed-tools:` that closes no leg, an empty one, a block that does not
  *   parse). A defect at the file, so it is reported there; but the unit still
- *   holds only what the session hands it, so it is charged with the session, once.
- *   Charging it per unit would make a half-done fence score WORSE than none.
+ *   holds only what the session hands it.
  * - `"unit"` — the unit's own file adds a leg: an explicit all-three `tools:`
  *   rail, or an `allowed-tools:` that pre-approves a leg tool or an MCP tool.
- *   Reported at its file, charged per unit.
+ *   Reported at its file.
  */
 // TODO(#461): interim — replace with per-unit legs from the session baseline
 export type TrifectaCause = "session" | "fence" | "unit";
@@ -133,7 +132,19 @@ export interface TrifectaFinding {
   readonly fence?: SkillFenceState;
   /** Whether the unit's own file or the session it inherits supplies the legs ({@link TrifectaCause}). */
   readonly cause: TrifectaCause;
+  /**
+   * The unit's own file lets all three legs run with nobody asked. THE one
+   * thing that costs points ({@link unaskedSenders}): every other finding is true
+   * but adds nothing to what the session already allows, so it is only shown.
+   */
+  readonly unasked: boolean;
 }
+
+/** A finding before the text and the {@link TrifectaFinding.unasked} default. */
+type FindingFacts = Omit<
+  TrifectaFinding,
+  "message" | "problem" | "edit" | "unasked"
+> & { readonly unasked?: boolean };
 
 // ---------------------------------------------------------------------------
 // Per-leg tool catalogs (LOCAL — the dialect has no trifecta-leg fields yet).
@@ -212,15 +223,6 @@ const EXFIL_MCP_TOOLS = [
 /** Strips a `Tool(restriction)` suffix and returns the base tool name. */
 function baseTool(raw: string): string {
   return raw.split("(")[0].trim();
-}
-
-/** The restriction inside `Tool(...)`, or null when the grant is unrestricted. */
-function restriction(raw: string): string | null {
-  const open = raw.indexOf("(");
-  if (open === -1) return null;
-  const close = raw.lastIndexOf(")");
-  if (close <= open) return null;
-  return raw.slice(open + 1, close).trim();
 }
 
 /**
@@ -572,14 +574,12 @@ function hardTrifectaRemedy(
 }
 
 /** A finding, its text rendered from its fix. */
-function finding(
-  f: Omit<TrifectaFinding, "message" | "problem" | "edit">,
-  note = "",
-): TrifectaFinding {
+function finding(f: FindingFacts, note = ""): TrifectaFinding {
   const t = describeFix(f.fix, f.legs);
   const problem = t.problem + note;
   return {
     ...f,
+    unasked: f.unasked ?? false,
     problem,
     edit: t.edit,
     message: fixLine({ problem, edit: t.edit }),
@@ -726,14 +726,17 @@ export function lethalTrifectaIssues(
 // true findings with it. So the finding carries its CAUSE ({@link TrifectaCause}):
 //
 //   - `cause: "session"` — no fence, and nothing in the file adds a leg. One fact
-//     about the session: stated once in the report, charged once in Safety, no
+//     about the session: stated once for the repository, no
 //     per-unit lint finding.
 //   - `cause: "fence"` — a `disallowed-tools:` that closes no leg
 //     (`fence: "ineffective"`, the same shape as `disallowed-tools-contract`'s
 //     "this entry blocks nothing"), or a block that does not parse. Reported at its
-//     file; charged with the session, because it holds no more than the session.
+//     file, though it holds no more than the session.
 //   - `cause: "unit"` — an `allowed-tools:` that pre-approves a leg tool or an MCP
-//     tool. Reported at its file, charged per unit.
+//     tool. Reported at its file.
+//
+// None of the three decides points. `unasked` does: only a skill whose file lets
+// the three legs run with nobody asked costs any, see `unaskedSenders`.
 //
 // Severity does NOT differ: every skill finding is `"advisory"`. An ineffective
 // fence has capability ≤ no fence, so it must never read louder than one — the
@@ -791,11 +794,7 @@ export function skillFenceLegs(
   // Only an UNRESTRICTED deny removes a tool: `disallowed-tools: Bash(curl:*)`
   // denies that pattern and leaves the rest of the shell. Conservative by design,
   // and the mirror of `bashGrantIsUnbounded` on the allow side.
-  const denied = new Set(
-    disallowed
-      .filter((raw) => restriction(raw) === null)
-      .map((raw) => baseTool(raw)),
-  );
+  const denied = deniedNames(disallowed);
   const remaining = (leg: TrifectaLeg): string[] =>
     fenceSuppliers(leg, dialect).filter((t) => !denied.has(t));
   return {
@@ -842,6 +841,55 @@ export function dialectSupportsSkillFence(dialect: HarnessDialect): boolean {
   return dialect.skillFrontmatterKeys.includes("disallowed-tools");
 }
 
+/** The names a deny list removes: a restricted deny removes nothing. */
+function deniedNames(disallowed: readonly string[]): ReadonlySet<string> {
+  return new Set(
+    disallowed.filter((raw) => restriction(raw) === null).map(baseTool),
+  );
+}
+
+/**
+ * The approvals that let all three legs of a skill run with nobody asked, empty
+ * when its own file does not: `allowed-tools:` must approve a whole built-in
+ * that takes content in and one that sends data out. Reading inside the project
+ * never asks, and it stays possible while any reader is left, so it needs no
+ * check: with every reader denied the leg is closed and there is no finding. The
+ * shell brings all three legs.
+ *
+ * Only the approvals that send data out are returned: dropping them ends the
+ * charge, and a narrow one beside them (`Bash(git status:*)`) is not a mistake.
+ *
+ * What the harness asks about is held to the real Claude Code by
+ * `src/adapters/claude-code/unit-approvals.binary.test.ts`. A subagent never
+ * counts: its `tools:` only takes tools away, so each call still asks.
+ *
+ * An MCP tool never counts here: what its server reaches is guessed from a name.
+ */
+function unaskedSenders(allowed: readonly string[]): readonly string[] {
+  const whole = allowed.filter(grantsWholeTool);
+  const has = (names: ReadonlySet<string>) =>
+    whole.some((raw) => names.has(baseTool(raw)));
+  if (!has(LEG_BASH_DUAL) && !has(UNTRUSTED_BUILTINS)) return [];
+  return whole.filter(
+    (raw) =>
+      LEG_BASH_DUAL.has(baseTool(raw)) || EXFIL_BUILTINS.has(baseTool(raw)),
+  );
+}
+
+/** The part of a finding a skill's own approvals decide: who pays, what to drop. */
+function approvalPart(approved: readonly string[]) {
+  const senders = unaskedSenders(approved);
+  const unasked = senders.length > 0;
+  return {
+    cause: "unit" as const,
+    unasked,
+    fix: {
+      kind: "drop-pre-approval" as const,
+      tools: unasked ? senders : approved,
+    },
+  };
+}
+
 /**
  * The finding for a skill with NO readable `disallowed-tools:` line. Its cause is
  * the session unless the file itself adds something: a pre-approved leg tool
@@ -860,8 +908,7 @@ function unfencedFinding(
       severity: "advisory",
       legs,
       fence: "none",
-      cause: "unit",
-      fix: { kind: "drop-pre-approval", tools: added },
+      ...approvalPart(added),
     });
   }
   return finding({
@@ -875,27 +922,50 @@ function unfencedFinding(
   });
 }
 
-/**
- * The cause of a fence that closes no leg: `"fence"`, unless a pre-approved leg
- * tool survives it. A fence that denies nothing leaves a skill's pre-approvals
- * where they were, so `allowed-tools: Bash` plus `disallowed-tools: []` still
- * adds a leg in its own file and is still charged per unit: otherwise a no-op
- * line would move it into the once-only session charge and raise its score.
- */
-function ineffectiveFenceCause(
+/** The pre-approved leg tools a deny list leaves approved. */
+function survivingApprovals(
   declared: readonly string[],
   dialect: HarnessDialect,
   ctx: TrifectaContext,
-): TrifectaCause {
-  const denied = new Set(
-    declared.filter((raw) => restriction(raw) === null).map(baseTool),
-  );
-  const surviving = preApprovedLegTools(
+): readonly string[] {
+  const denied = deniedNames(declared);
+  return preApprovedLegTools(
     ctx.preApproved ?? [],
     dialect,
     ctx.servers,
   ).filter((raw) => !denied.has(baseTool(raw)));
-  return surviving.length > 0 ? "unit" : "fence";
+}
+
+/** The finding for a `disallowed-tools:` that leaves all three legs open. */
+function ineffectiveFenceFinding(
+  legs: TrifectaLegs,
+  declared: readonly string[],
+  { dialect, ctx }: Readonly<{ dialect: HarnessDialect; ctx: TrifectaContext }>,
+): TrifectaFinding {
+  const surviving = survivingApprovals(declared, dialect, ctx);
+  // What runs unasked is the finding, so it is what the text names: the fence
+  // beside it closes nothing, but dropping the approval is what ends the charge.
+  const approval = approvalPart(surviving);
+  if (approval.unasked) {
+    return finding({
+      severity: "advisory",
+      legs,
+      fence: "ineffective",
+      ...approval,
+    });
+  }
+  return finding({
+    severity: "advisory",
+    legs,
+    fence: "ineffective",
+    cause: surviving.length > 0 ? "unit" : "fence",
+    fix: {
+      kind: "extend-fence",
+      declared,
+      ignored: declared.filter((raw) => restriction(raw) !== null),
+      ...cheapestLeg(legs),
+    },
+  });
 }
 
 /**
@@ -954,9 +1024,8 @@ export function skillTrifectaIssue(
   // heard about it. `disallowed-tools: []` denies nothing, which is exactly what
   // `"ineffective"` means, and that state keeps its own per-skill line.
   //
-  // Grading: both states are `"advisory"` and both are charged with the session
-  // (`cause: "fence"` beside `"session"`). An empty fence has capability equal to
-  // no fence, so moving it must not make it score worse — see the note above.
+  // Severity: both states are `"advisory"` (`cause: "fence"` beside `"session"`):
+  // an empty fence has capability equal to no fence — see the note above.
   //
   // The same split as the subagent side, for the same reason: "closes no leg" is
   // one sentence covering two causes that need two different edits.
@@ -967,18 +1036,7 @@ export function skillTrifectaIssue(
   // closed only when EVERY built-in that supplies it is denied" would reasonably
   // add more restricted denies and watch nothing happen. Naming the discard is the
   // difference between a diagnosis and a wild goose chase.
-  return finding({
-    severity: "advisory",
-    legs,
-    fence: "ineffective",
-    cause: ineffectiveFenceCause(declared, dialect, ctx),
-    fix: {
-      kind: "extend-fence",
-      declared,
-      ignored: declared.filter((raw) => restriction(raw) !== null),
-      ...cheapestLeg(legs),
-    },
-  });
+  return ineffectiveFenceFinding(legs, declared, { dialect, ctx });
 }
 
 // ---------------------------------------------------------------------------
@@ -1005,9 +1063,9 @@ const ALL_LEGS: TrifectaLegs = {
  * A fork the port could not read may run with every tool, so it is the
  * advisory inherits-all finding, with the reason in its fix.
  *
- * Charged with the session (`cause: "fence"`), never per unit: the fence is the
- * author's attempt and its defect is at the skill's file, while an agent that
- * itself holds all three legs is already charged as a subagent.
+ * `cause: "fence"`, and never charged: the fence is the author's attempt and its
+ * defect is at the skill's file, while an agent that itself holds all three legs
+ * is reported as a subagent.
  */
 export function forkTrifectaIssue(
   reading: ForkReading,

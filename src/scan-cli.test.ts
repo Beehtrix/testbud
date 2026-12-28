@@ -608,10 +608,10 @@ describe("a marketplace member's inherited harness (#1011)", () => {
       ".testbudrc.json",
       JSON.stringify({ harnesses: { [layout.name]: { roots: [".ai"] } } }),
     );
-    const r = await run("audit .", root);
+    const r = await run("audit . --verbose", root);
     // Guards: the declared `.ai` root is still read when the member inherits the marketplace's harness.
     assert.doesNotMatch(r.stdout, /unread-surface/);
-    assert.match(r.stdout, /alpha/);
+    assert.match(r.stdout, /^ {2}✓ alpha$/m);
   });
 });
 

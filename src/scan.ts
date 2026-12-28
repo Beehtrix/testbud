@@ -1728,21 +1728,21 @@ function skillLine(s: ScanSkill): string {
 
 /**
  * The lethal-trifecta section's lines: one per distinct finding, naming its
- * units (`groupFindings`), hard ones first. 🔴 Measured 2026-11-23: 406 of 409
+ * units (`groupFindings`), the charged ones first. 🔴 Measured 2026-11-23: 406 of 409
  * skills on 77 real repos inherit the session's tools, so a line per unit was a
  * wall of one fact, and a section that always fires is muted within a day,
- * taking the hard findings above it along. The header still counts UNITS, so
+ * taking the charged findings above it along. The header still counts UNITS, so
  * grouping hides no exposure.
  */
 function trifectaLines(r: ScanReport, paint: Paint): string[] {
   const blocks = (
-    severity: "hard" | "advisory",
+    unasked: boolean,
     mark: string,
     tone: "bad" | "warn",
   ): readonly string[] =>
     groupFindings(
       r.trifectaFindings
-        .filter((t) => t.finding.severity === severity)
+        .filter((t) => t.finding.unasked === unasked)
         .map((t) => ({
           name: t.name,
           problem: `${t.finding.problem}${heldLabel(r, t)}`,
@@ -1753,10 +1753,7 @@ function trifectaLines(r: ScanReport, paint: Paint): string[] {
       ...groupBlock(g, { indent: "  ", mark, tone, paint }),
       "",
     ]);
-  const lines = [
-    ...blocks("hard", "✗", "bad"),
-    ...blocks("advisory", "⚠", "warn"),
-  ];
+  const lines = [...blocks(true, "✗", "bad"), ...blocks(false, "⚠", "warn")];
   return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
 }
 
@@ -2608,7 +2605,7 @@ function noIssuesLine(r: ScanReport): string {
 }
 
 /**
- * How many structural issues the verdict line counts — see the note on hard
+ * How many structural issues the verdict line counts — see the note on
  * trifectas. A graded rule MODULE's issues are counted from the findings this
  * report PRINTS (`r.findings`), not from the scan field it is scored from: the
  * two differ by design (an import in `CLAUDE.local.md` is printed and never
@@ -2635,13 +2632,9 @@ function brokenCount(r: FilteredScan<ScanReport>): number {
       .filter((res) => res.advisory === undefined)
       .flatMap((res) => res.findings)
       .filter((f) => f.kind === "finding").length +
-    // Only HARD trifectas (✗) count as STRUCTURAL defects here. Both severities are
-    // now GRADED (see trifectaExposure — an inherits-all unit holds the three legs
-    // implicitly and everything else besides), but this line tallies structural
-    // defects, not the safety axis; promoting every idiomatic inherits-all unit to
-    // "broken" in the CLI summary is a separate, louder call. The delegation-trifecta
-    // ⚠ risk is ungraded and does NOT count either.
-    r.trifectaFindings.filter((t) => t.finding.severity === "hard").length
+    // Only the trifectas the grade charges (✗) count here; the ones the session
+    // decides and the delegation-trifecta ⚠ risk are shown and never charged.
+    r.trifectaFindings.filter((t) => t.finding.unasked).length
   );
 }
 

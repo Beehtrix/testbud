@@ -765,23 +765,26 @@ notes                                                  A  90/100
 ────────────────────────────────────────────────────────────────
 
   Integrity   100  ✓ imports, hooks, tools and MCP all resolve
-  Safety       90  ⚠ 2 skills can leak data
+  Safety       90  ⚠ 1 skill can leak data without asking
   Tests & evals –  ○ 0/2 tested · evals not run
 
+  ℹ 1 skill could leak data if the session allows
+    not graded · names: run with --verbose
+
 Fix first
-  1. 2 skills inherit every tool because they have no
-     `disallowed-tools:` line
-     → add `disallowed-tools: WebFetch, WebSearch, Bash`
-     changelog, release-notes                    lethal-trifecta
+  1. 1 skill pre-approves `Bash`, so it runs without asking you
+     → drop the pre-approval from `allowed-tools:`
+     release-notes                               lethal-trifecta
 
   full report: .testbud/report/testbud-report.html · or run with --verbose
 
 ℹ Executing checks run only interactively · for automation: https://github.com/zernie/testbud/blob/main/docs/harness-testing.md
 ```
 
-(A real run on a two-skill plugin. The two skills inherit every session tool,
-which costs 10 points on Safety and in the headline; `--verbose` shows that
-sum under the grade. Integrity groups the Truthfulness, Structure and Triggering rings.
+(A real run on a two-skill plugin. One skill approves `Bash` in advance, which
+costs 10 points on Safety and in the headline; `--verbose` shows that sum under
+the grade. The other skill says nothing about tools, so it is counted, not
+scored. Integrity groups the Truthfulness, Structure and Triggering rings.
 Tests & evals groups Tested and Evaluated and is never graded. `--verbose` prints
 every ring, every finding and the inventory: [what each part of the screen
 is](audit.md#what-it-prints).)

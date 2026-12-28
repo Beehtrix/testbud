@@ -199,6 +199,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -242,6 +243,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -285,6 +287,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -328,6 +331,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -426,6 +430,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -474,6 +479,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -522,6 +528,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -570,6 +577,7 @@
               "Bash"
             ]
           },
+          "unasked": false,
           "problem": "no `disallowed-tools:` line, so every session tool is inherited",
           "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
           "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
@@ -628,8 +636,8 @@
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": 60,
-      "grade": "D",
+      "overall": 70,
+      "grade": "C",
       "categories": [
         {
           "key": "Truthfulness",
@@ -653,14 +661,17 @@
         },
         {
           "key": "Safety",
-          "score": 90,
+          "score": 100,
           "weight": 1,
           "findings": [
-            "alpha, beta, delta, gamma: no `disallowed-tools:` line, so every session tool is inherited (4 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+            "4 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
           ],
-          "groups": [
+          "advisoryFindings": [
+            "4 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
+          ],
+          "advisoryGroups": [
             {
-              "problem": "no `disallowed-tools:` line, so every session tool is inherited (4 skills or subagents, counted as one finding)",
+              "problem": "no `disallowed-tools:` line, so every session tool is inherited",
               "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
               "harnesses": [
                 "claude-code"
@@ -700,11 +711,11 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "Four fixes away from a C.",
-      "headline": "Four fixes away from a C.",
+      "sentence": "Four fixes away from a B.",
+      "headline": "Four fixes away from a B.",
       "detail": null,
       "lead": null,
-      "grade": "D",
+      "grade": "C",
       "pointsToNextGrade": 10,
       "fixesToNextGrade": 4,
       "perRecommendation": [

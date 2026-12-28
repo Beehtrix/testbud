@@ -12,13 +12,10 @@ any single tool's effect. (A claim that no other plugin linter does this stood h
 until 2026-09-08. Nobody had run one; it is removed rather than reworded so it is
 not reintroduced.)
 
-> **Today a unit that only inherits the session is reported once, as a cause —
-> not once per unit.** A skill with no `disallowed-tools:` line (or a subagent
-> with no `tools:` line) holds the three legs because the _session_ hands them to
-> every unit, so that is one fact about the session. testbud does not yet read
-> the session's permissions, mode or MCP settings; that work is tracked in
-> [#461](https://github.com/zernie/testbud/issues/461). See
-> [Where the legs come from](#where-the-legs-come-from).
+> **Only one kind of unit costs points in `testbud audit`: a skill whose own file
+> lets the dangerous tools run without asking you.** Every other unit that holds
+> the three legs holds them because the session lets it. Those are listed, not
+> scored. See [What costs points](#what-costs-points).
 
 > ⚠️ **Subagents and skills are read from DIFFERENT fields, because they are
 > different mechanisms.** A subagent's `tools:` really does bound the unit. A
@@ -58,44 +55,59 @@ leg(s) it supplies and fires only when all three legs are non-empty.
   everything: a subagent with no `tools:` line, or a skill with no effective
   `disallowed-tools:` fence. A maximal blast radius. Reported with `⚠`.
 
-The two severities describe **how the unit got there**, not how much it costs;
-the cost follows the finding's **cause**, below.
+The two severities describe **how the unit got there**, not what it costs: see
+[What costs points](#what-costs-points).
 
-### Where the legs come from
+### What costs points
 
-Every finding carries a `cause`, and it decides how the `audit` report shows the
-finding and how the score charges it. `testbud lint` does not use it: it reports
-every unit that holds the trifecta, exactly as before (skills with no
-`disallowed-tools:` line in one grouped line, every other finding at its file),
-so CI still sees a unit that only inherits the session.
+A unit is dangerous when the three legs can run **with nobody asked**. In a
+default session Claude Code asks before it runs a shell command that is not
+read-only, and before it opens a page. So a unit that merely _holds_ `Bash` or
+`WebFetch` has not removed that question. A skill that lists them in
+`allowed-tools:` has: the field approves a tool in advance.
 
-| `cause`   | what the unit's file shows                                                                                                                          | `audit` report        | Safety and overall     |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ---------------------- |
-| `session` | nothing: no `disallowed-tools:` line and no leg tool in `allowed-tools:` (skill), or no `tools:` line (subagent)                                    | one line for them all | charged once           |
-| `fence`   | a fence or contract that does not work: a `disallowed-tools:` that closes no leg, an empty one, frontmatter that does not parse                     | its own line          | charged with `session` |
-| `unit`    | the file adds a leg: `allowed-tools:` pre-approves a side-effecting leg tool (`Bash`, `WebFetch`, …) or any `mcp__*` tool, or an all-three `tools:` | its own line          | charged per unit       |
+| the unit's own file says                           | what runs unasked  | `audit`           |
+| -------------------------------------------------- | ------------------ | ----------------- |
+| nothing about tools (skill or subagent)            | reading            | listed, no points |
+| `allowed-tools: Read, Grep`                        | reading            | listed, no points |
+| `allowed-tools: Bash`, `Bash(*)`                   | reading, the shell | **costs points**  |
+| `allowed-tools: Bash(python3:*)`, `Bash(curl:*)`   | reading, the shell | **costs points**  |
+| `allowed-tools: Bash(git status:*)`, `Bash(:*)`    | reading            | listed, no points |
+| `allowed-tools: WebFetch`                          | reading, the web   | **costs points**  |
+| `allowed-tools: WebFetch(domain:example.com)`      | reading            | listed, no points |
+| `allowed-tools: Bash` and `disallowed-tools: Bash` | reading            | listed, no points |
+| a subagent with `tools: Read, WebFetch, Bash`      | reading            | listed, no points |
 
-**Why.** Measured on 77 real repositories, 406 of 409 model-invocable skills held
-the trifecta only because they declare no fence and inherit the session's tools.
-A finding on each of them said the same thing 406 times: a reader learns to skip
-it, and the finding that matters — a skill that pre-approves a production client,
-a subagent whose `tools:` names all three legs — is lost in the noise. The cause
-is the session, so it is stated once.
+A subagent's `tools:` list only takes tools away. It approves none of those it
+keeps, so it never costs points.
 
-A `fence` finding is reported at its file because the author wrote something
-that does not do what they meant. It is charged with the session, not per unit,
-because the unit can do no more than an unfenced one: charging it per unit would
-make a half-done fence score worse than no fence at all. The exception is a
-skill whose `allowed-tools:` pre-approves a leg tool the fence does not deny:
-`allowed-tools: Bash` with `disallowed-tools: []` still adds a leg, so it stays
-`unit`. Otherwise a line that denies nothing would lower the charge.
+**An approval of one program can be an approval of the shell.** `python3 -c` runs
+any code, `npx` runs any package and `curl` sends any file, so
+`Bash(python3:*)` counts like `Bash`. Name the script instead:
+`Bash(python3 tools/check.py:*)` costs nothing. testbud knows the common
+shells, language runtimes, package runners, `curl` and `wget`; an approval of
+any other program is listed, not charged.
 
-`allowed-tools:` is still **not a fence** (see below). It counts here only as
-evidence that the skill _adds_ something: a pre-approved tool runs without a
-permission prompt while the skill is active, and an MCP tool reaches data outside
-the repository. A read-only tool (`Read`, `Grep`, `Glob`) adds nothing: the harness runs
-it without a prompt anyway, so pre-approving it changes nothing. This is an
-interim rule; reading what the session itself allows is #461.
+**Measured, not read from the docs.** Each kind of row is a case the real Claude
+Code runs with a scripted model: read a file, run a shell command, open a page,
+and see which of them wait for an answer
+(`src/adapters/claude-code/unit-approvals.test-support.ts`). The same cases run
+through testbud, so the two cannot disagree. `WebSearch`
+needs a real server, so it was not run; alone it costs nothing, because a search
+sends a query to the search provider, not to an address the attacker picks.
+
+**Why the rest is free.** On 77 real repositories, 406 of 409 model-invocable
+skills held the three legs only because they say nothing about tools. Taking
+points for that graded Claude Code's defaults against the author. They are still
+listed, because your session may allow more than the default: an allow rule, or
+auto mode.
+
+**Stated limit.** testbud does not read what the session allows, and an `mcp__*`
+tool in `allowed-tools:` is listed, not scored: its name does not say what it
+does.
+
+`testbud lint` does not use any of this. It reports every unit that holds the
+three legs, so CI still sees them all.
 
 ### A contract that doesn't parse is not a contract
 
@@ -151,8 +163,8 @@ dangerous direction.** It reported "18 of 38 units hold the trifecta" on a corpu
 where all 38 did, and it credited a narrow `allowed-tools` list with a risk
 reduction that does not exist. That is this tool's own thesis — _a declaration
 present is not a rule enforced_ — violated by this tool. `allowed-tools` is no
-longer read as a bound; it only decides whether the skill adds a leg of its own
-(see [Where the legs come from](#where-the-legs-come-from)).
+longer read as a bound; it only decides whether the skill
+[costs points](#what-costs-points).
 
 ### `disallowed-tools:` does restrict — measured
 
@@ -279,14 +291,14 @@ probabilistic; limiting what a unit can do is the deterministic layer under it.
 The names line shows the first five and "+N more"; `testbud audit --json`
 carries every name.
 
-- **No fence and nothing added** (`cause: "session"`) is the **ecosystem
-  default**, so it is usually the longest list of names.
-- **A fence that closes no leg** (`fence: "ineffective"`, `cause: "fence"`). The
-  author believed they had fenced and had not — same shape as
-  [disallowed-tools-contract](disallowed-tools-contract.md)'s "this entry blocks
-  nothing". Two skills with the same ineffective fence share a group; different
-  fences get different groups.
-- **A pre-approved leg tool or MCP tool** (`cause: "unit"`).
+- **No fence and nothing added** is the **ecosystem default**, so it is usually
+  the longest list of names.
+- **A fence that closes no leg.** The author believed they had fenced and had not
+  — same shape as [disallowed-tools-contract](disallowed-tools-contract.md)'s
+  "this entry blocks nothing". Two skills with the same ineffective fence share a
+  group; different fences get different groups.
+- **A pre-approved leg tool or MCP tool.** When it runs unasked, dropping the
+  pre-approval is the edit, whatever the fence beside it says.
 
 Every skill finding is `"advisory"`. An ineffective fence has capability ≤ no
 fence, so it never reads louder than one.
@@ -329,51 +341,25 @@ fence the check cannot see is not credited. The agent is looked up only among th
 project's own agent files, because that is the only place a forked project skill
 was measured to resolve its agent from.
 
-## In `testbud audit`: graded, but a **ding — not a fail**
+## In `testbud audit`: graded, but a **ding, not a fail**
 
-A trifecta finding is a **capability PATTERN with no exploit code**, not a
-demonstrated vulnerability — your data _could_ be sent out, but nothing
-proves it will be. It's a **real risk worth surfacing in the grade**, yet
-Anthropic's own official plugins ship the pattern on their cleanest surfaces (e.g.
-the `feature-dev` plugin's `code-reviewer` subagent lists `Read, WebFetch,
-WebSearch`), so fail-grading such a plugin to **F** would cry wolf. `testbud audit`
-threads that needle with a **capped exposure** penalty:
+A trifecta finding is a **capability PATTERN with no exploit code**: your data
+_could_ be sent out, but nothing proves it will be. So it dents the grade and
+never fails it alone.
 
-- **SHOWS** every trifecta unit in the **Safety** ring and the report — a real,
-  useful heads-up. Units that only inherit the session are shown as **one line**
-  (see [Where the legs come from](#where-the-legs-come-from)).
-- **DEDUCTS −10 per unit that adds a leg (`cause: "unit"`), capped at −30 × the
-  SHARE of the surface exposed** — so a trifecta dents the score without a
-  catastrophic F. The `feature-dev` plugin's 3 hard units → `−30` → **C
-  (70/100)**, not F and not A.
-- **Units that hold only the session's legs (`session` and `fence`) are ONE
-  cause, charged ONCE**: `min(10, 30 × their share)`. The weight is one unit's
-  (`W_TRIFECTA`, 10), because one cause costs what one exposed unit costs; the
-  share term keeps a small inheriting minority from costing more than it would
-  per unit. A repo whose 400 skills all inherit loses 10, not 30.
-- The **Safety** ring scores `100 −` the sum of the two, never more than `−30`.
-  The sum is rounded once, not each part, so moving a unit from "adds a leg" to
-  "inherits" (dropping a pre-approval) never costs a point. It
-  is `n/a` only when there's no tool-bearing surface to assess (never a false 0),
-  and a clean 100 when surfaces exist but no trifecta.
-- An **inherits-all** unit is never free: it is in the one session charge.
-  Declaring a contract that drops a leg clears it; declaring one that still names
-  all three makes the finding the unit's own (`cause: "unit"`), charged per unit,
-  because the contract now _declares_ the leak path. The share cap stays:
-  grading only the explicit case once made hardening a 35-skill repo read
-  **70 → 0** (2026-08-03); under the capped model the same two states read
-  **70 → 85**.
-- The **only** thing that moves a **skill** out of the exposed set is a
-  `disallowed-tools:` fence that closes a whole leg. Narrowing `allowed-tools:`
-  never does: a narrow list and the widest one hold the same legs. What
-  `allowed-tools:` decides is the **cause** — pre-approving a leg tool makes the
-  finding the skill's own, charged per unit; dropping that pre-approval moves it
-  back into the one session charge.
+- **−10 for each skill that [costs points](#what-costs-points)**, and never more
+  than 30 × the share of skills and subagents that do. One such skill of ten
+  costs 3; ten of ten cost 30.
+- **Every other unit is listed and free.** The first screen counts them on one
+  line; `--verbose`, the HTML report and `--json` carry every name.
+- **Writing a fence never costs a point.** `tools:` and `disallowed-tools:` can
+  only take tools away, so adding one never makes the grade worse.
+- The **Safety** ring is `100 −` that sum. It is `n/a` when nothing holds tools,
+  never a false 0.
 
-The deduction lives on the single shared `reportDeductions` → `computeIntegrityScore`
-path, so the audit overall and the plugin-health leaderboard read the SAME number.
-This is a **separate axis from the lint rule below** — under `testbud lint` you can
-still raise `lethal-trifecta` to `"error"` to gate CI on it independently.
+The number lives in one place (`trifectaExposure` in `src/score-core.ts`), so the
+ring and the overall grade cannot differ. `testbud lint` is separate: raise
+`lethal-trifecta` to `"error"` there to gate CI on every unit.
 
 ## Compiled units: refused, or opted out
 
@@ -411,7 +397,7 @@ unknown tool maps to nothing, so a bare unrecognized `mcp__*` never cries wolf. 
 `Tool(restriction)` suffix is stripped to its base name. On the **skill** side the
 FP control is the cause, not the catalog: the unfenced default is true of almost
 every skill, so it is stated once per harness rather than once per skill (see
-[Where the legs come from](#where-the-legs-come-from)).
+[What costs points](#what-costs-points)).
 **User-invoked** skills
 (`disable-model-invocation: true`) are excluded — they're picked by an explicit
 command, so they can't be hijacked by attacker content.
