@@ -10,7 +10,14 @@
  * never too seldom.
  */
 import type TS from "typescript";
-import { isHook, isTargets } from "./eval-hook-cut.js";
+import {
+  hooklessText,
+  isHook,
+  isTargets,
+  propertySpans,
+  withoutSpans,
+  type Span,
+} from "./eval-hook-cut.js";
 import {
   boundBy,
   type EffectScope,
@@ -41,6 +48,8 @@ import {
 interface Part {
   readonly kind: "part";
   readonly text: string;
+  /** `text` as if what it leaves out had never been written: see `hooklessText`. */
+  readonly hookless: string;
   /** The modules only the rest of the file names. */
   readonly unreached: ReadonlySet<string>;
 }
@@ -48,7 +57,12 @@ interface Part {
 /** What one eval's lock hashes of its file. */
 export type EvalReach =
   | Part
-  | { readonly kind: "whole"; readonly text: string; readonly why: string };
+  | {
+      readonly kind: "whole";
+      readonly text: string;
+      readonly hookless: string;
+      readonly why: string;
+    };
 
 /** The part an eval reaches, or why the code does not say. */
 type Found = Part | { readonly kind: "unclear"; readonly why: string };
@@ -156,17 +170,36 @@ function uncounted(root: Unit, units: Units): Nodes {
 }
 
 /** The text of `unit` with each node of `cut` taken out, and the comma after it. */
-function textOf(unit: Unit, cut: Nodes): string {
+function textWithout(unit: Unit, cut: Nodes): string {
   const { node } = unit;
   const text = node.getText();
   const from = node.getStart();
   const own = [...cut]
     .filter((c) => c.pos >= from && c.end <= node.end)
     .sort((a, b) => b.pos - a.pos);
-  const left = own.reduce((out, c) => {
+  return own.reduce((out, c) => {
     const rest = out.slice(c.end - from).replace(/^\s*,/u, "");
     return out.slice(0, c.pos - from) + rest;
   }, text);
+}
+
+/** The text of `unit` as if the properties of `cut` had never been written in it. */
+function textNeverHolding(unit: Unit, cut: Nodes): string {
+  const { node } = unit;
+  const from = node.getStart();
+  const objects = new Set(
+    [...cut].map((c) => c.parent).filter(ts.isObjectLiteralExpression),
+  );
+  const spans = [...objects]
+    .filter((o) => o.pos >= from && o.end <= node.end)
+    .flatMap((o) => propertySpans(o, (p) => cut.has(p)))
+    .map((s): Span => ({ start: s.start - from, end: s.end - from }));
+  return withoutSpans(node.getText(), spans);
+}
+
+/** The text a lock hashes for `unit`, of which `left` stays. */
+function lockedText(unit: Unit, left: string): string {
+  const { node } = unit;
   return unit.kind === "import"
     ? JSON.stringify([ts.SyntaxKind[node.kind], left, importText(node)])
     : left;
@@ -180,6 +213,16 @@ function importText(node: Node): string {
     : `${from.moduleSpecifier.getText()} ${from.attributes?.getText() ?? ""}`;
 }
 
+/** Both texts of an eval that reaches `part` and leaves out `cut`. */
+function textsOf(
+  part: readonly Unit[],
+  cut: Nodes,
+): Pick<Part, "text" | "hookless"> {
+  const by = (left: (unit: Unit, cut: Nodes) => string): string =>
+    JSON.stringify(part.map((u) => lockedText(u, left(u, cut))));
+  return { text: by(textWithout), hookless: by(textNeverHolding) };
+}
+
 /** What the eval called `key` reaches, given that the rest of `units` changes nothing it sees. */
 function partOf(root: Unit, units: Units, cut: Nodes): Found {
   const reached = reachOf([root], units, cut);
@@ -191,11 +234,10 @@ function partOf(root: Unit, units: Units, cut: Nodes): Found {
   const named = new Set(
     [...reached].flatMap((u) => loadedBy(u, cut)).map((m) => m.specifier),
   );
+  const part = units.all.filter((u) => reached.has(u));
   return {
     kind: "part",
-    text: JSON.stringify(
-      units.all.filter((u) => reached.has(u)).map((u) => textOf(u, cut)),
-    ),
+    ...textsOf(part, cut),
     unreached: new Set(
       units.all
         .flatMap((u) => loadedBy(u, NOTHING_CUT))
@@ -234,7 +276,12 @@ export function evalReach(
     source === undefined ? unclear(UNPARSED) : reachIn(source, key, modules);
   return found.kind === "part"
     ? found
-    : { kind: "whole", text, why: found.why };
+    : {
+        kind: "whole",
+        text,
+        hookless: hooklessText(name, text),
+        why: found.why,
+      };
 }
 
 /** What one module of the project does, apart from what the modules it loads do. */

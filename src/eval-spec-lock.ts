@@ -231,6 +231,12 @@ export interface LockedSpec {
   readonly field: SpecField;
   readonly value: unknown;
   readonly io: SpecIO;
+  /**
+   * The same spec with a hook a replay runs anyway added or taken away. A
+   * lock recorded from it still replays, and one recorded from `value` keeps
+   * the hash every testbud of this lock version reads.
+   */
+  readonly alike?: unknown;
 }
 
 /** A spec value the lock cannot hash: refused before the first run. */
@@ -254,6 +260,19 @@ export function lockedSpecHash(spec: LockedSpec): string {
   });
 }
 
+/** The committed lock, and the spec as it reads now with its hash. */
+interface SpecNow {
+  readonly existing: EvalLock | null;
+  readonly spec: LockedSpec;
+  readonly specHash: string;
+}
+
+/** Whether a lock recorded as `recorded` holds `spec`, or `spec` but for a hook. */
+const holdsSpec = (recorded: string, now: SpecNow): boolean =>
+  recorded === now.specHash ||
+  (now.spec.alike !== undefined &&
+    recorded === lockedSpecHash({ ...now.spec, value: now.spec.alike }));
+
 const SpecHashSchema = Schema.NonEmptyString;
 
 /**
@@ -273,11 +292,11 @@ export const lockSpecHashOf = (path: string, raw: unknown): string =>
 export function staleOnSpec(
   decision: LockDecision,
   name: string,
-  now: { readonly existing: EvalLock | null; readonly specHash: string },
+  now: SpecNow,
 ): LockDecision {
   const recorded = now.existing?.specHash;
   if (decision.kind !== "replay" || recorded === undefined) return decision;
-  if (recorded === now.specHash) return decision;
+  if (holdsSpec(recorded, now)) return decision;
   return {
     kind: "stale",
     reason:

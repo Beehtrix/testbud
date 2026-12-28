@@ -1,6 +1,9 @@
 /**
  * The part of an eval file a lock hashes: its text with the `assert` and
  * `skipIf` of `defineEval({ … })` cut out, since those re-run on a replay.
+ * Two cuts: {@link withoutHooks} leaves each hook's comma, and every lock
+ * records its hash; {@link hooklessText} is the file as if no hook had been
+ * written, so adding a first hook or removing the last one is no change.
  * Read by `src/host/eval-tracked.io.ts`; the rest of the lock's tracked
  * inputs is `src/core/eval-tracked.ts`.
  */
@@ -15,6 +18,8 @@ const HOOK_KEYS = new Set(["assert", "skipIf"]);
  * `defineEval({ … })` argument cut out. Those re-run against the replayed
  * report, so editing a threshold must not stale the lock; any other edit, a
  * comment included, does. Read with TypeScript's parser, never a pattern.
+ *
+ * Its bytes are what every lock already on disk hashed, so they never change.
  */
 export function withoutHooks(fileName: string, text: string): string {
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
@@ -25,10 +30,80 @@ export function withoutHooks(fileName: string, text: string): string {
   );
 }
 
-interface Span {
+/**
+ * The eval file's text as if its hooks had never been written: each hook goes
+ * with its comma, the comments above it and the one on its own line.
+ */
+export function hooklessText(fileName: string, text: string): string {
+  const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  return withoutSpans(text, specsOf(sf, sf).flatMap(hookSpansOf));
+}
+
+const hookSpansOf = (
+  spec: Readonly<TS.ObjectLiteralExpression>,
+): readonly Span[] => propertySpans(spec, isHook);
+
+/** A stretch of a file's text. */
+export interface Span {
   readonly start: number;
   readonly end: number;
 }
+
+/** `text` without `spans`, none of which may overlap. */
+export const withoutSpans = (text: string, spans: readonly Span[]): string =>
+  [...spans]
+    .sort((a, b) => b.start - a.start)
+    .reduce((out, s) => out.slice(0, s.start) + out.slice(s.end), text);
+
+/** Where the comments that end the line `at` stands on are over. */
+const lineCommentsEnd = (text: string, at: number): number =>
+  ts.getTrailingCommentRanges(text, at)?.at(-1)?.end ?? at;
+
+/**
+ * What to take out of a file for `object` to read as if the properties `isCut`
+ * names had never been written in it. The spans never overlap.
+ */
+export function propertySpans(
+  object: Readonly<TS.ObjectLiteralExpression>,
+  isCut: (p: Readonly<TS.ObjectLiteralElementLike>) => boolean,
+): readonly Span[] {
+  const { text } = object.getSourceFile();
+  const { properties } = object;
+  // A property starts where the comma before it ends.
+  const after = (i: number): number =>
+    properties.at(i + 1)?.pos ?? properties.end;
+  const cut = properties.flatMap((p, i) =>
+    isCut(p)
+      ? [
+          {
+            start: lineCommentsEnd(text, p.pos),
+            end: lineCommentsEnd(text, after(i)),
+          },
+        ]
+      : [],
+  );
+  const kept = properties.map(isCut).lastIndexOf(false);
+  const commaLeft =
+    kept >= 0 && kept < properties.length - 1 && !properties.hasTrailingComma;
+  return commaLeft
+    ? [...cut, { start: properties[kept].end, end: after(kept) }]
+    : cut;
+}
+
+/** The argument of every `defineEval({ … })` in `node`, outside another one's hooks. */
+function specsOf(
+  node: Readonly<TS.Node>,
+  sf: Readonly<TS.SourceFile>,
+): readonly TS.ObjectLiteralExpression[] {
+  if (ts.isObjectLiteralElementLike(node) && isHookOfSpec(node)) return [];
+  const arg = isDefineEvalCall(node) ? node.arguments.at(0) : undefined;
+  const own =
+    arg !== undefined && ts.isObjectLiteralExpression(arg) ? [arg] : [];
+  return [...own, ...node.getChildren(sf).flatMap((c) => specsOf(c, sf))];
+}
+
+const isHookOfSpec = (p: Readonly<TS.ObjectLiteralElementLike>): boolean =>
+  isHook(p) && isDefineEvalCall(p.parent.parent);
 
 function hookSpans(
   node: Readonly<TS.Node>,

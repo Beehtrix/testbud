@@ -50,6 +50,8 @@ replay with no model call:
 - **a changed bar in `assert`.** Edit the bar inside `defineEval({ … })`: a
   threshold kept in a constant or another module is code the lock tracks, so
   changing it is stale;
+- an `assert` or `skipIf` added or removed there. A new `assert` is judged
+  against the recorded answers;
 - the trial count;
 - a new `claude` version.
 

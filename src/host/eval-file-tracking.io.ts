@@ -65,24 +65,23 @@ function partTracking(
   const modules = modulesOf(url, { resolver, isTestbud: isOwnCode });
   const file = { name: entry, text: readFileSync(entry, "utf8") };
   const reach = evalReach(file, key, modules);
-  const part = partHash(reach, entry, key);
+  const ownHash = {
+    hash: partHash(reach.kind, hashedText(reach, entry, key)),
+    hookless: partHash(reach.kind, reach.hookless),
+  };
   const at = {
     entry,
     root,
-    hashFile: (path: string): string =>
-      path === entry ? part : sha256short(readFileSync(path)),
+    ownHash: () => ownHash,
     own: (r: RecordedRun) => reachedOnly(r, reach, url),
     notes: reach.kind === "whole" ? [wholeNote(reach.why, key)] : [],
   };
   return { kind: reach.kind, tracking: trackingAt(at, () => resolver) };
 }
 
-/** The hash that stands for the eval file at `entry`: of what its eval reaches, and how. */
-const partHash = (
-  reach: EvalReach,
-  entry: string,
-  key: string | undefined,
-): string => sha256short(`${reach.kind}\u0000${hashedText(reach, entry, key)}`);
+/** The hash that stands for the eval file: of what its eval reaches, and how. */
+const partHash = (kind: EvalReach["kind"], text: string): string =>
+  sha256short(`${kind}\u0000${text}`);
 
 /** The text of `reach` its lock hashes: a file hashed whole for its one eval leaves out the hooks, as one without targets does. */
 const hashedText = (

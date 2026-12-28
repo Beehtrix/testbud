@@ -44,6 +44,7 @@ import {
   LOCAL_ENV,
   LOCK_CONFIG,
   kitLockValue,
+  type LockedSpec,
 } from "./eval-spec-lock.js";
 import { vocab as v, type FieldsOf } from "./core/spec-encode.js";
 import type { ServedTally } from "./core/served-tally.js";
@@ -207,6 +208,27 @@ export const diskSpecIO = (
   };
 };
 
+/** `def` with a `skipIf` it lacks, or without the one it has: a replay runs it either way. */
+const withSkipIfToggled = (def: KitLockKey["def"]): KitLockKey["def"] =>
+  def.skipIf === undefined
+    ? { ...def, skipIf: () => undefined }
+    : R.omit(def, ["skipIf"]);
+
+/** What `key`'s lock hashes, and the same spec with its `skipIf` toggled. */
+const specOf = (
+  key: KitLockKey,
+  planned: LockedPlan,
+  lockDir: string,
+): LockedSpec => {
+  const read = (def: KitLockKey["def"]) =>
+    kitLockedSpec(def, planned, key.contextCheck);
+  return {
+    ...read(key.def),
+    alike: read(withSkipIfToggled(key.def)).value,
+    io: diskSpecIO(key.machine, lockDir),
+  };
+};
+
 /** The `withEvalLock` arguments for `key` and `planned`. */
 const lockArgs = (
   key: KitLockKey,
@@ -219,10 +241,7 @@ const lockArgs = (
     ...(key.file === undefined ? {} : { file: key.file }),
     unnamed: UNNAMED,
     inputs: { measurement: "eval-kit", ...R.pick(key, ["harness", "judge"]) },
-    spec: {
-      ...kitLockedSpec(key.def, planned, key.contextCheck),
-      io: diskSpecIO(key.machine, lock.dir),
-    },
+    spec: specOf(key, planned, lock.dir),
     ...(key.runtime && { runtime: key.runtime }),
     ...R.pick(key, ["model", "served"]),
     effort: key.def.effort,
