@@ -124,10 +124,10 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   folderInstructionFiles: ({ folderFiles }) => folderFiles,
   surfaces: ({ surfaces: { skill, agent, command } }) =>
     [skill, agent, command].flatMap((read) => read.map((s) => s.entry.path)),
+  experimental_sources: noFiles("how the files of `surfaces` are read"),
   // An entry left out was read all the same.
-  experimental_sources: ({ surfaces }) =>
+  experimental_load: ({ surfaces }) =>
     surfaces.notLoaded.map((s) => s.entry.path),
-  experimental_load: noFiles("which of the files of `hookFiles` load"),
   manifestSurfaces: noFiles("another place `surfaces` are listed"),
   lspServers: noFiles("nothing in it is checked"),
   rules: loadedAs((cls, key) => cls.isRule(key)),

@@ -23,7 +23,7 @@ import {
 } from "./instruction-chain.js";
 import { claudeCodeOutputStyles } from "./output-style.js";
 import { claudeCodeInitRows } from "./init-rows.js";
-import { claudeCodeLoad, claudeCodeSources } from "./plugin-folders.js";
+import { claudeCodeLoad } from "./plugin-folders.js";
 import { enabledPluginsIn } from "./enabled-plugins.js";
 
 /** The committed settings of a project. */
@@ -68,7 +68,6 @@ export const claudeCodeLayout: PluginLayout = {
   // `skills/<group>/<name>/` its manifest does not name) never loads, seen on
   // 2.1.187 and 2.1.358, so it is reported and not graded.
   // The root folders count only in a plugin.
-  experimental_sources: claudeCodeSources,
   experimental_load: claudeCodeLoad,
   // One home: Claude Code reads no `rules/` at a repository's or a plugin's root.
   rules: [{ dir: ".claude/rules", scope: "project" }],

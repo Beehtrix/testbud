@@ -15,7 +15,7 @@ export const pluginManifest = (
   name: string,
 ): Readonly<Record<string, string>> =>
   Object.fromEntries(
-    ADAPTERS.filter(({ layout }) => layout.experimental_sources !== undefined)
+    ADAPTERS.filter(({ layout }) => layout.experimental_load !== undefined)
       .flatMap(({ layout }) => layout.manifests)
       .map(({ path }) => [path, JSON.stringify({ name, version: "1.0.0" })]),
   );
@@ -34,7 +34,7 @@ export function asPlugin(dir: string): string {
 /** The folder `dir`, made, and a plugin when `layout` tells plugins apart. */
 export function fixtureDir(dir: string, layout: PluginLayout): string {
   mkdirSync(dir, { recursive: true });
-  return layout.experimental_sources === undefined ? dir : asPlugin(dir);
+  return layout.experimental_load === undefined ? dir : asPlugin(dir);
 }
 
 /** A new temporary folder, already a plugin. */
