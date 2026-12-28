@@ -315,7 +315,7 @@ which is why every LLM-eval tool is separate from jest too.
 By default `init` sets up **both layers**, **Lint** (verify instruction-file
 references) and **Test** (test the harness): it scaffolds a typed spec + types
 (Lint), a [starter test](install.md#the-starter-test) (Test), wires CI as a
-`zernie/testbud@v1` workflow (creating `.github/workflows/testbud.yml` when none
+workflow that pins the testbud Action to its release commit (creating `.github/workflows/testbud.yml` when none
 exists), links testbud's skills into the repo (`.claude/skills/<name>` →
 `node_modules/testbud/skills/<name>`, to commit), and writes testbud's hook rows
 into the harness's settings ([install](install.md)).
@@ -352,7 +352,7 @@ the upgrade command to run with your package manager.
 
 The starter is TypeScript so a misspelled option is red in your editor. The `.ts` / `.mjs` / `.mts` choice is explained under [the starter test](install.md#the-starter-test).
 
-**`--ci-only`** is the CI check only, with nothing installed: the lint gate (`.testbudrc.json`) and the workflow, no skills, hooks, spec or test. It leaves `package.json` and the lockfile alone, and the workflow pins no version: the Action runs the testbud `package.json` declares, else the latest release. [Which one to pick](install.md#non-interactive-setup-agents--ci).
+**`--ci-only`** is the CI check only, with nothing installed: the lint gate (`.testbudrc.json`) and the workflow, no skills, hooks, spec or test. It leaves `package.json` and the lockfile alone, and the workflow pins the Action to its release commit. When `package.json` declares testbud, CI installs from your lockfile and runs that copy; otherwise the workflow names the exact `version:`. [Which one to pick](install.md#non-interactive-setup-agents--ci).
 
 **Re-running `init` on a repo that already uses testbud is minimal.** Any flag that asks for more (`--strict`, `--ci-only`, `--warn-only`, `--force`, `--target=`, `--lint`, `--test`) also runs the full setup. [What a re-run does](install.md#re-running-init-on-a-repo-that-already-uses-testbud).
 

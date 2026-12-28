@@ -3,8 +3,9 @@
  * release pipeline MAINTAINS?
  *
  * ── WHY THIS EXISTS ─────────────────────────────────────────────────────────────
- * `testbud init` writes a workflow containing `uses: zernie/testbud@v1`, and
- * docs/github-action.md tells users to pin that. The release pipeline was moving
+ * `testbud init` wrote a workflow containing `uses: zernie/testbud@v1` (a published
+ * build now writes its commit, and `v1` when it cannot), and docs/github-action.md
+ * tells users they may use that. The release pipeline was moving
  * a floating tag derived from the newest PACKAGE version (`v1.2.3` -> `v1`, so at
  * package 26 it moved `v26`), which meant `v1` was never created at all: every
  * new user's first PR after `init` failed with "Unable to resolve action
@@ -15,12 +16,12 @@
  * ── WHY IT READS BOTH SIDES INSTEAD OF ASSERTING "v1" ───────────────────────────
  * A test that hardcodes the string cannot fail for the reason this bug happened:
  * the two sides disagreeing. Both are EXTRACTED — the maintained tag from
- * release.yml's `ACTION_MAJOR_TAG`, the emitted refs from src/cli-main.ts — so a
+ * release.yml's `ACTION_MAJOR_TAG`, the emitted ref from src/core/action-pin.ts — so a
  * future rename that touches only one side fails here, and a rename that touches
  * both passes without editing this file.
  *
- * src/cli-main.ts is read as TEXT on purpose: the workflow template is a private
- * string builder, and the point is to assert on the bytes that actually reach the
+ * src/core/action-pin.ts is read as TEXT on purpose: the floating ref is a private
+ * constant there, and the point is to assert on the bytes that actually reach the
  * user's `.github/workflows/testbud.yml`, not on a re-derivation of them.
  */
 import { describe, it } from "vitest";
@@ -31,9 +32,9 @@ import { execFileSync } from "node:child_process";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const RELEASE = resolve(ROOT, ".github", "workflows", "release.yml");
-// The verb barrel, where `init`'s workflow template lives. `src/cli.ts` is only
-// the dispatcher shim since #216 and emits no Action ref at all.
-const CLI = resolve(ROOT, "src", "cli-main.ts");
+// Where `init` decides the ref it writes: a published build writes its own
+// commit, every other one the floating tag this test is about.
+const EMITTER = "src/core/action-pin.ts";
 
 /** A `zernie/testbud@<ref>` occurrence: the ref, and the line it sits on. */
 type Ref = { ref: string; line: number; file: string };
@@ -78,10 +79,13 @@ describe("the Action's floating major tag", () => {
 
   it("is the same ref `testbud init` emits into the user's workflow", () => {
     const tag = maintainedTag();
-    const emitted = refsIn(readFileSync(CLI, "utf8"), "src/cli-main.ts");
+    const emitted = refsIn(
+      readFileSync(resolve(ROOT, EMITTER), "utf8"),
+      EMITTER,
+    );
     assert.ok(
       emitted.length > 0,
-      "src/cli-main.ts emits no `zernie/testbud@<ref>` at all — either init stopped " +
+      `${EMITTER} emits no \`zernie/testbud@<ref>\` at all — either init stopped ` +
         "wiring the Action, or the template moved and this test went blind",
     );
     for (const { ref, line, file } of emitted)

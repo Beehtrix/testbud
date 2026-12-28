@@ -71,7 +71,7 @@ interface ManagerCase {
   readonly fetch: string;
 }
 
-/** One fixture per manager: the steps both jobs run, and the fetch command init prints. */
+/** One fixture per manager: the steps the harness and eval-check jobs run, and the fetch command init prints. */
 const MANAGER_CASES: readonly ManagerCase[] = [
   {
     name: "pnpm",
@@ -102,29 +102,28 @@ const MANAGER_CASES: readonly ManagerCase[] = [
     fetch: "bun install",
   },
   {
-    name: "the packageManager field wins over a disagreeing lockfile",
+    name: "the packageManager field wins over a disagreeing lockfile, and pnpm has none to freeze to",
     fixture: {
       packageManager: "pnpm@9.15.0",
       files: { "package-lock.json": "{}" },
     },
-    steps: `${COREPACK}      - run: pnpm install --frozen-lockfile\n`,
+    steps: `${COREPACK}      - run: pnpm install\n`,
     fetch: "pnpm install",
   },
 ];
 
 describe("init uses the repo's package manager", () => {
-  test("npm (package-lock.json only): the install step is the unchanged `npm install`", async () => {
+  test("npm (package-lock.json only): every job installs with `npm ci`", async () => {
     const { workflow, stdout } = await initIn({
       files: { "package-lock.json": "{}" },
     });
-    // Guards: both jobs' install steps are byte-identical to before #753.
-    const step = `${SETUP_NODE}      - run: npm install\n`;
-    expect(workflow.split(step)).toHaveLength(3);
-    expect(workflow).not.toMatch(/frozen|immutable|corepack/);
+    // Guards: CI resolving versions the lockfile does not pin.
+    expect(workflow.split("      - run: npm ci")).toHaveLength(4);
+    expect(workflow).not.toMatch(/run: npm install\n|corepack/);
     expect(stdout).toContain("run `npm install` to fetch it");
   });
 
-  test("no lockfile and no packageManager field: npm, as before", async () => {
+  test("no lockfile and no packageManager field: `npm install`, since `npm ci` would fail", async () => {
     const { workflow, stdout } = await initIn({ files: {} });
     expect(workflow).toContain(`${SETUP_NODE}      - run: npm install\n`);
     expect(stdout).toContain("run `npm install` to fetch it");
@@ -154,7 +153,7 @@ function filesUnder(root: string): ReadonlyMap<string, string> {
 }
 
 describe("init --ci-only writes the gate and leaves the package alone (#1162)", () => {
-  test("package.json and the lockfile stay byte-identical; the workflow pins no version", async () => {
+  test("package.json and the lockfile stay byte-identical; a checkout's build pins no version", async () => {
     const dir = mkdtempSync(join(tmpdir(), "testbud-ci-only-"));
     try {
       writeFileSync(join(dir, "package.json"), '{"name":"demo"}\n');
@@ -175,7 +174,7 @@ describe("init --ci-only writes the gate and leaves the package alone (#1162)", 
       const workflow = join(".github", "workflows", "testbud.yml");
       expect(after.has(workflow)).toBe(true);
       expect(after.has(".testbudrc.json")).toBe(true);
-      // Guards: the Action resolves the version, so no step pins one.
+      // Guards: a version npm does not have, from a build that was never published.
       const parsed: unknown = load(after.get(workflow) ?? "");
       expect(JSON.stringify(parsed)).not.toContain('"version"');
       // Guards: the printed commit names every file the run wrote.
@@ -189,6 +188,41 @@ describe("init --ci-only writes the gate and leaves the package alone (#1162)", 
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+/** Each step's `run` or `uses`, for one job of a workflow. */
+const LINT_STEPS = Schema.Struct({
+  jobs: Schema.Struct({
+    lint: Schema.Struct({
+      steps: Schema.Array(
+        Schema.Struct({
+          run: Schema.optional(Schema.String),
+          uses: Schema.optional(Schema.String),
+        }),
+      ),
+    }),
+  }),
+});
+
+test("--ci-only on a repo that declares testbud: the lint job installs the locked copy before the Action", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "testbud-ci-declared-"));
+  try {
+    const pkg = { name: "demo", devDependencies: { testbud: "^83.0.0" } };
+    writeFileSync(join(dir, "package.json"), JSON.stringify(pkg));
+    writeFileSync(join(dir, "package-lock.json"), "{}");
+    await runCliInProcess(["init", "--ci-only", harnessFlag], { cwd: dir });
+    const path = join(dir, ".github/workflows/testbud.yml");
+    const { jobs } = Schema.decodeUnknownSync(LINT_STEPS)(
+      load(readFileSync(path, "utf-8")),
+    );
+    const steps = jobs.lint.steps.map((s) => s.run ?? s.uses ?? "");
+    // Guards: npx fetching testbud's dependencies fresh, past the lockfile; and
+    // a dependency's install script beside a token that can write.
+    expect(steps.at(-2)).toBe("npm ci --ignore-scripts");
+    expect(steps.at(-1)).toMatch(/^zernie\/testbud@/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 /** What a workflow, or one of its jobs, may do. */
@@ -210,7 +244,7 @@ test("the generated workflow lets only the job that comments write to pull reque
       Object.values(job.permissions ?? permissions ?? {}).includes("write"),
     )
     .map(([name]) => name);
-  // Guards: a job that installs packages and runs the repo's tests holds no
+  // Guards: a job that runs install scripts and the repo's tests holds no
   // token that can write, and the lint job can still post its comment.
   expect(Object.keys(jobs).length).toBeGreaterThan(1);
   expect(writers).toEqual(["lint"]);

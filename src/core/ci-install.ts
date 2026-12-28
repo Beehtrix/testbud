@@ -1,70 +1,100 @@
 /**
  * How the CI workflow `testbud init` writes installs the repo's dependencies
- * (#753): the repo's own package manager, with a frozen lockfile, so CI
- * installs what `pnpm-lock.yaml` / `yarn.lock` / `bun.lock` pins instead of
- * what `npm` would resolve ignoring them.
+ * (#753): the repo's own package manager, frozen to its lockfile, so CI
+ * installs what the lockfile pins instead of what a fresh resolve would pick.
+ * Without a lockfile to commit there is nothing to freeze to, and the frozen
+ * form (`npm ci`, `--frozen-lockfile`) would fail, so the plain install stays.
  *
  * The install COMMAND is nypm's (`installDependenciesCommand`), passed in by
  * the caller, so the frozen-lockfile flag of each manager has one owner. What
- * nypm does not cover is the CI SETUP before it: pnpm and Yarn need corepack,
- * bun needs its own action. Yarn 1 gets nypm's `--immutable`, which Yarn 1
- * ignores: the install still works, it is just not frozen.
+ * nypm does not cover is the CI SETUP before it (pnpm and Yarn need corepack,
+ * bun needs its own action) and the flag that skips install scripts. Yarn 1
+ * gets nypm's `--immutable`, which Yarn 1 ignores: the install still works, it
+ * is just not frozen.
  *
  * Pure: the manager is read by the host (`src/host/package-manager.io.ts`,
  * through nypm: the `packageManager` field wins over a lockfile, which wins
  * over nothing) and arrives here as `ManagerFacts`.
  */
-import type { ManagerFacts } from "./package-install.js";
+import { yarnMajor, type ManagerFacts } from "./package-install.js";
 
-/** The managers that get a frozen install; every other name is npm. */
-export type FrozenManager = "pnpm" | "yarn" | "bun";
+/** The managers the workflow sets up; every other name installs with npm. */
+export type CiManager = "npm" | "pnpm" | "yarn" | "bun";
+
+/** The install itself: its command, and the flag that skips install scripts. */
+interface InstallCommand {
+  readonly command: string;
+  readonly skipScripts: string;
+}
 
 /** What the workflow runs to install, by the setup it needs first. */
-export type CiInstall =
-  | { readonly kind: "npm" }
-  | { readonly kind: "corepack"; readonly command: string }
-  | { readonly kind: "bun"; readonly command: string };
+export type CiInstall = InstallCommand & {
+  readonly kind: "npm" | "corepack" | "bun";
+};
 
-/**
- * The workflow's install for these facts. `frozenCommand` is nypm's install
- * command with a frozen lockfile. npm keeps the plain `npm install` that init
- * wrote before #753: `npm ci` fails on a repo without `package-lock.json`, and
- * npm is also the fallback for a manager the workflow does not set up.
- */
+/** What the install is decided from, besides the manager. */
+export interface CiInstallInputs {
+  /** This manager's lockfile exists and can be committed. */
+  readonly locked: boolean;
+  /** nypm's install command, frozen or plain. */
+  readonly command: (name: CiManager, frozen: boolean) => string;
+}
+
+/** The manager the workflow installs with, and the setup it needs. */
+const MANAGERS = {
+  pnpm: { name: "pnpm", kind: "corepack" },
+  yarn: { name: "yarn", kind: "corepack" },
+  bun: { name: "bun", kind: "bun" },
+} as const;
+
+/** The flag that skips install scripts; Yarn 2+ has no `--ignore-scripts`. */
+const skipFlag = (facts: ManagerFacts): string =>
+  (yarnMajor(facts) ?? 1) > 1 ? "--mode=skip-build" : "--ignore-scripts";
+
+/** The workflow's install for these facts. */
 export function ciInstall(
   facts: ManagerFacts,
-  frozenCommand: (name: FrozenManager) => string,
+  { locked, command }: CiInstallInputs,
 ): CiInstall {
+  const skipScripts = skipFlag(facts);
   switch (facts.name) {
     case "pnpm":
     case "yarn":
-      return { kind: "corepack", command: frozenCommand(facts.name) };
-    case "bun":
-      return { kind: "bun", command: frozenCommand("bun") };
-    default:
-      return { kind: "npm" };
+    case "bun": {
+      const { name, kind } = MANAGERS[facts.name];
+      return { kind, command: command(name, locked), skipScripts };
+    }
+    default: {
+      // Another manager's lockfile (deno.lock) is not one `npm ci` can read.
+      const frozen = locked && facts.name === "npm";
+      return { kind: "npm", command: command("npm", frozen), skipScripts };
+    }
   }
 }
 
 /** Corepack ships with Node only up to 24, so install it before enabling it. */
 const COREPACK = "npm install -g corepack && corepack enable";
 
-/** The steps that come after Node is set up, in order. */
-function stepsOf(ci: CiInstall): readonly string[] {
-  switch (ci.kind) {
-    // Byte-identical to what init wrote before #753: the npm repo is unchanged.
-    case "npm":
-      return ["- run: npm install"];
-    case "corepack":
-      return [`- run: ${COREPACK}`, `- run: ${ci.command}`];
-    case "bun":
-      return ["- uses: oven-sh/setup-bun@v2", `- run: ${ci.command}`];
-  }
-}
+/** The steps a manager needs before its install, in order. */
+const SETUP: Readonly<Record<CiInstall["kind"], readonly string[]>> = {
+  npm: [],
+  corepack: [`- run: ${COREPACK}`],
+  bun: ["- uses: oven-sh/setup-bun@v2"],
+};
 
-/** The workflow steps that install dependencies, one per line, indented by `indent`. */
-export function ciInstallYaml(ci: CiInstall, indent: string): string {
-  return stepsOf(ci)
+/**
+ * The workflow steps that install dependencies, one per line, indented by
+ * `indent`. `skip` is for a job whose token can write: no package's install
+ * script runs there.
+ */
+export function ciInstallYaml(
+  ci: CiInstall,
+  indent: string,
+  scripts: "run" | "skip",
+): string {
+  const command =
+    scripts === "skip" ? `${ci.command} ${ci.skipScripts}` : ci.command;
+  return [...SETUP[ci.kind], `- run: ${command}`]
     .map((line) => `${indent}${line}`)
     .join("\n");
 }

@@ -121,7 +121,7 @@ integration tests in CI (free); run evals locally or on a schedule with auth.
 ## CI — don't hand-write the steps
 
 These levels belong in CI, and there is a published Action for it. Run `testbud init`: it
-writes `.github/workflows/testbud.yml`, wiring the Action (`zernie/testbud@v1`) for the jobs
+writes `.github/workflows/testbud.yml`, wiring the Action (`zernie/testbud`) for the jobs
 that can use it plus a plain `npx testbud test` job for this level — that one needs
 repo-local `node_modules`, which the Action does not install, so it stays hand-rolled on
 purpose.
