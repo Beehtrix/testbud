@@ -87,11 +87,13 @@ Every run ends with a line that says what it spent, so a paid run is never silen
 ```
 
 - **The `$`** is what the run _would_ cost at metered API rates. On a personal subscription the run counts against your plan's limits, and the `$` is just the yardstick. On a plan billed by usage, as some company plans are, that usage costs money. `maxCostUsd` [caps a run](eval-measurements.md). A judge's calls are in it, with their part named. A run whose harness reported no cost is counted beside it.
-- **A metered key warns you.** If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, Claude Code's runs are billed **per token**, and testbud says so:
+- **A key in the environment is named, before and after.** If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, Claude Code's runs are billed **per token**, and testbud says so:
 
 ```text
-  ⚠ Billed to: METERED API (ANTHROPIC_API_KEY is set) — you paid ~$0.42 this run.
-     Run it free on your Claude subscription: unset ANTHROPIC_API_KEY, then `claude login`.
+ℹ This run bills ANTHROPIC_API_KEY per token. Set maxCostUsd to cap it.
+...
+  ℹ Billed to ANTHROPIC_API_KEY, per token: ~$0.42 this run.
+     To use your Claude subscription instead: unset ANTHROPIC_API_KEY, then `claude login`.
 ```
 
 - **No "% of your plan."** Anthropic doesn't expose a subscription's quota (the real limits are rolling rate windows, not a dollar bucket), so testbud won't invent a percentage.

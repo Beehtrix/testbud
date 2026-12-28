@@ -369,7 +369,7 @@ export const codexLiveDriver: HarnessLiveDriver = {
   //
   // "Subscription" rather than "metered": the codex CLI carries its own auth
   // (a ChatGPT plan or an API key) and nothing outside a run can tell which,
-  // so the CLI words this harness $0 metered, as it always has.
+  // so the CLI words this harness as normal usage of the plan.
   access: () => ({ kind: "subscription" }),
   // NO skill-selection event exists here, so firing is INFERRED from the
   // SKILL.md read — wrong in both directions (see the constant above). The

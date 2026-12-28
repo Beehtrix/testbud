@@ -337,36 +337,64 @@ sharedSuite("the six-concept eval's inferred-firing caveat", (base) => {
   });
 });
 
-/** The notices of one run of `adapter` started with `env`, naming a metered key. */
-async function meteredNotices(
+/** `adapter`, saying `run` to `happened` each time a run of it starts. */
+async function announcing(
+  adapter: HarnessAdapter,
+  happened: (what: string) => void,
+): Promise<HarnessAdapter> {
+  if (!adapter.harnessTesting) throw new Error("not a live adapter");
+  const live = await adapter.liveDriver();
+  const runner: typeof live.evalDriver.runner = (...args) => {
+    happened("run");
+    return live.evalDriver.runner(...args);
+  };
+  return {
+    ...adapter,
+    liveDriver: () =>
+      Promise.resolve({ ...live, evalDriver: { ...live.evalDriver, runner } }),
+  };
+}
+
+/** In order: each start of a run of `adapter` in `env`, and each notice that a key is billed. */
+async function billedInOrder(
   adapter: HarnessAdapter,
   env: Readonly<Record<string, string>>,
 ): Promise<readonly string[]> {
-  const heard = recording();
+  const seen: string[] = [];
+  const happened = (what: string): void => {
+    seen.push(what);
+  };
   const options = testRunOptions();
   await runDefinition(withInstructions(adapter), {
     label: "evals/metered.eval.mjs",
     ...options,
     proc: evalProcessOf({ ...options.proc, env }),
-    print: { say: () => undefined, notify: heard.notify },
-    adapter,
+    print: {
+      say: () => undefined,
+      notify: (n) => {
+        if (n.text.includes("per token")) happened("billed");
+      },
+    },
+    adapter: await announcing(adapter, happened),
     machine: evalKitMachine,
   });
-  return heard.seen.flatMap((n) =>
-    n.text.includes("METERED") ? [n.text] : [],
-  );
+  return seen;
 }
 
-sharedSuite("the six-concept eval's metered-key warning", (base) => {
-  test("printed exactly when the harness hands the key to its runs", async () => {
+sharedSuite("the six-concept eval's billed-key note", (base) => {
+  test("printed before the first run and after the last, exactly when the harness hands the key to its runs", async () => {
     const [key] = KEY_VARS;
     const adapter = await silentWith(base, undefined);
     const handed = base.runtime?.runEnv?.keep.includes(key) === true;
     // Guards: a paid eval is never silent about per-token billing, and a key
     // the harness never passes on is not blamed for a bill.
-    const seen = await meteredNotices(adapter, { [key]: "k" });
-    assert.equal(seen.length, handed ? 1 : 0, seen.join("\n"));
-    assert.deepEqual(await meteredNotices(adapter, {}), []);
+    const free = await billedInOrder(adapter, {});
+    assert.ok(free.length > 0 && free.every((e) => e === "run"));
+    // Guards: the note comes while the money can still be saved.
+    assert.deepEqual(
+      await billedInOrder(adapter, { [key]: "k" }),
+      handed ? ["billed", ...free, "billed"] : free,
+    );
   });
 });
 

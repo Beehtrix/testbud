@@ -2,7 +2,7 @@
  * Eval-cost suite (vitest): the pure cost-transparency engine — snapshot builders
  * from per-run / per-arm / whole-report usage, metered-vs-subscription detection,
  * the session tally, and the formatted block (tokens + API-equivalent $, the loud
- * metered warning vs the ✅ subscription line, the session line). No model, no key.
+ * key line vs the subscription line, the session line). No model, no key.
  */
 import { describe, it, expect, beforeEach } from "vitest";
 import {
@@ -15,6 +15,8 @@ import {
   sessionCost,
   resetSessionCost,
   formatCostSummary,
+  KEY_VARS,
+  meteredAhead,
   emitCostSummary,
 } from "./eval-cost.js";
 
@@ -104,24 +106,29 @@ describe("session tally", () => {
 });
 
 describe("formatCostSummary", () => {
-  it("shows tokens + API-equivalent $ and the ✅ subscription line", () => {
+  it("shows tokens + API-equivalent $ and the subscription line", () => {
     const text = formatCostSummary(costFromRun(run), {
       billing: { metered: false, keyVar: null },
     });
     expect(text).toMatch(/Spent: 84,400 tokens/);
     expect(text).toMatch(/~\$0\.42 API-equivalent/);
-    expect(text).toMatch(/your Claude subscription — \$0 metered ✅/);
-    expect(text).not.toMatch(/METERED/);
+    expect(text).toMatch(/your Claude subscription, as normal usage/);
+    expect(text).not.toMatch(/per token/);
   });
 
-  it("shows a LOUD warning + actionable fix when metered", () => {
+  it("names the key and how to switch when metered", () => {
     const text = formatCostSummary(costFromRun(run), {
       billing: { metered: true, keyVar: "ANTHROPIC_API_KEY" },
     });
-    expect(text).toMatch(
-      /⚠ Billed to: METERED API \(ANTHROPIC_API_KEY is set\)/,
-    );
+    expect(text).toMatch(/Billed to ANTHROPIC_API_KEY, per token/);
     expect(text).toMatch(/unset ANTHROPIC_API_KEY/);
+  });
+
+  it("before a run, names the key and the cap, or how to set one", () => {
+    const [key] = KEY_VARS;
+    expect(meteredAhead(key, undefined)).toMatch(/per token.*maxCostUsd/);
+    expect(meteredAhead(key, undefined)).toContain(key);
+    expect(meteredAhead(key, 2)).toMatch(/\$2\.00/);
   });
 
   it("appends the session line only when it exceeds this run", () => {

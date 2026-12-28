@@ -85,7 +85,7 @@ testbud has no server, no account and no telemetry. The full tables, with every 
 - **Who is behind it.** One person maintains testbud. [How to report a problem, and how fast to expect an answer](https://github.com/zernie/testbud/blob/main/SECURITY.md).
 - **Which version you get.** `npx testbud@latest` asks npm for the newest one. To pin it, name a version, or let `init` add it to your `package.json` and lockfile.
 
-`npm audit` lists three high findings for testbud. They are one problem: the sandbox library testbud uses brings an old `zod`, which can run out of memory on an oversized list. testbud's own copy is a fixed version. We are [tracking the update](https://github.com/zernie/testbud/issues/1155).
+`npm audit` lists three high findings for testbud. They are one problem: the sandbox library testbud uses brings an old `zod`, which can run out of memory on an oversized list. That copy reads one thing: the sandbox settings testbud writes for your own tests. `audit` never loads it, and testbud's own copy is a fixed version. The newest sandbox library, 0.0.84, still asks for the old `zod`, so there is no update to install yet. We are [tracking it](https://github.com/zernie/testbud/issues/1155).
 
 ## What about a repository I do not trust?
 

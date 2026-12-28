@@ -30,6 +30,7 @@ import { kitLock, type KitLockKey } from "./eval-kit-lock.js";
 import { servedLedger, type ServedLedger } from "./core/served-model.js";
 import type { EvalOutcome } from "./eval-outcome.js";
 import { meteredText, type Billing } from "./eval-cost.js";
+import { billedGate, billedKey } from "./eval-kit-billing.js";
 import { recordCheck } from "./check-count.js";
 import type { EvalContext } from "./eval-process.js";
 import { driverCaveat } from "./eval-notices.js";
@@ -100,9 +101,10 @@ export async function runKitForm(
     proc: w.proc,
   });
   const lock = lockFor(def, w, { adapter: w.adapter, served, run });
+  const gate = billedGate(w, w.adapter, def.maxCostUsd);
   const outcome = await runKitEval(
     w.trials === undefined ? def : { ...def, trials: w.trials },
-    { ...R.pick(run, ["port", "io"]), lock, ...R.pick(w, ["target", "gate"]) },
+    { ...R.pick(run, ["port", "io"]), ...R.pick(w, ["target"]), lock, gate },
   );
   // Above the report: a number whose firing was inferred never prints bare.
   caveatsTo(w.notify, w.adapter.name, run.caveats());
@@ -228,7 +230,7 @@ export function inheritNote(
 }
 
 /**
- * The warning that the runs were paid per token: the environment holds a
+ * The note that the runs were paid per token: the environment holds a
  * metered key and the harness passes it to its runs (its
  * `runEnv.keep`). None for a replay, which started no run. Pure.
  */
@@ -237,8 +239,8 @@ export function meteredWarning(
   keep: readonly string[] = [],
   outcome: KitOutcome<unknown>,
 ): readonly string[] {
-  const { keyVar } = billing;
-  if (keyVar === null || !keep.includes(keyVar)) return [];
+  const keyVar = billedKey(billing, keep);
+  if (keyVar === undefined) return [];
   const bill = spentHere(outcome);
   if (bill === undefined) return [];
   const { runs, costUnreportedRuns, totalCostUsd, judgeCostUsd } = bill;

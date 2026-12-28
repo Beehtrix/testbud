@@ -144,10 +144,12 @@ Beyond the `valid` step output, the Action reports **three** ways:
 2. **Job summary**, a markdown result block on the run page (`$GITHUB_STEP_SUMMARY`), with the [audit grade](#audit-grade-in-prs).
 3. **Sticky PR comment**, on `pull_request` events, one comment that is _updated in place_ each run (found by a hidden marker, never duplicated). Requires `pull-requests: write`. Set `comment: false` to disable.
 
+Give the write permission to this job only, as `testbud init` does, so a job that installs packages or runs your tests never holds it:
+
 ```yaml
 permissions:
   contents: read
-  pull-requests: write # needed for the sticky PR comment
+  pull-requests: write # in the job that runs the Action, for the sticky PR comment
 
 # ...
 - id: testbud

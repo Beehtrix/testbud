@@ -3,7 +3,7 @@
  * testbud's whole affordability pitch is "runs on your Claude subscription, not a
  * metered API," so every real-model run should say — out loud — how many tokens it
  * spent, the API-equivalent dollar cost, and (loudly) if it was billed to a
- * METERED API key instead of your subscription.
+ * metered API key instead of your subscription.
  *
  * HONEST SCOPE: we surface tokens + the API-equivalent `$` (`total_cost_usd` from
  * the `claude` CLI) + a running session tally. We deliberately do NOT show a
@@ -103,7 +103,7 @@ export function sumCosts(costs: readonly CostSummary[]): CostSummary {
 /**
  * How the run was billed. `metered` is true when a real Anthropic API key is in
  * the environment — the `claude` CLI bills those PER TOKEN, whereas a
- * subscription run (auth via `~/.claude`, no key var) costs $0 beyond the sub.
+ * subscription run (auth via `~/.claude`, no key var) counts as the plan's normal usage.
  * The mock/deterministic tier never reaches here (it has no real cost), so a
  * present key means a real metered run.
  */
@@ -162,7 +162,22 @@ function fmtK(n: number): string {
 }
 
 /**
- * The warning that runs were paid per token through `keyVar`, and how not to.
+ * Said before the first run: these runs bill `keyVar` per token, and the cap
+ * that bounds it. Using a key is a choice, so it is a note, not a warning.
+ */
+export function meteredAhead(
+  keyVar: string,
+  maxCostUsd: number | undefined,
+): string {
+  const cap =
+    maxCostUsd === undefined
+      ? "Set maxCostUsd to cap it."
+      : `Capped at ${fmtUsd(maxCostUsd)} (maxCostUsd).`;
+  return `ℹ This run bills ${keyVar} per token. ${cap}`;
+}
+
+/**
+ * What runs paid per token through `keyVar` came to, and how not to.
  * `costUsd` is undefined when no run reported one: the sum is then left out,
  * never printed as $0.
  */
@@ -170,18 +185,17 @@ export function meteredText(
   keyVar: string,
   costUsd: number | undefined,
 ): string {
-  const paid =
-    costUsd === undefined ? "" : ` — you paid ~${fmtUsd(costUsd)} this run`;
+  const paid = costUsd === undefined ? "" : `: ~${fmtUsd(costUsd)} this run`;
   return (
-    `  ⚠ Billed to: METERED API (${keyVar} is set)${paid}.\n` +
-    `     Run it free on your Claude subscription: unset ${keyVar}, then \`claude login\`.`
+    `  ℹ Billed to ${keyVar}, per token${paid}.\n` +
+    `     To use your Claude subscription instead: unset ${keyVar}, then \`claude login\`.`
   );
 }
 
 /**
  * The human-readable cost block for a run. Shows tokens + API-equivalent `$`, the
- * billed-to line (a LOUD warning + an actionable fix when metered, a green ✅ when
- * on the subscription), and the session tally when it exceeds this run.
+ * billed-to line (the key and how to switch when metered, else the
+ * subscription), and the session tally when it exceeds this run.
  */
 export function formatCostSummary(
   c: CostSummary,
@@ -203,7 +217,7 @@ export function formatCostSummary(
       meteredText(opts.billing.keyVar ?? "ANTHROPIC_API_KEY", c.costUsd),
     );
   } else {
-    lines.push(`  Billed to: your Claude subscription — $0 metered ✅`);
+    lines.push(`  Billed to: your Claude subscription, as normal usage`);
   }
   if (opts.session && opts.session.costUsd > c.costUsd) {
     lines.push(

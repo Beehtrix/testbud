@@ -24,7 +24,7 @@ export interface ModelEnv {
  * Is a real model reachable for the executing tiers? Either a metered API key
  * (`ANTHROPIC_API_KEY`), OR an authenticated Claude Code session (`CLAUDECODE=1`
  * / `CLAUDE_CODE_ENTRYPOINT`, web/desktop/CLI) — the latter drives the `claude`
- * CLI on the user's subscription, no key needed and $0 metered.
+ * CLI on the user's subscription, no key needed.
  */
 export function hasModelAccess(env: ModelEnv): boolean {
   return Boolean(
@@ -37,7 +37,7 @@ export function hasModelAccess(env: ModelEnv): boolean {
 /**
  * Is the reachable model METERED (a paid API key) rather than a subscription?
  * Only affects the consent DISCLOSURE wording (a metered key bills per token; a
- * subscription is $0 metered) — the run/skip decision itself is consent-driven,
+ * subscription counts as the plan's normal usage) — the run/skip decision itself is consent-driven,
  * not metered-driven.
  */
 export function isMeteredAccess(env: ModelEnv): boolean {

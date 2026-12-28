@@ -46,9 +46,9 @@ duration in the report (`r.usage.<arm>` in an `abTest`). Relay, in plain words:
 
 - **tokens spent** and the **API-equivalent `$`** (`total_cost_usd` — what it _would_
   cost at metered API rates);
-- **how it was billed** — "on your Claude subscription (**$0 metered**)" if you're
-  logged in, or a **⚠ warning** if `ANTHROPIC_API_KEY` is set (that run was billed
-  **per token** — tell them to unset it and `claude login` to run free).
+- **how it was billed** — "on your Claude subscription as normal usage" if you're
+  logged in (some company plans bill for it), or **per token** if
+  `ANTHROPIC_API_KEY` is set (to switch: unset it, then `claude login`).
 
 We do **not** show "% of your subscription" — Anthropic doesn't expose a plan's
 quota, so any percentage would be invented. Tokens + API-equivalent `$` + the

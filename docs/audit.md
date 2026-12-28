@@ -339,7 +339,7 @@ that apply:
 | draft + verify your instruction file's references, in a sandbox | a model drafts the references in your instruction file, in the sandbox. Testbud checks each one deterministically                                                                                   | an instruction file exists                                                                    |
 
 Each model line ends with its cost, read from the harness you are on: `your
-subscription, $0 metered`, `⚠ spends API credits`, or `needs model access, none
+subscription, as normal usage`, `bills your API key per token`, or `needs model access, none
 detected, will skip`. The prompt closes with
 `Asked on every run; a no is remembered in .testbudrc.json. [y/N]`. The default
 is no. A yes is not saved: the next run asks again.
