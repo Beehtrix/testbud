@@ -167,7 +167,7 @@
     "@intellectronica/ruler": "0.3.46",
     "@jackchuka/mdschema": "^0.17.0",
     "@microsoft/api-extractor": "^7.58.9",
-    "@microsoft/tsdoc": "^0.16.0",
+    "@microsoft/tsdoc": "^0.17.1",
     "@semantic-release/commit-analyzer": "^13.0.1",
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.20.8",
@@ -223,7 +223,7 @@
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@ast-grep/napi": "^0.51.3",
-    "@decimalturn/toml-patch": "3.3.5",
+    "@decimalturn/toml-patch": "3.3.6",
     "@eslint-community/regexpp": "^4.12.4",
     "@iarna/toml": "^2.2.5",
     "@vscode/ripgrep": "1.18.0",
