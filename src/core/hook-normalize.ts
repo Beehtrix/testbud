@@ -21,6 +21,8 @@
  * into an on-disk path stays in the caller (it needs the plugin root + fs).
  */
 
+import type { FolderScope } from "./layout-files.js";
+
 /**
  * One flattened hook registration: a single command bound to an event, with its
  * optional matcher. The neutral form every hook detector reads — CC-nested and
@@ -72,13 +74,14 @@ export interface HookRegistration {
  */
 const CONDITION_KEY = "if";
 
-/** The config key a handler's failure policy is written under (see {@link HookRegistration.onFailure}). */
-const ON_FAILURE_KEY = "onFailure";
-
 /** True for a non-null, non-array object. */
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
+
+/** The text `value`, or nothing where a handler holds none. */
+const textOf = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
 
 /** The string `matcher` of an entry, or `null` when absent/empty. */
 function entryMatcher(entry: Record<string, unknown>): string | null {
@@ -86,50 +89,69 @@ function entryMatcher(entry: Record<string, unknown>): string | null {
   return typeof m === "string" && m.length > 0 ? m : null;
 }
 
+/** One action as written, with the event and the matcher it is declared under. */
+interface WrittenAction {
+  readonly event: string;
+  readonly matcher: string | null;
+  readonly action: Readonly<Record<string, unknown>>;
+}
+
 /**
- * Flatten ONE `{ event: [...] }` group's entry into registrations. Tolerant of
- * both shapes: a Claude Code entry nests `hooks: [{command}]`; a Codex flat
- * entry IS the command holder (no `hooks` array), so the entry stands in for it.
+ * Every action of a raw `hooks` value, whatever it runs. Tolerant of both
+ * shapes: a Claude Code entry nests `hooks: [{command}]`; a Codex flat entry IS
+ * the action (no `hooks` array), so the entry stands in for it. `[]` for
+ * malformed input, never a throw.
  */
-function flattenEntry(event: string, entry: unknown): HookRegistration[] {
-  if (!isRecord(entry)) return [];
-  const matcher = entryMatcher(entry);
-  const nested = entry.hooks;
-  const holders: unknown[] = Array.isArray(nested) ? nested : [entry];
-  const out: HookRegistration[] = [];
-  for (const h of holders) {
-    if (!isRecord(h)) continue;
-    const command = h.command;
-    if (typeof command !== "string" || command.length === 0) continue;
-    // The condition may sit on the ACTION (Claude Code's nested shape) or, for a
-    // flat entry, on the entry itself — which is the same object, so one read
-    // covers both without a second branch.
-    const raw = h[CONDITION_KEY];
-    const condition =
-      typeof raw === "string" && raw.trim().length > 0 ? raw : null;
-    const onFailure = h[ON_FAILURE_KEY];
-    out.push(
-      typeof onFailure === "string" && onFailure !== ""
-        ? { event, matcher, command, condition, onFailure }
-        : { event, matcher, command, condition },
-    );
-  }
-  return out;
+function actionsIn(raw: unknown): readonly WrittenAction[] {
+  if (!isRecord(raw)) return [];
+  return Object.entries(raw).flatMap(([event, entries]) =>
+    (Array.isArray(entries) ? entries : [])
+      .filter(isRecord)
+      .flatMap((entry) =>
+        (Array.isArray(entry.hooks) ? entry.hooks : [entry])
+          .filter(isRecord)
+          .map((action) => ({ event, matcher: entryMatcher(entry), action })),
+      ),
+  );
+}
+
+/** The action as a registration, when it runs a command. */
+function registrationOf({
+  event,
+  matcher,
+  action,
+}: WrittenAction): readonly HookRegistration[] {
+  const command = textOf(action.command);
+  if (command === undefined) return [];
+  // The condition may sit on the ACTION (Claude Code's nested shape) or, for a
+  // flat entry, on the entry itself, which is the same object.
+  const written = textOf(action[CONDITION_KEY]);
+  const condition =
+    written === undefined || written.trim() === "" ? null : written;
+  const onFailure = textOf(action.onFailure);
+  return [
+    {
+      event,
+      matcher,
+      command,
+      condition,
+      ...(onFailure === undefined ? {} : { onFailure }),
+    },
+  ];
 }
 
 /**
  * Parse the raw `settings.hooks` value into typed registrations. Returns `[]`
  * for any non-object / malformed input — never throws.
  */
-export function normalizeHooks(raw: unknown): HookRegistration[] {
-  if (!isRecord(raw)) return [];
-  const out: HookRegistration[] = [];
-  for (const [event, arr] of Object.entries(raw)) {
-    if (!Array.isArray(arr)) continue;
-    for (const entry of arr) out.push(...flattenEntry(event, entry));
-  }
-  return out;
-}
+export const normalizeHooks = (raw: unknown): HookRegistration[] =>
+  actionsIn(raw).flatMap(registrationOf);
+
+/** The declared type of an action that is no command, or `undefined`. */
+const actionType = ({ action }: WrittenAction): string | undefined => {
+  const type = textOf(action.type);
+  return type === "command" ? undefined : type;
+};
 
 /**
  * A declared hook action that carries no command — `prompt`, `http`, `mcp_tool`
@@ -166,27 +188,35 @@ export interface NonCommandHookAction {
  * entry with neither a type nor a command is malformed config, not an action,
  * and calling it one would invent a hook the repository never declared.
  */
-export function nonCommandHookActions(raw: unknown): NonCommandHookAction[] {
-  if (!isRecord(raw)) return [];
-  const out: NonCommandHookAction[] = [];
-  for (const [event, arr] of Object.entries(raw)) {
-    if (!Array.isArray(arr)) continue;
-    for (const entry of arr) {
-      if (!isRecord(entry)) continue;
-      const matcher = entryMatcher(entry);
-      const nested = entry.hooks;
-      const holders: unknown[] = Array.isArray(nested) ? nested : [entry];
-      for (const h of holders) {
-        if (!isRecord(h)) continue;
-        const type = h.type;
-        if (typeof type !== "string" || type === "" || type === "command")
-          continue;
-        out.push({ event, matcher, type });
-      }
-    }
-  }
-  return out;
-}
+export const nonCommandHookActions = (raw: unknown): NonCommandHookAction[] =>
+  actionsIn(raw).flatMap((written) => {
+    const type = actionType(written);
+    const { event, matcher } = written;
+    return type === undefined ? [] : [{ event, matcher, type }];
+  });
+
+/** The names of an action: empty for one that runs no command and has no name. */
+const namesOf = (
+  action: Readonly<Record<string, unknown>>,
+): readonly string[] =>
+  [action.command, action.name].flatMap((value) => textOf(value) ?? []);
+
+/**
+ * What a switch may call each hook `raw` declares: its command and its name.
+ * One entry per hook, EMPTY for one with neither, since a setting that stops
+ * every hook stops a `prompt` or `http` one too. Counting
+ * {@link normalizeHooks} alone leaves those out.
+ */
+export const declaredHookNames = (
+  raw: unknown,
+): readonly (readonly string[])[] =>
+  actionsIn(raw)
+    .filter(
+      (written) =>
+        actionType(written) !== undefined ||
+        registrationOf(written).some((r) => r.command.trim() !== ""),
+    )
+    .map(({ action }) => namesOf(action));
 
 /** Distinct event names present in the raw hooks object (object-keyed shape). */
 export function hookEventNames(raw: unknown): string[] {
@@ -194,99 +224,63 @@ export function hookEventNames(raw: unknown): string[] {
 }
 
 /**
- * What a plugin declares for hooks: nothing, or a block read from `file` (the
- * repo-relative path it came from) — `inManifest` when inline in the manifest
- * itself.
- */
-export type PluginHooks = { readonly declared: false } | DeclaredPluginHooks;
-
-/** A plugin's own hook declaration, and the file it was read from. */
-export interface DeclaredPluginHooks {
-  readonly declared: true;
-  readonly hooks: unknown;
-  readonly file: string;
-  readonly inManifest?: true;
-}
-
-/**
- * Where a registration came from: the hooks the loader chose for the repo
- * (a plugin manifest, its hook-convention file, or the project settings), or the
- * project settings a plugin manifest shadowed (`LoadedPlugin.shadowedSettingsHooks`).
- * Both are live — the first for whoever installs the plugin, the second for
- * whoever works in it.
- */
-export type HookOrigin = "loaded" | "shadowed-settings";
-
-/**
  * One `hooks` block one harness reads, AS WRITTEN (no root variable expanded),
  * with the repo-relative file it came from. The file is the block's identity:
  * two harnesses that read one file read one block.
  */
 export interface HookBlock {
-  readonly origin: HookOrigin;
+  /**
+   * Whose hooks these are: the project's own, or the plugin's the repository
+   * is. Both are live, the first for whoever works in it, the second for
+   * whoever installs it.
+   */
+  readonly declaredBy: FolderScope;
   readonly file: string;
   readonly hooks: unknown;
 }
 
-/**
- * The project settings' hooks a plugin declaration shadows — none when the
- * declaration IS the settings file. A harness whose manifest and settings are
- * one file (Codex's `config.toml`) otherwise read the same lines twice: once as
- * the plugin's, once as the shadowed settings, and every hook was counted twice.
- */
-export function shadowedBy(
-  plugin: DeclaredPluginHooks,
-  layout: { readonly manifestPath: string; readonly settingsPath: string },
-  settings: () => unknown,
-): unknown {
-  return plugin.inManifest === true &&
-    layout.manifestPath === layout.settingsPath
-    ? undefined
-    : settings();
+/** The entries `hooks` registers for `event`: none unless they are a list. */
+function entriesOf(
+  hooks: Readonly<Record<string, unknown>>,
+  event: string,
+): readonly unknown[] {
+  const entries = hooks[event];
+  return Array.isArray(entries) ? entries : [];
 }
 
 /**
- * The blocks one harness reads: the plugin's declaration and the settings it
- * shadows, or the settings alone. The one reading both engines (disk and file
- * map) make, so they cannot disagree about which file a block came from. A
- * block that is absent is not a block.
+ * The hooks of files a harness loads together, as one value: each event's
+ * entries of every file, in the order of the files. One file is returned as it
+ * was written, so a shape testbud does not know stays readable to its checks.
  */
-export function hookBlocks(
-  plugin: PluginHooks,
-  layout: { readonly manifestPath: string; readonly settingsPath: string },
-  settings: () => unknown,
-): readonly HookBlock[] {
-  const at = (
-    origin: HookOrigin,
-    file: string,
-    hooks: unknown,
-  ): readonly HookBlock[] =>
-    hooks === undefined ? [] : [{ origin, file, hooks }];
-  if (!plugin.declared) return at("loaded", layout.settingsPath, settings());
-  return [
-    ...at("loaded", plugin.file, plugin.hooks),
-    ...at(
-      "shadowed-settings",
-      layout.settingsPath,
-      shadowedBy(plugin, layout, settings),
-    ),
-  ];
+export function mergedHooks(loaded: readonly unknown[]): unknown {
+  if (loaded.length < 2) return loaded.at(0);
+  const known = loaded.filter(isRecord);
+  const events = [...new Set(known.flatMap((hooks) => Object.keys(hooks)))];
+  return Object.fromEntries(
+    events.map((event) => [event, known.flatMap((h) => entriesOf(h, event))]),
+  );
 }
 
 /**
- * The fields the loader reports from a harness's blocks: the hooks it chose
- * (what a run executes), the file it read them from, and the project settings
- * those shadow.
+ * The fields the loader reports from a harness's blocks. A test run executes
+ * one session's hooks: a plugin's where the repository is one with hooks, else
+ * the project's. `shadowed` is the project's that such a run leaves out, which
+ * a session in the repository does run. A finding about one hook reads its
+ * block, which names the file, never `file`.
  */
 export function chosenHooks(blocks: readonly HookBlock[]): {
   readonly hooks: unknown;
   readonly file: string | undefined;
   readonly shadowed: unknown;
 } {
-  const loaded = blocks.find((b) => b.origin === "loaded");
+  const from = (scope: FolderScope): readonly HookBlock[] =>
+    blocks.filter((b) => b.declaredBy === scope);
+  const [plugin, project] = [from("plugin"), from("project")];
+  const [run, left] = plugin.length > 0 ? [plugin, project] : [project, []];
   return {
-    hooks: loaded?.hooks,
-    file: loaded?.file,
-    shadowed: blocks.find((b) => b.origin === "shadowed-settings")?.hooks,
+    hooks: mergedHooks(run.map((b) => b.hooks)),
+    file: run.at(0)?.file,
+    shadowed: mergedHooks(left.map((b) => b.hooks)),
   };
 }

@@ -18,6 +18,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Console } from "node:console";
 import { Writable } from "node:stream";
+import { failureText } from "../core/failure-text.js";
 
 /** How the run ended: the two endings `run` reports, or an error it let out. */
 export type CliEnd = "stopped" | "finished" | "threw";
@@ -179,27 +180,40 @@ function endOf(value: unknown): {
 
 /**
  * What the bin does with an error a verb throws (`die` in `src/cli.ts`): one
- * `✗ <message>` line on stderr, exit 2. `cli.ts` keeps no top-level imports so it
- * can report even a broken install, which is why the two lines are not shared.
+ * `✗ <text>` line on stderr, exit 2.
  */
 function died(
   e: unknown,
   err: Sink,
 ): { readonly end: CliEnd; readonly exitCode: number } {
-  err.write(`✗ ${e instanceof Error ? e.message : String(e)}\n`);
+  err.write(`✗ ${failureText(e)}\n`);
   return { end: "threw", exitCode: 2 };
 }
 
 /**
+ * On GitHub Actions `lint` also prints each finding as an annotation, so output a
+ * test reads would differ between a laptop and CI. Off unless the test's `env`
+ * turns it on.
+ */
+const ANNOTATIONS_OFF: Env = {
+  GITHUB_ACTIONS: undefined,
+  GITHUB_STEP_SUMMARY: undefined,
+};
+
+/**
  * Run `testbud <argv>` in this process, in `cwd` when given, with `env` laid over
- * the current environment.
+ * the current environment (GitHub annotations off, see `ANNOTATIONS_OFF`).
  */
 export async function runCliInProcess(
   argv: readonly string[],
   opts: { readonly cwd?: string; readonly env?: Env } = {},
 ): Promise<CliResult> {
   const { run, path } = await LOADED;
-  const { out, err, undo } = enterCapture({ PATH: path, ...opts.env });
+  const { out, err, undo } = enterCapture({
+    PATH: path,
+    ...ANNOTATIONS_OFF,
+    ...opts.env,
+  });
   try {
     if (opts.cwd !== undefined) process.chdir(opts.cwd);
     const ended = await run(argv).then(endOf, (e: unknown) =>

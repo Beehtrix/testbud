@@ -3,7 +3,7 @@
  * can prove its output did not move.
  *
  * Each case is scanned under every registered harness, by both engines where
- * the engine can take the input: `scanPlugin` over a directory on disk and
+ * the engine can take the input: `scanHarnesses` over a directory on disk and
  * `scanFiles` over the same files read into a map (the GitHub fetch
  * stand-in). The result is compared byte for byte with
  * `test/golden/scan/<case>.<harness>.<disk|map>.json`; a mismatch names the case
@@ -35,9 +35,18 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { map } from "remeda";
 import { z } from "zod";
 
-import { scanPlugin, type ScanReport } from "./scan.js";
+import type { NonEmpty } from "./core/harness-evidence.js";
+import { compileAgent } from "./linters/with-linters.test-support.js";
+import {
+  scanHarnesses,
+  type HarnessToScan,
+  type SharedScanOptions,
+} from "./scan-harnesses.js";
+import type { ScanReport } from "./scan.js";
+import { foldersOf, projectHome } from "./core/layout-lists.js";
 import { scanFiles } from "./scan-files.js";
 import { buildAuditReport } from "./audit-report.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "./core/test-utils.js";
@@ -48,7 +57,7 @@ import {
   adapterTriggerRateRoute,
   type TriggerRateRoute,
 } from "./core/trigger-rate-route.js";
-import { compileAgent, compileSkill } from "./core/compile.js";
+import { compileSkill } from "./core/compile.js";
 import { experimental_agent, experimental_skill } from "./core/spec.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { ADAPTERS, resolveDeclaredHarnesses } from "./adapter-registry.js";
@@ -62,13 +71,18 @@ import {
   shownBy,
   stabilize,
 } from "./scan-report-compare.js";
+import { readBy } from "./testing/shared-repo.test-support.js";
+import {
+  twoHookFiles,
+  twoMcpFiles,
+} from "./testing/two-sources.test-support.js";
+import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 
 const UPDATE = process.env.UPDATE_SCAN_GOLDEN === "1";
 const GOLDEN_DIR = join(REPO_ROOT, "test", "golden", "scan");
 const VERSION = "0.0.0-scan-golden";
 const CONFIG = configFor(RULES, RULE_GROUPS);
 
-type ScanOpts = NonNullable<Parameters<typeof scanPlugin>[3]>;
 type Mode = "disk" | "map";
 
 /** One golden input: how to fill its directory, and what the disk scan is told. */
@@ -77,8 +91,8 @@ interface Case {
   readonly fill: (abs: string, h: HarnessAdapter) => void | Promise<void>;
   /** Engines that can take this input; `map` is absent where links matter. */
   readonly modes: readonly Mode[];
-  /** Extra `scanPlugin` opts beyond what the fixture's own config declares. */
-  readonly opts?: (abs: string, h: HarnessAdapter) => ScanOpts;
+  /** The harness's own readers, beyond what the fixture's config declares. */
+  readonly own?: (abs: string, h: HarnessAdapter) => Partial<HarnessToScan>;
   /** The site demo passes no repo name to `scanFiles`; every other case does. */
   readonly anonymous?: boolean;
 }
@@ -103,8 +117,15 @@ const skillMd = (name: string, description: string): string =>
   `---\nname: ${name}\ndescription: ${description}\n---\n# ${name}\n\nDo the work.\n`;
 
 /** Where this harness reads skills; every harness has a skill surface today. */
-const skillDir = (h: HarnessAdapter): string =>
-  h.layout.surfaces.skill ?? "skills";
+const homeOf = (
+  h: HarnessAdapter,
+  kind: "skill" | "agent" | "command",
+): string | undefined =>
+  foldersOf(h.layout, kind, "plugin").at(0)?.dir ??
+  projectHome(h.layout, kind) ??
+  undefined;
+
+const skillDir = (h: HarnessAdapter): string => homeOf(h, "skill") ?? "skills";
 
 /** Every registered harness's instruction file, the first real, the rest linked to it. */
 function instructionFiles(abs: string, linked: boolean): void {
@@ -148,7 +169,7 @@ function fillSymlinks(abs: string, h: HarnessAdapter): void {
   link(abs, "shared/linked/nested", "shared/other");
   link(abs, `${s}/gone`, "nowhere");
   // A surface root that is a link to a directory containing the scan root.
-  const command = h.layout.surfaces.command ?? "commands";
+  const command = homeOf(h, "command") ?? "commands";
   link(abs, command, ".");
   write(abs, "unrelated/notes.md", "# not a surface\n");
 }
@@ -201,7 +222,7 @@ function fillHarnesses(abs: string): void {
   write(abs, ".testbudrc.json", JSON.stringify({ harnesses: declared }));
   instructionFiles(abs, false);
   for (const a of ADAPTERS) {
-    const s = a.layout.surfaces.skill ?? "skills";
+    const s = skillDir(a);
     write(
       abs,
       `${s}/own-${a.name}/SKILL.md`,
@@ -234,7 +255,7 @@ async function fillStamps(abs: string, h: HarnessAdapter): Promise<void> {
     `${s}/t/SKILL.md`,
     `${skill.markdown.replace("name: s", "name: t")}edited\n`,
   );
-  const agentDir = h.layout.surfaces.agent;
+  const agentDir = homeOf(h, "agent");
   if (agentDir === undefined) return;
   const agent = await compileAgent(
     experimental_agent({
@@ -317,6 +338,14 @@ function fillFolders(abs: string, h: HarnessAdapter): void {
   write(abs, "pkg/real.md", "# real\n");
 }
 
+const fillFrom =
+  (filesFor: (layout: HarnessAdapter["layout"]) => Record<string, string>) =>
+  (abs: string, h: HarnessAdapter): void => {
+    instructionFiles(abs, false);
+    for (const [rel, body] of Object.entries(filesFor(h.layout)))
+      write(abs, rel, body);
+  };
+
 const SITE_SAMPLE = join(
   REPO_ROOT,
   "test/fixtures/site-sample/sample-repo.files.json",
@@ -329,7 +358,10 @@ function fillSite(abs: string): void {
   for (const [rel, body] of Object.entries(files)) write(abs, rel, body);
 }
 
-const folderOpts = (abs: string, h: HarnessAdapter): ScanOpts => {
+const folderReaders = (
+  abs: string,
+  h: HarnessAdapter,
+): Partial<HarnessToScan> => {
   const files = folderInstructionFiles(abs, h.layout);
   return {
     folderFiles: () => files,
@@ -372,7 +404,17 @@ const CASES: readonly Case[] = [
     name: "folder-files-on",
     fill: fillFolders,
     modes: ["disk"],
-    opts: folderOpts,
+    own: folderReaders,
+  },
+  {
+    name: "two-hook-files",
+    fill: fillFrom(twoHookFiles),
+    modes: ["disk", "map"],
+  },
+  {
+    name: "two-mcp-files",
+    fill: fillFrom(twoMcpFiles),
+    modes: ["disk", "map"],
   },
   {
     name: "site-sample",
@@ -384,24 +426,24 @@ const CASES: readonly Case[] = [
 
 // ─── running a case ────────────────────────────────────────────────────────────
 
+/** What a scan is told: the harnesses to read under, and what they share. */
+interface Told {
+  readonly harnesses: NonEmpty<HarnessToScan>;
+  readonly shared: SharedScanOptions;
+}
+
 /** What the fixture's own `.testbudrc.json` says, decoded as the CLI decodes it. */
-function configOpts(abs: string, h: HarnessAdapter): ScanOpts {
-  if (!existsSync(join(abs, ".testbudrc.json"))) return {};
+function toldBy(abs: string, h: HarnessAdapter): Told {
+  const alone = readBy(h);
+  if (!existsSync(join(abs, ".testbudrc.json")))
+    return { harnesses: [alone], shared: {} };
   const config = loadConfig(CONFIG, abs);
-  const declared = resolveDeclaredHarnesses(abs, config.harnesses).map((d) => ({
-    layout: d.adapter.layout,
-    dialect: d.adapter.dialect,
-    roots: d.roots,
-  }));
-  // The primary first, as the CLI orders it: it supplies the dialect.
-  const isPrimary = (d: { layout: { name: string } }) =>
-    d.layout.name === h.name;
+  const [first = alone, ...rest] = resolveDeclaredHarnesses(
+    config.harnesses,
+  ).map((d): HarnessToScan => ({ ...readBy(d.adapter), roots: d.roots }));
   return {
-    excludes: excludeSet(abs, config.exclude),
-    harnesses: [
-      ...declared.filter(isPrimary),
-      ...declared.filter((d) => !isPrimary(d)),
-    ],
+    harnesses: [first, ...rest],
+    shared: { excludes: excludeSet(abs, config.exclude) },
   };
 }
 
@@ -422,8 +464,12 @@ function scanOf({ c, h, abs }: Row, mode: Mode): ScanReport {
       repoName,
     );
   }
-  const opts = { ...configOpts(abs, h), ...c.opts?.(abs, h) };
-  return scanPlugin(diskView(abs), h.layout, h.dialect, opts);
+  const { harnesses, shared } = toldBy(abs, h);
+  return scanHarnesses(
+    diskView(abs),
+    map(harnesses, (told) => ({ ...told, ...c.own?.(abs, h) })),
+    shared,
+  );
 }
 
 /** The normalized golden text for one run: the raw report and the audit it renders. */
@@ -432,7 +478,6 @@ function goldenText(row: Row, mode: Mode): string {
   const value = {
     scan: stabilize(settled(report)),
     audit: buildAuditReport(shown(report), {
-      harness: row.h.name,
       testbudVersion: VERSION,
       // The route the CLI's audit resolves off the same adapter.
       triggerRateRoute: routeOf(row.h),
@@ -514,8 +559,7 @@ beforeAll(async () => {
   if (UPDATE) rmSync(GOLDEN_DIR, { recursive: true, force: true });
   mkdirSync(GOLDEN_DIR, { recursive: true });
   for (const row of ROWS) {
-    mkdirSync(row.abs, { recursive: true });
-    await row.c.fill(row.abs, row.h);
+    await row.c.fill(fixtureDir(row.abs, row.h.layout), row.h);
   }
 }, 120_000);
 

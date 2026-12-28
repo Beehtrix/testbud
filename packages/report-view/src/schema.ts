@@ -96,10 +96,11 @@ export interface ScoredAudit extends AuditScoreRings {
 
 /**
  * Nothing testbud checks: every ring n/a, and no headline. One variant per
- * reason: nothing loads at all (`empty`), or only LSP servers load.
+ * reason: nothing loads (`empty`, unless other folders are setups of their
+ * own), only LSP servers load, or the instruction file proves nothing.
  */
 export type UnscoredAudit =
-  | Unscored<"no-surface", true>
+  | Unscored<"no-surface", boolean>
   | Unscored<"lsp-only", false>
   | Unscored<"unverified-instructions", false>;
 
@@ -112,7 +113,11 @@ interface Unscored<
   empty: E;
   instructionsOnly: false;
   /** Why there is no grade. */
-  notScored: { kind: K };
+  notScored: {
+    kind: K;
+    /** The root has nothing, and folders below it do (`setups`). */
+    elsewhere?: true;
+  };
 }
 
 /** One recommendation's overall-points gain if its single fix is applied. */
@@ -157,6 +162,8 @@ export interface Recommendation {
   fix: string;
   detector: string;
   confidence: "likely" | "possible";
+  /** The harnesses this fix is for, one name or more. */
+  harnesses: string[];
 }
 
 export interface AuditInventory {
@@ -174,16 +181,10 @@ export interface AuditInventory {
   untested: number;
   /**
    * The per-tier split behind `untested`, emitted since the Evaluated ring landed: surfaces with no
-   * deterministic harness, and surfaces whose firing was never measured. Optional because a report
-   * produced before the split carries neither, and the view must still render an older artifact.
-   *
-   * 🔴 These reached the ENGINE's inventory and not this mirror, so `sample.ts` set two fields the
-   * type did not have. It went unnoticed because CI typechecks the root project and `test/types` and
-   * never `-p site/tsconfig.json` — the same shape as every other defect in this PR: a check that
-   * exists, passes, and does not cover the thing that broke.
+   * deterministic harness, and surfaces whose firing was never measured.
    */
-  untestedHarness?: number;
-  unevaluated?: number;
+  untestedHarness: number;
+  unevaluated: number;
 }
 
 export interface BrokenRef {
@@ -285,11 +286,15 @@ export interface RuleFinding {
   line?: number;
   subject: string;
   message: string;
+  /** The harnesses the finding holds for, one name or more. */
+  harnesses: string[];
 }
 
 /** One rule that is on, and what it found (possibly nothing). */
 export interface RuleResult {
   rule: string;
+  /** Shown with `⚠`, never counted as a structural issue. */
+  advisory?: true;
   findings: RuleFinding[];
 }
 
@@ -302,15 +307,30 @@ export interface UngradedGroup {
   rules: RuleResult[];
 }
 
+/** One harness the repository was read under (v8). */
+export interface AuditedHarness {
+  name: string;
+  /** Why it was read: `--harness=`, `.testbudrc.json`, or the file that is its own evidence. */
+  basis?: string;
+  /** What it read here, as counts. */
+  read: {
+    skills: number;
+    agents: number;
+    commands: number;
+    outputStyles: number | "not-supported";
+    hooks: number;
+    mcp: boolean;
+  };
+}
+
 export interface AuditReport {
   meta: {
     schemaVersion: number;
     tool: string;
     kind: "audit";
     testbudVersion: string;
-    harness: string;
-    /** Why that harness: `--harness=`, `.testbudrc.json`, or the file that is its own evidence. */
-    harnessBasis?: string;
+    /** Every harness the repository was read under, in name order; never empty. */
+    harnesses: AuditedHarness[];
     dir: string;
     generatedAt?: string;
     /** The audit machine's sandbox: host state, never scored. Not rendered yet. */
@@ -363,14 +383,64 @@ export interface AuditReport {
   /**
    * What the harness loads at session start before any decision, per part
    * (instructions · selected output style · skill listing), in the harness's
-   * own unit. Present whenever the harness publishes an instruction budget.
+   * own unit. One entry per harness that publishes an instruction budget;
+   * absent when none does.
    */
-  contextCost?: ContextCostReport;
+  contextCost?: ContextCostReport[];
+  /** How many agent files were checked, and each that was not, with the reason. */
+  coverage?: CheckedCoverage;
+  /** Every setup of the repository; only the audited one is graded. */
+  setups?: RepoSetups;
+  /** Entries a harness finds and does not load, with the reason; absent when none. */
+  notLoaded?: NotLoadedEntry[];
+}
+
+/** Why a folder is a setup. */
+export type SetupOrigin =
+  | { kind: "listed"; by: string }
+  | { kind: "enabled"; by: string; id: string }
+  | { kind: "nested" };
+
+/** A folder with a setup of its own, beside the project's. */
+export interface OtherSetup {
+  dir: string;
+  origins: SetupOrigin[];
+  harnesses: string[];
+}
+
+export interface RepoSetups {
+  project: { dir: string; origins: SetupOrigin[] };
+  others: OtherSetup[];
+  /** Plugins the repository names that are not in it. */
+  unresolved: { id: string; by: string; why: string }[];
+}
+
+/** An entry no harness loads; `id` says which one of a file that holds several. */
+export interface NotLoadedEntry {
+  surface: "skill" | "agent" | "command" | "hook";
+  path: string;
+  id?: string;
+  why: string;
+  harnesses: string[];
+}
+
+/** One agent file nothing was checked in; `tool` when it belongs to an unsupported one. */
+export type SkippedFile =
+  | { path: string; reason: "unsupported-tool"; tool: string }
+  | { path: string; reason: "unreadable" }
+  /** `unknownFolder`: its folder, when testbud knows no agent that reads it. */
+  | { path: string; reason: "unread-folder"; unknownFolder?: string };
+
+export interface CheckedCoverage {
+  checked: number;
+  skipped: SkippedFile[];
 }
 
 /** One file's share of an always-loaded part. */
 export interface AlwaysLoadedFile {
   path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  id?: string;
   size: number;
 }
 
@@ -394,5 +464,7 @@ export interface AlwaysLoadedReport {
 }
 
 export interface ContextCostReport {
+  /** The harness that loads it. */
+  harness: string;
   alwaysLoaded: AlwaysLoadedReport;
 }

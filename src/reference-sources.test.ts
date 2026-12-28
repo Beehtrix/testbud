@@ -15,6 +15,9 @@ import {
   referenceSources,
   type ReferenceSourceInput,
 } from "./reference-sources.js";
+import { thirdHarness } from "./third-harness.test-support.js";
+import { mapView } from "./core/map-view.js";
+import { loadedFiles, readSurfaces } from "./read-surfaces.js";
 import type { SurfaceClassifier } from "./scan-core.js";
 
 const under =
@@ -44,10 +47,24 @@ const views = (
   committed: { ...EMPTY_CHAIN, loaded: committed.map(loaded) },
 });
 
-const input = (more: Partial<ReferenceSourceInput>): ReferenceSourceInput => ({
-  files: {},
-  cls: CLS,
-  root: "/repo",
+interface Loaded {
+  readonly files?: Readonly<Record<string, string>>;
+  readonly sources?: Readonly<Record<string, string>>;
+  readonly cls?: SurfaceClassifier;
+}
+
+const input = ({
+  files = {},
+  sources = {},
+  cls = CLS,
+  ...more
+}: Partial<ReferenceSourceInput> & Loaded): ReferenceSourceInput => ({
+  surfaces: readSurfaces(loadedFiles({ files, sources }, cls, "/repo"), {
+    view: mapView({}, "/repo"),
+    layout: thirdHarness.layout,
+    roots: [],
+    dialect: {},
+  }),
   instructionFiles: {},
   views: views([], []),
   skills: [],
@@ -62,10 +79,11 @@ describe("referenceSources", () => {
         views: views(["A.md"], ["B.md"]),
       }),
     );
-    // Guards: a file neither view loads is not the harness's, so it is not read.
+    // Guards: a file neither view loads is not the harness's, so it is not
+    // read; one it loads is this repository's own (the relaxed code-span gate).
     expect(sources).toEqual([
-      { path: "A.md", text: "a" },
-      { path: "B.md", text: "b" },
+      { path: "A.md", text: "a", reach: "repository" },
+      { path: "B.md", text: "b", reach: "repository" },
     ]);
   });
 
@@ -85,6 +103,9 @@ describe("referenceSources", () => {
       "agents/b.md",
       "commands/c.md",
     ]);
+    // Guards: a shipped surface keeps the strict gate (its paths may name the
+    // repository it is installed in).
+    expect(sources.some((s) => s.reach === "repository")).toBe(false);
   });
 
   it("blanks the frontmatter but keeps every line number", () => {

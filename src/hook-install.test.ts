@@ -2,6 +2,7 @@
  * Hook-install suite (vitest): mergeHooksJson adds to an empty/existing settings object, preserves the user's own + a sibling testbud hook for a different file, is idempotent (recompile replaces, never duplicates), preserves non-hook top-level keys; mergeHooksToml flattens to Codex's {matcher,command} + round-trips; discoverHookFiles finds JS/TS under .testbud/hooks excluding stamps, [] when absent
  */
 import { describe, it, expect } from "vitest";
+import * as Schema from "effect/Schema";
 import {
   hookGateRef,
   hookRuntimeRef,
@@ -10,8 +11,7 @@ import {
 } from "./core/hook-command.js";
 import {
   readHookRuntime,
-  mergeHooksJson as mergeJsonWith,
-  mergeHooksToml as mergeTomlWith,
+  experimental_mergeAsRegistered,
   normalizeHookRef,
   serializeConfig,
   discoverHookFiles,
@@ -42,19 +42,44 @@ import { join } from "node:path";
 /** The project-root variables of the harness these merges are written for. */
 const CC = ["${CLAUDE_PROJECT_DIR}", "${CLAUDE_PROJECT}"] as const;
 
-/** The merges as the Claude Code adapter calls them: its root variables bound. */
-const mergeHooksJson = (
-  existing: Parameters<typeof mergeJsonWith>[0],
-  compiled: Parameters<typeof mergeJsonWith>[1],
-  hookPath: string,
-): ReturnType<typeof mergeJsonWith> =>
-  mergeJsonWith(existing, compiled, hookPath, CC);
-const mergeHooksToml = (
-  existing: Parameters<typeof mergeTomlWith>[0],
-  compiled: Parameters<typeof mergeTomlWith>[1],
-  hookPath: string,
-): ReturnType<typeof mergeTomlWith> =>
-  mergeTomlWith(existing, compiled, hookPath, CC);
+/** A record with these fields known and every other key kept. */
+const open = <const F extends Schema.Struct.Fields>(fields: F) =>
+  Schema.StructWithRest(Schema.Struct(fields), [
+    Schema.Record(Schema.String, Schema.Unknown),
+  ]);
+const command = open({ type: Schema.String, command: Schema.String });
+const Nested = open({
+  hooks: Schema.Record(
+    Schema.String,
+    Schema.Array(open({ hooks: Schema.Array(command) })),
+  ),
+});
+const Flat = open({
+  hooks: Schema.Record(
+    Schema.String,
+    Schema.Array(open({ command: Schema.String })),
+  ),
+});
+const asNested = Schema.decodeUnknownSync(Nested);
+const asFlat = Schema.decodeUnknownSync(Flat);
+
+type Merge = ReturnType<typeof experimental_mergeAsRegistered>;
+
+/** The two entry shapes harnesses use, each merge's result read as its shape. */
+const mergeJsonWith = experimental_mergeAsRegistered(
+  (on, matcher, command) => ({
+    hooks: { [on]: [{ matcher, hooks: [{ type: "command", command }] }] },
+  }),
+  CC,
+);
+const mergeTomlWith = experimental_mergeAsRegistered(
+  (on, matcher, command) => ({ hooks: { [on]: [{ matcher, command }] } }),
+  CC,
+);
+const mergeHooksJson = (...args: Parameters<Merge>): typeof Nested.Type =>
+  asNested(mergeJsonWith(...args));
+const mergeHooksToml = (...args: Parameters<Merge>): typeof Flat.Type =>
+  asFlat(mergeTomlWith(...args));
 
 const compiled = {
   PreToolUse: [

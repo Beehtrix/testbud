@@ -3,9 +3,12 @@
  */
 import { describe, it, expect } from "vitest";
 import {
+  chosenHooks,
+  type HookBlock,
   normalizeHooks,
   hookEventNames,
   nonCommandHookActions,
+  declaredHookNames,
 } from "./hook-normalize.js";
 
 describe("normalizeHooks", () => {
@@ -137,5 +140,64 @@ describe("nonCommandHookActions — what normalizeHooks correctly drops", () => 
   it("returns [] for malformed input and never throws", () => {
     for (const bad of [null, undefined, 42, "x", [], { PreToolUse: 3 }])
       expect(nonCommandHookActions(bad)).toEqual([]);
+  });
+});
+
+it("declaredHookNames has one entry per hook, whatever the hook runs", () => {
+  const Stop = [
+    { type: "prompt", prompt: "Done?" },
+    { type: "http", name: "ping" },
+    { type: "command", name: "own", command: "a.sh" },
+    { command: "b.sh" },
+    { type: "command", command: " " },
+    { matcher: "Bash" },
+  ];
+  // Guards: a hook with no command left out, or junk counted as a hook.
+  expect(declaredHookNames({ Stop: [{ hooks: Stop }] })).toEqual([
+    [],
+    ["ping"],
+    ["a.sh", "own"],
+    ["b.sh"],
+  ]);
+});
+
+describe("chosenHooks", () => {
+  const block = (file: string, hooks: unknown): HookBlock => ({
+    declaredBy: "project",
+    file,
+    hooks,
+  });
+
+  it("gives the hooks of one file as they are written", () => {
+    const hooks = [{ event: "tool-use" }];
+    expect(chosenHooks([block("a", hooks)])).toEqual({
+      hooks,
+      file: "a",
+      shadowed: undefined,
+    });
+  });
+
+  it("joins the entries of files that load together, event by event", () => {
+    const { hooks, file } = chosenHooks([
+      block("a", { Stop: ["a1"], PreToolUse: ["a2"] }),
+      block("b", { Stop: ["b1"] }),
+      block("c", "not hooks"),
+    ]);
+    // Guards: the second file's hooks replacing the first's.
+    expect(hooks).toEqual({ Stop: ["a1", "b1"], PreToolUse: ["a2"] });
+    expect(file).toBe("a");
+  });
+
+  it("a run has the plugin's hooks, and the project's are kept beside them", () => {
+    // Guards: a test run executing another session's hooks than it did.
+    const plugin = {
+      ...block("a", { Stop: ["a1"] }),
+      declaredBy: "plugin",
+    } as const;
+    const got = chosenHooks([plugin, block("s", { Stop: ["s1"] })]);
+    expect([got.hooks, got.shadowed]).toEqual([
+      { Stop: ["a1"] },
+      { Stop: ["s1"] },
+    ]);
   });
 });

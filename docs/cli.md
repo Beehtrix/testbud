@@ -13,10 +13,10 @@ npx testbud eject [file]            # Un-manage a compiled file → plain hand-o
 npx testbud migrate                 # Move a repo set up by vigiles (testbud's former name) onto the new names
 npx testbud lint [files...]         # Verify references + integrity + symbols + coverage (incl. instruction-file symbol marks)
 npx testbud lint --preset=experimental  # Also run the experimental rules (warn only, never fail) — a preset on top of your config
-npx testbud test [files...]         # Run *.harness.{mjs,ts} deterministic harness tests (no API key)
+npx testbud test [files...]         # Run *.harness.{mjs,ts}: unit and integration tests (no API key)
 npx testbud test --changed=origin/main  # Run only the harness files a change since that ref can reach
 npx testbud test --changed          # The same, with the base decided: the PR's base in CI, the default branch locally
-npx testbud eval [files...]         # Run *.eval.{mjs,ts} real-model harness evals (--trials=N) — local, on your subscription
+npx testbud eval [files...]         # Run *.eval.{mjs,ts}: evals on a real model (--trials=N) — local, on your subscription
 npx testbud eval x.eval.ts::greet   # Run one eval of a file that exports several under keys
 npx testbud eval --all              # Run ALL discovered evals — a bare no-target `eval` asks first (it spends model quota)
 npx testbud eval --update           # Record each eval's result to a committed lock in .testbud/eval-locks/ (local)
@@ -56,14 +56,14 @@ instead of running the verb.
 
 ### Exit codes
 
-| Code | Verbs                                                                                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N findings: X errors, Y warnings (exit 0)`); a badly graded `audit` is still `0`                                                                                                                                                                                                                                                 |
-| `1`  | `test`, `eval`, `--check`, `--fail-on-widen` (only with that flag, when the capability diff widened) | ran, and what you asked about is bad, a failing harness script, a stale `--check`, a widened capability                                                                                                                                                                                                                                                                                                                                    |
-| `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                                                                                                                    |
-| `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (a repo with no harness's own files: the message prints the `testbud init --harness=<name>` command for each harness it could be; [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
-| `2`  | `init`                                                                                               | an unknown harness name, reported only after `init` has written its files, so check `git status` before re-running                                                                                                                                                                                                                                                                                                                         |
-| `3`  | `eval`                                                                                               | ran, but an eval file judged no claim: it lost its evidence (runs lost beyond its `missing` share, a trial unscored), or the runs gave no answer (an A/B with no signal); a failed claim in another file makes it `1` (details below)                                                                                                                                                                                                      |
+| Code | Verbs                                                                                                | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`  | all                                                                                                  | ran, nothing blocking, `warn` findings are printed but leave the exit at `0` (the last `lint` line reads `N findings: X errors, Y warnings (exit 0)`); a badly graded `audit` is still `0`                                                                                                                                                                                                                                                                                                                                 |
+| `1`  | `test`, `eval`, `--check`, `--fail-on-widen` (only with that flag, when the capability diff widened) | ran, and what you asked about is bad, a failing harness script, a stale `--check`, a widened capability                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `2`  | `lint`                                                                                               | found a finding at `error` severity ([which ones](#which-lint-findings-fail-the-build))                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `2`  | all                                                                                                  | could not do what you asked, unknown flag, unknown harness, no harness named (`compile` and `eval` also: a repo of several harnesses that does not say which; a repo with no harness's own files: the message prints the `testbud init --harness=<name>` command for each harness it could be; [how the CLI picks one](harnesses.md#how-the-cli-picks-a-harness)), nothing to audit (`audit` also: a path that does not exist, two output formats, `--compare` without `--format=md`, `--single` with several directories) |
+| `2`  | `init`                                                                                               | an unknown harness name; nothing is written                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `3`  | `eval`                                                                                               | ran, but an eval file judged no claim: it lost its evidence (runs lost beyond its `missing` share, a trial unscored), or the runs gave no answer (an A/B with no signal); a failed claim in another file makes it `1` (details below)                                                                                                                                                                                                                                                                                      |
 
 `lint`'s two kinds of `2` share a code. To tell them apart in CI, run
 `lint --json`: a run that checked anything prints its JSON report; a usage error
@@ -83,13 +83,12 @@ pointed at the wrong directory".
 `testbud test` / `testbud eval` run scripts in JS **or** TS and report each as
 **pass / skip / 0 checks / fail**. A skip is one the script declares with
 `skip(reason)` from `testbud` (exit `77`): it prints a loud `⊘ SKIPPED`, tallied
-separately, never a fake green. A script does not skip by itself: a
-`runHarnessTest` with no `claude` CLI on `PATH` throws `WorkspaceRefusalError`
-and the file **fails** (exit `1`), unless it checks first and calls `skip()`
-([the guard](checking/skills.md#no-claude-cli-skip-instead-of-failing)).
-Unit-tier `runHook` tests need no `claude` and always run. A skip passes by
+separately, never a fake green. A `runHarnessTest` whose harness is not
+installed (no `claude` CLI on `PATH`) skips its file the same way
+([what counts as not installed](checking/skills.md#no-claude-cli-the-test-is-skipped)).
+Unit tests (`runHook`) need no `claude` and always run. A skip passes by
 default; in a CI job that **asserts** the capability is present, add `--no-skip`
-so a skipped tier **fails** (a green-with-skips is untested surface).
+so a skipped file **fails** (a green-with-skips is untested surface).
 
 **A run that matches no file fails.** `testbud test` / `testbud eval` exit `1` with
 a message naming the path, glob or default pattern that matched nothing, the same
@@ -130,7 +129,7 @@ its own; with `--min=1`, a suite in which every file skipped fails.
 **A file that verified nothing says so: `∅ … 0 CHECKS`.** Exit codes answer "did
 it fail?", never "did it do anything?", so a script that ran NOTHING used to print
 the same `✓` as one that ran and passed. The classic shape is a file that
-_defines_ tests (`export default { … }`) and never calls them. Each tier now
+_defines_ tests (`export default { … }`) and never calls them. Each runner now
 records its own runs, and the runner reports a clean exit with **zero** recorded
 checks as its own state. It is **not** a failure (the exit code is unchanged), and
 a script that never imports `testbud` cannot report at all, so it stays a
@@ -149,8 +148,8 @@ always runs everything it finds. (Discovery is by name: `*.harness.*` / `*.eval.
 never `*.test.*` / `*.spec.*`, so it won't pick up your vitest/jest files.)
 
 **`test` runs several scripts at once. `eval` runs them one at a time.** The two share a runner
-and want opposite defaults, so the default follows the tier rather than a flag. Harness scripts are
-free and deterministic by construction, the tier drives the agent CLI against a mock model with no
+and want opposite defaults, so the default follows the command rather than a flag. Harness scripts are
+free and deterministic by construction, they drive the agent CLI against a mock model with no
 API key, so running them concurrently cannot cost anything, and on one real repository of 48
 harness files it took the suite from **270s to 77s with byte-identical results**. Evals spend real
 model quota, where concurrency means simultaneous billed calls and rate limits, so they stay
@@ -166,7 +165,7 @@ its own output between invocations reads as flaky even when every result is stab
 A finding at `error` makes `lint` exit `2`; a `warn` finding is printed and
 leaves the exit at `0`. Which findings are errors depends on your config:
 
-- **With no config:** a broken `testbud:` mark (`mark-refs`, `symbol-refs`,
+- **With no `extends` or `rules`:** a broken `testbud:` mark (`mark-refs`, `symbol-refs`,
   `mcp-refs`), a broken spec reference (`spec-refs`) and the context-size limits
   (`context-creep`, `context-truncation`). Everything else warns.
 - **After `init`**, which writes `"extends": "testbud:recommended"`: also a
@@ -303,8 +302,8 @@ Turborepo's `--affected`):
 When none of those resolves (no default branch, a base that cannot be fetched), every file runs
 and the run says why. A base is never guessed: a wrong one could only narrow the run.
 
-**Already have vitest or jest? You don't need a second runner for the
-deterministic tier.** The testing API (`runHook`, `runHarnessTest`, the check
+**Already have vitest or jest? You don't need a second runner for
+unit and integration tests.** The testing API (`runHook`, `runHarnessTest`, the check
 vocabulary, and the matchers (via `testbud/vitest` / `testbud/jest`) are plain
 functions you call inside your existing suite (testbud's own unit suite runs on
 vitest). The standalone `testbud test` CLI is the **zero-dependency floor** for
@@ -334,7 +333,7 @@ which layers, CI, and the skills + hooks. Run by an agent, in CI, or with piped 
 | `--full`                      | Run the whole setup even on a repo that already uses testbud (a bare re-run there is minimal, see below)                                                   |
 | `--ci-only`                   | The CI check only: the lint gate (`.testbudrc.json`) + CI workflow, **`package.json` untouched**, no skills/hooks/spec/test (see below)                    |
 | `--lint` / `--no-lint`        | Lint layer, verify instruction-file references (default on)                                                                                                |
-| `--test` / `--no-test`        | Test layer, scaffold a harness test (default on)                                                                                                           |
+| `--test` / `--no-test`        | Test layer, scaffold a starter test (default on)                                                                                                           |
 | `--harness=claude-code,codex` | Which harness(es) to set up (default: the repo's own files; asks at a terminal, refuses headless without them)                                             |
 | `--no-gha`                    | Skip wiring CI                                                                                                                                             |
 | `--no-plugin`                 | Skip testbud's skills + hooks for the agent: no skill links and no hook rows ([install](install.md))                                                       |
@@ -461,43 +460,51 @@ See [Installing testbud](install.md).
 
 `compile` renders each `.spec.ts` to its instruction file / `SKILL.md` /
 subagent. Which **harness dialect** it renders (the `SKILL.md` frontmatter
-profile, the subagent tool catalog) is resolved deterministically. No cwd
-sniffing:
+profile, the subagent tool catalog) is resolved deterministically:
 
-1. `--harness=<name>` flag wins (`claude-code`/`codex`. `claude` is an alias).
-2. The **spec's own target** for an instruction file: a `CLAUDE.md.spec.ts` is
-   claude-code, an `AGENTS.md.spec.ts` is codex.
-3. The **`harnesses` key** in `.testbudrc.json` (written by `init`):
-   `{ "codex": {} }`, or `{ "claude-code": {}, "codex": {} }` to declare a
-   multi-harness repo. For a single-dialect operation like `compile` the FIRST
-   key is used, with a loud notice. Override per run with `--harness=`.
-4. The repo's own files ([how](harnesses.md#how-the-cli-picks-a-harness)),
-   warning when they name several harnesses. `compile` never refuses for want of
-   a harness, except where it writes harness-specific files: a hook's wiring, or
-   an opted-in `harness.gen.ts`.
+1. The **spec's own path**. `CLAUDE.md.spec.ts` is claude-code's and
+   `AGENTS.md.spec.ts` is codex's, whatever else is said. A skill or subagent
+   spec belongs to the harnesses you named that load the folder it compiles
+   into, and to all you named when none of them loads it.
+2. `--harness=<name>` for every other spec (`claude-code`/`codex`; `claude` is
+   an alias).
+3. The **`harnesses` key** in `.testbudrc.json` (written by `init`). The order of
+   its keys means nothing.
+4. The repo's own files ([how](harnesses.md#how-the-cli-picks-a-harness)).
+
+**A path several harnesses load is compiled under each of them.** Every
+harness's findings are reported, and the file is written only when they all want
+the same bytes. When they do not, `compile` exits `1` with `harness-conflict`:
+move the spec to a folder only one of them loads, or name one with `--harness=`.
+
+**Files of several harnesses and none declared: `compile` exits `2`** before it
+writes anything, and prints the `harnesses` line to add. A repo whose files name
+no harness still compiles, except where that writes harness-specific files: a
+hook's wiring, or an opted-in `harness.gen.ts`.
 
 ```bash
-npx testbud compile                      # all specs, harness from config/detect
+npx testbud compile                      # all specs, each for its own harnesses
 npx testbud compile --harness=codex      # force the Codex dialect for this run
 ```
 
-Two multi-harness behaviours:
+What a multi-harness repo gets:
 
 - **Instruction-file mirror.** When `harnesses` declares ≥2 harnesses and no sync
   tool (Ruler/rulesync) or existing mirror fans the file out, `compile` writes a
   **byte-identical** `CLAUDE.md`⇄`AGENTS.md` copy. It carries the source's
   integrity hash, so a hand-edit of the mirror trips the `integrity` check. It
   never clobbers a target that has its own spec.
-- **Frontmatter-drop warning.** A skill that sets Claude-Code-only frontmatter
-  (`disable-model-invocation`, `argument-hint`) in a repo that also declares a
-  `minimal`-profile harness (Codex/OpenCode) gets a warning, those keys are
-  dropped there, so the constraint won't apply.
+- **Dropped frontmatter is never silent.** A skill that sets Claude-Code-only
+  frontmatter (`disable-model-invocation`, `argument-hint`) for a harness that
+  has no such key gets a warning. Where both harnesses load the file, that is a
+  `harness-conflict`.
 - **Auto-refreshes `harness.gen.ts`.** If the repo already has a whole-harness
   registry (see [`generate-harness`](#generate-harness-dir-out)), `compile` keeps
   it in sync as a side effect, so you never hand-run that generator. It's gated
   on the file existing (compile maintains a registry you opted into, never imposes
   one) and cheap (parsing specs, no linter spawn). A duplicate agent name fails
-  the compile.
+  the compile. When the declared harnesses would give the subagents different
+  capabilities, `generate harness` refuses and asks for `--harness=`.
 
 `lint` reads both `CLAUDE.md` and `AGENTS.md` whatever the harness: reference
 verification is harness-agnostic. Its layout-driven rules need a harness, though,
@@ -684,7 +691,7 @@ npx testbud test
 | `--changed[=<ref>]` | run only the scripts a change since `<ref>` can reach; bare, the base is the PR's base in CI and the default branch locally ([details](#running-only-what-a-change-reaches---changed)) |
 | `--min=<n>`         | fail unless at least `n` scripts **ran** (a skipped script does not count); `--min=0` lets an empty match pass                                                                         |
 | `--no-skip`         | fail the run when a script declared a skip (exit `77`, e.g. its guard found no `claude` CLI) instead of reporting it as skipped                                                        |
-| `--harness=<name>`  | run under this harness instead of auto-detecting it                                                                                                                                    |
+| `--harness=<name>`  | run under this harness, whatever the repo says                                                                                                                                         |
 | `--json`            | print per-file results as JSON ([shape](#per-file-results-as-json-test---json))                                                                                                        |
 | `--json-out=<file>` | write the same JSON to a file and keep the log on stdout                                                                                                                               |
 
@@ -708,7 +715,7 @@ npx testbud eval --check            # CI: verify committed results, no model
 | `--all`, `--yes`, `--no-interactive` | run every matched eval without asking                                                       |
 | `--min=<n>`                          | fail unless at least `n` evals ran; `--min=0` lets an empty match pass                      |
 | `--no-skip`                          | fail an eval that cannot run here instead of reporting it as skipped                        |
-| `--harness=<name>`                   | run under this harness instead of auto-detecting it                                         |
+| `--harness=<name>`                   | the harness to run; needed when the repo has several and the eval names no `targets`        |
 
 ### `lint [files...]`
 
@@ -722,10 +729,14 @@ finding fails the run (see [Exit codes](#exit-codes)).
 npx testbud lint
 ```
 
+`lint` needs to know the repo's agents: [`harnesses`](configuration.md#harnesses)
+in `.testbudrc.json`, or `--harness=<name>`. Without either it exits `2` and
+prints what to add ([how testbud picks](harnesses.md#how-the-cli-picks-a-harness)).
+
 | Flag                | What it does                                                                                                                                                                     |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--preset=<name>`   | add a preset for this run, on top of your config ([details](#--presetname-a-preset-for-one-run-audit-lint))                                                                      |
-| `--harness=<name>`  | read the repo as this harness instead of auto-detecting it                                                                                                                       |
+| `--harness=<name>`  | read the repo as this harness, over the `harnesses` key                                                                                                                          |
 | `--json`            | print the findings as JSON instead of the log ([shape](#lint-in-a-monorepo-and-getting-both-artefacts-from-one-run))                                                             |
 | `--json-out=<file>` | write the same JSON to a file and keep the log on stdout                                                                                                                         |
 | `--bundles=all`     | in a monorepo, check every bundle, not only the root ([details](#lint-in-a-monorepo-and-getting-both-artefacts-from-one-run))                                                    |
@@ -795,7 +806,7 @@ without saying which. Both rings are **advisory**: neither moves your grade.
 | state          | meaning                                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------------------------- |
 | a number       | measured, evals exist here; this is their coverage                                                            |
-| `0`            | the firing tier ran this session and nothing covers these surfaces                                            |
+| `0`            | the trigger-rate checks ran this session and nothing covers these surfaces                                    |
 | `not measured` | nobody asked. No eval on disk **and** the executing checks were skipped (headless, `--json`, a remembered no) |
 
 `not measured` is deliberately not a `0`: reporting the absence of a check as the
@@ -931,6 +942,8 @@ the directory you ran it in, upward:
 2. else the top of the git checkout;
 3. else the directory you ran it in.
 
+`testbud lint <folder>` uses that folder's own `.testbudrc.json`.
+
 Inside a git checkout the search for a config stops at the checkout's top, so a
 `.testbudrc.json` above it (in a home directory, say) is never read. Paths you
 type stay relative to where you typed them: `testbud lint CLAUDE.md` run in
@@ -957,12 +970,12 @@ The two you are most likely to want:
 `--preset=` takes the names `"extends"` takes in `.testbudrc.json`, with the
 `testbud:` prefix optional: `recommended` and `experimental`. The preset is
 applied ON TOP of your config for this run only: it adds to what your file
-extends, never replaces it, and your explicit `rules` entries still win. It
-works with no `.testbudrc.json` at all, so one command tries it on a new repo:
+extends, never replaces it, and your explicit `rules` entries still win. One
+command tries it on a new repo (`lint` there also needs `--harness=<name>`):
 
 ```bash
 npx testbud audit --preset=experimental
-npx testbud lint --preset=recommended,experimental   # several: a comma list
+npx testbud lint --preset=recommended,experimental --harness=claude-code   # several: a comma list
 ```
 
 `experimental` turns on the [experimental rules](configuration.md#experimental-rules):
@@ -1048,24 +1061,28 @@ testbud hash.
 
 **The JSON shape.** `--json` (and `--json-out=<file>`) carries the same records
 the log prints. Every finding names the rule that produced it, so a consumer
-filters `findings` by `rule` rather than reading a field per check; `count` is
-how many findings the line stands for. `notes` are the lines `--summary` adds
+filters `findings` by `rule` rather than reading a field per check; `harnesses`
+names the harnesses it holds for; `count` is how many findings the line stands
+for. `notes` are the lines `--summary` adds
 (a baseline to record or migrate).
 
 ```json
 {
+  "schemaVersion": 1,
   "files": ["CLAUDE.md"],
   "findings": [
     {
       "rule": "mark-refs",
       "kind": "error",
       "message": "[mark-refs] line 3: eslint/no-consol does not exist — did you mean eslint/no-console?",
+      "harnesses": ["claude-code"],
       "count": 1
     },
     {
       "rule": "untested-skill",
       "kind": "warning",
       "message": "[untested-skill] 2 surface(s) with no test or eval",
+      "harnesses": ["claude-code", "codex"],
       "count": 2
     }
   ],
@@ -1077,14 +1094,18 @@ how many findings the line stands for. `notes` are the lines `--summary` adds
     "unchecked": 0,
     "fatal": 0
   },
-  "notes": []
+  "notes": [],
+  "coverage": { "checked": 1, "skipped": [] }
 }
 ```
 
 `kind` is `error`, `warning` or `unchecked` (a `?` line: not checked, not a
-finding). `totals` is a fold over `findings` and `fatal`.
+finding). `totals` is a fold over `findings` and `fatal`. `coverage` says how
+many agent files were checked and lists each one that was not, with its `reason`:
+`unsupported-tool` (and the `tool`), `unread-folder` (and `unknownFolder`, when
+testbud does not know which agent reads that folder) or `unreadable`.
 
-**Running the harness tier without installing into the project.** A harness
+**Running `testbud test` without installing into the project.** A harness
 imports `testbud` by name, and in a repo that already has a `package.json` a root
 install pulls the entire dependency tree. `testbud test` now resolves that import
 from the CLI's own installation, so `npx testbud@<version> test` works with
@@ -1092,9 +1113,9 @@ nothing installed in the project. A locally installed testbud still wins.
 
 #### `--single`: audit a many-bundle root as one harness
 
-A marketplace root switches to the leaderboard automatically, which means the
-full ring report **for that root** has no way to be asked for. `--single` pins
-the single-harness reading regardless of what is nested inside:
+A root that lists two or more plugins on disk switches to the leaderboard
+automatically. `--single` asks for the full ring report **on that root**. When the
+project has agent files of its own, the leaderboard prints this command:
 
 ```bash
 npx testbud audit . --single    # rings for the root itself, not a table of members
@@ -1109,7 +1130,8 @@ ignoring the flag silently.
 
 #### Leaderboard: rank many plugins
 
-Pass **more than one directory**, or one **marketplace** root (a
+Pass **more than one directory**, or one **marketplace** root with two or more
+plugins on disk (a
 `.claude-plugin/marketplace.json`, e.g. `wshobson/agents`' 80+ plugins, which
 `audit` expands into its members), and `audit` switches to a **ranked health
 leaderboard**: a deterministic structural-health score (0 to 100 plus A to F) per plugin,
@@ -1255,7 +1277,7 @@ a human to consent (there's **no execution flag**, see below):
 - **No execution flag.** `audit` is a local report. It runs the executing checks
   only when a human can consent. For automation, test the harness through the
   [testbud testing API](harness-testing.md) (`defineEval({ ...triggerRate(…) })` run by `testbud eval`, `guardrail-check` on `testbud`)
-  - skills, the layered tiers that exist for exactly that. The deterministic read is
+  - skills, which exist for exactly that. The deterministic read is
     identical on every OS. There's deliberately no `--measure`/`--fast`.
 
 ```bash
@@ -1263,7 +1285,7 @@ npx testbud audit ./some-plugin                                # read; asks to r
 npx testbud audit ./some-plugin --prompts=./probes.json       # curated trigger set (used when you say yes)
 ```
 
-The trigger tier needs the harness CLI + model auth; it **degrades**
+The trigger-rate eval needs the harness CLI + model auth; it **degrades**
 ("unavailable") when absent, runs on your own Claude Pro/Max subscription (or
 `ANTHROPIC_API_KEY`). `--harness=codex` routes the trigger probe through the native
 Codex driver. See
@@ -1396,7 +1418,7 @@ The map of testbud's commands: what each one is for, and how they fit together. 
 | **`eval`**  | Drive a **real model**, does a skill actually fire / help? `triggerRate` evals run here.         | Yes, on **your** subscription                                                                                                                               | On demand / release gate     |
 | **`init`**  | **Set up**: dev dependency, CI workflow, starter test, testbud's skills + hooks, optional specs. | No                                                                                                                                                          | Once, to set up              |
 
-`audit` and `lint` overlap: see [Audit vs lint](audit.md#audit-vs-lint-gate-vs-report). `test` and `eval` are the two testing tiers (cheap deterministic → real-model).
+`audit` and `lint` overlap: see [Audit vs lint](audit.md#audit-vs-lint-gate-vs-report). `test` runs [unit and integration tests](harness-testing.md#the-three-levels-unit-integration-eval), `eval` runs evals.
 
 ### Why measuring "do my skills fire?" uses `init`, not `audit`
 
@@ -1410,7 +1432,7 @@ about **who's allowed to spend model quota**:
 - **An agent** (pasting a prompt into Claude Code), **CI, or `--json`:** `audit`
   deliberately **stays a read-only report**. It never spends quota without a human
   to consent, so it won't run the measurement. To measure it from an agent, you use
-  the explicit test tier, the `triggerRate` eval, which the **`test-harness` skill**
+  the `triggerRate` eval, which the **`test-harness` skill**
   wraps. That skill is installed by **`init`**.
 
 So a prompt that says _"run `npx testbud init`, then use the test-harness skill to
@@ -1444,8 +1466,8 @@ doc: **[github-action.md](github-action.md)**.
 
 Without the plugin, you're responsible for manually running `compile` and
 `generate-types`. With it, the agent works with fresh instruction files
-automatically, and the consumer skills (`strengthen`, `adopt-spec`,
-`test-harness`, `edit-spec`) are available (edit-spec now covers adding a rule).
+automatically, and the consumer skills ([`audit-harness`](audit.md#let-your-agent-run-it), `strengthen`,
+`adopt-spec`, `test-harness`, `edit-spec`) are available (edit-spec now covers adding a rule).
 
 The plugin installs through the **Claude Code plugin marketplace**, globally
 into `~/.claude/plugins/`, **not** vendored into your repo. In a Claude Code
@@ -1476,7 +1498,7 @@ The plugin provides hooks. Installed globally, they fire in every repository you
 
 ### Codex
 
-`testbud init --harness=codex` (or auto-detection on an `AGENTS.md` repo) sets
+`testbud init --harness=codex` (or `init` on a repo with Codex's own files) sets
 Codex up inside the repository:
 
 - **the skills:** one relative symlink per skill, `.agents/skills/<name>` →

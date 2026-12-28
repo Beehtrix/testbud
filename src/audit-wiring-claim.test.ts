@@ -12,14 +12,16 @@ import { buildAuditReport } from "./audit-report.js";
 import { wiringChecked } from "./audit-wiring-claim.js";
 import { applyRules, gradedView } from "./core/apply-rules.js";
 import { defaultSeverities } from "./core/rule.js";
-import { skillsHome } from "./core/layout.js";
 import { diskView } from "./host/disk-view.io.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { optimize, formatOptimize } from "./optimize.js";
-import { auditAlertList, formatScanReport, scanPlugin } from "./scan.js";
+import { auditAlertList, formatScanReport } from "./scan.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 /** A skill holding none of the trifecta tools, so the Safety ring is clean. */
 const CLOSED_SKILL =
@@ -41,8 +43,8 @@ function audited(
   const dir = makeTmpDir("wiring-claim");
   try {
     write(
-      join(dir, layout.settingsPath),
-      layout.settings.render({
+      join(dir, committedSettings(layout).path),
+      committedSettings(layout).codec.render({
         hooks: {
           Stop: lines.map((command) => ({
             hooks: [{ type: "command", command }],
@@ -50,17 +52,16 @@ function audited(
         },
       }),
     );
-    const skills = skillsHome(layout) ?? "skills";
+    const skills = projectHome(layout, "skill") ?? "skills";
     if (skill === "with-skill")
       write(join(dir, skills, "notes", "SKILL.md"), CLOSED_SKILL);
     const scan = applyRules(
       RULES,
       RULE_GROUPS,
       ruleResolver(defaultSeverities(RULES)),
-      scanPlugin(diskView(dir), layout, dialect),
+      scanOne(diskView(dir), { layout, dialect }),
     );
     const report = buildAuditReport(scan, {
-      harness: layout.name,
       testbudVersion: "0.0.0-test",
     });
     const screen = formatFirstScreen({

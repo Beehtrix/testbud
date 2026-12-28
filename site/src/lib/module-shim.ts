@@ -18,6 +18,7 @@
  */
 import * as iarnaToml from "@iarna/toml";
 import * as jsYaml from "js-yaml";
+import * as jsoncParser from "jsonc-parser";
 import markdownIt from "markdown-it";
 import * as minimatch from "minimatch";
 import { getProcessor } from "@sh-syntax/sync-processor";
@@ -27,6 +28,7 @@ import wasmUrl from "sh-syntax/main.wasm?url";
 const BUNDLED: Readonly<Record<string, unknown>> = {
   "@iarna/toml": iarnaToml,
   "js-yaml": jsYaml,
+  "jsonc-parser": jsoncParser,
   "markdown-it": markdownIt,
   minimatch,
 };
@@ -42,6 +44,7 @@ export function loadShellParser(): Promise<void> {
   loading ??= compileWasm().then(
     (module) => {
       shSyntax = createProcessorAPI(getProcessor(module));
+      rootTheProcess();
     },
     (error: unknown) => {
       loading = undefined;
@@ -49,6 +52,16 @@ export function loadShellParser(): Promise<void> {
     },
   );
   return loading;
+}
+
+/**
+ * The parser's Go runtime defines a `process` whose `cwd()` throws, and `pathe`
+ * asks it for the folder to resolve a relative path from. A fetched repository
+ * has none, so it is `/`, as in the engine's own `src/posix-path.ts`.
+ */
+function rootTheProcess(): void {
+  const { process } = globalThis as { process?: { cwd?: () => string } };
+  if (process !== undefined) process.cwd = () => "/";
 }
 
 async function compileWasm(): Promise<WebAssembly.Module> {

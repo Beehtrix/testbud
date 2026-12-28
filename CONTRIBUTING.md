@@ -30,7 +30,7 @@ src/
   cli.ts            CLI entry point (arg parsing, output formatting)
   validate.test.ts  Test suite (node:test)
 src/schemas/        DEPRECATED mdschema YAML presets (parked; require-structure rule never built — see src/schemas/DEPRECATED.md)
-skills/             Shipped consumer skills (test-harness, adopt-spec, strengthen, edit-spec, debug-my-harness, linter-docs)
+skills/             Shipped consumer skills (audit-harness, test-harness, adopt-spec, strengthen, edit-spec, debug-my-harness, linter-docs)
 .claude/skills/     This repo's OWN harness — contributor-only, NOT shipped (auto-loads in-repo): generate-logo, pr-to-lint-rule, enforce-rules-format, audit-feedback-loop, audience-check, code-quality + vendored deep-research, review-docs
 dist/               Compiled JavaScript output (git-ignored)
 ```
@@ -114,6 +114,7 @@ The tier table above is about how _this repository_ is tested. This one is about
 | Plugin loader — in-repo dogfood                                                                                                                                                                               | unit                     | `src/adapters/claude-code/plugin-loader.test.ts`                                       |
 | Vendored **real-plugin** conformance (`loadPlugin` invariants, pinned + offline)                                                                                                                              | unit                     | `src/adapters/claude-code/vendor.test.ts`                                              |
 | Dogfood conformance over testbud's **own** skills (every `SKILL.md` loads + has `name` + non-empty `description`; hook scripts resolve at the plugin root)                                                    | unit                     | `src/adapters/claude-code/skills-dogfood.test.ts`                                      |
+| What an agent loads: every folder a layout or an unsupported tool names, in a repository the real `claude` and `codex` start in (no model call; the newest versions nightly)                                  | unit                     | `src/loading-oracle.binary.test.ts`                                                    |
 | Untested-surface detector (`untested-skill`/`untested-subagent`/`untested-hook`/`untested-output-style` rules: colocation + content-reference coverage, `testbud:ignore-test` opt-out, hook-script discovery) | unit                     | `src/test-coverage.test.ts`                                                            |
 | `resolveHarness` — merge / passthrough / undefined                                                                                                                                                            | unit                     | `src/adapters/claude-code/plugin-loader.test.ts`                                       |
 | Eval statistics (mean / sd / n / intervals) + report formatting                                                                                                                                               | unit                     | `src/core/eval-kit/statistics.test.ts`, `src/core/eval-kit/run-report.test.ts`         |
@@ -209,9 +210,9 @@ correct code gets switched off rather than fixed. Err toward silence.
 
 ## Adding a new linter
 
-A linter is ONE `LinterAdapter` in the `LINTERS` registry (`src/core/linters.ts`) —
+A linter is ONE `LinterAdapter` in the `LINTERS` registry (`src/linters/registry.io.ts`) —
 a `Record<BuiltinLinter, LinterAdapter>`, so a missing linter is a `tsc` error and
-`src/core/linter-contract.test.ts` catches any docs/site drift. The full
+`src/linters/linter-contract.test.ts` catches any docs/site drift. The full
 step-by-step lives in the `add-a-linter` contributor skill
 (`.claude/skills/add-a-linter/SKILL.md`); in short:
 
@@ -232,9 +233,27 @@ step-by-step lives in the `add-a-linter` contributor skill
 - **Fix the class, not only the instance.** When a defect could recur elsewhere,
   say what allowed it to be written. A fix that adds one more case to a list will
   usually be asked to be reshaped so the same mistake cannot be written again.
-- **Breaking changes are allowed.** They ship as a major version, so say who is
-  affected and what the upgrade path is, and mark the commit `feat!:` or with a
-  `BREAKING CHANGE:` footer.
+- **Breaking changes are allowed.** They ship as a major version. They are rare and
+  collected into one version: see
+  [API stability](docs/contributing/api-stability.md) for what counts as one, and
+  for how a public name is chosen. Put `!` in the PR title (`feat!:`), and list the
+  changes in the PR description. The description
+  becomes the commit on `main`, and the changelog is written from that list, so
+  the `PR Title` check refuses a list that would not publish as written:
+
+  ```text
+  BREAKING CHANGE: `lint` needs the list of agents. Run `npx testbud init`.
+
+  BREAKING CHANGE: `audit --json` is schema 8.
+
+  Closes #123
+  ```
+
+  One paragraph per change: who is affected and what to do. No bullets. The
+  `Closes` line ends the list. Name no other issue in an entry by its number: the
+  changelog would stop there. Without a `Closes` line everything below would be
+  published too.
+
 - **Credit.** Your commit keeps your authorship. Maintainers build on top of it
   rather than rewrite it, and the PR description names you.
 
@@ -254,7 +273,7 @@ step-by-step lives in the `add-a-linter` contributor skill
 - **Hexagonal core**: the domain (`src/core/`) knows nothing about how an agent runs;
   every harness-specific fact sits behind one of five injectable ports. Adding a
   harness is writing one adapter object, not editing the core.
-- **Zero config by default**: testbud works out of the box. Config exists only for overrides.
+- **Zero config by default**: `audit` and `compile` work out of the box. `lint`, the CI gate, needs the repo's harnesses named; other config exists only for overrides.
 - **Two rule packs**: `"recommended"` (permissive defaults) and `"strict"` (tighter constraints).
 - **Linter auto-detection**: No need to declare which linters you use — testbud discovers them.
 - **Agent auto-discovery**: Detects AI coding tools by their config directories and validates their instruction files exist.

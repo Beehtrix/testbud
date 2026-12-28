@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { Term, TermLine } from "@/components/Term";
+import { Check, Copy, ShieldCheck } from "lucide-react";
+import { Term, TermLine, useCopy } from "@/components/Term";
 import { CommandBlock } from "@/components/CommandBlock";
+import { AUDIT_PROMPT } from "@/lib/prompts";
 import drawn from "../../../../testbud-audit-terminal.txt?raw";
 
 const REPO = "https://github.com/zernie/testbud";
@@ -94,8 +96,33 @@ function AuditLine({ line }: { line: string }): ReactNode {
   return line;
 }
 
+const PROMPT_LABEL = {
+  idle: "Or copy a Claude Code prompt",
+  copied: "Copied. Paste it in your repo.",
+  failed: "Couldn't copy. See the README.",
+} as const;
+
 const NAV_LINK =
   "ml-[22px] text-sm text-muted-foreground no-underline transition-colors hover:text-foreground";
+
+/** The quiet second way in: the same audit, as a sentence for your agent. */
+function CopyPrompt() {
+  const { state, copy } = useCopy(AUDIT_PROMPT);
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      className="flex items-center gap-1.5 text-left text-[13px] font-medium transition-colors hover:text-foreground/70"
+    >
+      {state === "copied" ? (
+        <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      ) : (
+        <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden />
+      )}
+      <span aria-live="polite">{PROMPT_LABEL[state]}</span>
+    </button>
+  );
+}
 
 export function Hero() {
   return (
@@ -141,11 +168,18 @@ export function Hero() {
             tool and skill checked against your repo before it breaks a session,
             with a grade out of 100.
           </p>
-          <CommandBlock command="npx testbud audit" />
-          <p className="mt-4 text-[13px] text-muted-foreground">
-            Runs locally with no API key, uploads nothing, and asks before it
-            runs a model.
-          </p>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-5">
+            <CommandBlock command="npx testbud audit" />
+            <CopyPrompt />
+          </div>
+          {/* Apart from the two ways to start, and itself the link: no underline. */}
+          <a
+            href="./guides/is-testbud-safe/"
+            className="mt-10 flex w-fit items-center gap-1.5 text-[13px] text-muted-foreground no-underline transition-colors hover:text-foreground"
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
+            <span>Uploads nothing. See what it runs&nbsp;→</span>
+          </a>
         </div>
 
         {/* Phone: the ring rows and the first fix of the same capture, cut, never edited. */}

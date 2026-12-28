@@ -34,6 +34,7 @@ import type {
 import type { MockRoute } from "./core/runtime.js";
 import { worldHost } from "./host/world-host.io.js";
 import { classifyRun, emptyWorld } from "./core/run-loss.js";
+import { joinedMcpNames, type McpToolNames } from "./core/mcp-names.js";
 import { NOTHING_ASKED } from "./core/started-with.js";
 import { noWatch } from "./core/served-model.js";
 import { claudeRunError, parseClaudeRun } from "./eval.js";
@@ -783,22 +784,40 @@ async function refusesEmptyTools(adapter: TestableAdapter): Promise<void> {
 // A scripted call to a tool that does not EXIST in the run cannot pass silently:
 // the CLI answers it "No such tool available" and the test would go on over a
 // step that never happened.
-test("unofferedScriptedTool: names the tool, the turn and what exists", () => {
-  const model = [
-    { tool: "Read", input: {} },
-    { tool: "Skill", input: {} },
-  ];
-  assert.equal(
-    unofferedScriptedTool(model, ["Read", "Bash"]),
-    'scripted call to "Skill" on turn 2, but this run\'s tools are only: Read, Bash — add it to tools',
-  );
-  // MCP tools are not withheld by --tools, so the pre-flight skips them.
-  assert.equal(
-    unofferedScriptedTool([{ tool: "mcp__srv__t" }, { text: "x" }], ["Read"]),
-    undefined,
-  );
-  // No `tools`: every tool exists, so nothing can be unoffered.
-  assert.equal(unofferedScriptedTool(model, undefined), undefined);
+sharedSuite("unofferedScriptedTool", ({ dialect }) => {
+  const mcpName = (names: McpToolNames) =>
+    names.name({ server: "srv", tool: "t", place: "model" });
+
+  test("names the tool, the turn and what exists", () => {
+    const model = [
+      { tool: "Read", input: {} },
+      { tool: "Skill", input: {} },
+    ];
+    assert.equal(
+      unofferedScriptedTool(model, ["Read", "Bash"], dialect),
+      'scripted call to "Skill" on turn 2, but this run\'s tools are only: Read, Bash — add it to tools',
+    );
+    // No `tools`: every tool exists, so nothing can be unoffered.
+    assert.equal(unofferedScriptedTool(model, undefined, dialect), undefined);
+  });
+
+  test("skips an MCP tool, which --tools does not withhold", () => {
+    // Guards: a call to a configured server's tool refused before the run.
+    const model = [{ tool: mcpName(dialect.mcpTool) }, { text: "x" }];
+    assert.equal(unofferedScriptedTool(model, ["Read"], dialect), undefined);
+  });
+
+  test("with no prefix to tell by, a built-in is still named and the rest skipped", () => {
+    const bare = { ...dialect, mcpTool: joinedMcpNames("", "_") };
+    const [builtin = ""] = dialect.builtinAgentTools;
+    // Guards: a spelling that answers "cannot tell" switching the check off.
+    assert.match(
+      unofferedScriptedTool([{ tool: builtin }], [], bare) ?? "",
+      /scripted call to /,
+    );
+    const model = [{ tool: mcpName(bare.mcpTool) }];
+    assert.equal(unofferedScriptedTool(model, [], bare), undefined);
+  });
 });
 
 async function refusesUnofferedScriptedTool(
@@ -1184,7 +1203,8 @@ async function preToolUseBlocksEdit(adapter: TestableAdapter): Promise<void> {
   }
 }
 
-// #651: a hook whose file is not executable (0644) never launches: the shell
+// #651: a hook whose file is not executable (0644, as a file with no `#!` is
+// laid) never launches: the shell
 // exits 126 and the agent goes on without it. The real binary's own stream,
 // read by the eval tier's reader, must lose the run instead of scoring it.
 async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
@@ -1202,7 +1222,7 @@ async function unlaunchedHookLosesRun(adapter: TestableAdapter): Promise<void> {
       },
     }),
     {
-      project: { files: { "guard.sh": "#!/bin/sh\nexit 0\n" } },
+      project: { files: { "guard.sh": "exit 0\n" } },
       sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
       model: scriptModel([
         { tool: "Bash", input: { command: "echo hi" } },
@@ -2007,7 +2027,7 @@ function runOnFakeAgent(
   const host = {
     ...worldHost,
     // The fake would run `--version` as its body; the version is a stand-in.
-    agentVersion: () => "999.0.0",
+    agentVersion: () => ({ kind: "printed", text: "999.0.0" }) as const,
     runDir: () => {
       const dir = worldHost.runDir();
       opts.dirs?.push(dir);

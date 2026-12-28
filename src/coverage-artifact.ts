@@ -318,7 +318,10 @@ export function resolveProbe(
   const kind = probe.how === "dispatched" ? "agent" : "skill";
   const name = localName(probe.ref, opts.selfNamespaces ?? []);
   if (name === null) return [];
-  return only(surfaces.filter((s) => s.kind === kind && s.name === name));
+  return only(
+    surfaces.filter((s) => s.kind === kind && s.name === name),
+    opts.sameSurface,
+  );
 }
 
 /**
@@ -333,6 +336,7 @@ export function resolveProbe(
  * with the same repo-relative path. The project root has no such ambiguity: it
  * is the thing being audited, by definition.
  */
+// TODO(#1563): the layout's `projectRootTokens` say this.
 const ROOT_VARS = new Set(["CLAUDE_PROJECT_DIR", "CLAUDE_PROJECT"]);
 
 /** A ref anchored at a root: `/abs/root/...`, `$VAR/...`, `${VAR}/...`. */
@@ -367,6 +371,12 @@ export interface ResolveOptions {
    * cannot name its own root honestly knows.
    */
   readonly root?: string;
+  /**
+   * Whether two files are ONE skill or subagent a repository keeps for two
+   * harnesses (`realFilesOf` decides). A probe of its name then exercised both
+   * files. Absent, a name two files share identifies neither.
+   */
+  readonly sameSurface?: (a: Surface, b: Surface) => boolean;
 }
 
 /**
@@ -406,9 +416,16 @@ function localName(
     : null;
 }
 
-/** The match, when there is exactly one — an ambiguous probe identifies nothing. */
-function only(matches: readonly Surface[]): Surface[] {
-  return matches.length === 1 ? [...matches] : [];
+/**
+ * The match, when there is exactly one, or every match when all are the same
+ * surface — an ambiguous probe identifies nothing.
+ */
+function only(
+  matches: readonly Surface[],
+  same: ResolveOptions["sameSurface"] = () => false,
+): Surface[] {
+  const [first, ...rest] = matches;
+  return rest.every((s) => same(first, s)) ? [...matches] : [];
 }
 
 /** Everything one script run contributes, already resolved to real surfaces. */

@@ -24,13 +24,12 @@ import {
 } from "./audit-fix-first.js";
 import { ruleOf, type FixScan } from "./audit-fix-source.js";
 import { auditScore } from "./audit-score.js";
-import { detectAdapter } from "./adapter-registry.js";
 import { applyRules, gradedView } from "./core/apply-rules.js";
 import { defaultSeverities } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
-import { scanPlugin, type ScanReport } from "./scan.js";
+import { type ScanReport } from "./scan.js";
 import { GRADED_RINGS, ringDeductions } from "./score-core.js";
 import {
   CLEAN_REPORT,
@@ -39,7 +38,10 @@ import {
   scoringSweep,
 } from "./score-fixtures.test-support.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { readerOf } from "./third-harness.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import { fixtureDir } from "./testing/plugin-dir.test-support.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
 
 const slotsOf = (r: ScanReport): readonly FixSlot[] =>
   fixSlots({ ...r, findings: [] }, auditScore(r), RULES);
@@ -51,7 +53,7 @@ function scanOf(dir: string, adapter: HarnessAdapter): FixScan {
       RULES,
       RULE_GROUPS,
       ruleResolver(defaultSeverities(RULES)),
-      scanPlugin(diskView(dir), adapter.layout, adapter.dialect),
+      scanOne(diskView(dir), adapter),
     ),
   );
 }
@@ -141,12 +143,13 @@ sharedSuite(
   "a dead matcher names the file the harness read it from",
   (adapter) => {
     it("names that file and the matcher's line, and the rule", () => {
-      const { hooksConventionPath } = adapter.layout;
+      const entry = adapter.layout.hookFiles?.[0];
       // Guards: the case is a real one on this harness, not a silent skip.
-      expect(hooksConventionPath).toBeDefined();
-      const file = hooksConventionPath ?? "";
+      expect(entry?.kind).toBe("file");
+      const file = entry?.kind === "file" ? entry.path : "";
       const dir = mkdtempSync(join(tmpdir(), "testbud-fix-first-"));
       try {
+        fixtureDir(dir, adapter.layout);
         mkdirSync(dirname(join(dir, file)), { recursive: true });
         writeFileSync(join(dir, file), DEAD_HOOKS);
         const r = scanOf(dir, adapter);
@@ -174,7 +177,7 @@ describe("where a slot says its finding is", () => {
       "fixtures",
       "lint-mixed-findings",
     );
-    const r = scanOf(fixture, detectAdapter(fixture));
+    const r = scanOf(fixture, readerOf("CLAUDE.md"));
     const slots = fixSlots(r, auditScore(r), RULES);
     const matcher = slotOf(slots, "dead-matcher");
     const imported = slotOf(slots, "import");
@@ -255,6 +258,7 @@ describe("a charged import the rule module does not report", () => {
         rule: idOf("unresolvedImports"),
         findings: [shown, local].map((i) => ({
           kind: "finding" as const,
+          harnesses: ["h"] as const,
           path: i.from,
           line: i.line,
           subject: i.token,

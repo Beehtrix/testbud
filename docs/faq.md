@@ -41,10 +41,11 @@ No. `init` is **non-destructive**. If you already have a `CLAUDE.md` / `AGENTS.m
 
 Claude Code fully, Codex in part. testbud is built and tested on Claude Code. Codex support,
 via [`testbud/harness/codex`](harnesses.md), is a work in progress, and
-[what works on Codex](harnesses.md#what-works-on-codex) lists every gap. Other agents (Cursor,
-Gemini, OpenCode) need an adapter each, and `audit`, `lint` and `test` use no model, so the model
-your agent runs does not matter to them. The CLI auto-detects which agent your repo uses
-(`.claude/` vs `AGENTS.md` / `.codex/`). The Lint layer is harness-agnostic. The
+[what works on Codex](harnesses.md#what-works-on-codex) lists every gap. Other agents (GitHub
+Copilot, Cursor, Gemini, OpenCode) need an adapter each, and `audit`, `lint` and `test` use no model, so the model
+your agent runs does not matter to them. `lint` reads the agents listed in `.testbudrc.json`
+(`init` writes the list); `audit` also works without it, from each agent's own files
+([how testbud picks](harnesses.md#how-the-cli-picks-a-harness)). The Lint layer is harness-agnostic. The
 Test layer drives the real `claude` / `codex` CLI. You can even
 [teach it your own harness](authoring-an-adapter.md).
 
@@ -58,7 +59,7 @@ config. testbud ships as a conformant plugin itself
 
 ## Do I need an API key? What does it cost?
 
-**Most of testbud needs no model and no key.** Lint and the deterministic Test tiers run in milliseconds on every commit, free.
+**Most of testbud needs no model and no key.** Lint, unit and integration tests are free and run on every commit.
 
 The only thing that needs a model is a real-model **eval**. That runs on **your own Claude Pro/Max subscription** via the `claude` CLI, **$0 of metered API tokens**. Tools like promptfoo / DeepEval hit a metered API and bill per token on every run. See [evals](evals.md).
 
@@ -66,7 +67,7 @@ The only thing that needs a model is a real-model **eval**. That runs on **your 
 
 `audit` has two layers, and by default you get only the first:
 
-- **The deterministic read (always on).** A plain `audit` **executes nothing**. It reads your files and reports structural facts, a broken hook path, an undeclared MCP server, a tool-contract typo, two near-identical descriptions, a subagent holding all three lethal-trifecta legs. Safe on any repo, identical on every OS, no key.
+- **The deterministic read (always on).** A plain `audit` **runs none of your repository's code**. It reads your files and reports structural facts, a broken hook path, an undeclared MCP server, a tool-contract typo, two near-identical descriptions, a subagent holding all three lethal-trifecta legs. Safe on any repo, identical on every OS, no key.
 - **The executing checks (only with your yes).** Two questions can't be answered by reading: _does each skill actually fire?_ (recall + precision) and _do two skills fight over the same prompt?_ (the selection-collision matrix). Answering them runs the real model on your subscription, so `audit` **asks** at a terminal on every run and remembers only a no, in `.testbudrc.json` (`audit.measure`). Headless, CI, an agent, `--json`, it stays a read and prints a one-line nudge. It never hangs and never executes on its own.
 
 **So if `audit` graded a skill-heavy repo a clean A and "found little," it most likely ran only the deterministic read.** The behavioral findings, the skills that never fire, the ones that collide, live behind that one consent. Say yes at a terminal, or measure in an eval file with [`triggerRate`](eval-measurements.md#triggerrate-does-a-skill-fire), to see them.
@@ -81,7 +82,7 @@ The only thing that needs a model is a real-model **eval**. That runs on **your 
 
 ## Does it work on a non-JavaScript repo (Python, Rust, Go…)?
 
-✅ **Yes for Lint**, `npx testbud lint` verifies your `CLAUDE.md` against your repo and linters (Ruff, Clippy, Pylint, RuboCop, golangci-lint, detekt, … alongside ESLint, 11 in all, covering Python, Rust, Go, Kotlin, Java, Ruby, and CSS) with **no install**.
+✅ **Yes for Lint**, `npx testbud lint` verifies your `CLAUDE.md` against your repo and linters (Ruff, Clippy, Pylint, RuboCop, golangci-lint, detekt, … alongside ESLint, 11 in all, covering Python, Rust, Go, Kotlin, Java, Ruby, and CSS) with **no install**. It needs to know your agent: `--harness=<name>`, or the list `init` writes.
 
 ✅ **Yes for the typed spec too**, `npx testbud compile` needs no `package.json` and no `npm install`. The CLI resolves a spec's `testbud/spec` import from its own install, so `init` → `compile` → `lint` works end to end on a repo that has no Node toolchain. Prefer no TypeScript at all? Inline-comment mode is equally supported.
 

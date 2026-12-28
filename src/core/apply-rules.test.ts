@@ -41,6 +41,7 @@ const module = defineRule({
   findings: (scan: ScanInput) =>
     scan.skills.map((s) => ({
       kind: "finding" as const,
+      harnesses: s.harnesses,
       path: s.path,
       subject: s.name,
       message: "found",
@@ -58,14 +59,18 @@ const SCAN = {
       path: "skills/alpha/SKILL.md",
       resourceIssues: [],
       allowedTools: [],
+      harnesses: ["h"] as const,
     },
   ],
   items: ["a", "b"],
   graded: ["x"],
   count: 2,
   instructionImportIssues: [],
+  unclaimedSurfaces: [],
+  declaredHooks: [],
   instructionImportsChecked: 0,
   deadReferences: () => [],
+  documentedCommands: () => ({ commands: [], project: {} }),
 };
 const switchOf = (on: readonly string[]) => ({
   mayFire: (id: string) => on.includes(id),
@@ -115,6 +120,7 @@ describe("applyRules — ungraded groups", () => {
             findings: [
               {
                 kind: "finding",
+                harnesses: ["h"],
                 path: "skills/alpha/SKILL.md",
                 subject: "alpha",
                 message: "found",
@@ -163,6 +169,7 @@ const graded = defineRule({
   findings: (scan: ScanInput) =>
     scan.skills.map((s) => ({
       kind: "finding" as const,
+      harnesses: s.harnesses,
       path: s.path,
       line: 3,
       subject: s.name,
@@ -179,6 +186,7 @@ const TWO = {
       path: "legacy/beta/SKILL.md",
       resourceIssues: [],
       allowedTools: [],
+      harnesses: ["h"] as const,
     },
   ],
 };
@@ -273,6 +281,7 @@ describe("applyRules — a lazy detector", () => {
       scan.deadReferences().map((d) => ({
         kind: "finding" as const,
         path: d.from,
+        harnesses: d.harnesses,
         subject: d.token,
         message: "dead",
       })),

@@ -150,8 +150,8 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
   },
   "mcp-server": {
     subject: "count",
-    one: "MCP server cannot start",
-    many: "MCP servers cannot start",
+    one: "MCP config problem",
+    many: "MCP config problems",
   },
   "mcp-hook": {
     subject: "count",
@@ -167,11 +167,6 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
     subject: "count",
     one: "folder is in the wrong place",
     many: "folders are in the wrong place",
-  },
-  unclaimed: {
-    subject: "count",
-    one: "folder is never loaded",
-    many: "folders are never loaded",
   },
 };
 

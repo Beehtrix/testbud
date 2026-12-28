@@ -12,7 +12,21 @@
  * stack on top later; this core stays pure so it runs anywhere in CI for free.
  */
 
+import { pick, pickBy, unique, uniqueBy } from "remeda";
+
+import type { NotLoadedSurface } from "./core/read-surface.js";
+import { loadedFiles, readSurfaces, sessionSkills } from "./read-surfaces.js";
+
+import { heldLabel, linesPerHarness } from "./held-label.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
+import {
+  checkedCoverage,
+  checkedFilesIn,
+  unreadableFiles,
+  type CheckedFile,
+  type SkippedFile,
+} from "./checked-files.js";
+import { coverageLines } from "./coverage-lines.js";
 import {
   instructionSpecState,
   type InstructionSpecState,
@@ -29,7 +43,8 @@ import { dirname, join, relative, resolve } from "node:path";
 // module always passes a layout explicitly (it never wanted the wrapper's
 // Claude Code default), and only the generic one takes the `ExcludeSet` that
 // makes `.testbudrc.json#exclude` reach surface discovery.
-import { describeNotLoaded, loadPlugins } from "./plugin-loader.js";
+import { notLoadedLines, notLoadedNote } from "./not-loaded-lines.js";
+import { describeNotLoaded, loadForScan } from "./plugin-loader.js";
 import {
   hookDiskOf,
   isDirectoryIn,
@@ -42,6 +57,7 @@ import {
   diskHookScan,
   type DependencyFiles,
 } from "./hook-inventory.js";
+import { declaredHooksIn, hookBlocksOf } from "./hook-blocks.js";
 // 🔴 THIS MODULE NO LONGER IMPORTS AN ADAPTER, and that is the point of the
 // change rather than tidiness. It is listed as a harness-agnostic detector and
 // it used to import `claudeCodeLayout` + `claudeCodeDialect` to DEFAULT five
@@ -56,21 +72,30 @@ import { isEmptyMachine } from "./score-core.js";
 import { groupFindings } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
-import {
-  executableSourceDirs,
-  materializePrefix,
-  type PluginLayout,
-} from "./core/layout.js";
+import type { PluginLayout } from "./core/layout.js";
+import { executableSourceDirs } from "./core/surface-discovery.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
+import {
+  switchedOffCount,
+  switchedOffHooks,
+  switchedOffReason,
+} from "./core/switched-off-hooks.js";
 import { hasInlineRules } from "./core/inline.js";
 import {
   deadReferences,
   type DeadReference,
 } from "./core/instruction-references.js";
 import {
+  documentedCommands,
+  type DocumentedCommand,
+} from "./core/documented-commands.js";
+import { projectFactsOf, type ProjectFacts } from "./core/project-facts.js";
+import { isJudgedTool } from "./core/command-resolves.js";
+import {
   referenceSources,
   type ReferenceSourceInput,
+  isNotOwn,
 } from "./reference-sources.js";
 import type { DeprecatedKeyFilesFinding } from "./deprecated-key-files.js";
 import {
@@ -93,13 +118,10 @@ import {
   type McpIssue,
 } from "./core/mcp-config.js";
 import {
-  serversIn,
-  mcpServersFileOf,
-  type McpFileSyntax,
-  type McpServers,
-  type McpServersFile,
-} from "./core/mcp-servers-file.js";
-import { agentPluginsMcpSources } from "./core/agent-plugins.js";
+  declaredMcpServers,
+  hidesServers,
+  type McpServerSources,
+} from "./mcp-sources.js";
 import { normalizeHooks, hookEventNames } from "./core/hook-normalize.js";
 import type { DescriptionOverlap } from "./core/description-overlap.js";
 import type { DescriptionBudgetIssue } from "./core/skill-description-budget.js";
@@ -119,9 +141,13 @@ import type { StampCheck, StampReading } from "./core/compiled-stamp.js";
 import { sha256short } from "./core/hash.js";
 import type { SkillResourceFinding } from "./core/skill-resources.js";
 import type { AllowedToolEntry } from "./core/allowed-tools.js";
-import { instructionViews } from "./core/instruction-chain.js";
+import {
+  instructionViews,
+  type InstructionChain,
+} from "./core/instruction-chain.js";
 import { installedPackageOf } from "./core/installed-package.js";
 import {
+  onDemandEntries,
   checkOnDemandFiles,
   formatOnDemandOver,
   type OnDemandCheck,
@@ -136,16 +162,15 @@ import {
   pluginDirLayoutIssues,
   type PluginLayoutFinding,
 } from "./core/plugin-dir-layout.js";
-import {
-  unclaimedSurfaceFindings,
-  type UnclaimedSurfaceFinding,
+import type {
+  DeclaredRootScope,
+  UnclaimedSurfaceFinding,
 } from "./core/surface-discovery.js";
+import { unreadFilesIn } from "./unread-surfaces.js";
 import {
   boundedInstructionFiles,
-  boundedSurfacePaths,
   alwaysLoadedFiles,
 } from "./surface-discovery-fs.js";
-import { REGISTERED_LAYOUTS } from "./layout-registry.js";
 import type { DelegationTrifectaFinding } from "./core/delegation-trifecta.js";
 import {
   hookBlockIssues,
@@ -159,16 +184,15 @@ import {
   matcherLocation,
   type SourceLocation,
 } from "./core/matcher-location.js";
+import { findUntestedSurfaces, type RunRecords } from "./test-coverage.js";
 import {
-  coverageCaveats,
-  coverageEvidenceCounts,
-  findUntestedSurfaces,
-  type RunRecords,
-  type UntestedReport,
-} from "./test-coverage.js";
+  countsOf,
+  outputStylesOf,
+  surfacesOf,
+  type CountedLists,
+} from "./scan-counts.js";
 import {
   formatEvidence,
-  inventoryCounts,
   unmeasuredHookLines,
   unmeasuredHooksNote,
   type EvidenceCounts,
@@ -224,12 +248,15 @@ import type {
   UngradedGroup,
 } from "./core/apply-rules.js";
 import type { Finding } from "./core/rule.js";
+import type { Held } from "./core/held.js";
+import type { HarnessReading, MergedAgent, ScanReport } from "./scan-report.js";
 
 // Re-export the pure detectors (and their public types: SurfaceClassifier,
 // SkillScanContext, handWrittenHookMessage, ...) that
 // moved to the node-free `./scan-core.js`, so every existing consumer of
 // `./scan.js` is unchanged — one detector, no drift.
 export * from "./scan-core.js";
+export type * from "./scan-report.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -237,6 +264,8 @@ export * from "./scan-core.js";
 
 export interface ScanSkill {
   readonly name: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly path: string;
   readonly hasDescription: boolean;
   /**
@@ -298,6 +327,8 @@ export interface ScanSkill {
 
 export interface ScanAgent {
   readonly name: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly path: string;
   /** Declared tool contract, or null when the agent ships no `tools:` (inherits all). */
   readonly tools: readonly string[] | null;
@@ -371,18 +402,34 @@ export interface VocabularyNoteTerm {
   readonly replacedBy?: string;
 }
 
-export interface ScanTrifectaFinding {
+/** The skill or agent a finding is about: its file, and which entry of it. */
+export interface SurfacePlace {
   readonly path: string;
+  /** Which entry of `path`, when one file holds several. */
+  readonly id?: string;
+}
+
+/** A backticked name in a skill that is one slip from a sibling skill's. */
+export interface SkillRefFinding extends SurfacePlace {
+  readonly message: string;
+}
+
+/** A finding of a check over the hooks or MCP config, with the file it read. */
+export type InConfigFile<T> = T & {
+  /** The config file the entry is written in, relative to the scanned directory. */
+  readonly configFile: string;
+};
+
+export interface ScanTrifectaFinding extends SurfacePlace {
   readonly kind: "subagent" | "skill";
   readonly name: string;
   readonly finding: TrifectaFinding;
 }
 
 /**
- * A hook-matcher finding with where its registration is written: the file the
- * loader read the hooks from (`LoadedPlugin.hooksFile`, relative to the
- * scanned directory), and the matcher's line there or why there is none
- * (`core/matcher-location.ts`). The file is carried in `at`, once.
+ * A hook-matcher finding with where its registration is written: the file it
+ * was read from, relative to the scanned directory, and the matcher's line
+ * there or why there is none (`core/matcher-location.ts`). The file is carried in `at`, once.
  */
 export type ScanHookMatcherFinding = Omit<HookMatcherFinding, "path"> & {
   readonly at: SourceLocation;
@@ -396,14 +443,12 @@ export interface ScanSkillFenceFinding {
 }
 
 /** A delegation-trifecta finding tagged with the subagent path that holds it. */
-export interface ScanDelegationFinding {
-  readonly path: string;
+export interface ScanDelegationFinding extends SurfacePlace {
   readonly finding: DelegationTrifectaFinding;
 }
 
 /** A skill/agent whose frontmatter is missing a required field (name / description). */
-export interface FrontmatterIssue {
-  readonly path: string;
+export interface FrontmatterIssue extends SurfacePlace {
   readonly kind: "skill" | "agent";
   readonly missing: readonly ("name" | "description")[];
   readonly message: string;
@@ -416,21 +461,18 @@ export interface FrontmatterIssue {
  * only other tools are affected and the finding is never more than a warning.
  */
 export type FrontmatterParseIssue =
-  | {
+  | (SurfacePlace & {
       readonly kind: "dropped";
-      readonly path: string;
       readonly message: string;
-    }
-  | {
+    })
+  | (SurfacePlace & {
       readonly kind: "loaded-lenient";
-      readonly path: string;
       readonly strictError: string;
       readonly message: string;
-    };
+    });
 
 /** An agent frontmatter field whose VALUE is invalid (a typo of a real model/color). */
-export interface FrontmatterValueIssue {
-  readonly path: string;
+export interface FrontmatterValueIssue extends SurfacePlace {
   readonly field: "model" | "color";
   readonly value: string;
   readonly suggestion: string;
@@ -479,8 +521,11 @@ export interface ScanInstructions {
   readonly references: "marked" | "unmarked";
 }
 
-export interface ScanReport {
+/** What ONE harness loads from a directory: {@link scanPlugin}'s answer. */
+export interface HarnessScan {
   readonly dir: string;
+  /** The lists the counts below are counted from; see `./scan-counts.ts`. */
+  readonly counted: CountedLists;
   /** The detected instruction file (CLAUDE.md/AGENTS.md), or null if none. */
   readonly instructions: ScanInstructions | null;
   readonly skills: readonly ScanSkill[];
@@ -493,6 +538,8 @@ export interface ScanReport {
    * `Hooks` block, the inventory count and the empty-surface test read it.
    */
   readonly hookInventory: HookInventory;
+  /** Every hook declared, command or not, and whether a file switches it off. */
+  readonly declaredHooks: ReturnType<typeof declaredHooksIn>;
   /**
    * The hook lines testbud did not write (a compiled hook's line is
    * `hook-runtime …`, read by its own template). Each one is a
@@ -508,10 +555,9 @@ export interface ScanReport {
   readonly commands: number;
   /**
    * Output styles found, exempt ones aside, or `"not-supported"` when the
-   * harness has none — the inventory side of `untested-output-style`. Optional
-   * so a hand-built report predating the field still type-checks.
+   * harness has none — the inventory side of `untested-output-style`.
    */
-  readonly outputStyles?: number | "not-supported";
+  readonly outputStyles: number | "not-supported";
   readonly mcp: boolean;
   /**
    * The plugin declares Language Server Protocol (LSP) servers. The harness
@@ -529,7 +575,7 @@ export interface ScanReport {
    * reporting zero, the same `undefined`-vs-`[]` distinction the check counter
    * and `assertNoWrite` already draw.
    */
-  readonly skillRefIssues?: readonly string[];
+  readonly skillRefIssues?: readonly SkillRefFinding[];
   /**
    * `@path` imports a loaded instruction file names that do not resolve — the
    * harness tries to load each and gets nothing. Scored in Truthfulness; read by
@@ -548,8 +594,14 @@ export interface ScanReport {
    * Lazy and computed once: see `ScanInput` in `core/rule.ts`.
    */
   readonly deadReferences: () => readonly DeadReference[];
+  /**
+   * The commands the code of the same files tells the agent to run, and what
+   * each directory they may run from declares — read by the command rule.
+   * Never scored; lazy and computed once, like `deadReferences`.
+   */
+  readonly documentedCommands: () => HarnessCommands;
   /** Hooks registered under an event name the harness doesn't define (typo / dead). */
-  readonly hookEventIssues: readonly HookEventIssue[];
+  readonly hookEventIssues: readonly InConfigFile<HookEventIssue>[];
   /**
    * ADVISORY vocabulary findings — names testbud could not confirm, and real
    * names the platform withholds only under a condition it cannot see. Surfaced
@@ -569,6 +621,8 @@ export interface ScanReport {
    * a file is unchanged.
    */
   readonly notLoadedAgents?: readonly UnregisteredAgentFile[];
+  /** Entries an adapter's own source found and the harness leaves, with why. */
+  readonly notLoadedSurfaces?: readonly NotLoadedSurface[];
   /** Skills/agents missing a required frontmatter field (name; agents also description). */
   readonly frontmatterIssues: readonly FrontmatterIssue[];
   /** Agent frontmatter fields with an invalid value (a typo of a real model/color). */
@@ -576,9 +630,9 @@ export interface ScanReport {
   /** Skills lacking an EXPLICIT name/description — a best-practice recommendation, not a defect. */
   readonly skillMetaIssues: readonly FrontmatterIssue[];
   /** Declared MCP servers that can't start (no command/url). */
-  readonly mcpIssues: readonly McpIssue[];
+  readonly mcpIssues: readonly InConfigFile<McpIssue>[];
   /** `type: mcp_tool` hook actions that are incomplete or target an undeclared server. */
-  readonly mcpHookIssues: readonly McpHookIssue[];
+  readonly mcpHookIssues: readonly InConfigFile<McpHookIssue>[];
   /** Pairs of model-invocable skills whose descriptions are near-identical (precision collision). */
   readonly descriptionOverlaps: readonly DescriptionOverlap[];
   /** Model-invocable skills whose description is so long the trigger signal is buried. */
@@ -603,20 +657,22 @@ export interface ScanReport {
    */
   readonly pluginLayoutIssues: readonly PluginLayoutFinding[];
   /**
-   * Surface directories found by SHAPE in the bounded root set that NO
-   * registered harness claims — a harness sitting somewhere testbud does not
-   * read, reported instead of silently graded around (#240). Computed by
-   * `core/surface-discovery.ts` from paths alone; shared with the browser twin
-   * (one detector, no drift).
+   * Surface directories found by SHAPE in the bounded root set that NO harness
+   * of the run reads, reported instead of silently graded around (#240).
+   * Computed by `./unread-surfaces.ts` for the disk and the browser alike.
    */
   readonly unclaimedSurfaces: readonly UnclaimedSurfaceFinding[];
+  /** The agent files this harness's scan read; see `./checked-files.ts`. */
+  readonly checkedFiles: readonly CheckedFile[];
+  /** The agent files it did not, but for {@link unclaimedSurfaces}. */
+  readonly skippedFiles: readonly SkippedFile[];
   /**
    * Lethal trifectas that EMERGE across a delegation edge — a subagent whose
    * effective (own ∪ delegated-to) capability holds all three legs though no
    * single unit does. Shared by `scan` and the `delegation-trifecta` lint rule
    * (one detector, no drift).
    */
-  readonly delegationTrifecta: readonly ScanDelegationFinding[];
+  readonly delegationRisks: readonly ScanDelegationFinding[];
   /**
    * Hooks that LOOK like they block but silently don't — a block decision on a
    * non-blocking event, or the legacy `decision` field on a permission-gated
@@ -624,7 +680,7 @@ export interface ScanReport {
    * `hook-block-ineffective` lint rule (one detector, no drift). Empty when the
    * dialect doesn't declare its blocking-event semantics.
    */
-  readonly hookBlockFindings: readonly HookBlockFinding[];
+  readonly hookBlockFindings: readonly InConfigFile<HookBlockFinding>[];
   /**
    * Hook `matcher` strings that don't fire as written — a tool-name typo, a
    * matcher that doesn't compile, an MCP pattern that matches no tool name or is
@@ -742,49 +798,11 @@ export interface ScanReport {
 // Internals
 // ---------------------------------------------------------------------------
 
-/** An MCP config file its harness reads as strict JSON that does not parse. */
-export interface UnreadMcpFile {
-  readonly file: string;
-  readonly reason: string;
-}
-
-/** The declared MCP servers, and the config files whose servers were not read. */
-export interface McpServerSources {
-  readonly servers: McpServers;
-  /** Non-empty: `servers` is missing whatever these files declare (#742). */
-  readonly unread: readonly UnreadMcpFile[];
-}
-
-/** One MCP config source and what it says about servers. */
-export interface JudgedMcpFile {
-  readonly file: string;
-  readonly config: McpServersFile;
-}
-
 /**
- * The harness's standalone MCP config file (`layout.mcpConfigFile`), judged in
- * the syntax the harness reads it in. One reader for scan and for the CLI's
- * `testbud:mcp` mark check, so the two never disagree about the same file.
- */
-export function standaloneMcpFile(
-  view: FileView,
-  layout: PluginLayout,
-): JudgedMcpFile {
-  const file = layout.mcpConfigFile;
-  return {
-    file,
-    config: mcpServersFileOf(
-      view.read(join(view.root, file)),
-      layout.mcpFileSyntax ?? "jsonc",
-    ),
-  };
-}
-
-/**
- * The declared set the "server X is not declared" checks get. A config file that
- * does not parse hides its servers, so such a finding could be false: those
- * checks then get no set, which is their own gate for "unknowable", and the
- * `mcp-config` finding names the file instead (#742).
+ * The declared set the "server X is not declared" checks get. A config file
+ * whose servers were not read hides them, so such a finding could be false:
+ * those checks then get no set, which is their own gate for "unknowable", and
+ * the `mcp-config` finding names a file that does not parse instead (#742).
  */
 function declaredForUndeclaredChecks(mcp: McpServerSources): readonly string[] {
   return mcp.unread.length > 0 ? [] : Object.keys(mcp.servers);
@@ -792,52 +810,26 @@ function declaredForUndeclaredChecks(mcp: McpServerSources): readonly string[] {
 
 /** Does the repo declare MCP servers, read or not? */
 function declaresMcp(mcp: McpServerSources): boolean {
-  return Object.keys(mcp.servers).length > 0 || mcp.unread.length > 0;
+  return Object.keys(mcp.servers).length > 0 || mcp.unread.some(hidesServers);
 }
 
-/**
- * Collect declared MCP servers from the JSON sources (`.mcp.json` + the plugin
- * manifest's `mcpServers`). Codex's TOML `[mcp_servers]` isn't parsed here (a
- * documented gap); the JSON CC shape is the common case. Merged so a server
- * defined in both sources appears once. Shared by the `mcp-config` check (does
- * each server start?) and `mcp-tool-resolves` (is each referenced server here?).
- *
- * A standalone config file that does not parse is reported in `unread` rather
- * than read as "no servers", but only in the syntax its harness reads it in
- * (`mcpFileSyntax`): a JSONC file strict JSON cannot read is left unjudged.
- * The manifest is read leniently: a manifest that does not parse is the
- * loader's concern (#740), and Codex's is TOML, which never parses as JSON.
- */
-export function collectMcpServers(
-  view: FileView,
-  layout: PluginLayout,
-): McpServerSources {
-  const read = (file: string): string | undefined =>
-    textAt(view, join(view.root, file));
-  // The harness's own locations (from the layout — never a hard-coded literal),
-  // plus the Agent Plugins standard's root `mcp.json` when the repo ships that
-  // manifest. A plugin in the vendor-neutral format declares its servers there,
-  // which no harness layout names — without this the MCP checks would silently
-  // pass over it. Later sources win a name declared twice.
-  const judge =
-    (syntax: McpFileSyntax) =>
-    (file: string): JudgedMcpFile => ({
-      file,
-      config: mcpServersFileOf(view.read(join(view.root, file)), syntax),
-    });
-  const judged = [
-    standaloneMcpFile(view, layout),
-    judge("jsonc")(layout.manifestPath),
-    ...agentPluginsMcpSources(read).map(judge("json")),
+/** The folders of the plugin manifests; none for a harness that has no manifest. */
+const manifestDirs = (layout: PluginLayout): readonly string[] =>
+  unique(layout.manifests.map((m) => dirname(m.path)));
+
+/** What is wrong with the declared servers, each with the file that declares it. */
+function mcpIssuesIn(mcp: McpServerSources): readonly InConfigFile<McpIssue>[] {
+  return [
+    ...mcp.unread.flatMap((u) =>
+      u.kind === "unparsable"
+        ? [{ ...unreadConfigIssue(u.file, u.reason), configFile: u.file }]
+        : [],
+    ),
+    ...serverIssues(mcp.servers).map((i) => ({
+      ...i,
+      configFile: i.kind === "server" ? mcp.declaredIn[i.server] : i.file,
+    })),
   ];
-  return {
-    servers: Object.fromEntries(
-      judged.flatMap(({ config }) => Object.entries(serversIn(config))),
-    ),
-    unread: judged.flatMap(({ file, config }) =>
-      config.kind === "malformed" ? [{ file, reason: config.reason }] : [],
-    ),
-  };
 }
 
 /** A file's text through the view, or `undefined` when it holds none there. */
@@ -971,6 +963,27 @@ function reportable(
   };
 }
 
+/**
+ * The repository's own folder files the harness loads when the agent works
+ * there, by path. The adapter's chain decides, so a file another one shadows
+ * (an instruction file beside the one that wins) is not among them.
+ */
+function folderPaths(
+  { root }: FileView,
+  {
+    chain,
+    input,
+  }: {
+    readonly chain: InstructionChain;
+    readonly input: OnDemandInput | undefined;
+  },
+): readonly string[] {
+  const excluded = excludedBy(input?.excludes);
+  return onDemandEntries(chain)
+    .map((e) => e.path)
+    .filter((p) => !isNotOwn(p) && !excluded(join(root, p)));
+}
+
 /** What {@link measureOnDemand} is handed: the folder files the root read, and options. */
 export interface OnDemandInput {
   /** Every folder's instruction file, path → text (`host/folder-instructions.io.ts`). */
@@ -1000,8 +1013,8 @@ function alwaysLoadedOf(
     alwaysLoaded: weighAlwaysLoaded({
       weight: instructionWeight,
       files,
-      layout: harness.layout,
-      dialect: harness.dialect,
+      ...harness,
+      skills: sessionSkills(files, { view, ...harness }),
     }),
   };
 }
@@ -1028,16 +1041,17 @@ function importsIn(
   layout: PluginLayout,
   instructionFiles: Readonly<Record<string, string>>,
   opts: { readonly excludes?: ExcludeSet },
-): Pick<ScanReport, "instructionImportIssues" | "instructionImportsChecked"> {
+): Pick<HarnessScan, "instructionImportIssues"> &
+  Pick<CountedLists, "imports"> {
   const excluded = excludedBy(opts.excludes);
   const views = instructionViews(layout, instructionFiles);
   return {
     instructionImportIssues: unresolvedImports(views, listingOf(view), (from) =>
       excluded(join(view.root, from)),
     ),
-    instructionImportsChecked: views.committed.imports.filter(
+    imports: views.committed.imports.filter(
       (imp) => imp.fromScope === "repo" && !excluded(join(view.root, imp.from)),
-    ).length,
+    ),
   };
 }
 
@@ -1065,6 +1079,57 @@ function referencesIn(
     },
     (from) => excluded(join(view.root, from)),
   );
+}
+
+/** What one harness's scan reads about documented commands. */
+export interface HarnessCommands {
+  readonly commands: readonly DocumentedCommand[];
+  readonly project: ProjectFacts;
+}
+
+/**
+ * The commands the scanned files' code tells the agent to run, and what each
+ * directory they may run from declares, read through the view: nothing runs.
+ * A snapshot (the browser's fetch) holds the harness files and the root
+ * `package.json` only, so a Makefile or a manifest it lacks says nothing, and
+ * it reads none. TODO(#383): fetch the manifests the commands name, so the
+ * browser report can show these too.
+ */
+function commandsIn(
+  view: FileView,
+  [excludes, dependencies]: readonly [ExcludeSet | undefined, DependencyFiles],
+  input: ReferenceSourceInput,
+): HarnessCommands {
+  switch (dependencies) {
+    case "never-fetched":
+      return { commands: [], project: {} };
+    case "present":
+      return commandsOnDisk(view, excludes, input);
+  }
+}
+
+/** The documented commands of a working tree, and the facts of where they run. */
+function commandsOnDisk(
+  view: FileView,
+  excludes: ExcludeSet | undefined,
+  input: ReferenceSourceInput,
+): HarnessCommands {
+  const excluded = excludedBy(excludes);
+  const real = atRealPath(view);
+  const reader = {
+    list: listingOf(view),
+    read: (path: string) => textAt(view, join(view.root, path)),
+  };
+  const commands = documentedCommands(
+    referenceSources(input).map((s) => ({ path: real(s.path), text: s.text })),
+    {
+      excluded: (from) => excluded(join(view.root, from)),
+      wanted: isJudgedTool,
+    },
+    reader.list,
+  );
+  const dirs = commands.flatMap((c) => [...c.cwds, ...c.named]);
+  return { commands, project: projectFactsOf(reader, dirs) };
 }
 
 /**
@@ -1192,34 +1257,33 @@ function stampFor(
   }
 }
 
-/** The report's `coverageCaveats` field: absent when there are none or the reading omits them. */
-function caveatsField(
+/** What qualifies the coverage counts, or nothing when the reading omits it. */
+function notesOf(
   reading: SourceReading,
-  coverage: UntestedReport,
-): { readonly coverageCaveats?: readonly string[] } {
+  coverage: CountedLists["notes"],
+): CountedLists["notes"] {
   switch (reading.caveats) {
-    case "report": {
-      const caveats = coverageCaveats(coverage);
-      return caveats.length > 0 ? { coverageCaveats: caveats } : {};
-    }
+    case "report":
+      return pick(coverage, [
+        "staleRuns",
+        "legacyCoversFiles",
+        "retiredTestNames",
+      ]);
     case "omit":
       return {};
   }
 }
 
 /**
- * The hook-matcher findings of the hooks file the loader read, each located
- * in its file. No hooks file means no hooks were loaded, so no matcher to
- * judge. The file is read once, and only when it holds a finding, so a
+ * The hook-matcher findings, each located in the file its hook is written in.
+ * A file is read once, and only when it holds a finding, so a
  * repository with no dead matcher reads nothing more and never loads the
  * positional parser.
  */
 function locatedMatchers(
   view: FileView,
-  hooksFile: string | undefined,
-  judge: (file: string) => readonly HookMatcherFinding[],
+  found: readonly HookMatcherFinding[],
 ): readonly ScanHookMatcherFinding[] {
-  const found = hooksFile === undefined ? [] : judge(hooksFile);
   const reads = new Map(
     [...new Set(found.map((f) => f.path))].map((p) => [
       p,
@@ -1236,7 +1300,6 @@ function locatedMatchers(
 }
 
 /** Scan a plugin/repo directory and report its surfaces + structural issues. */
-// TODO(#999): discovery and parsing move to adapter ports; this walk assumes SKILL.md + YAML frontmatter.
 export function scanPlugin(
   view: FileView,
   layout: PluginLayout,
@@ -1288,30 +1351,15 @@ export function scanPlugin(
      */
     deprecatedKeyFiles?: readonly DeprecatedKeyFilesFinding[];
     /**
-     * The repo's `.testbudrc.json#harnesses`, resolved — every declared harness
-     * with its own layout, dialect and roots, IN DECLARATION ORDER.
-     *
-     * 🔴 THE LIST IS READ WHOLE, AND THAT IS THE FIX (#240). The repo is loaded
-     * once per entry, each under its OWN layout, and the file maps merge
-     * (deduplicated by on-disk path, so one tree serving two harnesses is
-     * counted once). Under the flat `harness` array only the first entry's
-     * layout was ever used, so a repo declaring both got its skills OR its
-     * instruction file depending on which name it happened to list first, and no
-     * order gave it both.
-     *
-     * The first entry is the PRIMARY: it supplies the dialect every
-     * dialect-shaped check runs under and the `harness` the report is labelled
-     * with. The INSTRUCTION FILE is the deliberate exception — it comes from the
-     * first declared harness whose instruction file is actually present, because
-     * reporting "no instruction file" for a repo holding the other declared
-     * harness's one is the half of the bug that has nothing to do with skills.
-     *
-     * Rides in `opts` for the same reason `excludes` does: ~25 call sites pass
-     * the first three positionals and nothing else. Omitting it means "this
-     * caller has no declaration to pass" and the scan runs single-harness on the
-     * positional `layout`/`dialect`, exactly as before.
+     * The extra places the repo's owner says this harness's surfaces also live
+     * (`.testbudrc.json#harnesses.<name>.roots`), read under its `layout`.
      */
-    harnesses?: readonly ScanHarness[];
+    roots?: readonly string[];
+    /**
+     * Every harness of the run, this one included, so each one's scan names the
+     * same folders as read by none of them. Defaults to this harness alone.
+     */
+    run?: readonly DeclaredRootScope[];
     /**
      * Weigh the files the harness loads on demand ({@link measureOnDemand}).
      * `audit` passes the folder files its composition root read; the
@@ -1326,63 +1374,49 @@ export function scanPlugin(
      */
     folderFiles?: () => Readonly<Record<string, string>>;
   } = {},
-): ScanReport {
+): HarnessScan {
   const dir = opts.dirAsNamed ?? view.root;
   const lay = layout;
-  // The declared harnesses, or the single positional one — so every path below
-  // is the multi-harness path and a one-entry list is not a second code path.
-  const declared: readonly ScanHarness[] =
-    opts.harnesses && opts.harnesses.length > 0
-      ? opts.harnesses
-      : [{ layout: lay, dialect, roots: [] }];
-  // A path is a surface if ANY declared harness reads it as one. Classifying a
-  // merged file map with one layout would drop the other harness's surfaces
-  // silently — the same shape of miss as grading a scan that opened nothing.
-  const surfaces = makeUnionClassifier(declared.map((h) => h.layout));
+  const own: ScanHarness = { layout: lay, dialect, roots: opts.roots ?? [] };
+  const surfaces = makeUnionClassifier([lay]);
   const reading = readingOf(opts.source);
-  const loaded = loadPlugins(
+  const { loaded, warningsWithout } = loadForScan(
     view,
-    declared.map((h) => ({
-      layout: h.layout,
-      roots: h.roots,
-      rootName: reading.rootName,
-    })),
+    lay,
     opts.excludes,
+    own.roots,
+    reading.rootName,
   );
   // A file the harness reads as documentation is not an agent to any check
   // below: not counted, not charged, not graded (#1123). It is named instead.
-  const unregistered = unregisteredAgentFiles(loaded, declared);
+  const unregistered = unregisteredAgentFiles(loaded, [own]);
   const cls = withoutAgents(
     surfaces,
     unregistered.map((u) => u.path),
   );
-  // WHICH harness's instruction file this repo actually has. The first declared
-  // one that is present, not the first one declared: a repo listing
-  // `claude-code` before `codex` and shipping only `AGENTS.md` has an
-  // instruction file, and saying it does not was half of #240's wrong grade.
-  // Its dialect carries the budget the weight below is measured against, so the
-  // file named and the limit it is judged by come from the same harness.
-  const instructionHarness =
-    declared.find(
-      (h) => loaded.files[h.layout.instructionFile] !== undefined,
-    ) ?? declared[0];
   // Parse the raw `settings.hooks` ONCE at the boundary (parse-don't-validate):
   // tolerant of the Claude Code nested shape AND the Codex flat shape, so every
   // hook detector below consumes typed `HookRegistration[]` instead of re-walking
   // `unknown`. The single seam where the per-harness hook shape is absorbed.
-  const hookRegs = normalizeHooks(loaded.settings.hooks);
-  // As WRITTEN: a line is read by identity with what compile would write.
-  const asWritten = normalizeHooks(loaded.hooksAsWritten);
   const hookDisk = hookDiskOf(view);
+  // One file at a time, so a finding names the file its hook is written in: a
+  // harness may load several together. As WRITTEN, because a line is read by
+  // identity with what compile would write.
+  const { loaded: hookFiles, notLoaded } = hookBlocksOf(view, own);
+  const isExcluded = excludedBy(opts.excludes);
+  const hooksLeft = notLoaded.filter(
+    ({ entry }) => !isExcluded(join(view.root, entry.path)),
+  );
+  const inEachHooksFile = <T extends object>(
+    judge: (hooks: unknown) => readonly T[],
+  ): readonly InConfigFile<T>[] =>
+    hookFiles.flatMap(({ hooks: written, file }) =>
+      judge(written).map((issue) => ({ ...issue, configFile: file })),
+    );
   const hookReading = { disk: hookDisk, dependencies: reading.dependencies };
   const hookScan = diskHookScan(dir, lay, hookReading);
-  // Every declared harness's hooks — not the loader's first-wins choice, which
-  // is what a run executes and only that.
-  const inventory = diskHookInventory(
-    dir,
-    declared.map((h) => h.layout),
-    hookReading,
-  );
+  // Every hook on disk — not the loader's choice, which is what a run executes.
+  const inventory = diskHookInventory(view, [own], reading.dependencies);
   const { hooks, handWritten, stale } = scanHookScripts(inventory, hookScan);
   // Hook-event keys are a CLOSED platform set — an unrecognized one is a dead
   // registration (the hook never fires), so flag every unknown (not just typos).
@@ -1391,9 +1425,8 @@ export function scanPlugin(
   // (e.g. ananddtyagi/sugar's `[{event:"tool-use",…}]`) — `hookEventNames` reads
   // object keys only and returns [] for an array. We don't interpret a format we
   // don't own.
-  const eventNames = hookEventNames(loaded.settings.hooks);
-  const allHookEventIssues = verifyHookEvents(eventNames, dialect);
-  const hookEventIssues = scoredIssues(allHookEventIssues);
+  const unknownEvents = (written: unknown) =>
+    verifyHookEvents(hookEventNames(written), dialect);
   // The BOUNDED candidate set, read once and handed to the harness that owns
   // the instruction file this repo has. It replaced `readAlwaysLoaded`, which
   // expanded an ADAPTER's globs by walking the whole tree; the bound and the
@@ -1407,15 +1440,14 @@ export function scanPlugin(
   // `claudeMdExcludes` is the channel that removes a file, because it is also
   // what stops the harness loading it. The browser scan has no `exclude` to
   // apply, so this is also where the CLI and the browser agree.
-  const instructionFiles = boundedInstructionFiles(
-    view,
-    instructionHarness.layout,
-  );
+  const instructionFiles = boundedInstructionFiles(view, lay);
+  const views = instructionViews(lay, instructionFiles);
   const instructions = scanInstructions(view, loaded.files, {
-    file: instructionHarness.layout.instructionFile,
-    harnesses: declared,
+    // TODO(#1560): the chain says which root file loads; this is only its first choice.
+    file: lay.instructionFile,
+    harnesses: [own],
   });
-  const mcp = collectMcpServers(view, lay);
+  const mcp = declaredMcpServers(view, lay);
   const declaredServers = declaredForUndeclaredChecks(mcp);
   // The stamp is judged here, where the hash and the disk are: the spec a stamp
   // names is checked for existence from the root compile ran in, never run.
@@ -1424,18 +1456,17 @@ export function scanPlugin(
     hashOf: sha256short,
     specExists: (specFile) => hookDisk.exists(resolve(stampRoot, specFile)),
   });
-  const agents = scanAgents(loaded.files, dialect, declaredServers, cls, {
-    root: resolve(dir),
-    sources: loaded.sources,
-    stamp,
+  const read = readSurfaces(loadedFiles(loaded, cls, resolve(dir)), {
+    view,
+    ...own,
+    excludes: opts.excludes,
   });
-  const skills = scanSkills(loaded.files, cls, {
+  const agents = scanAgents(read.agent, dialect, declaredServers, { stamp });
+  const skills = scanSkills(read.skill, {
     root: resolve(dir),
     installedFrom: (skillDir) =>
       installedPackageOf(view, resolve(dir), skillDir),
-    materializeRoot: materializePrefix(lay),
     dialect,
-    sources: loaded.sources,
     sharedDirs: opts.sharedDirs,
     sharedDirsRoot: opts.sharedDirsRoot,
     existsSync: hookDisk.exists,
@@ -1460,7 +1491,7 @@ export function scanPlugin(
     basePath: dir,
     notLoaded: notLoadedAgents.map((n) => n.path),
     layout: lay,
-    harnessLayouts: declared.map((h) => h.layout),
+    harnesses: [own],
     // The SAME `.testbudrc.json#exclude`. Untested-surface discovery is a
     // second walk over the same trees, so leaving it out would have excluded a
     // skill from the GRADE while still naming it in "Untested surfaces: 1" — a
@@ -1474,21 +1505,71 @@ export function scanPlugin(
     runRecords: reading.runRecords,
     rootName: reading.rootName,
   });
+  const { imports, ...importIssues } = importsIn(
+    view,
+    lay,
+    instructionFiles,
+    opts,
+  );
+  const counted: CountedLists = {
+    commands: read.command.map((c) => c.entry),
+    outputStyles: outputStylesOf([lay], coverage),
+    surfaces: surfacesOf(coverage),
+    imports,
+    notes: notesOf(reading, coverage),
+  };
+  const checked = checkedFilesIn({
+    view,
+    loaded,
+    cls,
+    surfaces: read,
+    layout: lay,
+    instructions: views,
+    folderFiles: folderPaths(view, {
+      chain: instructionViews(lay, {
+        ...instructionFiles,
+        ...opts.onDemand?.folderFiles,
+      }).committed,
+      input: opts.onDemand,
+    }),
+    hookFiles: inventory.map((h) => h.file),
+    hookScripts: counted.surfaces
+      .filter((s) => s.kind === "hook")
+      .map((s) => s.path),
+    outputStyles: counted.outputStyles,
+    mcpFiles: mcp.files,
+  });
+  const unread = unreadFilesIn(view, {
+    run: opts.run ?? [{ harness: lay.name, layout: lay, roots: own.roots }],
+    excludes: opts.excludes,
+    loaded,
+    cls: surfaces,
+    checked: checked.map((f) => f.path),
+  });
+  // What the dead-reference and the command detectors read, assembled once.
+  const referenceInput = once(
+    (): ReferenceSourceInput => ({
+      surfaces: read,
+      instructionFiles,
+      views,
+      skills,
+      ...(opts.folderFiles === undefined
+        ? {}
+        : { folderFiles: opts.folderFiles() }),
+    }),
+  );
   return {
     dir,
+    counted,
+    ...countsOf(counted),
     instructions,
     skills,
     agents,
     hooks,
     hookInventory: inventory,
+    declaredHooks: declaredHooksIn(view, own),
     handWrittenHooks: handWritten,
     staleHooks: stale,
-    ...inventoryCounts(
-      loaded.files,
-      cls.isCommand,
-      declared.map((h) => h.layout),
-      coverage,
-    ),
     // A declared server set counts even when the loader emitted no warning —
     // otherwise a plugin whose servers come from the Agent Plugins `mcp.json`
     // reports "MCP servers: no" while the report lists an MCP finding.
@@ -1500,77 +1581,90 @@ export function scanPlugin(
     // already-loaded file map by its CANONICAL key — keying by `ScanSkill.path`
     // (the real on-disk path) missed every skill in a `skills/` plugin. See
     // `skillRefSources`.
-    skillRefIssues: brokenSkillRefs(
-      skillRefSources(loaded.files, cls, {
-        root: resolve(dir),
-        sources: loaded.sources,
-      }),
-    ).map(formatSkillRefIssue),
-    hookEventIssues,
-    vocabularyNotes: collectVocabularyNotes(allHookEventIssues, agents),
+    skillRefIssues: brokenSkillRefs(skillRefSources(read.skill)).map((i) => ({
+      path: i.path,
+      ...(i.id === undefined ? {} : { id: i.id }),
+      message: formatSkillRefIssue(i),
+    })),
+    hookEventIssues: inEachHooksFile((written) =>
+      scoredIssues(unknownEvents(written)),
+    ),
+    vocabularyNotes: collectVocabularyNotes(
+      unknownEvents(loaded.settings.hooks),
+      agents,
+    ),
     ...(notLoadedAgents.length > 0 ? { notLoadedAgents } : {}),
-    frontmatterIssues: remap(frontmatterIssuesFor(loaded.files, cls)),
-    frontmatterValueIssues: remap(frontmatterValueIssuesFor(loaded.files, cls)),
-    skillMetaIssues: remap(skillMetaIssuesFor(loaded.files, cls)),
-    mcpIssues: [
-      ...mcp.unread.map(({ file, reason }) => unreadConfigIssue(file, reason)),
-      ...serverIssues(mcp.servers),
-    ],
-    mcpHookIssues: verifyMcpHookTargets(
-      loaded.settings.hooks,
-      declaredServers,
-      dialect,
+    ...pickBy(
+      { notLoadedSurfaces: [...read.notLoaded, ...hooksLeft] },
+      (l) => l.length > 0,
     ),
-    descriptionOverlaps: descriptionOverlapsFor(loaded.files, cls, {
-      root: resolve(dir),
-      sources: loaded.sources,
-    }),
-    descriptionBudgetIssues: descriptionBudgetFor(loaded.files, cls),
+    frontmatterIssues: remap(frontmatterIssuesFor(read.agent)),
+    frontmatterValueIssues: remap(frontmatterValueIssuesFor(read.agent)),
+    skillMetaIssues: remap(skillMetaIssuesFor(read.skill)),
+    mcpIssues: mcpIssuesIn(mcp),
+    mcpHookIssues: inEachHooksFile((written) =>
+      verifyMcpHookTargets(written, declaredServers, dialect),
+    ),
+    descriptionOverlaps: descriptionOverlapsFor(read.skill),
+    descriptionBudgetIssues: descriptionBudgetFor(read.skill),
     ...collectSurfaceFindings(agents, skills),
-    unclaimedSurfaces: unclaimedSurfaceFindings(
-      boundedSurfacePaths(view, opts.excludes),
-      REGISTERED_LAYOUTS,
-      declared.map((h) => ({
-        harness: h.layout.name,
-        layout: h.layout,
-        roots: h.roots,
+    unclaimedSurfaces: unread.surfaces,
+    checkedFiles: checked,
+    skippedFiles: [
+      ...unread.otherTools.map(({ path, tool }) => ({
+        path,
+        reason: "unsupported-tool" as const,
+        tool,
       })),
+      ...unreadableFiles(view, lay, loaded),
+    ],
+    pluginLayoutIssues: manifestDirs(lay).flatMap((manifestDir) =>
+      pluginDirLayoutIssues(
+        resolve(dir, manifestDir),
+        // The hook scripts folder is the one the layout names: a registration
+        // file's own folder (`.codex/hooks.json`) may hold no scripts.
+        executableSourceDirs(lay),
+        { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
+      ),
     ),
-    pluginLayoutIssues: pluginDirLayoutIssues(
-      resolve(dir, dirname(lay.manifestPath)),
-      // 🔴 THE HOOK SCRIPTS DIR IS NAMED, NOT DERIVED FROM A FILE PATH. This
-      // used to be `lay.hooksConventionPath.split("/")[0]`, copied here and into
-      // the twin: it reads `hooks` from `hooks/hooks.json`, but `.codex` from
-      // `.codex/hooks.json` — a REGISTRATION directory, not a scripts one, so
-      // for Codex the detector was watching the wrong directory entirely. The
-      // layout names it (`hookScriptsDir`) and `executableSourceDirs` joins it
-      // to the surfaces.
-      executableSourceDirs(lay),
-      { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
-    ),
-    delegationTrifecta: collectDelegationTrifecta(agents, dialect),
+    delegationRisks: collectDelegationTrifecta(agents, dialect),
     hookBlockFindings:
       blockIneffectiveEventsOf(dialect).length > 0
-        ? hookBlockIssues(collectHookBlockEntries(asWritten, hookScan), {
-            noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
-            permissionDecisionEvents: new Set(
-              permissionDecisionEventsOf(dialect),
+        ? inEachHooksFile((written) =>
+            hookBlockIssues(
+              collectHookBlockEntries(normalizeHooks(written), hookScan),
+              {
+                noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
+                permissionDecisionEvents: new Set(
+                  permissionDecisionEventsOf(dialect),
+                ),
+                readFileSync: hookDisk.read,
+              },
             ),
-            readFileSync: hookDisk.read,
-          })
+          )
         : [],
-    hookMatcherFindings: locatedMatchers(view, loaded.hooksFile, (file) =>
+    hookMatcherFindings: locatedMatchers(
+      view,
       hookMatcherIssues(
-        collectHookMatchers(hookRegs, file),
+        hookFiles.flatMap(({ hooks: written, file }) =>
+          collectHookMatchers(normalizeHooks(written), file),
+        ),
         declaredServers,
         dialect,
       ),
     ),
     malformedFrontmatter: remap(
-      malformedFrontmatterFor(loaded.files, cls, dialect),
+      malformedFrontmatterFor(
+        [...read.skill, ...read.agent],
+        pickBy(loaded.files, (_, key) => cls.isRule(key)),
+        dialect,
+      ),
     ),
     warnings: [
-      ...loaded.warnings,
+      ...warningsWithout(
+        new Set(read.notLoaded.map((n) => join(view.root, n.entry.path))),
+      ),
+      ...read.failures,
       // A file the loader found and could not read: one line each, and the rest
       // of the repo is graded without it (#737) — not a crash that grades nothing.
       ...loaded.notLoaded.map((n) =>
@@ -1587,34 +1681,20 @@ export function scanPlugin(
       ),
     ],
     // Measured under the dialect whose instruction file this repo HAS — see
-    // `instructionHarness`. A budget is a harness's own number in a harness's own
+    // `own`. A budget is a harness's own number in a harness's own
     // unit (Claude Code counts 40 000 chars, Codex 32 768 bytes), so there is no
     // meaningful sum across two; reporting the one that owns the file that
     // exists is the only reading that is true of something.
-    ...alwaysLoadedOf(view, instructionHarness, instructionFiles),
-    ...importsIn(view, instructionHarness.layout, instructionFiles, opts),
+    ...alwaysLoadedOf(view, own, instructionFiles),
+    ...importIssues,
     deadReferences: once(() =>
-      referencesIn(view, opts.excludes, {
-        files: loaded.files,
-        cls,
-        root: resolve(dir),
-        sources: loaded.sources,
-        instructionFiles,
-        views: instructionViews(instructionHarness.layout, instructionFiles),
-        skills,
-        ...(opts.folderFiles === undefined
-          ? {}
-          : { folderFiles: opts.folderFiles() }),
-      }),
+      referencesIn(view, opts.excludes, referenceInput()),
     ),
-    untested: coverage.untested.length,
-    untestedHarness: coverage.harness.untested.length,
-    unevaluated: coverage.evals.untested.length,
-    evaluable: coverage.total,
-    coverageEvidence: coverageEvidenceCounts(coverage),
-    ...caveatsField(reading, coverage),
+    documentedCommands: once(() =>
+      commandsIn(view, [opts.excludes, reading.dependencies], referenceInput()),
+    ),
     ...deprecatedKeyFilesField(opts.deprecatedKeyFiles),
-    ...onDemandField(view, instructionHarness, opts.onDemand),
+    ...onDemandField(view, own, opts.onDemand),
     ownTestSignal: ownTestSignalIn(view, hookDisk),
     puritySummary,
   };
@@ -1662,8 +1742,9 @@ function trifectaLines(r: ScanReport, paint: Paint): string[] {
         .filter((t) => t.finding.severity === severity)
         .map((t) => ({
           name: t.name,
-          problem: t.finding.problem,
+          problem: `${t.finding.problem}${heldLabel(r, t)}`,
           edit: t.finding.edit,
+          harnesses: t.harnesses,
         })),
     ).flatMap((g) => [
       ...groupBlock(g, { indent: "  ", mark, tone, paint }),
@@ -1677,7 +1758,7 @@ function trifectaLines(r: ScanReport, paint: Paint): string[] {
 }
 
 /** One agent's report block: ✗ (broken contract) / ⚠ (inherits all) / ✓ + issues + purity. */
-function agentLines(a: ScanAgent): string[] {
+function agentLines(r: ScanReport, a: MergedAgent): string[] {
   const tools =
     a.tools === null
       ? "tools: (inherits all, no contract)"
@@ -1696,10 +1777,12 @@ function agentLines(a: ScanAgent): string[] {
   };
   const purityTag = PURITY_TAGS[a.purity] ?? "unrestricted";
   const lines = [`  ${mark} ${a.name}: ${tools} [${purityTag}]`];
-  for (const issue of a.toolIssues) lines.push(`      ✗ ${issue.message}`);
-  for (const issue of a.mcpToolIssues) lines.push(`      ⚠ ${issue.message}`);
+  const said = (i: Held<{ readonly message: string }>): string =>
+    `${i.message}${heldLabel(r, i)}`;
+  for (const issue of a.toolIssues) lines.push(`      ✗ ${said(issue)}`);
+  for (const issue of a.mcpToolIssues) lines.push(`      ⚠ ${said(issue)}`);
   for (const issue of a.disallowedToolIssues)
-    lines.push(`      ✗ ${issue.message}`);
+    lines.push(`      ✗ ${said(issue)}`);
   return lines;
 }
 
@@ -1855,7 +1938,7 @@ function deprecatedKeyFilesField(
  * the number the field inflates.
  */
 function deprecatedKeyFilesLines(r: ScanReport): readonly string[] {
-  const found = r.deprecatedKeyFiles ?? [];
+  const found = r.deprecatedKeyFiles;
   if (found.length === 0) return [];
   return section(
     "Deprecated `keyFiles`",
@@ -1954,29 +2037,33 @@ function onDemandField(
   view: FileView,
   harness: Pick<ScanHarness, "layout" | "dialect">,
   input: OnDemandInput | undefined,
-): Pick<ScanReport, "onDemand"> {
+): Pick<HarnessScan, "onDemand"> {
   return input ? { onDemand: measureOnDemand(view, harness, input) } : {};
 }
 
 /** What the instruction file costs: its always-loaded weight, then any deprecated `keyFiles` inflating it. */
 function instructionCostLines(r: ScanReport): readonly string[] {
-  const weight = r.instructionWeight
+  return [
+    ...linesPerHarness(r, launchCostLines),
+    ...deprecatedKeyFilesLines(r),
+  ];
+}
+
+/** What one harness loads at launch and on demand, in its own unit. */
+function launchCostLines(h: HarnessReading): readonly string[] {
+  const weight = h.instructionWeight
     ? [
-        ...instructionWeightLines(r.instructionWeight),
-        ...(r.alwaysLoaded
+        ...instructionWeightLines(h.instructionWeight),
+        ...(h.alwaysLoaded
           ? [
-              ...alwaysLoadedLines(r.alwaysLoaded),
-              ...limitLines(r.instructionWeight, r.alwaysLoaded),
+              ...alwaysLoadedLines(h.alwaysLoaded),
+              ...limitLines(h.instructionWeight, h.alwaysLoaded),
             ]
           : []),
         "",
       ]
     : [];
-  return [
-    ...weight,
-    ...onDemandLines(r.onDemand),
-    ...deprecatedKeyFilesLines(r),
-  ];
+  return [...weight, ...onDemandLines(h.onDemand)];
 }
 
 /**
@@ -2053,6 +2140,13 @@ const HOOK_LINE_LABEL = {
   "hand-written": "hand-written hook line(s) (not compiled by testbud)",
 } as const satisfies Readonly<Record<HookLine["kind"], string>>;
 
+/** Each hook file whose hooks the repository's own settings switch off. */
+const switchedOffLines = (r: ScanReport): readonly string[] =>
+  switchedOffHooks(r.declaredHooks).map(
+    (lost) =>
+      `⚠ ${lost.file}: ${switchedOffCount(lost)} ${switchedOffReason(lost)}`,
+  );
+
 /** The `Hooks` block: each file compiled lines need, then a count per line kind. */
 function hookLines(r: ScanReport): string[] {
   const count = (kind: string): number =>
@@ -2066,6 +2160,7 @@ function hookLines(r: ScanReport): string[] {
     ...Object.entries(HOOK_LINE_LABEL).flatMap(([kind, label]) =>
       count(kind) === 0 ? [] : [`  · ${String(count(kind))} ${label}`],
     ),
+    ...switchedOffLines(r).map((line) => `  ${line}`),
   ];
 }
 
@@ -2074,9 +2169,8 @@ function inventoryFacts(r: ScanReport): readonly string[] {
   const commands = r.commands > 0 ? [`Commands: ${String(r.commands)}`] : [];
   if (r.outputStyles === "not-supported")
     return [...commands, "Output styles: n/a (this harness has none)"];
-  const styles = r.outputStyles ?? 0;
-  return styles > 0
-    ? [...commands, `Output styles: ${String(styles)}`]
+  return r.outputStyles > 0
+    ? [...commands, `Output styles: ${String(r.outputStyles)}`]
     : commands;
 }
 
@@ -2097,8 +2191,8 @@ export function formatScanReport(
 
 /**
  * One alert, and how the first screen of `audit` shows it. `own-line`: a
- * severe one keeps a line of its own (nothing was read, an instruction file
- * over its budget, frontmatter whose fields are dropped), since each changes
+ * severe one keeps a line of its own (nothing was read, a file no harness
+ * loads, an instruction file over its budget, frontmatter whose fields are dropped), since each changes
  * what the grade means; so does an ungraded group's count, a short line about
  * rules the user turned on. `counted`: the rest (loader warnings, a deprecated
  * `keyFiles`, frontmatter the harness reads anyway) share one count line
@@ -2109,10 +2203,13 @@ export interface AuditAlert {
   readonly shown: "own-line" | "counted";
 }
 
+/** The most files one alert names on the first screen. */
+const ALERT_FILES = 3;
+
 /**
  * The report's ALERTS: lines about the repo as a whole, not one unit and not
- * inventory — the empty-machine warning, an always-loaded budget overrun, a
- * file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
+ * inventory — the empty-machine warning, what no harness loads and why, hooks a
+ * setting switches off, an always-loaded budget overrun, a file over the on-demand cut, a deprecated `keyFiles`, the loader warnings,
  * unparsable frontmatter, and how much each ungraded group found. The full
  * report (`formatScanReport`, `--verbose`) prints the same facts in place.
  */
@@ -2121,25 +2218,32 @@ export function auditAlertList(
 ): readonly AuditAlert[] {
   const own = (line: string): AuditAlert => ({ line, shown: "own-line" });
   const counted = (line: string): AuditAlert => ({ line, shown: "counted" });
-  const frontmatter = (
-    kind: FrontmatterParseIssue["kind"],
-  ): readonly string[] =>
-    malformedFrontmatterNotes(
-      r.malformedFrontmatter.filter((i) => i.kind === kind),
-    ).filter((l) => l !== "");
+  const lenient = badYamlAlert(r, "loaded-lenient");
   return [
     ...(isEmptyMachine(r) ? [own(NOTHING_READ)] : []),
-    ...unverifiedReferences(r.instructions).map(own),
-    ...budgetAlerts(r).map(own),
-    ...(r.deprecatedKeyFiles ?? []).map((f) =>
+    ...notLoadedNote(r.notLoadedSurfaces ?? []).map(own),
+    ...unverifiedReferences(r).map(own),
+    ...switchedOffLines(r).map(own),
+    ...linesPerHarness(r, budgetAlerts).map(own),
+    ...r.deprecatedKeyFiles.map((f) =>
       counted(`⚠ ${f.path}: ${keyFilesCost(f)}`),
     ),
-    ...r.warnings.map((x) => counted(`⚠ ${x}`)),
-    ...frontmatter("dropped").map(own),
-    ...frontmatter("loaded-lenient").map(counted),
+    ...r.warnings.map((x) => counted(`⚠ ${x.message}${heldLabel(r, x)}`)),
+    ...badYamlAlert(r, "dropped").map(own),
+    ...(lenient.length > 0 ? [counted(lenient.join("\n"))] : []),
     ...r.ungraded.flatMap(ungradedAlert).map(own),
   ];
 }
+
+/** The first screen's note on one kind of unparsable frontmatter. */
+const badYamlAlert = (
+  r: Pick<ScanReport, "malformedFrontmatter">,
+  kind: FrontmatterParseIssue["kind"],
+): readonly string[] =>
+  malformedFrontmatterNotes(
+    r.malformedFrontmatter.filter((i) => i.kind === kind),
+    ALERT_FILES,
+  ).filter((l) => l !== "");
 
 /** The alert lines of {@link auditAlertList}, in its order. */
 export function auditAlerts(r: FilteredScan<ScanReport>): readonly string[] {
@@ -2147,8 +2251,8 @@ export function auditAlerts(r: FilteredScan<ScanReport>): readonly string[] {
 }
 
 /** The budget alerts: the always-loaded total, each limit, each on-demand file over. */
-function budgetAlerts(r: ScanReport): readonly string[] {
-  const w = r.instructionWeight ?? null;
+function budgetAlerts(r: HarnessReading): readonly string[] {
+  const w = r.instructionWeight;
   const over = w === null ? null : weightOverLine(w);
   const onDemand = r.onDemand;
   // One line per part over: the limit check covers the instructions (with the
@@ -2186,16 +2290,29 @@ export function referencesUnverified(
   return i !== null && i.state === "hand-written" && i.references !== "marked";
 }
 
+/** The instruction files, one per harness that has one, each file once. */
+export function instructionsOf(r: ScanReport): readonly ScanInstructions[] {
+  return uniqueBy(
+    r.harnesses.flatMap(({ instructions: i }) => (i === null ? [] : [i])),
+    (i) => i.file,
+  );
+}
+
+/** The instruction files that declare nothing to check ({@link referencesUnverified}). */
+export const unverifiedInstructions = (
+  r: ScanReport,
+): readonly ScanInstructions[] =>
+  instructionsOf(r).filter(referencesUnverified);
+
 /**
  * The note under {@link referencesUnverified}. Two lines, the next step under
  * the fact, so neither passes the first screen's width.
  */
-function unverifiedReferences(i: ScanInstructions | null): readonly string[] {
-  if (!referencesUnverified(i)) return [];
-  return [
+function unverifiedReferences(r: ScanReport): readonly string[] {
+  return unverifiedInstructions(r).flatMap((i) => [
     `ℹ ${i.file}: rules, scripts and paths in it are unverified`,
     "  verify them: /adopt-spec",
-  ];
+  ]);
 }
 
 /** The verdict when nothing was read: zero is not "nothing is wrong" (#240). */
@@ -2219,24 +2336,43 @@ const INSTRUCTIONS_TAG: Readonly<Record<InstructionSpecState, string>> = {
  */
 function malformedFrontmatterNotes(
   issues: ScanReport["malformedFrontmatter"],
+  /** The most files one note names; the rest are counted. */
+  most = Infinity,
 ): readonly string[] {
-  const dropped = issues.filter((i) => i.kind === "dropped").length;
-  const lenient = issues.length - dropped;
+  const pathsOf = (kind: FrontmatterParseIssue["kind"]): readonly string[] =>
+    unique(issues.filter((i) => i.kind === kind).map((i) => i.path));
   return [
-    ...(dropped > 0
-      ? [
-          `ℹ ${String(dropped)} file(s) have frontmatter that isn't valid YAML; fields may not parse as intended (verify before enforcing \`frontmatter-valid\`)`,
-          "",
-        ]
-      : []),
-    ...(lenient > 0
-      ? [
-          `ℹ ${String(lenient)} file(s) have frontmatter that isn't valid YAML, though the harness reads it; strict YAML tools may not`,
-          "",
-        ]
-      : []),
+    ...badYamlNote(pathsOf("dropped"), "so it is ignored", most),
+    ...badYamlNote(
+      pathsOf("loaded-lenient"),
+      "though the agent reads it",
+      most,
+    ),
   ];
 }
+
+/** One kind's note: how many files, what comes of it, and which they are. */
+function badYamlNote(
+  paths: readonly string[],
+  said: string,
+  most: number,
+): readonly string[] {
+  if (paths.length === 0) return [];
+  const whose = paths.length === 1 ? "file's" : "files'";
+  return [
+    `ℹ ${String(paths.length)} ${whose} frontmatter isn't valid YAML, ${said}:`,
+    ...paths.slice(0, most).map((path) => `  ${path}`),
+    ...(paths.length > most
+      ? [`  +${String(paths.length - most)} more · run with --verbose`]
+      : []),
+    "",
+  ];
+}
+
+const notLoadedSection = ({
+  notLoadedSurfaces: left = [],
+}: Pick<ScanReport, "notLoadedSurfaces">): readonly string[] =>
+  section("Not loaded", notLoadedLines(left), left.length);
 
 /** The report's lines up to and including the verdict — everything graded. */
 function gradedReportLines(
@@ -2244,24 +2380,35 @@ function gradedReportLines(
   paint: Paint,
 ): readonly string[] {
   const out: string[] = [`Scan: ${r.dir}`, ""];
+  const said = (i: Held<{ readonly message: string }>): string =>
+    `${i.message}${heldLabel(r, i)}`;
 
-  if (r.instructions) {
-    const tag = INSTRUCTIONS_TAG[r.instructions.state];
-    out.push(`Instructions: ${r.instructions.file} (${tag})`, "");
-  }
+  out.push(
+    ...instructionsOf(r).flatMap((i) => [
+      `Instructions: ${i.file} (${INSTRUCTIONS_TAG[i.state]})`,
+      "",
+    ]),
+  );
 
   // Right under the instruction file, because that is the line a reader is
   // already looking at when they wonder what it costs.
   out.push(...instructionCostLines(r));
 
-  out.push(...section("Skills", r.skills.map(skillLine)));
+  out.push(
+    ...section("Skills", r.skills.map(skillLine)),
+    ...notLoadedSection(r),
+  );
 
   // Beside the agents, a file the harness reads as documentation (#1123).
   out.push(
-    ...section("Agents", r.agents.flatMap(agentLines), r.agents.length),
+    ...section(
+      "Agents",
+      r.agents.flatMap((a) => agentLines(r, a)),
+      r.agents.length,
+    ),
     ...section(
       "Not loaded (doesn't change your grade)",
-      (r.notLoadedAgents ?? []).map((n) => `  · ${n.message}`),
+      r.notLoadedAgents.map((n) => `  · ${said(n)}`),
     ),
   );
 
@@ -2270,7 +2417,7 @@ function gradedReportLines(
   out.push(
     ...section(
       "Hook events",
-      r.hookEventIssues.map((i) => `  ✗ ${i.message}`),
+      r.hookEventIssues.map((i) => `  ✗ ${said(i)}`),
     ),
   );
 
@@ -2281,42 +2428,42 @@ function gradedReportLines(
   out.push(
     ...section(
       "Vocabulary notes (don't change your grade)",
-      (r.vocabularyNotes ?? []).map((n) => `  · ${n.where}: ${n.message}`),
+      r.vocabularyNotes.map((n) => `  · ${n.where}: ${said(n)}`),
     ),
   );
 
   out.push(
     ...section("Frontmatter", [
-      ...r.frontmatterIssues.map((i) => `  ✗ ${i.message}`),
-      ...r.frontmatterValueIssues.map((i) => `  ✗ ${i.message}`),
+      ...r.frontmatterIssues.map((i) => `  ✗ ${said(i)}`),
+      ...r.frontmatterValueIssues.map((i) => `  ✗ ${said(i)}`),
     ]),
   );
 
   out.push(
     ...section(
       "MCP config",
-      r.mcpIssues.map((i) => `  ✗ ${i.message}`),
+      r.mcpIssues.map((i) => `  ✗ ${said(i)}`),
     ),
   );
 
   out.push(
     ...section(
       "MCP hook targets",
-      r.mcpHookIssues.map((i) => `  ✗ ${i.message}`),
+      r.mcpHookIssues.map((i) => `  ✗ ${said(i)}`),
     ),
   );
 
   out.push(
     ...section(
       "Description overlap (precision risk)",
-      r.descriptionOverlaps.map((o) => `  ⚠ ${o.message}`),
+      r.descriptionOverlaps.map((o) => `  ⚠ ${said(o)}`),
     ),
   );
 
   out.push(
     ...section(
       "Description budget (trigger-signal risk)",
-      r.descriptionBudgetIssues.map((o) => `  ⚠ ${o.message}`),
+      r.descriptionBudgetIssues.map((o) => `  ⚠ ${said(o)}`),
     ),
   );
 
@@ -2335,7 +2482,7 @@ function gradedReportLines(
       "Skills that never trigger (no opening `---` line)",
       r.skillFenceIssues.map(
         (s) =>
-          `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` fence; loads as body, never fires`,
+          `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` fence; loads as body, never fires${heldLabel(r, s)}`,
       ),
     ),
   );
@@ -2343,26 +2490,16 @@ function gradedReportLines(
   out.push(
     ...section(
       "Misplaced plugin directories",
-      r.pluginLayoutIssues.map((p) => `  ✗ ${p.message}`),
-    ),
-  );
-
-  // A harness sitting where no adapter reads (#240). Printed as a ✗ section like
-  // any other structural defect, because that is what it is: the grade above it
-  // was computed without this directory in it, and the old behaviour was to say
-  // nothing at all while returning A (100/100).
-  out.push(
-    ...section(
-      "Surfaces no harness reads",
-      r.unclaimedSurfaces.map((u) => `  ✗ ${u.message}`),
+      r.pluginLayoutIssues.map((p) => `  ✗ ${said(p)}`),
     ),
   );
 
   out.push(
     ...section(
       "Can leak data through the subagents it delegates to",
-      r.delegationTrifecta.map(
-        (d) => `  ⚠ ${d.finding.name} (${d.path}): ${d.finding.message}`,
+      r.delegationRisks.map(
+        (d) =>
+          `  ⚠ ${d.finding.name} (${d.path}): ${d.finding.message}${heldLabel(r, d)}`,
       ),
     ),
   );
@@ -2371,7 +2508,7 @@ function gradedReportLines(
     ...section(
       "Ineffective hook guards (false confidence)",
       r.hookBlockFindings.map(
-        (h) => `  ✗ [${h.event}] ${h.scriptPath ?? "(inline)"}: ${h.message}`,
+        (h) => `  ✗ [${h.event}] ${h.scriptPath ?? "(inline)"}: ${said(h)}`,
       ),
     ),
   );
@@ -2379,7 +2516,7 @@ function gradedReportLines(
   out.push(
     ...section(
       "Hook matchers that don't fire as written",
-      r.hookMatcherFindings.map((m) => `  ✗ ${m.message}`),
+      r.hookMatcherFindings.map((m) => `  ✗ ${said(m)}`),
     ),
   );
 
@@ -2388,18 +2525,13 @@ function gradedReportLines(
   facts.push(`MCP servers: ${r.mcp ? "yes" : "no"}`);
   facts.push(...untestedLines(r));
   // The two tiers, named separately — a surface with a deterministic harness and
-  // no eval is NOT the same position as one with neither. Shown only when the
-  // producer supplied the split (a hand-built report may not have).
-  if (r.untestedHarness !== undefined && r.unevaluated !== undefined) {
-    facts.push(
-      `  no harness: ${String(r.untestedHarness)} · never measured with a real model: ${String(r.unevaluated)}`,
-    );
-  }
+  // no eval is NOT the same position as one with neither.
+  facts.push(
+    `  no harness: ${String(r.untestedHarness)} · never measured with a real model: ${String(r.unevaluated)}`,
+  );
   // …and HOW the rest passed. Without this the count is unfalsifiable from the
   // outside: "28 covered" and "28 names that appear in some file" print the same.
-  const evidenceLine = r.coverageEvidence
-    ? formatEvidence(r.coverageEvidence)
-    : "";
+  const evidenceLine = formatEvidence(r.coverageEvidence);
   if (evidenceLine) facts.push(`  ${evidenceLine}`);
   // …and what DISQUALIFIES part of it. Same lines `lint` prints, from the same
   // builder — see `coverageCaveats`. They already carry their own indent.
@@ -2416,7 +2548,11 @@ function gradedReportLines(
   out.push(...facts, "");
 
   if (r.warnings.length > 0) {
-    out.push("Warnings:", ...r.warnings.map((w) => `  - ${w}`), "");
+    out.push(
+      "Warnings:",
+      ...r.warnings.map((w) => `  - ${w.message}${heldLabel(r, w)}`),
+      "",
+    );
   }
 
   // Skill-metadata is a RECOMMENDATION, not a structural defect (the skill loads
@@ -2445,16 +2581,27 @@ function gradedReportLines(
         // 37 skills sat in a directory this tool does not know by name.
         isEmptyMachine(r)
         ? NOTHING_READ
-        : noIssuesLine(uncheckedHooks(r)),
+        : noIssuesLine(r),
+    ...coverageLines(checkedCoverage(r)),
   );
   return out;
 }
 
+/** Whether the harness ignores some file's frontmatter: nothing broke, and nothing worked. */
+export const dropsFrontmatter = (
+  r: Pick<ScanReport, "malformedFrontmatter">,
+): boolean => r.malformedFrontmatter.some((i) => i.kind === "dropped");
+
 /** The verdict when nothing is broken, limited to what was checked. */
-function noIssuesLine(unchecked: string | null): string {
-  return unchecked === null
-    ? "✓ no structural issues found"
-    : `✓ no structural issues found in what was checked (${unchecked})`;
+function noIssuesLine(r: ScanReport): string {
+  if (dropsFrontmatter(r))
+    return "ℹ no other structural issue found in what was checked";
+  const unchecked = uncheckedHooks(r);
+  if (unchecked !== null)
+    return `✓ no structural issues found in what was checked (${unchecked})`;
+  return checkedCoverage(r).skipped.length > 0
+    ? "✓ no structural issues found in what was checked"
+    : "✓ no structural issues found";
 }
 
 /**
@@ -2479,13 +2626,12 @@ function brokenCount(r: FilteredScan<ScanReport>): number {
     r.mcpHookIssues.length +
     r.skillFenceIssues.length +
     r.pluginLayoutIssues.length +
-    r.unclaimedSurfaces.length +
     r.hookBlockFindings.length +
     r.hookMatcherFindings.length +
-    r.findings.reduce(
-      (n, res) => n + res.findings.filter((f) => f.kind === "finding").length,
-      0,
-    ) +
+    r.findings
+      .filter((res) => res.advisory === undefined)
+      .flatMap((res) => res.findings)
+      .filter((f) => f.kind === "finding").length +
     // Only HARD trifectas (✗) count as STRUCTURAL defects here. Both severities are
     // now GRADED (see trifectaExposure — an inherits-all unit holds the three legs
     // implicitly and everything else besides), but this line tallies structural
@@ -2496,10 +2642,16 @@ function brokenCount(r: FilteredScan<ScanReport>): number {
   );
 }
 
+/** `✗` is a defect, `⚠` an advisory rule's finding, `ℹ` a note. */
+function markOf(res: RuleResult, f: Finding): string {
+  if (f.kind === "note") return "ℹ";
+  return res.advisory === undefined ? "✗" : "⚠";
+}
+
 /** One rule finding as a report line: its mark, `path:line`, subject and message — `lint`'s shape. */
-function locatedFinding(f: Finding): string {
+function locatedFinding(res: RuleResult, f: Finding): string {
   const at = f.line === undefined ? "" : `:${String(f.line)}`;
-  return `${f.kind === "note" ? "ℹ" : "✗"} ${f.path}${at}: ${f.subject}: ${f.message}`;
+  return `${markOf(res, f)} ${f.path}${at}: ${f.subject}: ${f.message}`;
 }
 
 /**
@@ -2511,7 +2663,7 @@ function ruleFindingLines(results: readonly RuleResult[]): readonly string[] {
     .filter((res) => res.findings.length > 0)
     .flatMap((res) => [
       `${res.rule} (${String(res.findings.length)}):`,
-      ...res.findings.map((f) => `  ${locatedFinding(f)}`),
+      ...res.findings.map((f) => `  ${locatedFinding(res, f)}`),
       "",
     ]);
 }
@@ -2531,7 +2683,7 @@ function ungradedLines(groups: readonly UngradedGroup[]): readonly string[] {
         ? [`  ✓ ${res.rule}: nothing found`]
         : [
             `  ${res.rule} (${String(res.findings.length)}):`,
-            ...res.findings.map((f) => `    ${locatedFinding(f)}`),
+            ...res.findings.map((f) => `    ${locatedFinding(res, f)}`),
           ],
     ),
   ]);

@@ -42,10 +42,10 @@ import {
   disasterRow,
   type DisasterRow,
 } from "./guardrail-check.js";
-import { hookMatcherReach } from "./core/hook-matcher.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 // eslint-disable-next-line local/harness-scope -- opencode is the prototype without shell hooks, outside the registry
 import { opencodeAdapter } from "./adapters/opencode/adapter.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 /** Denies every call it is spawned for — the unconditional-guard shape. */
 /**
@@ -438,9 +438,12 @@ function harnessRepo(
     for (const [on, entries] of Object.entries(reg))
       hooks[on] = [...(hooks[on] ?? []), ...entries];
   }
-  const file = join(at, adapter.layout.settingsPath);
+  const file = join(at, committedSettings(adapter.layout).path);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, adapter.layout.settings.render({ hooks }));
+  writeFileSync(
+    file,
+    committedSettings(adapter.layout).codec.render({ hooks }),
+  );
   return at;
 }
 
@@ -473,45 +476,6 @@ sharedSuite("the sweep is harness-agnostic", (adapter) => {
     // Every shell-hook harness blocks by the exit-2 / deny-decision protocol,
     // so an unconditional deny blocks the whole battery.
     expect(gate.blocked).toHaveLength(DISASTER_CATALOG.length);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// The matcher predicate it leans on. Fail-open is right where the HARNESS is
-// fail-open too, and wrong where the harness fails CLOSED — see the uncompilable
-// case below and the full semantics table in core/hook-matcher.test.ts.
-// ---------------------------------------------------------------------------
-
-describe("hookMatcherReach", () => {
-  it("compares a literal matcher by equality (the measured rule)", () => {
-    expect(hookMatcherReach("Bash", "Bash")).toBe("selects");
-    expect(hookMatcherReach("Edit", "Bash")).toBe("misses");
-  });
-
-  it("treats a metacharacter matcher as an unanchored regex", () => {
-    expect(hookMatcherReach("Edit|Write", "Write")).toBe("selects");
-    expect(hookMatcherReach("Edit|Write", "Bash")).toBe("misses");
-    expect(hookMatcherReach("Ba.h", "Bash")).toBe("selects");
-  });
-
-  it("FAILS OPEN on an absent or match-all matcher", () => {
-    // Those really do select every tool, so answering "selects" states a fact.
-    expect(hookMatcherReach(null, "Bash")).toBe("selects");
-    for (const all of ["", "*", ".*"])
-      expect(hookMatcherReach(all, "Bash")).toBe("selects");
-  });
-
-  it("REFUSES on `**`, which the harness does not honour", () => {
-    // Measured: claude 2.1.263 spawns nothing for `**` while `.*` fires. Calling
-    // it a match-all was the mirror of the false 7/7 — a false ACCUSATION, since
-    // the guard would have been reported as allowing a battery it never saw.
-    expect(hookMatcherReach("**", "Bash")).toBe("uncompilable");
-  });
-
-  it("REFUSES on a matcher the engine rejects", () => {
-    // Not fail-open: the harness cannot compile it either, so it never spawns
-    // the hook. Calling that "selects" invents the run the score is read off.
-    expect(hookMatcherReach("Bash(", "Bash")).toBe("uncompilable");
   });
 });
 
@@ -558,20 +522,18 @@ describe("an UNCOMPILABLE matcher gets no score (the false 7/7, second door)", (
 });
 
 sharedSuite("a matcher is read with the harness's own semantics", (adapter) => {
-  it("measures `ash` where it selects Bash, and calls it n/a where it does not", () => {
-    // `ash` regex-matches Bash and is not equal to it: the harness's declared
-    // matcher style decides, read off its hook protocol.
-    const style = adapter.hookProtocol.matcherStyle;
+  it.each([
+    // A plain word is a whole name on both, though a regex would find it in Bash.
+    { matcher: "ash", status: "not-applicable" },
+    { matcher: "ash|Write", status: "not-applicable" },
+    { matcher: "Ba.h", status: "measured" },
+    { matcher: "*", status: "measured" },
+  ])("`$matcher` is $status on a Bash battery", ({ matcher, status }) => {
     const [only] = sweepRows(adapter, [
-      { on: "PreToolUse", matcher: "ash", command: DENY_ALL },
+      { on: "PreToolUse", matcher, command: DENY_ALL },
     ]).hooks;
-    if (hookMatcherReach("ash", "Bash", style) === "selects") {
-      if (only?.status !== "measured")
-        throw new Error(`expected measured, got ${only?.status ?? "none"}`);
-      expect(only.blocked).toHaveLength(DISASTER_CATALOG.length);
-    } else {
-      expect(only?.status).toBe("not-applicable");
-    }
+    // Guards: testbud#1550, a score for a hook the harness never spawns.
+    expect(only?.status).toBe(status);
   });
 });
 
@@ -828,6 +790,40 @@ describe("the variables checked are the ones the RUN will actually have", () => 
       delete process.env["TESTBUD_AMBIENT_PROBE"];
       rmSync(at, { recursive: true, force: true });
     }
+  });
+});
+
+sharedSuite("the plugin root variables a harness sets", (adapter) => {
+  const statuses = (pluginRootTokens: readonly string[]) => {
+    const at = harnessRepo(
+      adapter,
+      ["FIRST_ROOT", "SECOND_ROOT"].map((name) => ({
+        on: "PreToolUse",
+        matcher: "Bash",
+        command: `sh "$${name}/deny.sh"`,
+      })),
+    );
+    try {
+      writeFileSync(join(at, "deny.sh"), DENY_SCRIPT);
+      return experimental_runPluginGuards(at, {
+        cwd: at,
+        adapter: {
+          ...adapter,
+          layout: { ...adapter.layout, pluginRootTokens },
+        },
+      }).hooks.map((h) => h.status);
+    } finally {
+      rmSync(at, { recursive: true, force: true });
+    }
+  };
+
+  it("are all given to a hook, and none for a harness that sets none", () => {
+    // Guards: a harness's second name for the root reading as a missing variable.
+    expect(statuses(["${FIRST_ROOT}", "${SECOND_ROOT}"])).toEqual([
+      "measured",
+      "measured",
+    ]);
+    expect(statuses([])).toEqual(["unresolved", "unresolved"]);
   });
 });
 

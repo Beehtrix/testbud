@@ -10,10 +10,12 @@ import { describe, expect, it } from "vitest";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { scanPlugin } from "./scan.js";
+import { map as mapEach } from "remeda";
+
+import type { NonEmpty } from "./core/harness-evidence.js";
+import { readBy, scanUnder } from "./testing/shared-repo.test-support.js";
 import { BROWSER_ROOT, scanFiles } from "./scan-files.js";
 import { diskHookInventory } from "./hook-inventory.js";
-import { hookDiskOf } from "./core/file-view.js";
 import { mapView } from "./core/map-view.js";
 import type { HookInventory } from "./scan-core.js";
 import { findUntestedSurfaces } from "./test-coverage.js";
@@ -31,6 +33,9 @@ import type { PluginLayout } from "./core/layout.js";
 import { ADAPTERS } from "./adapter-registry.js";
 import { initHookCommands, mergeInitHooksWith } from "./core/init-hooks.js";
 import { diskView } from "./host/disk-view.io.js";
+import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
+import { committedSettings } from "./testing/layout-files.test-support.js";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -60,20 +65,19 @@ function settings(
 ): Files {
   return {
     [layout.instructionFile]: "# x\n",
-    [layout.settingsPath]: layout.settings.render(
+    [committedSettings(layout).path]: committedSettings(layout).codec.render(
       hooksBlock("PreToolUse", commands),
     ),
   };
 }
 
-/** The layout's hook-convention file registering one PostToolUse line. */
+/** The layout's first hook file registering one PostToolUse line. */
 function pluginHooks(layout: PluginLayout, command: Handler): Files {
-  if (layout.hooksConventionPath === undefined)
-    throw new Error(`${layout.name} declares no hook-convention file`);
+  const entry = layout.hookFiles?.[0];
+  if (entry?.kind !== "file")
+    throw new Error(`${layout.name} declares no hook file`);
   return {
-    [layout.hooksConventionPath]: JSON.stringify(
-      hooksBlock("PostToolUse", [command]),
-    ),
+    [entry.path]: JSON.stringify(hooksBlock("PostToolUse", [command])),
   };
 }
 
@@ -151,10 +155,12 @@ function initRowsReadAsWiring(h: (typeof INVENTORY_HARNESSES)[number]): void {
         }),
       {},
     );
-  const files = { [h.layout.settingsPath]: h.layout.settings.render(merged) };
-  const disk = onDisk(files, (dir) =>
-    scanPlugin(diskView(dir), h.layout, h.dialect),
-  );
+  const files = {
+    [committedSettings(h.layout).path]: committedSettings(
+      h.layout,
+    ).codec.render(merged),
+  };
+  const disk = onDisk(files, (dir) => scanOne(diskView(dir), h));
   const map = scanFiles(files, h.layout, h.dialect);
   for (const r of [disk, map]) {
     // Guards: every row init wrote drawing a hand-written-hook finding once the rule is on.
@@ -180,13 +186,11 @@ describe.each(INVENTORY_HARNESSES)("one hook inventory ($name)", (h) => {
   };
 
   it("a hand-written line that runs a script is hand-written, never a missing script file (#443)", () => {
-    const disk = onDisk(handWritten, (dir) =>
-      scanPlugin(diskView(dir), h.layout, h.dialect),
-    );
+    const disk = onDisk(handWritten, (dir) => scanOne(diskView(dir), h));
     const map = scanFiles(handWritten, h.layout, h.dialect);
     for (const r of [disk, map]) {
       expect(r.hookInventory.map((e) => e.line.kind)).toEqual(["hand-written"]);
-      expect(r.hookInventory.map((e) => e.source)).toEqual(["loaded"]);
+      expect(r.hookInventory.map((e) => e.declaredBy)).toEqual(["project"]);
       // No file is checked for a line testbud did not write.
       expect(r.hooks).toEqual([]);
     }
@@ -205,6 +209,7 @@ describe.each(INVENTORY_HARNESSES)("one hook inventory ($name)", (h) => {
   it("a compiled hook declared only in a plugin's hook-convention file is a coverage surface (#283)", () => {
     const compiled = compiledHook(h.layout);
     const files = {
+      ...PLUGIN_MANIFEST,
       ...pluginHooks(h.layout, compiled.handler),
       ...compiled.files,
     };
@@ -215,7 +220,7 @@ describe.each(INVENTORY_HARNESSES)("one hook inventory ($name)", (h) => {
         basePath: dir,
         layout: h.layout,
       }),
-      scan: scanPlugin(diskView(dir), h.layout, h.dialect),
+      scan: scanOne(diskView(dir), h),
     }));
     // Exactly the program — not the runtime under node_modules, not the stamp.
     expect(hooks(disk.coverage.untested)).toEqual([PROGRAM]);
@@ -236,16 +241,13 @@ describe.each(
       ...settings(h.layout, "bash scripts/guard.sh", compiled.handler),
       ...compiled.files,
     };
-    const disk = onDisk(files, (dir) =>
-      scanPlugin(diskView(dir), h.layout, h.dialect),
-    );
+    const disk = onDisk(files, (dir) => scanOne(diskView(dir), h));
     const map = scanFiles(files, h.layout, h.dialect);
     for (const r of [disk, map]) {
       // The compiled line needs three files (runtime, program, stamp); the
       // count is still one per line.
       expect(r.hooks.length).toBe(3);
       const audit = buildAuditReport(applyRules(RULES, RULE_GROUPS, allOn, r), {
-        harness: h.name,
         testbudVersion: "0.0.0",
       });
       expect(audit.inventory.hooks).toBe(r.hookInventory.length);
@@ -261,11 +263,6 @@ describe.each(
  * lost the second one's hooks from the Hooks block, the count and coverage.
  */
 type Harness = (typeof ADAPTERS)[number];
-const scanHarness = (a: Harness) => ({
-  layout: a.layout,
-  dialect: a.dialect,
-  roots: [],
-});
 const lines = (inv: HookInventory) =>
   inv.map((e) => [e.harness.name, e.line.kind, e.command]);
 /** The same lines in a fixed order, to compare as a set. */
@@ -303,14 +300,15 @@ function fileMapHookInventory(
   files: Files,
   layouts: readonly PluginLayout[],
 ): HookInventory {
-  return diskHookInventory(BROWSER_ROOT, layouts, {
-    disk: hookDiskOf(mapView(files, BROWSER_ROOT)),
-    dependencies: "never-fetched",
-  });
+  return diskHookInventory(
+    mapView(files, BROWSER_ROOT),
+    layouts.map((layout) => ({ layout })),
+    "never-fetched",
+  );
 }
 
 /** Both views' inventories of `files`, declaring `order`. */
-function inventories(files: Files, order: readonly Harness[]) {
+function inventories(files: Files, order: NonEmpty<Harness>) {
   const layouts = order.map((h) => h.layout);
   return {
     disk: lines(scanDeclaring(files, order).scan.hookInventory),
@@ -319,17 +317,13 @@ function inventories(files: Files, order: readonly Harness[]) {
 }
 
 /** The disk scan and the disk coverage of `files`, declaring `order`. */
-function scanDeclaring(files: Files, order: readonly Harness[]) {
-  const [first] = order;
-  if (first === undefined) throw new Error("no harness declared");
+function scanDeclaring(files: Files, order: NonEmpty<Harness>) {
   return onDisk(files, (dir) => ({
-    scan: scanPlugin(diskView(dir), first.layout, first.dialect, {
-      harnesses: order.map(scanHarness),
-    }),
+    scan: scanUnder(dir, mapEach(order, readBy)),
     coverage: findUntestedSurfaces(diskView(dir), {
       basePath: dir,
-      layout: first.layout,
-      harnessLayouts: order.map((h) => h.layout),
+      layout: order[0].layout,
+      harnesses: order.map(({ layout }) => ({ layout, roots: [] })),
     }),
   }));
 }
@@ -352,7 +346,7 @@ describe.each(PAIRS)(
         );
         const audit = buildAuditReport(
           applyRules(RULES, RULE_GROUPS, allOn, disk.scan),
-          { harness: order[0].name, testbudVersion: "0.0.0" },
+          { testbudVersion: "0.0.0" },
         );
         expect(audit.inventory.hooks).toBe(2);
         expect(
@@ -406,9 +400,7 @@ describe.each(ADAPTERS.map((a) => ({ name: a.name, harness: a })))(
         [mirror, harness],
       ] as const) {
         const disk = onDisk(files, (dir) =>
-          scanPlugin(diskView(dir), order[0].layout, harness.dialect, {
-            harnesses: order.map(scanHarness),
-          }),
+          scanUnder(dir, mapEach(order, readBy)),
         );
         const want = [[harness.name, "compiled", hook.line]];
         expect(lines(disk.hookInventory)).toEqual(want);

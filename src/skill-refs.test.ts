@@ -2,7 +2,7 @@
  * `brokenSkillRefs` — the near-miss rule, and the four ways a naive version
  * turns into noise. Pure: synthesized skills, no filesystem, no model.
  */
-import { test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import assert from "node:assert/strict";
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -11,10 +11,18 @@ import { join } from "node:path";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
 import { scanPlugin } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
-import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { cleanupTmpDir } from "./core/test-utils.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
 import { diskView } from "./host/disk-view.io.js";
+import { mapView } from "./core/map-view.js";
+import type { SurfaceRecords, SurfaceSource } from "./core/surface-source.js";
+import { FILE, odd, withSources } from "./json-harness.test-support.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
+import {
+  makePluginDir,
+  PLUGIN_MANIFEST,
+} from "./testing/plugin-dir.test-support.js";
 
 const s = (name: string, content: string) => ({
   name,
@@ -117,7 +125,7 @@ Compose with \`find-venues\` when the venue is still open.
 test("skill→skill refs are found in a `skills/` plugin, not just under `.claude/`", () => {
   for (const root of ["skills", ".claude/skills"]) {
     // The disk scanner.
-    const dir = makeTmpDir("skill-refs");
+    const dir = makePluginDir("skill-refs");
     try {
       mkdirSync(join(dir, root, "find-venue"), { recursive: true });
       mkdirSync(join(dir, root, "verify-citations"), { recursive: true });
@@ -130,7 +138,7 @@ test("skill→skill refs are found in a `skills/` plugin, not just under `.claud
       // The message names a file the reader can open — the REAL path, not the
       // synthetic key the lookup is done by.
       assert.ok(
-        issues.every((i) => i.startsWith(`${root}/`)),
+        issues.every((i) => i.message.startsWith(`${root}/`)),
         `${root}: ${JSON.stringify(issues)}`,
       );
     } finally {
@@ -140,6 +148,7 @@ test("skill→skill refs are found in a `skills/` plugin, not just under `.claud
     assert.equal(
       (
         scanFiles({
+          ...PLUGIN_MANIFEST,
           [`${root}/find-venue/SKILL.md`]: REF_A,
           [`${root}/verify-citations/SKILL.md`]: REF_B,
         }).skillRefIssues ?? []
@@ -148,4 +157,39 @@ test("skill→skill refs are found in a `skills/` plugin, not just under `.claud
       `${root}: scanFiles`,
     );
   }
+});
+
+describe("a broken reference in a skill an adapter reads itself", () => {
+  const skills = {
+    "review-code": { text: "Run `revew-docs`." },
+    "review-docs": {},
+  };
+  const files = { [FILE]: JSON.stringify({ skills }) };
+
+  it("names the entry it is written in", () => {
+    const [issue, ...rest] = scanOne(mapView(files, "/r"), odd).skillRefIssues;
+    expect(rest).toEqual([]);
+    expect(issue).toMatchObject({ path: FILE, id: "review-code" });
+    expect(issue?.message).toContain(`${FILE}#review-code: refers to`);
+  });
+
+  // Guards: a file with one skill read as raw text, not as its adapter parsed it.
+  it("is found in the instructions the adapter took from elsewhere", () => {
+    const body = "Run `revew-docs`.";
+    const skill: SurfaceSource<SurfaceRecords["skill"]> = {
+      discover: () => [
+        { kind: "loaded", entry: { path: "a.json" } },
+        { kind: "loaded", entry: { path: "b.json" } },
+      ],
+      parse: ({ entry: { path } }) =>
+        path === "a.json"
+          ? { name: "review-code", body }
+          : { name: "review-docs", body: "" },
+    };
+    const report = scanOne(mapView({ "a.json": "{}", "b.json": "{}" }, "/r"), {
+      ...odd,
+      layout: withSources({ skill }),
+    });
+    expect(report.skillRefIssues.map((i) => i.path)).toEqual(["a.json"]);
+  });
 });

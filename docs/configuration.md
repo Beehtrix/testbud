@@ -1,18 +1,21 @@
 # Configuration
 
-testbud runs with no configuration at all. `.testbudrc.json` in your repo root is
-how you tell it the few things it cannot work out by looking at the repo.
+`.testbudrc.json` in your repo root is how you tell testbud the things it does not
+work out by looking at the repo. `testbud lint` needs one key from it,
+[`harnesses`](#harnesses) (or `--harness=<name>` for one run); `testbud audit`
+runs without the file.
 
 ## Do you need one?
 
-Often not. Run `npx testbud audit .` first and read what it says — the report
-names the key when a key would help:
+To run `lint`, yes: `npx testbud init` writes it. Every other key is optional.
+Run `npx testbud audit .` first and read what it says — the report names the key
+when a key would help:
 
 | what you run into                                                        | the key           |
 | ------------------------------------------------------------------------ | ----------------- |
 | It grades files that are not yours — a vendored corpus, a frozen fixture | `exclude`         |
 | It found skills in a folder no tool reads                                | `harnesses.roots` |
-| It guessed the wrong tool, or your repo targets two                      | `harnesses`       |
+| You run `lint`, or your repo targets two tools                           | `harnesses`       |
 | Your instructions are not in `CLAUDE.md`                                 | `files`           |
 | You want the structural rules to fail CI, and to follow new ones         | `extends`         |
 | A rule is noise for this repo, or should be an error                     | `rules`           |
@@ -22,6 +25,7 @@ names the key when a key would help:
 
 `.testbudrc.json`, in the root of the repo you point testbud at. One file per
 repo: no cascading, no per-directory overrides, no `package.json` field.
+`testbud lint <folder>` reads that folder's own `.testbudrc.json`.
 `npx testbud init` writes one for you.
 
 Add `$schema` and your editor will complete key names and underline typos before
@@ -102,9 +106,11 @@ The instruction files to check. Relative to the repo root.
 ### `harnesses`
 
 Which agent tools this repo is written for, and where each one should look.
-Leave it out and testbud works the tool out from what it finds.
+`lint` needs it (or `--harness=<name>`). Without it, `audit` reads every tool that
+has its own files here ([how testbud picks](harnesses.md#how-the-cli-picks-a-harness)).
+The order of the names means nothing.
 
-> Default: detected from the repo
+> Default: none
 
 The names are `claude-code` (`claude` also works) and `codex`. `{}` means "yes,
 this repo is written for it, and everything is in the usual place".
@@ -125,9 +131,21 @@ path that does not start with `./` or leaves the plugin is reported as not
 loaded. A plugin that ships only LSP servers (`lspServers` or `.lsp.json`) has
 nothing testbud checks, so it is not scored rather than graded F.
 
-Name two and both are graded in one report: Claude Code's `CLAUDE.md` and
-`.claude/skills`, Codex's `AGENTS.md` and `.agents/skills`. A file that both
-tools read is counted once, not twice.
+Where in the folder a skill may sit differs too. Claude Code loads
+`.claude/skills/<name>/SKILL.md`, and in a plugin `skills/<name>/SKILL.md`.
+testbud lists these as not loaded, as advice that costs no points:
+
+- a skill in a group, `.claude/skills/<group>/<name>/` or `skills/<group>/<name>/`
+- a `SKILL.md` directly in `.claude/skills/`
+
+A plugin can load its group by naming it in `plugin.json`:
+`"skills": ["./skills/<group>"]`. Codex loads grouped skills with no such line,
+up to six folders down.
+
+Declare every tool the repo is for. If the repo also holds the files of a tool you
+left out, `lint` and `audit` print a note that never fails. `compile` stops in a repo that has files of
+two and declares neither, because it cannot tell which to write for
+([what each command does with several](harnesses.md#a-repo-several-harnesses-read)).
 
 #### `harnesses.<name>.roots`
 
@@ -136,19 +154,27 @@ by default.
 
 > Default: none
 
-testbud looks for `skills/`, `agents/` and `commands/` folders in two places: the
-repo root, and one level down inside **any** folder whose name starts with a dot.
-When it finds one that no tool reads, it says so rather than skipping it quietly:
+A root `skills/`, `agents/` or `commands/` folder is read only when the repo is a
+plugin, because that is when Claude Code reads it. To have it graded in a repo
+that is no plugin, name the root itself:
 
-```
-Surfaces no harness reads (1):
-  ✗ .ai/skills/ holds 37 skills that no harness testbud knows about reads, so none of
-    it is in this grade.
+```json
+{ "harnesses": { "claude-code": { "roots": ["."] } } }
 ```
 
-It costs points only when nothing else in the repo is read. Beside skills a
-tool does read, such a folder is most likely another agent tool's, and it is
-shown without a charge.
+testbud also looks for those folders one level down inside **any** folder whose
+name starts with a dot.
+When it finds skills that none of the run's tools is known to read, `lint` and
+`audit` report it ([`unread-surface`](rules/unread-surface.md), a warning) rather
+than skipping it quietly. In `audit`:
+
+```
+unread-surface (1):
+  ⚠ .ai/skills: 37 skills: testbud does not know which agent reads them (your agents: claude-code). If a tool copies them to your agents, run that tool first. If not: put `{"harnesses":…}` in .testbudrc.json, or move them to `.claude/skills/`.
+```
+
+It costs no points: another tool may read the folder. A repo with nothing else to
+check gets no grade rather than a clean one.
 
 If that folder is yours and you want it graded where it is, name it under the
 tool that should read it:
@@ -159,19 +185,20 @@ tool that should read it:
 
 Name the **parent** folder, not the skills folder: `".ai"`, not `".ai/skills"`.
 Under `claude-code` that one line covers `.ai/skills`, `.ai/agents` and
-`.ai/commands`.
+`.ai/commands`, and the same three under `.ai/.claude/`: every folder of the
+tool's layout, looked for under your root.
 
 It only adds — nothing that was read before stops being read. Name a folder under
-a tool that reads nothing there and you get an error rather than a silent no-op,
-because Codex keeps its skills in `.agents/skills`:
+a tool that reads nothing there and `lint` and `audit` stop with an error rather than a silent no-op,
+because Codex keeps its skills in `.agents/skills` or `.codex/skills`:
 
 ```
 ✗ .testbudrc.json: harnesses["codex"].roots names ".ai", but codex reads no surface
   there — nothing would be graded and nothing would be said.
-  Looked for: .ai/.agents/skills/, .ai/prompts/
+  Looked for: .ai/.agents/skills/, .ai/.codex/skills/, .ai/prompts/
 ```
 
-Absolute paths, `"."`, and anything containing `..` are ignored.
+Absolute paths and anything containing `..` are ignored.
 
 ### `exclude`
 
@@ -187,12 +214,12 @@ third-party `CLAUDE.md` kept as benchmark data, a frozen reproduction.
 A bare folder name excludes its whole subtree — `"bench"`, `"bench/"` and
 `"bench/**"` mean the same thing. It applies to every command but one:
 
-| command         | what it drops                                                     |
-| --------------- | ----------------------------------------------------------------- |
-| `compile`       | an excluded `*.spec.ts` is not loaded                             |
-| `lint`          | instruction files, nested bundles, docs, skills, subagents, hooks |
-| `audit`         | the instruction file, discovery, and any declared `roots`         |
-| `test` / `eval` | an excluded `*.harness.*` / `*.eval.*` is not discovered          |
+| command         | what it drops                                                                           |
+| --------------- | --------------------------------------------------------------------------------------- |
+| `compile`       | an excluded `*.spec.ts` is not loaded                                                   |
+| `lint`          | instruction files, nested bundles, docs, skills, subagents, hooks, any declared `roots` |
+| `audit`         | the instruction file, discovery, and any declared `roots`                               |
+| `test` / `eval` | an excluded `*.harness.*` / `*.eval.*` is not discovered                                |
 
 One exception: `audit --capability-diff` drops nothing. It counts the tools each
 subagent can reach, and the harness loads an excluded subagent all the same, so
@@ -268,12 +295,16 @@ runs. When a newer testbud adds a rule to it, your repo gets that rule on
 upgrade — no edit, no re-run of `init`. A list of rules copied into your config
 would stay the list from the day you copied it.
 
-⚠️ **Adding a rule to `testbud:recommended` is a breaking change**, released as
-a new major version, because it can turn your CI red with no change on your
-side. ESLint treats `eslint:recommended` the same way. Removing a rule from the
-preset is not breaking. To control exactly when new rules start failing CI, pin
-the testbud version in `package.json` (the GitHub Action runs that version) or
-list the rules yourself in `rules` instead of extending the preset.
+⚠️ **Adding a rule to `testbud:recommended`, or raising one to `error` in it, is a
+breaking change**, released as a new major version. ESLint treats
+`eslint:recommended` the same way. Removing a rule from the preset is not breaking.
+
+**A rule that is already there may find more real mistakes in a minor or patch
+release.** That is not a breaking change, although it can turn your CI red.
+
+To control when either reaches your CI, pin the exact testbud version in
+`package.json` (the GitHub Action runs that version). Listing the rules yourself in
+`rules`, instead of extending the preset, stops only the first.
 
 An unknown preset name is refused:
 
@@ -321,6 +352,8 @@ entry wins over the preset either way.
 | --------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`skill-resource-resolves`](rules/skill-resource-resolves.md)               | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
 | [`instruction-reference-resolves`](rules/instruction-reference-resolves.md) | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |
+| [`instruction-command-resolves`](rules/instruction-command-resolves.md)     | not measured       | new; whether a code span is a command for this repository (and not for the project a shipped skill is used in) is a judgment                                            |
+| [`hooks-switched-off`](rules/hooks-switched-off.md)                         | not measured       | new; the setting and the hooks are facts, but a repository may switch its hooks off on purpose. `audit` names them without the rule                                     |
 
 ### `rules`
 
@@ -432,6 +465,11 @@ testbud does not read the path at all, so there is no finding for an override
 to change. Use `exclude` for files that are not yours; use an override for
 your own files where one rule does not apply.
 
+**A file at several paths.** A skill linked or copied into two agents' folders is
+one file, reported once. It gets the strictest severity of its paths, so turning
+a rule off for `.agents/**` does not silence the copy in `.claude/`. List both
+folders to turn it off.
+
 **Which rules it affects.** An override applies to a finding tied to one file,
 at that file's path:
 
@@ -443,13 +481,16 @@ at that file's path:
 `subagent-frontmatter`, `skill-frontmatter`, `disallowed-tools-contract`,
 `frontmatter-valid`, `mcp-tool-resolves`, `lethal-trifecta`,
 `delegation-trifecta`, `skill-resource-resolves`, `skill-missing-fence`,
-`instruction-reference-resolves`, `skill-allowed-tools-typo`, `plugin-dir-layout`.
+`instruction-reference-resolves`, `instruction-command-resolves`,
+`skill-allowed-tools-typo`, `plugin-dir-layout`,
+`unread-surface`.
 
 These rules report about the repository or a settings entry rather than one
 file, so an override does not change them — set them in `rules`:
 
 `coverage`, `context-creep`, `hook-events`,
-`hook-script-exists`, `hook-block-ineffective`, `hook-matcher`, `mcp-config`,
+`hook-script-exists`, `hook-block-ineffective`, `hook-matcher`,
+`hooks-switched-off`, `mcp-config`,
 `mcp-hook-target-resolves`, `description-overlap`, `skill-description-budget`.
 
 ### `ruleMarkers`

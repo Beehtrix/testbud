@@ -6,20 +6,28 @@ import { join } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
+import { settingsFiles } from "./core/layout-lists.js";
 import { memoryMachine } from "./eval-kit-tree.js";
+import { hookDiskOf } from "./core/file-view.js";
 import { projectHooks } from "./hook-inventory.js";
 import { evalKitMachine } from "./host/eval-kit-machine.io.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 
+const HOOKED = {
+  hooks: {
+    PreToolUse: [
+      { matcher: "Bash", hooks: [{ type: "command", command: "jq ." }] },
+    ],
+  },
+};
+
 /** The adapter's settings registering one PreToolUse line, `jq .`. */
 const hookedProject = (adapter: HarnessAdapter) => ({
-  [adapter.layout.settingsPath]: adapter.layout.settings.render({
-    hooks: {
-      PreToolUse: [
-        { matcher: "Bash", hooks: [{ type: "command", command: "jq ." }] },
-      ],
-    },
-  }),
+  ...Object.fromEntries(
+    settingsFiles(adapter.layout)
+      .slice(0, 1)
+      .map((file) => [file.path, file.codec.render(HOOKED)]),
+  ),
   "notes/a.md": "# not a hook\n",
 });
 
@@ -34,7 +42,7 @@ function declaredOn(
     machine.makeDir(join(dir, rel, ".."));
     machine.writeFile(join(dir, rel), text);
   });
-  return projectHooks(dir, adapter.layout, machine.hookReads(dir)).declared;
+  return projectHooks(machine.view(dir), adapter.layout).declared;
 }
 
 sharedSuite(
@@ -62,7 +70,7 @@ function hookViewOn(machine: KitRunMachine) {
     machine.makeDir(join(dir, rel, ".."));
     machine.writeFile(join(dir, rel), text);
   });
-  const reads = machine.hookReads(dir);
+  const reads = hookDiskOf(machine.view(dir));
   return {
     dirExists: reads.exists(join(dir, "a")),
     missingExists: reads.exists(join(dir, "z")),

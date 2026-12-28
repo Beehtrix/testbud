@@ -5,7 +5,7 @@
 
 declare module "testbud/generated" {
 
-  /** 372 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
+  /** 375 enabled eslint rules (via flat config (v9+/v10), plugins: @eslint-community/eslint-comments, @typescript-eslint, boundaries, functional, jsdoc, local, sonarjs, todo-plz). */
   export type EslintRule = 
     | "@eslint-community/eslint-comments/no-restricted-disable"
     | "@eslint-community/eslint-comments/no-unlimited-disable"
@@ -93,11 +93,13 @@ declare module "testbud/generated" {
     | "local/frame-mint"
     | "local/growth-promise"
     | "local/harness-scope"
+    | "local/no-first-harness"
     | "local/no-group-names"
     | "local/no-hand-rolled-guard"
     | "local/no-hand-rolled-result"
     | "local/no-harness-names"
     | "local/no-kit-names"
+    | "local/no-linter-names"
     | "local/no-rule-ids"
     | "local/no-skill-format"
     | "max-depth"
@@ -296,6 +298,7 @@ declare module "testbud/generated" {
     | "sonarjs/no-nested-conditional"
     | "sonarjs/no-nested-functions"
     | "sonarjs/no-nested-template-literals"
+    | "sonarjs/no-os-command-from-path"
     | "sonarjs/no-parameter-reassignment"
     | "sonarjs/no-primitive-wrappers"
     | "sonarjs/no-redundant-assignments"
@@ -503,11 +506,13 @@ declare module "testbud/spec" {
       | "local/frame-mint"
       | "local/growth-promise"
       | "local/harness-scope"
+      | "local/no-first-harness"
       | "local/no-group-names"
       | "local/no-hand-rolled-guard"
       | "local/no-hand-rolled-result"
       | "local/no-harness-names"
       | "local/no-kit-names"
+      | "local/no-linter-names"
       | "local/no-rule-ids"
       | "local/no-skill-format"
       | "max-depth"
@@ -706,6 +711,7 @@ declare module "testbud/spec" {
       | "sonarjs/no-nested-conditional"
       | "sonarjs/no-nested-functions"
       | "sonarjs/no-nested-template-literals"
+      | "sonarjs/no-os-command-from-path"
       | "sonarjs/no-parameter-reassignment"
       | "sonarjs/no-primitive-wrappers"
       | "sonarjs/no-redundant-assignments"

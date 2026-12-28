@@ -1,15 +1,15 @@
 # Safety: what a test can do to your disk and network
 
-Testing a harness means running code: your hooks, other people's plugins, and at
-the eval tier an agent whose actions a real model picks. This page says, for each
+Testing a harness means running code: your hooks, other people's plugins, and in
+an eval an agent whose actions a real model picks. This page says, for each
 kind of run, what that code can read, what it can write, what it can reach on
 the network, and what testbud does when your machine has no sandbox.
 
 > **No warranty.** testbud is provided as is, without warranty of any kind
 > ([MIT licence](../LICENSE)). The sandbox is a best-effort layer, not a security
 > boundary: it reduces what a run can do, it does not make running code you do
-> not trust safe. Hook tests, the guardrail battery, harness tests and above all
-> evals execute code on your machine, and at the eval tier a real model chooses
+> not trust safe. Hook tests, the guardrail battery, integration tests and above all
+> evals execute code on your machine, and in an eval a real model chooses
 > the actions. You are responsible for what you run and where; [Limits](#limits)
 > lists what the sandbox does not stop.
 
@@ -17,7 +17,7 @@ the network, and what testbud does when your machine has no sandbox.
 
 The short version:
 
-- **Hook tests, the guardrail battery, harness tests and local evals go into a
+- **Hook tests, the guardrail battery, integration tests and local evals go into a
   sandbox when your machine has one.** Your own hooks too, not only code you
   did not write. Where there is none, a local eval is refused rather than run
   on your machine. A trigger-rate eval (`triggerRate`) is a local eval, and the
@@ -70,9 +70,9 @@ runner.
  guardrail battery (compiled hook)     runs in-process, no spawn    same
  sweep of a repo's hooks               confined, "isolated", in     REFUSED (bypass:
    (runPluginGuards)                   the swept repo, read-only    unconfinedBattery)
- inline harness test (runHarnessTest)  confined, "isolated"         runs WITHOUT one + one line
- harness test with a plugin extension  confined, "isolated"         REFUSED
- harness test, adapter with no         inline: runs WITHOUT one + one line; plugin: REFUSED
+ inline test (runHarnessTest)          confined, "isolated"         runs WITHOUT one + one line
+ integration test with a plugin        confined, "isolated"         REFUSED
+ integration test, adapter with no     inline: runs WITHOUT one + one line; plugin: REFUSED
    confined run (Codex today)
  eval, local / inherit "none",         confined, "isolated",        REFUSED
    model hosts known                   only the model hosts
@@ -91,7 +91,7 @@ runner.
                                        confine it (opt-out: sandbox: { dangerouslyUnsandboxed } or inherit "all")
 
  sandbox: { dangerouslyUnsandboxed: "<why>" }
-                             hooks, scripts, evals, harness tests: runs WITHOUT one,
+                             hooks, scripts, evals, integration tests: runs WITHOUT one,
                              prints "sandbox: none (<why>)" and keeps the reason
  sandbox: { external: "<what isolates it>" }
                              the same, for a run something else isolates (a container,
@@ -128,25 +128,25 @@ that is:
 
 The last column says what happens on a machine with no sandbox.
 
-| Entry point                                                | Delete or edit your files                                                                                                                                                                                | Read secrets                                | Local sockets (ssh-agent, `docker.sock`) | Network                                                                         | Processes that outlive the run      | CPU, memory, disk             | No sandbox on this machine                                                                                                                                 |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runHook` / `runScript`, your own hook (hook tests)        | blocked, tested: scratch only; with `cwd`, that folder minus its git hooks and rc files; `writable`                                                                                                      | blocked, tested: the credential files below | blocked, tested: new sockets             | blocked, tested: none; `recordEgress` records, `egress: { allow }` lets through | Linux: blocked, tested; macOS: open | open: the timeout only        | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                     |
-| `runHook` with `trusted: false`                            | blocked, tested: a fresh empty folder; with `cwd`, that folder; `writable`                                                                                                                               | blocked, tested                             | blocked, tested                          | blocked, tested                                                                 | same                                | open                          | refused                                                                                                                                                    |
-| `runGuardrail` (the guardrail battery)                     | blocked, tested: scratch, or the throwaway repos of the cross-repo cases; `writable`                                                                                                                     | blocked, tested                             | blocked, tested                          | blocked, tested: none, whatever you pass                                        | same                                | open                          | refused; `unconfinedBattery: { reason }` runs it with every column open, and beside `"strict"`, `recordEgress`, `egress` or `writable` it is a `TypeError` |
-| `runHarnessTest`                                           | blocked, tested: its own throwaway project and HOME                                                                                                                                                      | blocked, tested                             | blocked, tested                          | blocked, tested: only the local scripted model                                  | same                                | open                          | inline: runs with every column open and prints one line; with a plugin: refused                                                                            |
-| an eval, `env: { kind: "local", inherit: "none" }`         | blocked, tested: the trial's throwaway folder and HOME                                                                                                                                                   | blocked, tested                             | blocked, tested                          | blocked, tested: only the model hosts                                           | same                                | open                          | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open, and the report's sandbox line says so                              |
-| an eval on a runner testbud does not start                 | refused: testbud does not start that agent, so it cannot confine it                                                                                                                                      | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open                                                |
-| an eval with `inherit: "all"`                              | open: your real HOME                                                                                                                                                                                     | open                                        | open                                     | open                                                                            | open                                | open                          | the same: never in the sandbox; `"strict"` beside it: refused                                                                                              |
-| an eval with a cloud model backend                         | refused: testbud cannot name its model hosts, so no allowlist fits                                                                                                                                       | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                    |
-| an eval with `experimental_services`                       | refused before trial 1: the sandbox reaches only the model hosts, so no trial could reach the services                                                                                                   | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { external: "<what isolates it>" }`, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open |
-| an eval with `experimental_workspace`                      | blocked: the agent works on a copy of your repository inside its trial; testbud reads your repository on the host (its git status, with its hooks and fsmonitor off, and the commit) and never writes it | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | as its trial                  | as its trial                                                                                                                                               |
-| `run.sh` in an eval's scorer                               | as its trial, when the trial is confined                                                                                                                                                                 | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | open                          | refused (throws); `unconfinedSh: { reason }` runs it on your machine with every column open                                                                |
-| Codex evals                                                | refused                                                                                                                                                                                                  | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | refused; `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and the spec's `sandbox: { dangerouslyUnsandboxed: "<why>" }` run it with every column open (#1078)       |
-| the audit's firing and gate checks                         | blocked: the run's throwaway folder and HOME, as a local eval                                                                                                                                            | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused; in a spec, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open; the audit never opts out            |
-| `testbud audit` after you say yes, its draft + verify step | blocked: the run's throwaway folder and HOME, as a local eval; your repo is not writable                                                                                                                 | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused, with the reason in the audit's output. It never opts out. On Codex: refused until testbud#1172                                                    |
-| `testbud audit` after you say yes, its live MCP check      | open: it starts the MCP servers your repo declares, on your machine                                                                                                                                      | open                                        | open                                     | open                                                                            | open                                | open                          | the same                                                                                                                                                   |
-| `testbud audit` (plain)                                    | none of your repo's code runs; it asks your own `git`, `npm` and `claude` for their versions, and writes only under `.testbud/` ([which files](audit.md#what-a-plain-audit-never-does))                  | none of your repo's code runs               | none of your repo's code runs            | none: it opens no connection                                                    | none of your repo's code runs       | none of your repo's code runs | nothing changes                                                                                                                                            |
-| `testbud lint`                                             | open: it loads your linter configs (`eslint.config.*`, `.rubocop.yml`, `.pylintrc`, ruff and golangci-lint settings) to see which rules are on, unconfined, as your own lint script does                 | open, as your lint script                   | open, as your lint script                | open, as your lint script                                                       | open, as your lint script           | open, as your lint script     | nothing changes: it never uses a sandbox                                                                                                                   |
+| Entry point                                                | Delete or edit your files                                                                                                                                                                                                                                                                                                    | Read secrets                                | Local sockets (ssh-agent, `docker.sock`) | Network                                                                         | Processes that outlive the run      | CPU, memory, disk             | No sandbox on this machine                                                                                                                                 |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runHook` / `runScript`, your own hook (hook tests)        | blocked, tested: scratch only; with `cwd`, that folder minus its git hooks and rc files; `writable`                                                                                                                                                                                                                          | blocked, tested: the credential files below | blocked, tested: new sockets             | blocked, tested: none; `recordEgress` records, `egress: { allow }` lets through | Linux: blocked, tested; macOS: open | open: the timeout only        | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                     |
+| `runHook` with `trusted: false`                            | blocked, tested: a fresh empty folder; with `cwd`, that folder; `writable`                                                                                                                                                                                                                                                   | blocked, tested                             | blocked, tested                          | blocked, tested                                                                 | same                                | open                          | refused                                                                                                                                                    |
+| `runGuardrail` (the guardrail battery)                     | blocked, tested: scratch, or the throwaway repos of the cross-repo cases; `writable`                                                                                                                                                                                                                                         | blocked, tested                             | blocked, tested                          | blocked, tested: none, whatever you pass                                        | same                                | open                          | refused; `unconfinedBattery: { reason }` runs it with every column open, and beside `"strict"`, `recordEgress`, `egress` or `writable` it is a `TypeError` |
+| `runHarnessTest`                                           | blocked, tested: its own throwaway project and HOME                                                                                                                                                                                                                                                                          | blocked, tested                             | blocked, tested                          | blocked, tested: only the local scripted model                                  | same                                | open                          | inline: runs with every column open and prints one line; with a plugin: refused                                                                            |
+| an eval, `env: { kind: "local", inherit: "none" }`         | blocked, tested: the trial's throwaway folder and HOME                                                                                                                                                                                                                                                                       | blocked, tested                             | blocked, tested                          | blocked, tested: only the model hosts                                           | same                                | open                          | refused; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open, and the report's sandbox line says so                              |
+| an eval on a runner testbud does not start                 | refused: testbud does not start that agent, so it cannot confine it                                                                                                                                                                                                                                                          | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open                                                |
+| an eval with `inherit: "all"`                              | open: your real HOME                                                                                                                                                                                                                                                                                                         | open                                        | open                                     | open                                                                            | open                                | open                          | the same: never in the sandbox; `"strict"` beside it: refused                                                                                              |
+| an eval with a cloud model backend                         | refused: testbud cannot name its model hosts, so no allowlist fits                                                                                                                                                                                                                                                           | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { dangerouslyUnsandboxed: "<why>" }` runs it with every column open                                                                    |
+| an eval with `experimental_services`                       | refused before trial 1: the sandbox reaches only the model hosts, so no trial could reach the services                                                                                                                                                                                                                       | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | the same; `sandbox: { external: "<what isolates it>" }`, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open |
+| an eval with `experimental_workspace`                      | blocked: the agent works on a copy of your repository inside its trial; testbud reads your repository on the host (its git status, with its hooks and fsmonitor off, and the commit) and never writes it                                                                                                                     | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | as its trial                  | as its trial                                                                                                                                               |
+| `run.sh` in an eval's scorer                               | as its trial, when the trial is confined                                                                                                                                                                                                                                                                                     | as its trial                                | as its trial                             | as its trial                                                                    | as its trial                        | open                          | refused (throws); `unconfinedSh: { reason }` runs it on your machine with every column open                                                                |
+| Codex evals                                                | refused                                                                                                                                                                                                                                                                                                                      | refused                                     | refused                                  | refused                                                                         | refused                             | refused                       | refused; `TESTBUD_UNCONFINED_CODEX_EVAL="<why>"` and the spec's `sandbox: { dangerouslyUnsandboxed: "<why>" }` run it with every column open (#1078)       |
+| the audit's firing and gate checks                         | blocked: the run's throwaway folder and HOME, as a local eval                                                                                                                                                                                                                                                                | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused; in a spec, `sandbox: { dangerouslyUnsandboxed: "<why>" }` or `inherit: "all"` runs it with every column open; the audit never opts out            |
+| `testbud audit` after you say yes, its draft + verify step | blocked: the run's throwaway folder and HOME, as a local eval; your repo is not writable                                                                                                                                                                                                                                     | blocked                                     | blocked                                  | blocked: only the model hosts                                                   | same                                | open                          | refused, with the reason in the audit's output. It never opts out. On Codex: refused until testbud#1172                                                    |
+| `testbud audit` after you say yes, its live MCP check      | open: it starts the MCP servers your repo declares, on your machine                                                                                                                                                                                                                                                          | open                                        | open                                     | open                                                                            | open                                | open                          | the same                                                                                                                                                   |
+| `testbud audit` (plain)                                    | none of your repo's code runs; it asks your own `git` where the checkout and its `origin` are, and your own `npm` and `claude` where Claude Code is installed and which version it is, and writes only under `.testbud/`, plus a no you answer, in `.testbudrc.json` ([which files](audit.md#what-a-plain-audit-never-does)) | none of your repo's code runs               | none of your repo's code runs            | none: it opens no connection                                                    | none of your repo's code runs       | none of your repo's code runs | nothing changes                                                                                                                                            |
+| `testbud lint`                                             | open: it loads your linter configs (`eslint.config.*`, `.rubocop.yml`, `.pylintrc`, ruff and golangci-lint settings) to see which rules are on, using the linters installed in your repo, and your `.spec.ts` files, unconfined, as your own lint script does                                                                | open, as your lint script                   | open, as your lint script                | open, as your lint script                                                       | open, as your lint script           | open, as your lint script     | nothing changes: it never uses a sandbox                                                                                                                   |
 
 What the cells leave out:
 
@@ -172,7 +172,7 @@ What the cells leave out:
 harness built into testbud declares: `~/.claude/.credentials.json`,
 `~/.claude.json` and `~/.claude/settings.json` for Claude Code, and
 `~/.codex/auth.json` for Codex. They are denied in every confined run,
-whichever harness it is for. A harness test run with a third-party adapter
+whichever harness it is for. An integration test run with a third-party adapter
 also denies that adapter's declared login files; a hook run does not, because
 `runHook` takes no adapter. `~` is your `HOME` and, when a wrapper or test
 runner points `HOME` elsewhere, your account's own home as well, so a moved
@@ -200,7 +200,7 @@ process for each reason, not once per run; each result says it per run
 (below), except the battery's. What you see depends on the run:
 
 - **Your own hook or script (`runHook`, `runScript`), foreign code, a run that
-  needs the network wall, the guardrail battery, a harness test with a plugin:**
+  needs the network wall, the guardrail battery, an integration test with a plugin:**
   the run is refused. The message names what is missing and the command that
   fixes it:
 
@@ -208,7 +208,7 @@ process for each reason, not once per run; each result says it per run
   testbud: refusing to run this hook without a sandbox: bubblewrap and socat not installed. Fix: sudo apt-get install -y bubblewrap socat. If you trust this code, pass sandbox: { dangerouslyUnsandboxed: "<why>" }
   ```
 
-- **An inline harness test (your own project, no plugin):** the run goes ahead,
+- **An inline integration test (your own project, no plugin):** the run goes ahead,
   and stderr gets one line before each such run starts:
 
   ```text
@@ -241,7 +241,7 @@ and says `{ kind: "in-process" }` for a compiled hook, which spawns nothing.
 An eval report records the same fact in its `sandbox` field:
 `{ kind: "srt", egress, processes }` or `{ kind: "none", why }`. One recorded
 by an older testbud may also say `model-hosts-unknown`; no run produces it
-now. A harness test's result has no `confinement` field: when it runs without the sandbox, the `testbud: sandbox: none (…)` line on stderr is the only record.
+now. An integration test's result has no `confinement` field: when it runs without the sandbox, the `testbud: sandbox: none (…)` line on stderr is the only record.
 
 ### The guardrail battery always needs the sandbox
 
@@ -262,17 +262,17 @@ in-process, and nothing is spawned.
 
 ### Opting out, and promising a sandbox
 
-| You want                                                                                    | Write                                          | Effect                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a hook, script, eval or harness test without a sandbox                                      | `sandbox: { dangerouslyUnsandboxed: "<why>" }` | runs unconfined and prints `testbud: sandbox: none (<why>)`, once per process for each reason. The reason is in `r.confinement.why` (an eval report's `sandbox.why`, and only the line for a harness test). An eval refuses it beside `docker` and beside `inherit: "all"`, which is already unconfined |
-| the same, inside something else that isolates it (a container, a throwaway VM, a CI runner) | `sandbox: { external: "<what isolates it>" }`  | runs unconfined and prints `testbud: sandbox: external (<what>)`, plus one line when no container or hosted-runner marker is found; under `TESTBUD_EXPECT_SANDBOX=1` without a marker it is refused                                                                                                     |
-| the guardrail battery without a sandbox                                                     | `unconfinedBattery: { reason: "<why>" }`       | runs every case unconfined; `sandbox` does not move the battery, and `runHook` / `runScript` do not read it. Beside `"strict"`, `recordEgress`, `egress` or `writable` it is a `TypeError`, for a compiled hook too                                                                                     |
-| this run in a sandbox or not at all                                                         | `sandbox: "strict"`                            | refuses wherever the run would go unconfined                                                                                                                                                                                                                                                            |
-| every run in this job in a sandbox or not at all                                            | `TESTBUD_EXPECT_SANDBOX=1`                     | each run that would go unconfined for want of a sandbox refuses; an opt-out still works                                                                                                                                                                                                                 |
+| You want                                                                                    | Write                                          | Effect                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a hook, script, eval or integration test without a sandbox                                  | `sandbox: { dangerouslyUnsandboxed: "<why>" }` | runs unconfined and prints `testbud: sandbox: none (<why>)`, once per process for each reason. The reason is in `r.confinement.why` (an eval report's `sandbox.why`, and only the line for an integration test). An eval refuses it beside `docker` and beside `inherit: "all"`, which is already unconfined |
+| the same, inside something else that isolates it (a container, a throwaway VM, a CI runner) | `sandbox: { external: "<what isolates it>" }`  | runs unconfined and prints `testbud: sandbox: external (<what>)`, plus one line when no container or hosted-runner marker is found; under `TESTBUD_EXPECT_SANDBOX=1` without a marker it is refused                                                                                                          |
+| the guardrail battery without a sandbox                                                     | `unconfinedBattery: { reason: "<why>" }`       | runs every case unconfined; `sandbox` does not move the battery, and `runHook` / `runScript` do not read it. Beside `"strict"`, `recordEgress`, `egress` or `writable` it is a `TypeError`, for a compiled hook too                                                                                          |
+| this run in a sandbox or not at all                                                         | `sandbox: "strict"`                            | refuses wherever the run would go unconfined                                                                                                                                                                                                                                                                 |
+| every run in this job in a sandbox or not at all                                            | `TESTBUD_EXPECT_SANDBOX=1`                     | each run that would go unconfined for want of a sandbox refuses; an opt-out still works                                                                                                                                                                                                                      |
 
 Every runner takes the same `sandbox` value, parsed once before anything runs:
 `"auto"` (the default), `"strict"`, `{ external }` or `{ dangerouslyUnsandboxed }`.
-A harness test with a plugin runs unconfined on either statement too: the
+An integration test with a plugin runs unconfined on either statement too: the
 statement is the opt-in, and the plugin is the code it covers.
 
 The reason you give is the only thing that sends hook or script code outside
@@ -499,7 +499,7 @@ which runs those are:
 testbud: no sandbox here: bubblewrap and socat not installed. Fix: sudo apt-get install -y bubblewrap socat. Hook tests, the guardrail battery, plugin harness tests and local evals refuse at their file; inline harness tests run WITHOUT a sandbox.
 ```
 
-So mock-model harness tests on a self-hosted runner still pass, and a
+So integration tests on a self-hosted runner still pass, and a
 `runHook` or `runGuardrail` file there fails with its refusal.
 
 If your CI runs hook tests or the battery only through vitest or jest, not
@@ -518,7 +518,7 @@ your repo, even when the run is killed.
 | `scratch-only` | your own hook with no `cwd`; the battery, own hook                                 | scratch only. The command starts in your current folder, which it can read but not change                                        |
 | `caller-dir`   | a hook or script given `cwd`, foreign or not                                       | that folder, except the dangerous paths in it (below)                                                                            |
 | `fresh`        | a foreign hook (`trusted: false`) with no `cwd`; the battery with `trusted: false` | a new empty folder, deleted after the run                                                                                        |
-| `throwaway`    | harness tests, eval trials, battery cross-repo cases                               | folders testbud made for this run and deletes; no dangerous-path rules, so a task may write skills, commands and git hooks there |
+| `throwaway`    | integration tests, eval trials, battery cross-repo cases                           | folders testbud made for this run and deletes; no dangerous-path rules, so a task may write skills, commands and git hooks there |
 
 ```text
  your repo (cwd you named)              scratch (made and deleted by testbud)
@@ -612,7 +612,7 @@ ignores the proxy gets no network at all.
           |  host allowed ----> your HTTPS_PROXY, if set ----> host
           |                     (unless NO_PROXY matches)
           |                     its CA files passed into the sandbox
-          +-- the local scripted model: always reachable in harness tests,
+          +-- the local scripted model: always reachable in integration tests,
               at its own address or as the model's host (below)
 ```
 
@@ -659,7 +659,7 @@ passed into the sandbox's environment when you have them.
 - The allowlist limits where traffic goes, not what it carries: an allowed host
   can receive a file the run read.
 
-**The model's host, in a confined harness test.** Some agent binaries ignore a
+**The model's host, in a confined integration test.** Some agent binaries ignore a
 mock's address once sandboxed and call their model's real host anyway (Claude
 Code does on macOS). For those, the proxy answers for that one host itself and
 hands each request to the local scripted model, so nothing reaches the real
@@ -729,7 +729,7 @@ sandbox: srt (isolated), egress allowed: api.anthropic.com
 sandbox: none (bedrock on a VM)
 ```
 
-Codex runs at the eval tier with `testbud eval --harness=codex`. It does not
+Codex runs evals with `testbud eval --harness=codex`. It does not
 use the sandbox (#1078), so a Codex eval is refused or opted out
 by name, never confined: `codex exec` starts in a throwaway working folder with your
 real HOME and your whole environment as it is, and with
@@ -809,11 +809,11 @@ beside it is refused.
 ### What a child run inherits, exactly
 
 A run testbud starts can itself be started from inside a live agent session (an
-eval launched by an agent, a harness test run from a hook). That session marks
+eval launched by an agent, an integration test run from a hook). That session marks
 itself in the process environment, and a child that inherits those variables
 runs **as** the parent session: measured on Claude Code 2.1.292 (2026-10-07), a
 child `claude -p` started with them wrote into the parent's live task list. So
-**no Claude Code agent run testbud starts (an eval trial, a harness test, a
+**no Claude Code agent run testbud starts (an eval trial, an integration test, a
 trigger-rate trial) inherits the harness's session identity, in any
 mode.** Two kinds of run do get it, because testbud passes their environment
 on as it is: your own hook or script (`runHook`, `runScript` without
@@ -850,7 +850,7 @@ the working folder, not in it.
 
 ## Preventing a model's side effects: `interceptTools`
 
-**At the eval tier the model, not you, chooses what to do.** The sandbox limits
+**In an eval the model, not you, chooses what to do.** The sandbox limits
 where its actions land; interception stops the ones you must not let run at
 all, such as a `git push` to an allowed host. `interceptTools` is a field of
 the request a `task` returns:
@@ -874,7 +874,10 @@ is told the call was blocked, not that it succeeded.
 It fails closed. A request with `interceptTools` is refused before any run
 where the call cannot be denied: on Codex, which reads no hook testbud writes;
 on an adapter that declares no way to deny a call; and beside a setting that
-turns every hook off (`disableAllHooks: true` on Claude Code). The hook reads
+turns every hook off (`disableAllHooks: true` on Claude Code), whether it is in
+the run's settings or in the project's own `.claude/settings.json` or
+`.claude/settings.local.json`. The run's settings also turn hooks on, so no
+other settings file can switch the deny off during a run. The hook reads
 its list from a file in the run's own tree, and a list it cannot read denies
 the call rather than let it run.
 
@@ -899,20 +902,20 @@ shape's `check.tool(..., { max: 0 })` plus `check.output`. The worked example is
 **No.** The sections above are about code you are testing; this one is about
 what testbud itself sends.
 
-| What you run                             | What leaves your machine                                                                                                                                                                                                                                                 |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `testbud lint`                           | **Nothing of its own.** It resolves rule names by loading your linter configs and asking the linter binaries already installed, so whatever those configs do, they do here as in your own lint script.                                                                   |
-| `testbud audit` (default)                | **Nothing.** It runs none of your repo's code; it only asks your own `git`, `npm` and `claude` for their versions, offline.                                                                                                                                              |
-| `testbud audit` + measure consent        | It starts **your own** MCP servers and spends **your own** model quota. Both are asked at a terminal on every run and never taken headless.                                                                                                                              |
-| `testbud test` (unit and scripted tiers) | **Nothing.** No model, no key: the mock runs locally. With `--changed` on a pull request whose base is missing from the clone, it may `git fetch` that base from your own remote. On a GitHub-hosted runner it may run `apt-get` to install the sandbox (see [CI](#ci)). |
-| `testbud eval`                           | It drives **your own** `claude` CLI, so your content reaches Anthropic as it does when you use Claude Code yourself, under your account and terms. No third party.                                                                                                       |
+| What you run                          | What leaves your machine                                                                                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `testbud lint`                        | **Nothing of its own.** It resolves rule names by loading your linter configs and asking the linter binaries already installed, and it loads your `.spec.ts` files, so whatever those do, they do here as in your own lint script.                                       |
+| `testbud audit` (default)             | **Nothing.** It runs none of your repo's code; it only asks your own `git`, `npm` and `claude` about the checkout and the installed Claude Code, offline.                                                                                                                |
+| `testbud audit` + measure consent     | It starts **your own** MCP servers and spends **your own** model quota. Both are asked at a terminal on every run and never taken headless.                                                                                                                              |
+| `testbud test` (unit and integration) | **Nothing.** No model, no key: the mock runs locally. With `--changed` on a pull request whose base is missing from the clone, it may `git fetch` that base from your own remote. On a GitHub-hosted runner it may run `apt-get` to install the sandbox (see [CI](#ci)). |
+| `testbud eval`                        | It drives **your own** `claude` CLI, so your content reaches Anthropic as it does when you use Claude Code yourself, under your account and terms. No third party.                                                                                                       |
 
 There is **no telemetry, no analytics, no usage reporting, and no licence or
 version check**, and testbud ships no HTTP client. Its runtime dependencies are:
 
 - **parsers and matchers:** `@ast-grep/napi`, `@vscode/tree-sitter-wasm`,
   `@iarna/toml`, `@decimalturn/toml-patch`, `js-yaml`, `markdown-it`,
-  `sh-syntax`, `glob`, `minimatch`, `cosmiconfig`, `ci-info`, `typescript`;
+  `sh-syntax`, `glob`, `minimatch`, `ci-info`, `typescript`;
 - **libraries for its own code:** `effect`, `remeda`, `ts-essentials`, `zod`,
   and `pako` (compression, used to compare texts for near-duplicates);
 - **process runners:** `tinyexec`, and `nypm`, which `init` uses to run **your
@@ -931,7 +934,7 @@ the network otherwise, it is through your own tools: `init` runs your package
 manager, and `audit --compare` and `test --changed` may `git fetch` the base
 commit from your own remote.
 
-So the free tier works inside an air-gapped or egress-restricted network, and
+So the free levels work inside an air-gapped or egress-restricted network, and
 nothing you scan is sent to us: there is no service, only a CLI on your machine.
 
 ## Host confinement in depth: what's isolated, what's recorded
@@ -944,15 +947,15 @@ isolates and what it only records.
 | your own hook, sandbox                                            | no                        | no (yes with `cwd`)     | no                                       | yes                        | no (allowlist on request) | no (macOS: a `setsid` child can)           |
 | foreign hook (`trusted: false`)                                   | no                        | no                      | no                                       | no                         | no                        | no                                         |
 | battery over a hook command                                       | no                        | no                      | no                                       | yes (`trusted: false`: no) | no                        | no                                         |
-| inline harness test, sandbox                                      | no                        | throwaway copy only     | no                                       | no                         | the local mock only       | no                                         |
-| inline harness test, no sandbox                                   | yes                       | throwaway copy only     | yes                                      | no                         | open                      | a direct child: no; its children: they can |
+| inline integration test, sandbox                                  | no                        | throwaway copy only     | no                                       | no                         | the local mock only       | no                                         |
+| inline integration test, no sandbox                               | yes                       | throwaway copy only     | yes                                      | no                         | open                      | a direct child: no; its children: they can |
 | eval, `inherit: "none"`, model hosts known                        | no                        | trial copy only         | no                                       | auth only                  | model hosts only          | no                                         |
 | eval, `inherit: "none"`, opted out (`{ dangerouslyUnsandboxed }`) | yes                       | trial copy only         | yes                                      | auth only                  | open                      | a direct child: no; its children: they can |
 | eval of any shape, `inherit: "all"`                               | yes                       | throwaway copy only     | yes                                      | yes                        | open                      | a direct child: no; its children: they can |
 | a hook or script without a sandbox (`{ dangerouslyUnsandboxed }`) | yes                       | yes                     | yes                                      | yes                        | open                      | a direct child: no; its children: they can |
 
 **Isolated:** writes outside the writable folders, credential files, direct
-network, and (for foreign code, harness tests and evals) your environment
+network, and (for foreign code, integration tests and evals) your environment
 variables. **Recorded:** files written in the writable folders
 (`r.filesWritten`), dangerous paths created there (`createdDangerous`), and
 every request through the proxy (`r.egress`).
@@ -994,7 +997,7 @@ The battery runs every case in one sandbox, so a case costs a few milliseconds.
 
 ## See also
 
-- [`harness-testing.md`](harness-testing.md): the three tiers and where the
+- [`harness-testing.md`](harness-testing.md): the three levels and where the
   sandbox sits in each.
 - [`api/README.md`](api/README.md#picking-a-runner): `interceptTools` and
   `check.tool(..., { max: 0 })` in the testing API.

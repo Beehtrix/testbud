@@ -1,6 +1,6 @@
 // 🔴 PUBLIC ENTRY POINT `testbud/harness/kit` — every export here is a promise to users. The default for a
 // symbol is INTERNAL. It is exported only if (a) a NAMED external consumer uses it, or (b) it is
-// a deliberate extension point listed in STABILITY.md (the adapter kit is the example). "Might
+// a deliberate extension point listed in docs/contributing/api-stability.md (the adapter kit is the example). "Might
 // be useful" is neither. Review point: the diff of `api-surface/testbud-harness-kit.api.md`, which
 // `npm run api:check` fails on.
 /**
@@ -12,13 +12,13 @@
  * eval runners call. testbud ships a Claude Code adapter; building your own is welcome and
  * supported — see `docs/authoring-an-adapter.md`.
  *
- * HOW THE PORTS GROW. An adapter is written against a version of these types
- * and must keep compiling against the next, so after a release a new member of
- * a port, of what its methods return, and of what `HarnessAdapter` holds is
- * OPTIONAL, and an adapter without it means "not declared", never a guess.
- * What testbud hands an adapter's method may gain members freely. A type
- * marked `@beta`, and a member named `experimental_…`, is not settled yet and
- * may change in a minor release.
+ * EXPERIMENTAL, and HOW THE PORTS GROW. The entry may change in any release until an
+ * adapter for a third agent ships on it (docs/experimental.md, "Experimental entries").
+ * Within that, prefer growth an existing adapter survives: a new member of a
+ * port, of what its methods return, or of `HarnessAdapter` is OPTIONAL, and an
+ * adapter without it means "not declared", never a guess. What testbud hands an
+ * adapter's method may gain members freely. A type marked `@beta`, and a member
+ * named `experimental_…`, is the least settled part.
  *
  *   import {
  *     type HarnessAdapter, type HarnessDialect, type PluginLayout,
@@ -87,6 +87,9 @@ export type {
   BuiltInToolNames,
   RunWorkspaceDefault,
   SkillFiringSignal,
+  // What `liveDriver()` returns, for an adapter with executing audit tiers.
+  CostReporting,
+  HarnessLiveDriver,
 } from "../../core/live-driver.js";
 export type { VersionCheck } from "../../core/version-check.js";
 export type {
@@ -94,21 +97,13 @@ export type {
   HookConditionCall,
   HookConditionVerdict,
 } from "../../core/hook-condition.js";
-// What `liveDriver()` returns, for an adapter with executing audit tiers.
-export type {
-  CostReporting,
-  HarnessLiveDriver,
-} from "../../core/live-driver.js";
-export type { HarnessDialect } from "../../core/dialect.js";
+export type { AgentRole, HarnessDialect } from "../../core/dialect.js";
 export type {
   FrontmatterLeniency,
   FrontmatterLoadRules,
 } from "../../core/frontmatter-read.js";
 // `HarnessDialect.experimental_hookMatcherSubjects`: what each event's matcher selects.
-export type {
-  HookMatcherSubject,
-  HookMatcherSubjects,
-} from "../../core/matcher-subjects.js";
+export type * from "../../core/matcher-facts.js";
 // `HarnessDialect.experimental_agentFiles`: which agents-directory files register.
 export type {
   AgentFileRules,
@@ -118,7 +113,6 @@ export type {
 export type {
   PluginLayout,
   SkillDiscovery,
-  SurfaceDirs,
   SurfaceKind,
   HookFailureWiring,
   // `PluginLayout.manifestSurfaces` and `.lspServers`: what a manifest lists by path.
@@ -127,7 +121,53 @@ export type {
   ManifestSurfaceCombine,
   ManifestKeyBase,
   LspServerSources,
+  // `PluginLayout.owns`: the paths that belong to one harness.
+  OwnedPaths,
 } from "../../core/layout.js";
+// The entries `PluginLayout` lists its folders, settings, hook files, MCP files
+// and manifests with.
+export type {
+  ConfigFile,
+  FileFolder,
+  FolderScope,
+  HookFile,
+  McpFile,
+  SettingsFiles,
+  SurfaceFolder,
+  SurfaceFolders,
+} from "../../core/layout-files.js";
+// `PluginLayout.experimental_sources`: how a harness finds and reads its skills,
+// agents and commands when they are not one markdown file per folder entry.
+export type {
+  AgentRecord,
+  CommandRecord,
+  DiscoverInput,
+  FoundSurface,
+  ParseInput,
+  RepositoryInput,
+  SkillRecord,
+  SurfaceEntry,
+  SurfaceHeader,
+  SurfaceRecord,
+  SurfaceRecords,
+  SurfaceRepo,
+  SurfaceSource,
+  SurfaceSources,
+} from "../../core/surface-source.js";
+// `PluginLayout.experimental_load`: what a harness loads in one repository.
+export type * from "../../core/load.js";
+// `PluginLayout.experimental_enabledPlugins`: the plugins its settings switch on.
+export type * from "../../core/enabled-plugins.js";
+// `PluginLayout.experimental_hookSwitches`: what switches its hooks off.
+export type * from "../../core/hook-switches.js";
+// `HarnessDialect.mcpTool`: how the harness spells an MCP tool. Most harnesses
+// join the server and the tool, which `joinedMcpNames` does both ways.
+export {
+  joinedMcpNames,
+  type McpNamePlace,
+  type McpToolNames,
+  type McpToolRef,
+} from "../../core/mcp-names.js";
 // `PluginLayout.outputStyles` is on the port, so an adapter author must be able
 // to name its type and the request its `reached` reads.
 export type {
@@ -184,10 +224,13 @@ export type {
 export type {
   AgentRunArgs,
   AgentRunner,
+  BuiltInEvalDriver,
   EvalDriver,
   ModelOutputParser,
   NotCaptured,
   ParsedModelRun,
+  PlainParsedModelRun,
+  ReportedModelRun,
   RunOut,
   ServedId,
   ServedModel,
@@ -216,11 +259,8 @@ export type {
   UnloadedInstruction,
 } from "../../core/instruction-chain.js";
 /**
- * ⚠️ `SettingsCodec` was in the same position and is exported here for the same
- * reason: `PluginLayout.settings` has been typed as one since the codec landed,
- * and the authoring barrel never re-exported it, so `docs/api/harness-kit.md`
- * documents a field whose type a third party could not name. One line, and the
- * alternative is a port that cannot be implemented from outside.
+ * Every {@link ConfigFile} of a layout carries the codec its text is written
+ * in: one of `settingsCodecs`, or an author's own `SettingsCodec`.
  */
 export {
   settingsCodecs,
@@ -252,6 +292,8 @@ export type {
   LegacyHookPlugin,
   HookFailurePolicy,
 } from "../../core/hook-protocol.js";
+// `HookProtocol.mergeRegistrations`, made from the adapter's `registration`.
+export { experimental_mergeAsRegistered } from "../../hook-install.js";
 export type { ModelMock } from "../../core/model-mock.js";
 export type { CanaryContext, HookCanaryTable } from "../../core/canary.js";
 // What a driver's `startMock` returns: a mock whose harness output lacks the
@@ -279,11 +321,6 @@ export { experimental_withReportedRead } from "../../core/parsed-model-run.js";
  * built-in runner's refusal does.
  */
 export { experimental_setupFailure } from "../../core/start-failure.js";
-export type {
-  BuiltInEvalDriver,
-  PlainParsedModelRun,
-  ReportedModelRun,
-} from "../../core/eval-driver.js";
 
 // The layout helpers: `layouts.surfaceDirs`, `layouts.executableSourceDirs`
 // and `layouts.claims`, the helper every shipped adapter's `claims` uses.
@@ -324,6 +361,6 @@ export const conformance: ConformanceKit = seal<ConformanceKit>({
     assertAdapterLoadsHooksWith(adapter, diskView);
   },
 });
-// The registry the CLI detects through (`ADAPTERS`, `detectAdapter`, …) is the
-// CLI's composition root, not an authoring tool: an adapter is a value you pass
+// The registry the CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, …) is
+// the CLI's composition root, not an authoring tool: an adapter is a value you pass
 // (`harnessOf(adapter)`), so it is not exported.

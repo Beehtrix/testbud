@@ -11,21 +11,23 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { harnessOn } from "../../testing/harnesses.test-support.js";
+import { compileAgent } from "../../linters/with-linters.test-support.js";
 import { codexAdapter } from "./adapter.js";
 import * as door from "../../entries/harness/codex.js";
 import { codexDialect } from "./dialect.js";
 import { codexLayout } from "./layout.js";
+import { projectHome, settingsTarget } from "../../core/layout-lists.js";
 import { findOutputStyles } from "../../core/output-style.js";
 import { assertAdapterConformance } from "../../adapter-conformance.js";
 import { conformance } from "../../entries/harness/kit.js";
 import { ADAPTERS, getAdapter } from "../../adapter-registry.js";
-import { compileAgent, compileSkill } from "../../core/compile.js";
+import { compileSkill } from "../../core/compile.js";
 import { experimental_agent, experimental_skill } from "../../core/spec.js";
 // The generic, layout-driven loader lives at the composition root; the Codex
 // adapter reuses it with codexLayout (no cross-adapter import).
 import { writtenHookNotice } from "../../hook-install.js";
 import { loadPlugin } from "../../plugin-loader.js";
-import { formatScanReport, scanPlugin } from "../../scan.js";
+import { formatScanReport } from "../../scan.js";
 import { scanFiles } from "../../scan-files.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
@@ -35,6 +37,11 @@ import { defaultSeverities, type ScanInput } from "../../core/rule.js";
 import { ruleResolver } from "../../overrides.js";
 import { RULES, RULE_GROUPS } from "../../rules/index.js";
 import { diskView } from "../../host/disk-view.io.js";
+import { scanOne } from "../../testing/scan-one.test-support.js";
+
+const CX = { layout: codexLayout, dialect: codexDialect };
+const SETTINGS =
+  settingsTarget(codexLayout)?.path ?? assert.fail("codex has no settings");
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
 const shown = <S extends ScanInput>(scan: S) =>
@@ -102,10 +109,7 @@ test("the loader reads a real Codex-shaped plugin through codexLayout", () => {
   const dir = makeTmpDir("codex");
   try {
     // AGENTS.md + a skills surface + hooks in TOML config.toml referencing the
-    // Codex plugin-root token. The skills surface sits at `.agents/skills`
-    // because that is where Codex scans (vendor, learn.chatgpt.com/docs/build-skills);
-    // this fixture used a root-level `skills/` until 2026-09-21, i.e. it proved
-    // the loader reads a directory the harness never opens.
+    // Codex plugin-root token.
     writeFileSync(join(dir, "AGENTS.md"), "# Agent rules\n");
     mkdirSync(join(dir, ".agents", "skills", "review"), { recursive: true });
     writeFileSync(
@@ -163,86 +167,41 @@ test("the loader detects Codex MCP servers from the TOML [mcp_servers] table", (
 });
 
 /**
- * The layout's skills path, pinned in BOTH directions.
- *
- * Fixed 2026-09-21. `codexLayout` declared `materializeRoot: ".codex"` +
- * `skillDir: "skills"`, so the tool believed Codex skills lived under
- * `.codex/skills`. The vendor page (fetched 2026-09-21,
- * `https://learn.chatgpt.com/docs/build-skills`) says otherwise, verbatim:
- *
- * > Codex scans `.agents/skills` in every directory from your current working
- * > directory up to the repository root.
- *
- * Two measured consequences, both reproduced on a fixture before the fix:
- *  1. a real Codex repo's skills were read as ZERO (`r.skills` was `[]`);
- *  2. `pluginDirLayoutIssues` got `dirname(".codex/config.toml")` and emitted a
- *     Claude-Code-worded finding — "`skills/` lives inside the `.codex/`
- *     manifest directory … only `plugin.json` belongs there" — i.e. the tool
- *     DEDUCTED POINTS for skills sitting exactly where its own layout said they
- *     should. The fix removes it rather than suppressing it: nothing named in
- *     `surfaceDirs` is nested under `.codex/` any more.
+ * The layout's skill folders, read and graded as clean. That the real binary
+ * loads both is held by `../../loading-oracle.binary.test.ts`.
  */
-test("codexLayout reads skills from `.agents/skills`, and grades that as clean", () => {
-  const dir = makeTmpDir("codex-agents-skills");
+test.each([
+  ".agents/skills/demo",
+  ".codex/skills/demo",
+  ".agents/skills/group/demo",
+])("codexLayout reads the skill in `%s`, and grades it as clean", (home) => {
+  const dir = makeTmpDir("codex-skills");
   try {
     writeFileSync(join(dir, "AGENTS.md"), "# rules\n");
     mkdirSync(join(dir, ".codex"), { recursive: true });
     writeFileSync(join(dir, ".codex", "config.toml"), "[mcp_servers]\n");
-    mkdirSync(join(dir, ".agents", "skills", "demo"), { recursive: true });
+    mkdirSync(join(dir, home), { recursive: true });
     writeFileSync(
-      join(dir, ".agents", "skills", "demo", "SKILL.md"),
+      join(dir, home, "SKILL.md"),
       "---\nname: demo\ndescription: a demo skill used by the layout regression\n---\n\nBody.\n",
     );
 
-    const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const r = scanOne(diskView(dir), CX);
     assert.deepEqual(
       r.skills.map((s) => s.name),
       ["demo"],
-      "a skill at the vendor's path must be READ (it measured [] before the fix)",
     );
-    // The QUIET half of consequence 2: no layout finding on a correct repo.
-    assert.deepEqual(
-      r.pluginLayoutIssues.map((i) => i.message),
-      [],
-      "a correctly laid-out Codex repo must not be docked for its own layout",
-    );
+    // Guards: skills beside `config.toml` read as a plugin's, laid out wrong.
+    assert.deepEqual(r.pluginLayoutIssues, []);
   } finally {
     cleanupTmpDir(dir);
   }
 });
 
-test("codexLayout does NOT read skills from the old `.codex/skills` path", () => {
-  // The FIRING half: the same repo with the skill at the path the layout used to
-  // name. Nothing is read from it — which is the fact the fix asserts, and the
-  // thing that would silently come back if `skillDir`/`materializeRoot` were
-  // reverted (this test would then find a skill here and fail).
-  const dir = makeTmpDir("codex-dot-codex-skills");
-  try {
-    writeFileSync(join(dir, "AGENTS.md"), "# rules\n");
-    mkdirSync(join(dir, ".codex", "skills", "demo"), { recursive: true });
-    writeFileSync(join(dir, ".codex", "config.toml"), "[mcp_servers]\n");
-    writeFileSync(
-      join(dir, ".codex", "skills", "demo", "SKILL.md"),
-      "---\nname: demo\ndescription: a demo skill at the path Codex does not scan\n---\n\nBody.\n",
-    );
-
-    const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
-    assert.deepEqual(
-      r.skills.map((s) => s.name),
-      [],
-      "`.codex/skills` is not a Codex discovery path — reading it is the old bug",
-    );
-    // And the false finding that used to accompany it is gone: it fired because
-    // `skills` was in `surfaceDirs` AND nested under the manifest dir. It is no
-    // longer in `surfaceDirs` under that spelling, so there is nothing to emit.
-    assert.deepEqual(
-      r.pluginLayoutIssues.map((i) => i.message),
-      [],
-      "the Claude-Code-worded `move skills/ to the plugin root` finding must be gone",
-    );
-  } finally {
-    cleanupTmpDir(dir);
-  }
+test("testbud writes a new Codex skill to the documented folder", () => {
+  // Guards: `init`, an eval's install and every "move it to" advice take the
+  // first project folder, so the order of the two is a decision.
+  assert.equal(projectHome(codexLayout, "skill"), ".agents/skills");
 });
 
 test("codex has no output styles, so audit reports n/a rather than zero", () => {
@@ -262,7 +221,7 @@ test("a codex scan says n/a for output styles instead of staying silent", () => 
   const dir = makeTmpDir("codex-no-styles");
   try {
     writeFileSync(join(dir, "AGENTS.md"), "# Agents\n");
-    const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const r = scanOne(diskView(dir), CX);
     assert.equal(r.outputStyles, "not-supported");
     assert.match(
       formatScanReport(shown(r)),
@@ -298,7 +257,7 @@ test("hook-script-exists: a compiled hook's relative RUNNER is checked — missi
     const hook = "export default {};\n";
     // The role compile records: the line above is the one it writes for it.
     const stamp = JSON.stringify({ stamp: "s", role: "react" });
-    writeFileSync(join(dir, codexLayout.settingsPath), toml);
+    writeFileSync(join(dir, SETTINGS), toml);
     writeFileSync(join(dir, ".testbud", "hooks", "x.hook.mjs"), hook);
     writeFileSync(join(dir, ".testbud", "hooks", "x.hook.mjs.json"), stamp);
     const statusOf = (
@@ -306,14 +265,14 @@ test("hook-script-exists: a compiled hook's relative RUNNER is checked — missi
       suffix: string,
     ) => hooks.find((h) => h.script.endsWith(suffix))?.status;
 
-    const disk = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const disk = scanOne(diskView(dir), CX);
     assert.equal(statusOf(disk.hooks, runner), "missing");
     assert.equal(statusOf(disk.hooks, ".testbud/hooks/x.hook.mjs"), "ok");
 
     // The file map is a fetch: it never holds node_modules, so it cannot know.
     const map = scanFiles(
       {
-        [codexLayout.settingsPath]: toml,
+        [SETTINGS]: toml,
         ".testbud/hooks/x.hook.mjs": hook,
         ".testbud/hooks/x.hook.mjs.json": stamp,
       },
@@ -346,10 +305,10 @@ test("a Codex gate's wiring carries no failure key: its `|| exit 2` line is comp
       JSON.stringify({ stamp: "s", role: "bash-gate" }),
     );
     writeFileSync(
-      join(dir, codexLayout.settingsPath),
+      join(dir, SETTINGS),
       `[[hooks.PreToolUse]]\nmatcher = "^Bash$"\ncommand = "${line}"\n`,
     );
-    const scan = scanPlugin(diskView(dir), codexLayout, codexDialect);
+    const scan = scanOne(diskView(dir), CX);
     assert.deepEqual(scan.staleHooks, []);
     assert.deepEqual(scan.handWrittenHooks, []);
   } finally {
@@ -415,7 +374,7 @@ test("testbud/harness/codex: Codex has no agent surface, so a disallowedTools ag
     join(dir, "agents/denied.md"),
     "---\nname: denied\ndescription: x\ndisallowedTools: WebFetch, WebSearch, shell\n---\nbody\n",
   );
-  const r = scanPlugin(diskView(dir), codexLayout, codexDialect);
+  const r = scanOne(diskView(dir), CX);
   // Guards: the agent-path fix is not applicable to Codex; it reports no agents.
   assert.deepEqual(r.agents, []);
   cleanupTmpDir(dir);

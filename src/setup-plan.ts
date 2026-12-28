@@ -499,7 +499,7 @@ export function sandboxCureLines(
   if (missing.length === 0) return [];
   return [
     `⚠ No sandbox here yet: ${missing.map(describeMissing).join("; ")}. ` +
-      "Hook tests run without one (with a notice) and the guardrail battery refuses. Fix:",
+      "Hook tests, the guardrail battery and local evals refuse to run until there is one. Fix:",
     ...indented(missing.flatMap((m) => cureFor(m, release))),
   ];
 }
@@ -565,6 +565,7 @@ export interface InstallPlan {
  */
 export const SHIPPED_SKILLS = [
   "adopt-spec",
+  "audit-harness",
   "debug-my-harness",
   "edit-spec",
   "linter-docs",
@@ -934,7 +935,7 @@ export interface SetupDryRunFacts {
   readonly evidence: string | null;
   /** The full setup's additions (ignored for a minimal run). */
   readonly gap: FullSetupGap;
-  /** The `.testbudrc.json` a full run would write: created, changed, or left. */
+  /** The `.testbudrc.json` the run would write: created, changed, or left. */
   readonly config: "create" | "update" | "unchanged";
   /** The files the full run's compile step would create or rewrite. */
   readonly compiled: Readonly<{
@@ -1004,7 +1005,7 @@ function setupDryRun(
 ): readonly string[] {
   const minimal = facts.scope === "minimal";
   const items = minimal
-    ? localDryRunItems(facts)
+    ? minimalDryRunItems(facts)
     : fullDryRunItems(facts, preset);
   const head = minimal
     ? `testbud is already set up here (found ${facts.evidence ?? "a config"}); \`init\` would add only what is missing:`
@@ -1018,6 +1019,14 @@ function setupDryRun(
     ...(tail.length > 0 ? ["", ...tail] : []),
   ];
 }
+
+/** A re-run's writes: the list of harnesses if it is missing, then the local ones. */
+const minimalDryRunItems = (facts: SetupDryRunFacts): readonly string[] => [
+  ...(facts.config === "unchanged"
+    ? []
+    : ["write the list of your harnesses into .testbudrc.json"]),
+  ...localDryRunItems(facts),
+];
 
 /** The full setup's writes: the gap, the new instruction files, the config, then the local ones. */
 function fullDryRunItems(

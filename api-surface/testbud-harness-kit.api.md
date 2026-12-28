@@ -41,6 +41,21 @@ export interface AgentFileRules {
 // @beta
 export type AgentFileScope = "project" | "plugin";
 
+// @beta
+export interface AgentRecord extends SurfaceRecord {
+    // (undocumented)
+    readonly color?: string;
+    // (undocumented)
+    readonly disallowedTools?: readonly string[];
+    // (undocumented)
+    readonly model?: string;
+    readonly role?: AgentRole;
+    readonly tools?: readonly string[];
+}
+
+// @public
+export type AgentRole = "subagent" | "main-session";
+
 // @public
 export interface AgentRunArgs {
     readonly allowedTools?: readonly string[];
@@ -117,6 +132,16 @@ export type CapabilityProbeResult = {
 // @beta
 export type CapabilityRunner = (harness: Harness, spec: HarnessTestSpec) => Promise<HarnessTestResult>;
 
+// @beta
+export type CommandRecord = SurfaceRecord;
+
+// @public
+export interface ConfigFile {
+    // (undocumented)
+    readonly codec: SettingsCodec;
+    readonly path: string;
+}
+
 // @public
 export const conformance: ConformanceKit;
 
@@ -164,6 +189,26 @@ export interface DetectSignal {
     readonly via: "manifest" | "settings" | "instruction-file";
 }
 
+// @beta
+export interface DiscoverInput extends RepositoryInput {
+    readonly listed: readonly FoundSurface[];
+}
+
+// @public
+export interface EnabledPlugin {
+    readonly by: string;
+    readonly id: string;
+    // (undocumented)
+    readonly marketplace: string;
+    // (undocumented)
+    readonly plugin: string;
+    // (undocumented)
+    readonly source: MarketplaceSource;
+}
+
+// @public
+export type EnabledPluginsReader = (read: (path: string) => string | undefined) => readonly EnabledPlugin[];
+
 // @public
 export interface EvalDriver {
     readonly experimental?: string;
@@ -207,6 +252,9 @@ export interface ExcludeSetting {
 }
 
 // @beta
+export function experimental_mergeAsRegistered(registration: HookProtocol["registration"], projectRootTokens?: readonly string[]): HookProtocol["mergeRegistrations"];
+
+// @beta
 export function experimental_renderResponsesStream(output: ResponsesOutput, model: string): string;
 
 // @beta
@@ -229,7 +277,16 @@ export type ExtensionInstall = {
 }>;
 
 // @public
+export interface FileFolder extends SurfaceFolder {
+    // Warning: (ae-forgotten-export) The symbol "NonEmpty" needs to be exported by the entry point kit.d.ts
+    readonly suffixes?: NonEmpty<string>;
+}
+
+// @public
 export type FileRead = (relPath: string) => string | undefined;
+
+// @public
+export type FolderScope = "project" | "plugin";
 
 // @beta
 export type ForkOpenReason = "missing" | "unloadable" | "ambiguous" | "spawns" | "outside-project";
@@ -247,6 +304,16 @@ export type ForkReading = {
     readonly kind: "open";
     readonly agent: string;
     readonly why: ForkOpenReason;
+};
+
+// @beta
+export type FoundSurface = {
+    readonly kind: "loaded";
+    readonly entry: SurfaceEntry;
+} | {
+    readonly kind: "not-loaded";
+    readonly entry: SurfaceEntry;
+    readonly why: string;
 };
 
 // @beta
@@ -283,7 +350,7 @@ export interface HarnessDialect {
     readonly instructionTargets: readonly string[];
     readonly knownMcpServers?: readonly string[];
     readonly mainSessionAgentKeys?: readonly string[];
-    readonly mcpToolPattern: RegExp;
+    readonly mcpTool: McpToolNames;
     readonly name: string;
     readonly neverAvailableTools: readonly string[];
     // @deprecated
@@ -291,7 +358,6 @@ export interface HarnessDialect {
     readonly onDemandFileLimit?: OnDemandFileLimit;
     // @deprecated
     readonly permissionDecisionHookEvents?: readonly string[];
-    readonly pluginRootToken: string;
     readonly sideEffectingTools?: readonly string[];
     readonly skillFrontmatterKeys: readonly string[];
     readonly skillListing?: SkillListingRules;
@@ -482,11 +548,40 @@ export interface HookConditionVerdict {
     readonly why: string;
 }
 
+// @beta
+export interface HookConfig {
+    readonly file: string;
+    // (undocumented)
+    readonly hooks: unknown;
+}
+
 // @public
 export type HookFailurePolicy = "block" | "continue";
 
 // @public
 export type HookFailureWiring = "handler-field" | "shell-ending";
+
+// @public
+export type HookFile = {
+    readonly kind: "file";
+    readonly path: string;
+    readonly scope: FolderScope;
+} | {
+    readonly kind: "folder";
+    readonly dir: string;
+    readonly suffix: string;
+    readonly scope: FolderScope;
+};
+
+// @beta
+export type HookMatcherForm = {
+    readonly kind: "names";
+    readonly names: readonly string[];
+} | {
+    readonly kind: "pattern";
+    readonly source: string;
+    readonly syntax: "javascript" | "rust";
+};
 
 // @beta
 export type HookMatcherSubject = {
@@ -494,12 +589,15 @@ export type HookMatcherSubject = {
 } | {
     readonly kind: "source";
     readonly values: readonly string[];
+} | {
+    readonly kind: "command-text";
 };
 
 // @beta
 export interface HookMatcherSubjects {
     readonly capturedFrom: string;
     readonly events: Readonly<Record<string, HookMatcherSubject>>;
+    readonly toolNames?: HookToolNames;
 }
 
 // @public
@@ -539,6 +637,39 @@ export interface HookSignals {
     // (undocumented)
     readonly stdout: string;
     readonly version: string;
+}
+
+// @public
+export type HookSwitch = {
+    readonly reach: "all";
+    readonly off: boolean;
+    readonly key: string;
+} | {
+    readonly reach: "file";
+    readonly key: string;
+} | {
+    readonly reach: "hook";
+    readonly hook: string;
+    readonly key: string;
+};
+
+// @public
+export type HookSwitchesReader = (file: HookSwitchFile) => readonly HookSwitch[];
+
+// @public
+export interface HookSwitchFile {
+    readonly path: string;
+    // (undocumented)
+    readonly settings: Readonly<Record<string, unknown>>;
+}
+
+// @beta
+export interface HookToolNames {
+    readonly aliases?: readonly string[];
+    readonly builtin?: readonly string[];
+    readonly nameHolds: (character: string) => boolean;
+    readonly readMatcher: (matcher: string) => HookMatcherForm;
+    readonly ruleField?: string;
 }
 
 // @public
@@ -616,7 +747,7 @@ export type InstructionRole =
 * first-priority instruction file, and only its global copy as temporary.
 */
 | "root-local"
-/** A file under {@link PluginLayout.rulesDir}. */
+/** A file under {@link PluginLayout.rules}. */
 | "rule"
 /** A repo-configured alternate name (Codex `project_doc_fallback_filenames`). */
 | "fallback"
@@ -625,6 +756,9 @@ export type InstructionRole =
 
 // @public
 export type InstructionScope = "repo" | "local";
+
+// @public
+export function joinedMcpNames(prefix: string, separator: string): McpToolNames;
 
 // @public
 export type KeptHomeFile = string | {
@@ -656,6 +790,7 @@ export interface ListedSkill {
     readonly body: string;
     readonly dirName: string;
     readonly frontmatter: Readonly<Record<string, unknown>> | null;
+    readonly id?: string;
     readonly path: string;
 }
 
@@ -663,6 +798,17 @@ export interface ListedSkill {
 export interface ListingLimit {
     readonly limit: number;
     readonly setBy?: string;
+}
+
+// @beta
+export type Load = (input: LoadInput) => LoadAnswer;
+
+// @beta
+export interface LoadAnswer {
+    readonly notLoaded: readonly NotLoadedFile[];
+    readonly plugin?: SessionLoad;
+    // (undocumented)
+    readonly project: SessionLoad;
 }
 
 // @public
@@ -675,9 +821,18 @@ export interface LoadedInstruction {
     readonly via?: ImportSource;
 }
 
+// @beta
+export interface LoadInput extends RepositoryInput {
+    readonly kinds: readonly LoadKind[];
+    readonly listed: LoadAnswer;
+}
+
+// @beta
+export type LoadKind = keyof SurfaceRecords | "hook";
+
 // @public
 export interface LspServerSources {
-    readonly configFile: string;
+    readonly files: NonEmpty<string>;
     readonly manifestKey: string;
 }
 
@@ -718,6 +873,60 @@ export type ManifestSurfaceKey =
 
 // @public
 export type ManifestSurfaces = Readonly<Partial<Record<SurfaceKind, ManifestSurfaceKey>>>;
+
+// @public
+export type MarketplaceSource =
+/** A folder that holds a marketplace, as the settings write its path. */
+    {
+    readonly kind: "folder";
+    readonly path: string;
+}
+/** The marketplace file itself, as the settings write its path. */
+| {
+    readonly kind: "file";
+    readonly path: string;
+}
+/** Another repository, a package or a URL. */
+| {
+    readonly kind: "remote";
+}
+/** The settings name a marketplace and do not say where it is. */
+| {
+    readonly kind: "not-said";
+};
+
+// @public
+export interface McpFile extends ConfigFile {
+    readonly key: NonEmpty<string>;
+}
+
+// @public
+export type McpNamePlace = "model" | "config";
+
+// @public
+export interface McpToolNames {
+    name(q: {
+        readonly server: string;
+        readonly tool: string;
+        readonly place: McpNamePlace;
+    }): string;
+    read(q: {
+        readonly token: string;
+        readonly servers: readonly string[];
+        readonly place: McpNamePlace;
+    }): McpToolRef;
+}
+
+// @public
+export type McpToolRef = {
+    readonly kind: "mcp";
+    readonly server: string | null;
+    readonly tool: string | null;
+} | {
+    readonly kind: "not-mcp";
+} | {
+    readonly kind: "unknown";
+};
 
 // @public
 export type MockRoute = {
@@ -786,6 +995,15 @@ export interface NamedImport {
 // @public
 export interface NotCaptured {
     // (undocumented)
+    readonly why: string;
+}
+
+// @beta
+export interface NotLoadedFile {
+    // (undocumented)
+    readonly entry: SurfaceEntry;
+    // (undocumented)
+    readonly surface: LoadKind;
     readonly why: string;
 }
 
@@ -881,13 +1099,21 @@ export interface OutputStyle {
 
 // @public
 export interface OutputStyleRules {
-    readonly dir: string;
+    readonly folders: NonEmpty<SurfaceFolder>;
     readonly isStyleFile: (pathInDir: string) => boolean;
     readonly reached: (style: OutputStyle, request: ModelRequest) => boolean;
     readonly read: (path: string, text: string) => OutputStyle;
     readonly select: (name: string) => Readonly<Record<string, unknown>>;
     readonly selected?: (settings: Readonly<Record<string, unknown>>) => StyleSelection;
     readonly selectNone: Readonly<Record<string, unknown>>;
+}
+
+// @public
+export interface OwnedPaths {
+    // (undocumented)
+    readonly dirs: readonly string[];
+    // (undocumented)
+    readonly files: readonly string[];
 }
 
 // @public
@@ -928,6 +1154,15 @@ export interface ParsedRun {
     readonly turns?: number;
 }
 
+// @beta
+export interface ParseInput<R extends SurfaceRecord> {
+    readonly asMarkdown: () => R;
+    // (undocumented)
+    readonly entry: SurfaceEntry;
+    readonly repo: SurfaceRepo;
+    readonly text: string;
+}
+
 // @public
 export interface PatternFrom {
     // (undocumented)
@@ -944,33 +1179,33 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 
 // @public
 export interface PluginLayout {
+    readonly experimental_enabledPlugins?: EnabledPluginsReader;
+    readonly experimental_hookShellTool?: string;
+    readonly experimental_hookSwitches?: HookSwitchesReader;
+    readonly experimental_load?: Load;
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
+    readonly experimental_sources?: SurfaceSources;
     readonly folderInstructionFiles?: readonly string[];
     readonly hookFailureWiring?: HookFailureWiring;
-    readonly hooksConventionPath?: string;
+    readonly hookFiles?: NonEmpty<HookFile>;
     readonly hookScriptsDir?: string;
     readonly initRows?: InitRowFacts;
     instructionChain(files: Readonly<Record<string, string>>): InstructionChain;
     readonly instructionFile: string;
     readonly lspServers?: LspServerSources;
-    readonly manifestPath: string;
+    readonly manifests: readonly ConfigFile[];
     readonly manifestSurfaces?: ManifestSurfaces;
-    readonly marketplacePath?: string;
-    readonly mcpConfigFile: string;
-    readonly mcpFileSyntax?: "json" | "jsonc";
-    readonly mcpManifestKey: string;
+    readonly marketplaces?: readonly string[];
+    readonly mcpFiles: readonly McpFile[];
     readonly name: string;
     readonly outputStyles?: OutputStyleRules;
-    readonly pluginRootToken: string;
+    readonly owns: OwnedPaths;
+    readonly pluginRootTokens: readonly string[];
     readonly projectRootTokens?: readonly string[];
-    readonly rulesDir?: string;
-    readonly settings: SettingsCodec;
-    readonly settingsLocalInfix?: string;
-    readonly settingsPath: string;
-    readonly sharedPaths?: readonly string[];
+    readonly rules?: NonEmpty<FileFolder>;
+    readonly settings?: SettingsFiles;
     readonly skillDiscovery?: SkillDiscovery;
-    readonly surfaces: SurfaceDirs;
-    readonly userSurfaceRoot?: string;
+    readonly surfaces: SurfaceFolders;
 }
 
 // @public
@@ -990,6 +1225,15 @@ export type ReportedModelRun = Omit<ParsedModelRun, "turns" | "usage" | "costObs
     readonly turns: Reported<number>;
     readonly usage: Omit<RunUsage, "durationMs">;
 };
+
+// @beta
+export interface RepositoryInput {
+    readonly layout: PluginLayout;
+    readonly pluginBy?: string;
+    // (undocumented)
+    readonly repo: SurfaceRepo;
+    readonly roots: readonly string[];
+}
 
 // @public
 export interface RequestCapture {
@@ -1083,7 +1327,7 @@ export type RunHomeDefault = {
 export type RunInterceptDefault = {
     readonly kind: "settings-hook";
     readonly event: string;
-    readonly hooksOff: readonly string[];
+    readonly hooksOn: Readonly<Record<string, unknown>>;
 } | {
     readonly kind: "refused";
     readonly why: string;
@@ -1212,6 +1456,17 @@ export interface ServedModel {
     readonly asked?: ServedId;
 }
 
+// @beta
+export interface SessionLoad {
+    // (undocumented)
+    readonly agents: readonly SurfaceEntry[];
+    // (undocumented)
+    readonly commands: readonly SurfaceEntry[];
+    readonly hooks: readonly HookConfig[];
+    // (undocumented)
+    readonly skills: readonly SurfaceEntry[];
+}
+
 // @public
 export interface SettingsCodec {
     edit?(previous: string, value: Readonly<Record<string, unknown>>): string;
@@ -1225,11 +1480,18 @@ export interface SettingsCodecs {
     // (undocumented)
     readonly "~unconstructible": never;
     readonly json: SettingsCodec;
+    readonly jsonc: SettingsCodec;
     readonly toml: SettingsCodec;
 }
 
 // @public
 export const settingsCodecs: SettingsCodecs;
+
+// @public
+export interface SettingsFiles {
+    readonly local?: NonEmpty<ConfigFile>;
+    readonly repo: NonEmpty<ConfigFile>;
+}
 
 // @public
 export interface SharedHarnessOptions<Tool extends string = string, Mode extends string = string> {
@@ -1320,6 +1582,14 @@ export interface SkillListingRules {
 }
 
 // @beta
+export interface SkillRecord extends SurfaceRecord {
+    readonly allowedTools?: readonly string[];
+    readonly disallowedTools?: readonly string[];
+    readonly headerMayBeMissed?: boolean;
+    readonly userInvoked?: boolean;
+}
+
+// @beta
 export interface StartedWith {
     readonly permissionMode?: string;
     readonly tools?: readonly string[];
@@ -1335,11 +1605,80 @@ export type StyleSelection = {
     readonly name: string;
 };
 
+// @beta
+export interface SurfaceEntry {
+    readonly id?: string;
+    readonly path: string;
+}
+
 // @public
-export type SurfaceDirs = Readonly<Partial<Record<SurfaceKind, string>>>;
+export interface SurfaceFolder {
+    readonly dir: string;
+    // (undocumented)
+    readonly scope: FolderScope;
+}
+
+// @public
+export interface SurfaceFolders {
+    // (undocumented)
+    readonly agent?: NonEmpty<FileFolder>;
+    // (undocumented)
+    readonly command?: NonEmpty<FileFolder>;
+    // (undocumented)
+    readonly skill?: NonEmpty<SurfaceFolder>;
+}
+
+// @beta
+export type SurfaceHeader = {
+    readonly kind: "absent";
+} | {
+    readonly kind: "loaded";
+} | {
+    readonly kind: "loaded-lenient";
+    readonly strictError: string;
+} | {
+    readonly kind: "dropped";
+};
 
 // @public
 export type SurfaceKind = "skill" | "agent" | "command";
+
+// @beta
+export interface SurfaceRecord {
+    readonly body: string;
+    readonly description?: string;
+    readonly header?: SurfaceHeader;
+    readonly linesBefore?: number;
+    // (undocumented)
+    readonly name?: string;
+}
+
+// @beta
+export interface SurfaceRecords {
+    // (undocumented)
+    readonly agent: AgentRecord;
+    // (undocumented)
+    readonly command: CommandRecord;
+    // (undocumented)
+    readonly skill: SkillRecord;
+}
+
+// @beta
+export interface SurfaceRepo {
+    readonly files: (dir: string) => readonly string[];
+    readonly read: (path: string) => string | null;
+}
+
+// @beta
+export interface SurfaceSource<R extends SurfaceRecord> {
+    readonly discover?: (input: DiscoverInput) => readonly FoundSurface[];
+    readonly parse?: (input: ParseInput<R>) => R;
+}
+
+// @beta
+export type SurfaceSources = {
+    readonly [K in keyof SurfaceRecords]?: SurfaceSource<SurfaceRecords[K]>;
+};
 
 // @public
 export type TermStatus = "available" | "withheld" | "conditional";

@@ -25,6 +25,8 @@ import { z } from "zod";
 import { handWrittenInstructionRemedy } from "./core/instruction-remedies.js";
 import { RULES } from "./rules/index.js";
 import { adapterForInstructionFile } from "./adapter-registry.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
+import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -51,19 +53,18 @@ afterEach(() => {
  * The empty settings file of the harness that reads `CLAUDE.md`: these repos
  * are that harness's, and `lint` never guesses a harness (#1025).
  */
-const ownSettings = adapterForInstructionFile("CLAUDE.md")?.layout.settingsPath;
+const ownSettings =
+  adapterForInstructionFile("CLAUDE.md")?.layout.settings?.repo[0].path;
 
 /** A scratch repo with these files, `.testbudrc.json` serialized from `config`. */
-function repo(
-  config: unknown,
-  files: Readonly<Record<string, string>>,
-): string {
+function repo(config: object, files: Readonly<Record<string, string>>): string {
   const dir = mkdtempSync(join(tmpdir(), "testbud-overrides-e2e-"));
   dirs.push(dir);
   assert.ok(ownSettings);
   const all = {
     [ownSettings]: "{}\n",
-    ".testbudrc.json": JSON.stringify(config),
+    ".testbudrc.json": declaringMd(config),
+    ...PLUGIN_MANIFEST,
     ...files,
   };
   Object.entries(all).forEach(([rel, text]) => {

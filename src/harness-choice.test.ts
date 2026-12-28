@@ -5,7 +5,7 @@
  */
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -58,6 +58,20 @@ function recordingIo(answer: string): HarnessChoiceIo & {
   };
 }
 
+/** The selection a repo with only Copilot's file gives. */
+function unsupportedOnlySelection(): NeedsChoice {
+  const dir = makeTmpDir();
+  try {
+    mkdirSync(join(dir, ".github"));
+    writeFileSync(join(dir, ".github", "copilot-instructions.md"), "# x\n");
+    const sel = resolveHarnessSelection({ root: dir });
+    if (sel.kind !== "needs-choice") throw new Error(`got ${sel.kind}`);
+    return sel;
+  } finally {
+    cleanupTmpDir(dir);
+  }
+}
+
 const here = "/repo";
 const atTerminal: HarnessPromptContext = {
   isTTY: true,
@@ -89,25 +103,16 @@ function severalCandidates(): NeedsChoice {
   return sel;
 }
 
-test("Enter accepts the only candidate and remembers it", async () => {
-  const io = recordingIo("");
-  const sel = sharedOnlySelection();
-  assert.equal(sel.candidates.length, 1);
-  const choice = await chooseHarness(sel, atTerminal, io);
-  // Guards: #1165 — at the prompt naming one harness, Enter refused.
-  assert.equal(choice.kind === "chosen" && choice.adapter, sel.candidates[0]);
-  assert.deepEqual(io.written, [[here, sel.candidates[0].name]]);
-});
-
-test("Enter among several, or a name that is no candidate, writes nothing and refuses with the fix", async () => {
+test("Enter, or a name that is no candidate, writes nothing and refuses with the fix", async () => {
   for (const [answer, sel] of [
     ["", severalCandidates()],
+    ["", sharedOnlySelection()],
     ["not-a-harness", severalCandidates()],
     ["not-a-harness", sharedOnlySelection()],
   ] as const) {
     const io = recordingIo(answer);
     const choice = await chooseHarness(sel, atTerminal, io);
-    // Guards: a choice among several is the person's, never the first in the registry.
+    // Guards: a harness nobody named, picked because it is the first or the only one testbud knows.
     assert.equal(choice.kind, "refused", answer);
     assert.match(choice.kind === "refused" ? choice.message : "", /--harness=/);
     assert.deepEqual(io.written, [], answer);
@@ -144,4 +149,13 @@ test("withHarnessDeclared adds the one key and keeps every other", () => {
     ...before,
     harnesses: { h: {} },
   });
+});
+
+test("with only an unsupported tool's files, nobody is asked and nothing is written", async () => {
+  const sel = unsupportedOnlySelection();
+  const io = recordingIo(sel.candidates[0].name);
+  const choice = await chooseHarness(sel, atTerminal, io);
+  // Guards: a question whose every answer finds nothing to check.
+  assert.deepEqual([io.asked, io.written], [[], []]);
+  assert.equal(choice.kind, "refused");
 });

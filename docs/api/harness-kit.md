@@ -1,5 +1,8 @@
 # `testbud/harness/kit`
 
+> **Experimental.** Usable, but may change in any release until a
+> third agent's adapter ships. See [STABILITY.md](../../STABILITY.md).
+
 The authoring kit for teaching testbud a new harness. It holds the five port
 interfaces you implement, the `HarnessAdapter` bundle that groups them, the
 conformance checks that validate your adapter, and the driver ports the test and
@@ -27,17 +30,17 @@ import {
   type HarnessAdapter,
   type HarnessDialect,
   type PluginLayout,
+  joinedMcpNames,
 } from "testbud/harness/kit";
 
 export const myDialect: HarnessDialect = {
   name: "my-harness",
   builtinAgentTools: ["Run", "Edit", "Search"],
   neverAvailableTools: [],
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
+  mcpTool: joinedMcpNames("mcp__", "__"),
   hookEvents: ["PreToolUse", "PostToolUse", "Stop"],
   instructionTargets: ["AGENTS.md"],
   skillFrontmatterKeys: ["name", "description"],
-  pluginRootToken: "${MY_PLUGIN_ROOT}",
 };
 // ...then a PluginLayout, HarnessRuntime, HookProtocol and ModelMock, bundled
 // as a HarnessAdapter whose `claims` is (path) => layouts.claims(layout, path).
@@ -74,7 +77,8 @@ if (!ok) console.error(failures.join("\n"));
 import { layouts } from "testbud/harness/kit";
 import { claudeCodeAdapter } from "testbud/harness/claude-code";
 
-layouts.surfaceDirs(claudeCodeAdapter.layout); // ["skills", "agents", "commands"]
+// Every folder of every kind: [".claude/skills", "skills", ".claude/agents", …]
+layouts.surfaceDirs(claudeCodeAdapter.layout);
 layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 ```
 
@@ -87,8 +91,8 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `DetectSignal`: what `detect` returns: how strongly a repo looks like this harness.
 - `InstallReader`: what `advisories` receives: the repo files this adapter claims, plus the facts it needs from `package.json`.
 - `AdapterBase`: the fields every adapter has, whatever it can drive: `name`, `dialect`, `layout`, `subagents`, `detect`, `claims`, `advisories`.
-- `TestingPorts`: the harness-test ports (`harnessTestDriver`, `harnessTest`, `liveDriver`), present exactly when `harnessTesting` is `true`, so a flag without its ports does not compile.
-- `HarnessTestCaps`: the `harnessTest` record: what one harness-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
+- `TestingPorts`: the integration-test ports (`harnessTestDriver`, `harnessTest`, `liveDriver`), present exactly when `harnessTesting` is `true`, so a flag without its ports does not compile.
+- `HarnessTestCaps`: the `harnessTest` record: what one integration-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
 - `ShellHookPorts`: the shell-hook port, present exactly when `shellHooks` is `true`.
 
 ### Harness value
@@ -104,14 +108,22 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 ### Format ports
 
-- `HarnessDialect`: the built-in tool catalog, hook event names, instruction targets, skill frontmatter keys and plugin-root token.
+- `HarnessDialect`: the built-in tool catalog, hook event names, instruction targets, skill frontmatter keys and MCP tool spelling.
 - `PluginLayout`: where the instruction file, skills, agents, commands, hooks and settings live on disk.
-- `SurfaceDirs`: the directory of each surface kind.
+- `OwnedPaths`: the files and folders that are this harness's own (`PluginLayout.owns`): one of them in a repo means the repo uses it.
 - `SurfaceKind`: a surface kind: `skill`, `agent` or `command`.
+- `SurfaceFolders`: the folders the harness reads each surface kind from (`PluginLayout.surfaces`). Every list in a layout is ordered highest precedence first.
+- `SurfaceFolder`: one of them: its path from the repository root, and its scope.
+- `FileFolder`: a `SurfaceFolder` whose entries are files (agents, commands, rules). `suffixes` lists how the name of a file the harness reads may end; `[".md"]` when it is left out. A name loses the longest one it ends with.
+- `FolderScope`: who a folder or a hook file belongs to: `project` (the repository a session runs in) or `plugin` (the root of an installed plugin).
+- `ConfigFile`: a config file and the codec it is written in.
+- `SettingsFiles`: the settings files (`PluginLayout.settings`): `repo` for the committed ones, the first of which testbud writes, and `local` for the ones of one machine, which are never scored.
+- `HookFile`: where hooks are read from beside the settings (`PluginLayout.hookFiles`): `kind: "file"` for one file, or `kind: "folder"` for every file of a folder with the given suffix.
+- `McpFile`: a `ConfigFile` that declares MCP servers, with the keys that lead to them (`PluginLayout.mcpFiles`).
 - `ManifestSurfaces`: which manifest keys list surface paths, per kind (`PluginLayout.manifestSurfaces`). A harness that reads no such keys leaves it unset.
 - `ManifestSurfaceKey`: one such key: its name, whether it replaces or adds to the default directory, and what a listed path may name: a file, a directory holding entries (`entryMarker` says what makes a directory one entry), or either.
 - `ManifestKeyBase`, `ManifestSurfaceCombine`: the name and the `replaces`/`adds` choice every `ManifestSurfaceKey` carries.
-- `LspServerSources`: where a plugin declares language servers (`PluginLayout.lspServers`): the manifest key and the config file.
+- `LspServerSources`: where a plugin declares language servers (`PluginLayout.lspServers`): the manifest key and the config files.
 - `SkillDiscovery`: how skills are found on disk, including depth and hidden directories.
 - `HarnessVocabulary`: a named set of platform terms, with where and when it was captured (`HarnessDialect.hookEventVocabulary`).
 - `RetiredTerm`: a name the platform once had and no longer provides, with the evidence it is gone (`HarnessVocabulary.retired`). A retired name is noted, never scored, and never suggested as a fix.
@@ -127,19 +139,28 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `FrontmatterLoadRules`: how the harness loads a skill's or subagent's frontmatter block that strict YAML rejects: `strict` drops it, `retry` reads it again with named leniencies and the probe that proved them (`HarnessDialect.experimental_frontmatterLoad`, `strict` when absent). It decides whether `frontmatter-valid` reports a block as dropped or only warns that strict parsers reject it.
 - `FrontmatterLeniency`: one rewrite in a `retry`: `quote-plain-value`, `tab-indented-list-item` or `last-duplicate-key-wins`.
 - `HookMatcherSubjects`: what each hook event's matcher is compared against, with the vendor artifact it was read from (`HarnessDialect.experimental_hookMatcherSubjects`). An event it leaves out is not judged; with no table, every matcher is read as a tool name. `hook-matcher` reads it so a `SessionStart` matcher is judged against the event's sources, not the tool catalog.
-- `HookMatcherSubject`: one event's row: `tool-name`, or `source` with the closed list of values the event reports.
+- `HookToolNames`: how the harness reads a matcher on tool names (`HookMatcherSubjects.toolNames`): the function `readMatcher` says what the harness takes a matcher for, and `nameHolds` whether a tool name can hold a character. Beside them, the built-in tools as a hook sees them (`builtin`), the names a matcher may use instead (`aliases`), and the hook field that takes a permission rule. `hook-matcher` asks them before it says that a matcher can match no tool. Leave it out until you have measured it: with no answer, nothing is called unmatchable.
+- `HookMatcherForm`: what `readMatcher` returns: `names`, a list compared with the whole tool name, or `pattern`, the regex and its syntax (`javascript` or `rust`). testbud analyses the regex, so an adapter loads no parser.
+- `HookMatcherSubject`: one event's row: `tool-name`, `source` with the closed list of values the event reports, or `command-text` when the matcher is searched in the shell command. Any text may be in a command, so there only a pattern that does not compile is reported.
+- `experimental_mergeAsRegistered`: make `HookProtocol.mergeRegistrations` from your `registration`, so what `compile` installs is what `registration` tells a person to paste. A key `registration` returns beside `hooks` is one the file must have, such as Cursor's `version: 1`.
+- `PluginLayout.experimental_hookShellTool`: the name the harness's hook events give the shell tool, when it is not `Bash`. A hook author always writes `Bash`. Compile and the hook runtime translate it.
 - `AgentFileRules`: which files in an agents directory the harness registers, per scope, with the vendor artifact it was read from (`HarnessDialect.experimental_agentFiles`). With no rules, every file there is an agent. The scan reads it before counting, charging or grading an agent, so a project's `README.md` beside its agents is not one.
-- `AgentFileScope`: `project` (only the project reads the file: it sits under the layout's `userSurfaceRoot` and no plugin directory or manifest listing reaches it) or `plugin` (a plugin loads it).
+- `AgentFileScope`: `project` (only the project reads the file: it sits in a `project` folder of the layout and no plugin directory or manifest listing reaches it) or `plugin` (a plugin loads it).
 - `UnnamedAgentFile`: what a file with no `name` is in a scope: `documentation` or `agent`.
+- `McpToolNames`: how the harness spells an MCP tool, both ways (`HarnessDialect.mcpTool`): `name` builds the name of a server's tool, `read` says what a name stands for.
+- `McpToolRef`: the answer of `read`: `mcp` with its server and tool (`tool: null` is every tool of the server, `server: null` is a server the name does not tell), `not-mcp`, or `unknown` when the name alone cannot say. A check stays silent on `unknown`.
+- `McpNamePlace`: which spelling is asked for, in a harness that has two: `model` (what the model calls, and what a hook matcher is tested against) or `config` (what a tool list says).
+- `joinedMcpNames`: make an `McpToolNames` for a harness that joins the server and the tool: `joinedMcpNames("mcp__", "__")` spells `mcp__github__search`.
 - `HookFailureWiring`: how the harness's settings carry a hook's failure policy (`PluginLayout.hookFailureWiring`).
 - `layouts`: the layout helpers, typed `LayoutHelpers`:
-  - `layouts.surfaceDirs`: the surface directories a layout declares.
+  - `layouts.surfaceDirs`: every folder of every surface kind a layout lists.
   - `layouts.executableSourceDirs`: the surface directories plus the hook scripts directory.
   - `layouts.claims`: whether a path belongs to a layout; use it to build `claims`.
 - `LayoutHelpers`: the type of `layouts`.
 - `SettingsCodec`: how a harness reads and writes its settings file.
 - `settingsCodecs`: the ready-made codecs, typed `SettingsCodecs`:
   - `settingsCodecs.json`: the codec for JSON settings.
+  - `settingsCodecs.jsonc`: the codec for JSON with comments and trailing commas. An edit keeps the comments.
   - `settingsCodecs.toml`: the codec for TOML settings.
 - `SettingsCodecs`: the type of `settingsCodecs`.
 
@@ -169,6 +190,46 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `ModelMock`: the mock model's wire format and endpoints.
 - `ContainerImageDeclaration`: the `HarnessRuntime.containerImage` field: how a run without your login can authenticate (`authEnv`, `authCure`), and, experimental until an eval can run in a container, the image to build (`experimental_recipe`) and the URL a container must reach (`experimental_egressProbe`).
 - `HarnessImageRecipe`: what `experimental_recipe` returns for one run: the base image, the npm packages that put the harness binary in it, and the binary. Experimental.
+
+### Surfaces the adapter reads itself
+
+For a harness whose skills, agents or commands are not one markdown file each, such as several skills in one JSON file. [Skills that are not one markdown file each](../authoring-an-adapter.md#optional-skills-that-are-not-one-markdown-file-each) has a worked example.
+
+- `Load`: which skills, agents, commands and hooks load in one repository (`PluginLayout.experimental_load`), for a harness where that depends on the repository. [Files that load only sometimes](../authoring-an-adapter.md#optional-files-that-load-only-sometimes) has a worked example.
+- `LoadInput`: what it is given: the repository, the layout, the extra folders, the kinds asked about (`LoadKind`) and the default answer.
+- `LoadAnswer`: what it returns: what a session in the repository has, what one with it installed as a plugin has, and the files neither loads.
+- `SessionLoad`, `HookConfig`, `NotLoadedFile`: everything one session has, one file that registers hooks, and one file left out with the reason.
+- `RepositoryInput`: the repository part of `LoadInput` and `DiscoverInput`.
+- `SurfaceSources`: the kinds the adapter finds or reads itself (`PluginLayout.experimental_sources`), one `SurfaceSource` per kind.
+- `SurfaceSource`: `discover` names the entries, `parse` turns one into a record. Both are optional and get testbud's default answer to add to.
+- `DiscoverInput`: what `discover` is given: the repository, the layout, the extra folders and the default list.
+- `ParseInput`: what `parse` is given: the entry, its file's text and the default markdown reading.
+- `SurfaceRepo`: the files and text an adapter may read. Excluded files are not in it.
+- `SurfaceEntry`: where one skill, agent or command is written: its file, and its `id` when the file holds several.
+- `FoundSurface`: an entry the harness loads, or one it leaves out and why.
+- `SurfaceRecords`: the record type of each kind.
+- `SurfaceRecord`: what every record has: name, description, instructions and `SurfaceHeader`.
+- `SurfaceHeader`: what the harness makes of the fields written beside the text: absent, read, read leniently or ignored.
+- `SkillRecord`: a skill, with who may start it and its tool lists.
+- `AgentRecord`: a subagent, with its tools, model, color and `AgentRole`.
+- `AgentRole`: whether an agent file is a helper the model spawns or the main session.
+- `CommandRecord`: a slash command.
+
+### Plugins the settings switch on
+
+[Plugins the settings switch on](../authoring-an-adapter.md#optional-plugins-the-settings-switch-on) says how to add them.
+
+- `EnabledPluginsReader`: reads the committed settings and lists the plugins they switch on (`PluginLayout.experimental_enabledPlugins`).
+- `EnabledPlugin`: one of them: its id, its plugin and marketplace names, the settings file and the `MarketplaceSource`.
+- `MarketplaceSource`: where the settings say the marketplace is: a folder, a file, somewhere remote, or not said.
+
+### Settings that switch hooks off
+
+[Settings that switch hooks off](../authoring-an-adapter.md#optional-settings-that-switch-hooks-off) says how to add them.
+
+- `HookSwitchesReader`: reads one settings or hook file and lists the switches it sets (`PluginLayout.experimental_hookSwitches`).
+- `HookSwitchFile`: that file: its path and its parsed settings.
+- `HookSwitch`: one switch, by what it reaches: every hook, the hooks of its own file, or one hook.
 
 ### Output styles and skill listing
 
@@ -221,9 +282,9 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AgentRunArgs`: the arguments of one start, which an `AgentRunner` receives. A minor release may add optional fields. testbud sends a new one only when your adapter declares it, so your runner may ignore a field it does not know. A runner that wraps another must pass on the whole object. Its optional `availableTools` are the built-in tools that exist in the run, and `allowedTools` the tools that run without asking: an empty list means none, and an absent one that nobody named any. `permissionMode` is present only when somebody named a mode: pass it, and otherwise pass none, so the harness starts in the mode its settings say. `maxBudgetUsd` caps this one start. Its optional `signal` fires when the eval no longer needs the run, because another trial failed: stop the agent when it fires. The built-in runner kills its process; a runner that ignores the signal runs to its own `timeoutMs`. Its optional `experimental_noTools` asks for a turn with no tool at all and no edit accepted (the judge turn sets it, since it reads untrusted agent output): a runner that cannot remove every tool must refuse such a run, never run it with tools.
 - `ModelOutputParser`: maps the raw output of one start to run facts.
 - `ParsedModelRun`: those facts: output, tool calls, turns, hooks, subagents and usage, for one start of the agent. When the start resumed a session, the harness may print the whole session's cost: give the number it printed. Set `toolCallsNotCaptured: { why }` (a `NotCaptured`) when the output captured no tool call at all (a run that was not streamed), so an eval reads "not captured" rather than "the agent used no tool". Set `outputNotCaptured: { why }` on a subagent whose returned text the output does not hold (its `output` is then `""`), so an eval reads the reason and not an empty answer. Set `experimental_servedModel` to `{ state: "reported", value }` with a `ServedModel` when the output names the model that answered the run, or `{ state: "unreported", why }` when it cannot; left out, the run reads as unreported. Experimental.
-- `StartedWith`: what a parser puts in `ParsedModelRun.experimental_startedWith`, as `{ state: "reported", value }`: the `tools` the harness itself says the run started with, MCP tools included, and the `permissionMode` it started in. testbud compares it with what the run asked for, and a difference stops the eval as a setup failure. Return it when your harness prints it: a value your harness dropped silently is then caught. Without it, nothing is compared. Beta.
-- `ServedModel`: what `experimental_servedModel` holds: `answered`, every distinct `ServedId` that answered a main-agent turn in first-seen order, and `asked`, the id the harness printed for what it set out to use. testbud compares the `answered` ids with each other and across the eval's runs, never with `asked` or with the requested model: an alias and its dated snapshot are spelled differently. Beta.
-- `ServedId`: one model id, as `{ model }`. An object, so a later field is an addition. Beta.
+- `StartedWith`: what a parser puts in `ParsedModelRun.experimental_startedWith`, as `{ state: "reported", value }`: the `tools` the harness itself says the run started with, MCP tools included, and the `permissionMode` it started in. testbud compares it with what the run asked for, and a difference stops the eval as a setup failure. Return it when your harness prints it: a value your harness dropped silently is then caught. Without it, nothing is compared. Experimental.
+- `ServedModel`: what `experimental_servedModel` holds: `answered`, every distinct `ServedId` that answered a main-agent turn in first-seen order, and `asked`, the id the harness printed for what it set out to use. testbud compares the `answered` ids with each other and across the eval's runs, never with `asked` or with the requested model: an alias and its dated snapshot are spelled differently. Experimental.
+- `ServedId`: one model id, as `{ model }`. An object, so a later field is an addition. Experimental.
 - `RunOut`: the raw output of one start: exit code, streams and timeout flag. A runner that could not start the process sets `experimental_notStarted: { why, code? }`, with the spawn error's code (`ENOENT`, `E2BIG`, ...) when it has one. The code decides whether the eval or only the case stops.
 - `ExtensionInstall`: what `HarnessTestDriver.installExtensions` answers: nothing when every extension is in place, or why the run is refused. Declare the method when your harness reads plugins or skills from files, not from arguments.
 - `HarnessMockHandle`: a running mock model, what `HarnessTestDriver.startMock` returns: its URL, the requests it received, and the script turns it served. Its optional `toolCalls` is for a harness whose output does not carry its tool calls: the mock joins each scripted call with the result the agent sent back, and the run reports those calls instead of parsing them from the output.
@@ -233,7 +294,7 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `RunDefaults`, `RunModelDefault`, `RunEffortDefault`, `RunToolsDefault`, `RunAllowedToolsDefault`, `RunPermissionModeDefault`, `RunSettingsDefault`, `RunPluginDefault`: what `HarnessLiveDriver.runDefaults` declares: the model, approved tools and timeout a run gets when neither its request nor its eval names them, and which request fields reach the harness. Each of the model, the effort, the tools that exist, the approved tools, the permission mode, the settings and the plugins is `passed` to the harness, or `harness-picks` where the harness takes none from testbud: a value the eval names for it is then refused before any run, and the lock records none. A field you leave out is refused when an eval names it, so declare each one your runner acts on. A driver without `runDefaults` gives a run 240 seconds, names nothing, and refuses every field. The value is read once, when an eval starts on the adapter: one in another shape (a bare model name, a plain tools list) is refused by the adapter's name before any run, with the shape to write, and driver conformance reports it.
 - `RunPermissionModeDefault`, beside `passed`, says three things: `default`, the mode a run starts in when nobody names one; `reportedAs`, every mode a request may name, by the name your harness reports it under; and `settingsKey`, the path in its settings that holds a mode, such as `["permissions", "defaultMode"]`. testbud resolves one mode per run, writes it to the lock and compares it with the one your parser reports.
 - `BuiltInToolNames`: what `RunToolsDefault` declares as `builtIn` beside `passed`: `name`, a pattern the whole name of a built-in tool matches and an MCP tool or a permission rule does not, `why`, the sentence a refused name prints, and `reportedAs`, the names your harness accepts for a tool it reports under another name.
-- `RunInterceptDefault` (experimental): what `RunDefaults.experimental_interceptTools` declares, how the harness denies a tool call a request's `interceptTools` names. `settings-hook` names the before-a-tool-call hook event testbud writes its deny hook on, and `hooksOff`, the settings keys that turn every hook off (a request setting one to `true` beside `interceptTools` is refused). `refused` carries the sentence a request with `interceptTools` is refused with. A driver that declares nothing is refused too, so a tool the eval promised to deny never runs.
+- `RunInterceptDefault` (experimental): what `RunDefaults.experimental_interceptTools` declares, how the harness denies a tool call a request's `interceptTools` names. `settings-hook` names the before-a-tool-call hook event testbud writes its deny hook on, and `hooksOn`, the settings that switch hooks on, which testbud lays over the run so no other file can stop the deny hook. A request whose own settings switch hooks off beside `interceptTools` is refused. `refused` carries the sentence a request with `interceptTools` is refused with. A driver that declares nothing is refused too, so a tool the eval promised to deny never runs.
 - `RunStubsDefault` (experimental): what `RunDefaults.experimental_stubs` declares, whether the harness can answer a command a request's `experimental_stubs` stubs. `path-stubs` says the agent's shell commands run with the run's PATH, so testbud puts the stub binaries first on it. `refused` carries the sentence a request with `experimental_stubs` is refused with. A driver that declares nothing is refused too, so a stubbed command never reaches the real tool.
 - `RunWorkspaceDefault` (experimental): what `RunDefaults.experimental_workspace` declares, whether the harness's agent starts in the run's directory, so a request's `experimental_workspace` copy is what it works on. `in-cwd` says it does, and `laidPaths` lists the paths under that directory testbud itself writes for the harness (an installed skills folder, say), which `run.experimental_changes()` leaves out. `refused` carries the sentence a request with `experimental_workspace` is refused with. A driver that declares nothing is refused too, so an agent never works on some other tree than the copy the lock hashed.
 - `RunHomeDefault` (experimental): what `RunDefaults.experimental_home` declares, whether the harness's agent reads the home testbud lays for a run, so the files an eval's `env.home` declares reach it. `seeded` says it does. `refused` carries the sentence an eval with `env.home` is refused with. A driver that declares nothing is refused too, so declared files are never measured as if the agent had read them.
@@ -262,12 +323,14 @@ For a harness whose mock speaks the OpenAI Responses API, as Codex's does.
 
 ## Stability
 
-The five port interfaces and `HarnessAdapter` are the stable contract; changes
-to them are semver-major. The conformance functions are stable. The registry the
-CLI detects through (`ADAPTERS`, `detectAdapter`, ...) is not exported: an
+The whole entry is experimental: a port, `HarnessAdapter` or a conformance function may
+change in any release, until
+[an adapter for a third agent ships](../experimental.md). If you publish an
+adapter, pin the testbud version you built it against. The registry the
+CLI selects from (`ADAPTERS`, `resolveHarnessSelection`, ...) is not exported: an
 adapter is a value you pass, e.g. `runHarnessTest(myHarness(), spec)`. The
 behaviour _behind_ the descriptors (the renderers, the mock HTTP server) is
-internal and may change between minors.
+internal.
 
 ## Port reference (field by field)
 
@@ -286,49 +349,41 @@ The harness vocabulary the compiler verifies against.
 | `neverAvailableTools` | `readonly string[]`  | tools the platform never exposes (a listed one is dead)         | `["Agent","ExitPlanMode",…]`                             | `[…]`                                                |
 | `sideEffectingTools`  | `readonly string[]?` | tools that change something; `pure` refuses them                | `["Write","Edit","Bash",…]`                              | `["shell","apply_patch","update_plan","web_search"]` |
 | `unboundedTools`      | `readonly string[]?` | side-effecting tools no name bounds; `bounded` refuses them too | `["Bash","PowerShell","Monitor","Agent","Task","Skill"]` | `["shell"]`                                          |
-| `mcpToolPattern`      | `RegExp`             | matches an MCP tool ref                                         | `/^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i`                     | same                                                 |
+| `mcpTool`             | `McpToolNames`       | how an MCP tool is named, both ways                             | `mcp__server__tool`, plugin servers too                  | `joinedMcpNames("mcp__", "__")`                      |
 | `hookEvents`          | `readonly string[]`  | hook event names the harness fires                              | `["PreToolUse","PostToolUse",…]`                         | `[…,"PermissionRequest","SubagentStart"]`            |
 | `instructionTargets`  | `readonly string[]`  | instruction-file targets (also the h1)                          | `["CLAUDE.md","AGENTS.md"]`                              | `["AGENTS.md"]`                                      |
-| `pluginRootToken`     | `string`             | env token expanded to the plugin root                           | `"${CLAUDE_PLUGIN_ROOT}"`                                | `"${PLUGIN_ROOT}"`                                   |
 
 **Consumed by:** the subagent tool-contract check (`testbud compile` / `testbud lint`,
 and the conformance kit) — verifies a subagent's `tools:` against
-`builtinAgentTools`/`neverAvailableTools`/`mcpToolPattern`; and the `purity` floor,
+`builtinAgentTools`/`neverAvailableTools`/`mcpTool`; and the `purity` floor,
 which reads `sideEffectingTools`/`unboundedTools` (an omitted list reads every tool
 as read-only).
 
 ### `PluginLayout` (format)
 
-Where the harness keeps things on disk.
+Where the harness keeps things on disk. Every list is ordered highest precedence
+first ([what each order decides](../authoring-an-adapter.md#the-lists-in-a-layout)).
+Paths are spelled from the repository root.
 
-| Field                 | Type                                             | Meaning                                                                                                                                                                                       | Claude Code                                                 |
-| --------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `name`                | `string`                                         | stable id                                                                                                                                                                                     | `"claude-code"`                                             |
-| `manifestPath`        | `string`                                         | plugin manifest                                                                                                                                                                               | `".claude-plugin/plugin.json"`                              |
-| `hooksConventionPath` | `string?`                                        | standalone hooks FILE convention; omit when the harness has none (OpenCode's hooks are code modules)                                                                                          | `"hooks/hooks.json"`                                        |
-| `settingsPath`        | `string`                                         | repo settings carrying hooks                                                                                                                                                                  | `".claude/settings.json"`                                   |
-| `settings`            | `SettingsCodec`                                  | the bytes-to-value CODEC for the manifest and settings files (`label` / `parse` / `render`) — an encoding, not a format name; `settingsCodecs.json` and `settingsCodecs.toml` ship in the kit | `settingsCodecs.json` (Codex: `settingsCodecs.toml`)        |
-| `instructionFile`     | `string`                                         | top-level instruction file                                                                                                                                                                    | `"CLAUDE.md"`                                               |
-| `surfaces`            | `Readonly<Partial<Record<SurfaceKind, string>>>` | where each model surface lives, keyed by kind (`skill`/`agent`/`command`); an ABSENT key is the only spelling of "this harness has no such surface"                                           | `{ skill: "skills", agent: "agents", command: "commands" }` |
-| `userSurfaceRoot`     | `string?`                                        | the second home an END USER keeps the same surfaces under — and the prefix a relocated scope is keyed under                                                                                   | `".claude"` (Codex/OpenCode: omitted)                       |
-| `rulesDir`            | `string?`                                        | path-scoped instruction dir (an instruction is READ, not invoked — so not a `SurfaceKind`)                                                                                                    | `"rules"`                                                   |
-| `instructionChain`    | `(files) => InstructionChain`                    | METHOD: given the bounded candidate map the domain enumerated, which files this harness LOADS at a repo-root session, in order, and for each one it does not, WHY                             | see below                                                   |
-| `hookScriptsDir`      | `string?`                                        | dir holding executable hook SCRIPTS, distinct from where hooks are registered                                                                                                                 | `"hooks"` (OpenCode: omitted)                               |
-| `pluginRootToken`     | `string`                                         | the plugin-root token (must match the dialect's)                                                                                                                                              | `"${CLAUDE_PLUGIN_ROOT}"`                                   |
-| `mcpConfigFile`       | `string`                                         | standalone MCP config                                                                                                                                                                         | `".mcp.json"`                                               |
-| `mcpManifestKey`      | `string`                                         | manifest key declaring MCP servers                                                                                                                                                            | `"mcpServers"`                                              |
+| Field              | Type                          | Meaning                                                                                                           | Claude Code                                                   | Codex                                         |
+| ------------------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------- |
+| `name`             | `string`                      | stable id                                                                                                         | `"claude-code"`                                               | `"codex"`                                     |
+| `surfaces`         | `SurfaceFolders`              | the folders of each surface kind (`skill`/`agent`/`command`); an absent key means the harness has no such surface | `.claude/<kind>s`, then `<kind>s` (plugin)                    | skills: `.agents/skills`; commands: `prompts` |
+| `rules`            | `NonEmpty<FileFolder>?`       | folders of path-scoped rule files; an instruction is read, not invoked, so it is not a surface                    | `.claude/rules`                                               | omitted                                       |
+| `settings`         | `SettingsFiles?`              | `repo`: committed files, the first one written by testbud; `local`: one machine's, never scored                   | `.claude/settings.json`; local: `.claude/settings.local.json` | `.codex/config.toml`                          |
+| `hookFiles`        | `NonEmpty<HookFile>?`         | hook files read beside the settings and the manifest                                                              | `hooks/hooks.json` (plugin)                                   | `.codex/hooks.json` (project)                 |
+| `mcpFiles`         | `readonly McpFile[]`          | files that declare MCP servers, each with its codec and `key`                                                     | the manifest, then `.mcp.json`                                | `.codex/config.toml`, then `.mcp.json`        |
+| `manifests`        | `readonly ConfigFile[]`       | plugin manifests, each with its codec; `[]` for none                                                              | `.claude-plugin/plugin.json`                                  | `[]`                                          |
+| `pluginRootTokens` | `readonly string[]`           | tokens expanded to the plugin root in hook commands; `[]` for none                                                | `${CLAUDE_PLUGIN_ROOT}`                                       | `${PLUGIN_ROOT}`                              |
+| `marketplaces`     | `readonly string[]?`          | plugin-marketplace listings                                                                                       | `.claude-plugin/marketplace.json`                             | omitted                                       |
+| `instructionFile`  | `string`                      | top-level instruction file                                                                                        | `CLAUDE.md`                                                   | `AGENTS.md`                                   |
+| `owns`             | `OwnedPaths`                  | only the files and folders that are this harness's own, not all it reads                                          | `CLAUDE.md`, `.claude`, `.claude-plugin`                      | `AGENTS.override.md`, `.codex`                |
+| `instructionChain` | `(files) => InstructionChain` | METHOD: which instruction files load at a repo-root session, and why each other one does not                      | see below                                                     | see below                                     |
+| `hookScriptsDir`   | `string?`                     | folder of executable hook scripts, distinct from where hooks are registered                                       | `hooks`                                                       | `hooks`                                       |
 
-Four things the layout no longer carries, because each was a second place
-naming a fact the fields above already hold — or, for the last, a mini-language
-the core had to interpret:
-
-| was                      | now                                                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `surfaceDirs: string[]`  | `layouts.surfaceDirs(layout)` — derived from `surfaces`, so a list and a per-kind field can no longer disagree      |
-| `intraRefDirs: string[]` | `layouts.executableSourceDirs(layout)` — the surfaces plus `hookScriptsDir`                                         |
-| `materializeRoot`        | `layout.userSurfaceRoot ?? ""` — the two fields were equal in every shipped layout and undefined when they differed |
-
-| `alwaysLoaded: string[]` (on the DIALECT's `instructionBudget`) | `layout.instructionChain(files)` — see below |
+What can be derived from these lists is a function, not a field:
+`layouts.surfaceDirs(layout)` lists every folder of every kind, and
+`layouts.executableSourceDirs(layout)` adds `hookScriptsDir`.
 
 #### `instructionChain(files)`
 
@@ -386,7 +441,7 @@ workaround. `core/instruction-chain.ts#resolveImports` carries the numbers and
 what one level costs.
 
 **Consumed by:** `loadPlugin(path, layout)` — reads hooks through `settings.parse`,
-materializes surfaces, expands `pluginRootToken`. And by
+materializes surfaces, expands `pluginRootTokens`. And by
 `weighInstructions(chain, files, budget)` — the instruction-weight report.
 
 #### The always-loaded context: `dialect.skillListing` and `outputStyles.selected`
@@ -435,7 +490,7 @@ declares is `unresolved`.
 
 ### `HarnessRuntime` (transport)
 
-How the test tiers drive the agent against a no-key mock.
+How an integration test drives the agent against a no-key mock.
 
 | Field             | Type     | Meaning                          | Claude Code            |
 | ----------------- | -------- | -------------------------------- | ---------------------- |
@@ -464,7 +519,7 @@ nothing removed. Claude Code's lists are in `src/adapters/claude-code/runtime.ts
 confined run may not read them, whichever harness the run is for. The run's own
 HOME is a throwaway, so the copy an eval seeds there stays readable. testbud
 denies the lists of the harnesses it registers (Claude Code, Codex) in every
-confined run. A third-party adapter's list is denied in a confined harness test
+confined run. A third-party adapter's list is denied in a confined integration test
 run with that adapter; `runHook` and `runScript` take no adapter, so a hook
 run does not deny it.
 
@@ -593,7 +648,7 @@ knowing your harness's tools:
 - `skills` — `{ observable: true, fired: [{ id, outcome, resultText }] }` for
   every skill activation the run shows (possibly none), or `{ observable:
 false, harness, why }` when this run cannot show one (it was not streamed,
-  the tier captures no commands). `check.skill(id)` reads it, and a "not observable"
+  the run captures no commands). `check.skill(id)` reads it, and a "not observable"
   fails with your `harness` name and `why` instead of "did not fire". Leave it
   out and the contract suite fails.
 - `shell` on each `ToolCall` that ran a shell command — the command the agent
@@ -631,18 +686,11 @@ registration order.
 
 Pure (no IO). Returns `{ ok: boolean; failures: readonly string[] }`. Checks:
 every port populated; cross-port invariants (all port `name`s equal
-`adapter.name`; `layout.instructionFile` ∈ `dialect.instructionTargets`;
-`layout.pluginRootToken` === `dialect.pluginRootToken`; `layout.settings`
-round-trips its own output); and a behavioural one — the dialect's own first
+`adapter.name`; `layout.instructionFile` ∈ `dialect.instructionTargets`); the
+[layout's lists](../authoring-an-adapter.md#the-lists-in-a-layout) are well
+formed, and each config file's codec reads back what it wrote; and a behavioural one — the dialect's own first
 built-in tool passes the subagent tool-contract check (the same validator
 `testbud compile` runs on a subagent's `tools:`).
-
-The enum check that used to sit here — `settingsFormat` is `"json"|"toml"` — is
-gone, and its absence is the point: the core re-checking a closed set it had
-itself declared is what told you the "data" field was a hidden switch. A codec
-has no set to be outside of, so a third-party adapter whose settings are YAML
-is legal, and what is checked instead is that its codec can read back what it
-wrote.
 
 ### `conformance.assert(adapter): void`
 

@@ -20,8 +20,27 @@ import {
   packageSkillsDir,
   packageInstallSet,
   stubbedPluginDir,
+  installedSkillsDir,
+  pluginName,
+  pluginSkills,
 } from "./eval-skill-install.js";
+import { jsonSettingsCodec } from "./core/settings-codec.js";
+import { projectSkillFolders } from "./plugin-format.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+test("a plugin is read where its format says, whatever the folders are called", () => {
+  const root = makeTmpDir("skills-format");
+  const manifest = { path: "pack.json", codec: jsonSettingsCodec };
+  const formats = [{ skills: "abilities", otherSkills: [], manifest }];
+  try {
+    writeFileSync(join(root, "pack.json"), '{"name":"packed"}');
+    // Guards: a folder or manifest path spelled here instead of read from the layout.
+    assert.equal(pluginName(root, formats), "packed");
+    assert.equal(installedSkillsDir(root, formats), join(root, "abilities"));
+  } finally {
+    cleanupTmpDir(root);
+  }
+});
+
 test("packageSkillsDir throws when the skills dir does not exist", () => {
   assert.throws(
     () => packageSkillsDir("/no/such/skills/dir"),
@@ -283,4 +302,24 @@ test("packageInstallSet stubs bodies and throws on an empty under-test source", 
   cleanupTmpDir(empty);
   cleanupTmpDir(comp);
   cleanupTmpDir(ut);
+});
+
+test("a project's skills are taken from every folder its harness reads", () => {
+  for (const folders of projectSkillFolders()) {
+    const dir = makeTmpDir("every-folder");
+    folders.forEach((folder, n) => {
+      mkdirSync(join(dir, folder, `s${n}`), { recursive: true });
+      writeFileSync(
+        join(dir, folder, `s${n}`, "SKILL.md"),
+        `---\nname: s${n}\ndescription: D\n---\nbody\n`,
+      );
+    });
+    const names = new Set(folders.map((_, n) => `s${n}`));
+    // Guards: skills of the second folder left out of a count or a package.
+    assert.deepEqual(new Set(pluginSkills(dir).skills), names);
+    const pkg = stubbedPluginDir(dir);
+    assert.deepEqual(new Set(pluginSkills(pkg).skills), names);
+    rmSync(pkg, { recursive: true, force: true });
+    cleanupTmpDir(dir);
+  }
 });

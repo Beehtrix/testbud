@@ -27,6 +27,11 @@ import type { SkillResourceFinding } from "./skill-resources.js";
 import type { AllowedToolEntry } from "./allowed-tools.js";
 import type { UnresolvedImport } from "./instruction-imports.js";
 import type { DeadReference } from "./instruction-references.js";
+import type { DocumentedCommand } from "./documented-commands.js";
+import type { HookSwitchState } from "./hook-status.js";
+import type { ProjectFacts } from "./project-facts.js";
+import type { Held } from "./held.js";
+import type { UnclaimedSurfaceFinding } from "./surface-discovery.js";
 
 /**
  * The decidability class of a defect — the single fact that sets its ceiling.
@@ -91,9 +96,11 @@ export type RuleCure =
 /**
  * One finding as every surface prints it — `lint`'s line, `audit`'s terminal
  * block, the `AuditReport` JSON and the HTML report all read this one shape, so
- * they cannot drift on what a finding says.
+ * they cannot drift on what a finding says. It names the harnesses it is true
+ * for: a repository two harnesses read is one report, and a finding can hold for
+ * one of them only.
  */
-export interface Finding {
+export type Finding = Held<{
   /**
    * `finding` — what the rule reports (`✗`/`⚠`, counted at the rule's
    * severity); `note` — informational, never counted, so it never fails CI.
@@ -107,7 +114,7 @@ export interface Finding {
   readonly subject: string;
   /** What is wrong and, for a note, how to cure it — one sentence. */
   readonly message: string;
-}
+}>;
 
 /**
  * What a rule module reads off a scan — the part of the loaded harness that
@@ -119,24 +126,46 @@ export interface Finding {
  * lets it import types only from the model modules in `RULE_PORT_MODELS`.
  */
 export interface ScanInput {
-  readonly skills: readonly {
+  readonly skills: readonly Held<{
     readonly name: string;
     /** Repo-relative path of the SKILL.md. */
     readonly path: string;
     /** Every bundled-resource reference in its body that is not beside it. */
-    readonly resourceIssues: readonly SkillResourceFinding[];
+    readonly resourceIssues: readonly Held<SkillResourceFinding>[];
     /** Its `allowed-tools:` entries, resolved against the harness's catalog. */
-    readonly allowedTools: readonly AllowedToolEntry[];
-  }[];
+    readonly allowedTools: readonly Held<AllowedToolEntry>[];
+  }>[];
   /** Every `@path` import a loaded instruction file names that does not resolve. */
-  readonly instructionImportIssues: readonly UnresolvedImport[];
+  readonly instructionImportIssues: readonly Held<UnresolvedImport>[];
   /**
    * Every path the prose of an instruction file, skill, subagent or command
    * names that no base resolves (`deadReferences`). A thunk: the detector
    * parses every source and may walk the whole tree, so it runs only when a
    * rule that reads it is on, and at most once per scan (`./once.ts`).
    */
-  readonly deadReferences: () => readonly DeadReference[];
+  readonly deadReferences: () => readonly Held<DeadReference>[];
+  /**
+   * The commands the code of an instruction file, skill or subagent tells the
+   * agent to run, and what each directory they may run from declares (its
+   * scripts, Makefile targets, project files). A thunk, like
+   * `deadReferences`: it parses every source as shell.
+   */
+  readonly documentedCommands: () => DocumentedCommands;
+  /** Every folder of skills, subagents or commands no harness of the run reads. */
+  readonly unclaimedSurfaces: readonly Held<UnclaimedSurfaceFinding>[];
+  /** Every hook the repository declares, whatever it runs, and whether one of its files switches it off. */
+  readonly declaredHooks: readonly {
+    readonly harness: { readonly name: string };
+    /** Repo-relative path of the file it is declared in. */
+    readonly file: string;
+    readonly switched: HookSwitchState;
+  }[];
+}
+
+/** The commands the prose tells the agent to run, and the project they run in. */
+export interface DocumentedCommands {
+  readonly commands: readonly Held<DocumentedCommand>[];
+  readonly project: ProjectFacts;
 }
 
 /**
@@ -188,6 +217,12 @@ export interface RuleSpec {
    * is shown and never scored is declared (see `./apply-rules.ts`).
    */
   readonly legacy?: { readonly scanField: string };
+  /**
+   * The rule tells the reader something testbud cannot judge: its findings are
+   * printed with `⚠` and never counted as a structural issue. `lint` is not
+   * affected, the rule's severity decides there.
+   */
+  readonly advisory?: true;
   /**
    * For a rule MODULE in a GRADED group: how to narrow the scan fields the
    * scorers count its findings from (until testbud#390 moves them onto rule

@@ -38,13 +38,9 @@ import {
   resolveImports,
 } from "./core/instruction-chain.js";
 import type { PluginLayout, SkillDiscovery } from "./core/layout.js";
-import {
-  rulesHome,
-  sessionSkillDirs,
-  skillDiscoveryOf,
-  skillsHome,
-} from "./core/layout.js";
-import { outputStyleHomes } from "./core/output-style.js";
+import { foldersOf, stemIn } from "./core/layout-lists.js";
+import { sessionSkillDirs, skillDiscoveryOf } from "./core/layout.js";
+import type { EvidenceReader } from "./core/harness-evidence.js";
 import {
   SURFACE_SHAPES,
   discoverSurfaces,
@@ -74,20 +70,28 @@ function filesUnder(
   view: FileView,
   rel: string,
   excluded: (abs: string) => boolean,
-  out: string[],
-): void {
-  const abs = join(view.root, rel);
-  for (const name of namesIn(view, abs)) {
-    const childRel = `${rel}/${name}`;
-    const childAbs = join(view.root, childRel);
-    if (excluded(childAbs)) continue;
-    const entry = entryOfIn(view, childAbs);
-    if (entry.kind === "dir") filesUnder(view, childRel, excluded, out);
+): readonly string[] {
+  return namesIn(view, join(view.root, rel)).flatMap((name) => {
     // `childRel` is built with `/` from `readdir` names (which never contain a
     // separator), so it is already the POSIX form the classifier matches on.
-    else if (entry.kind === "file") out.push(childRel);
-  }
+    const childRel = `${rel}/${name}`;
+    const childAbs = join(view.root, childRel);
+    if (excluded(childAbs)) return [];
+    const { kind } = entryOfIn(view, childAbs);
+    if (kind === "dir") return filesUnder(view, childRel, excluded);
+    return kind === "file" ? [childRel] : [];
+  });
 }
+
+/** The files of a surface directory; none when it may not be opened. */
+const filesOfDir = (
+  view: FileView,
+  rel: string,
+  excluded: (abs: string) => boolean,
+): readonly string[] =>
+  openableSurfaceDir(view, rel, excluded)
+    ? filesUnder(view, rel, excluded)
+    : [];
 
 /**
  * Repo-relative paths of every file inside the bounded root set's surface dirs.
@@ -100,21 +104,34 @@ export function boundedSurfacePaths(
   excludes?: ExcludeSet,
 ): readonly string[] {
   const excluded = excludedBy(excludes);
-  const out: string[] = [];
   // The repo root is a discovery root, and so is each of its dot-directories.
   const roots = [
     "",
     ...namesIn(view, view.root).filter((n) => isDiscoveryRoot(n)),
   ];
-  for (const base of roots.filter(
-    (b) => b === "" || !excluded(join(view.root, b)),
-  )) {
-    for (const rel of surfaceDirsIn(view, base)) {
-      if (openableSurfaceDir(view, rel, excluded))
-        filesUnder(view, rel, excluded, out);
-    }
-  }
-  return out;
+  return roots
+    .filter((b) => b === "" || !excluded(join(view.root, b)))
+    .flatMap((base) => surfaceDirsIn(view, base))
+    .flatMap((rel) => filesOfDir(view, rel, excluded));
+}
+
+/**
+ * The disk, as the two questions a list of named files and folders asks it
+ * (`./core/other-tool.ts`), under the walk's own policy: `exclude` per entry,
+ * a linked folder opened when it is named and never when it is found inside.
+ */
+export function evidenceReaderOf(
+  view: FileView,
+  excludes?: ExcludeSet,
+): Required<EvidenceReader> {
+  const excluded = excludedBy(excludes);
+  return {
+    exists: (rel) => {
+      const abs = join(view.root, rel);
+      return !excluded(abs) && entryOfIn(view, abs).kind === "file";
+    },
+    listFiles: (rel) => filesOfDir(view, rel, excluded),
+  };
 }
 
 /** Repo-relative surface dirs directly under one discovery root. */
@@ -125,21 +142,27 @@ function surfaceDirsIn(view: FileView, base: string): readonly string[] {
     .map((n) => (base === "" ? n : `${base}/${n}`));
 }
 
+/**
+ * Is `<root>/<rel>` a surface directory a scan can read?
+ *
+ * A FILE named `skills` is not one. A SYMLINKED directory is (`entryOfIn` says
+ * "skip" for it, deliberately — that rule is for entries the walk finds
+ * INSIDE), so the entry point gets `walkableRootIn`, which follows it unless
+ * the target contains the scanned root. See src/core/view-walk.ts.
+ */
+export function readableSurfaceDir(view: FileView, rel: string): boolean {
+  const abs = join(view.root, rel);
+  return (
+    entryOfIn(view, abs).kind !== "file" && walkableRootIn(view, abs, view.root)
+  );
+}
+
 /** May the walk open `<root>/<rel>` as a surface directory? */
-function openableSurfaceDir(
+const openableSurfaceDir = (
   view: FileView,
   rel: string,
   excluded: (abs: string) => boolean,
-): boolean {
-  const abs = join(view.root, rel);
-  if (excluded(abs)) return false;
-  // A FILE named `skills` is not a surface dir. A SYMLINKED one is (`entryOfIn`
-  // says "skip" for it, deliberately — that rule is for entries the walk finds
-  // INSIDE), so the entry point gets `walkableRootIn`, which follows it unless
-  // the target contains the scanned root. See src/core/view-walk.ts.
-  if (entryOfIn(view, abs).kind === "file") return false;
-  return walkableRootIn(view, abs, view.root);
-}
+): boolean => !excluded(join(view.root, rel)) && readableSurfaceDir(view, rel);
 
 /** Every surface the bounded walk finds on disk under `root`, by shape. */
 export function discoverSurfacesOnDisk(
@@ -164,6 +187,18 @@ function filesDirectlyIn(view: FileView, base: string): readonly string[] {
   return namesIn(view, baseAbs).map((n) => (base === "" ? n : `${base}/${n}`));
 }
 
+/** Every file of a rules folder the layout names for a project, with the ending a rule there has. */
+const ruleFiles = (
+  view: FileView,
+  layout: PluginLayout,
+  excluded: (abs: string) => boolean,
+): readonly string[] =>
+  foldersOf(layout, "rule", "project").flatMap((folder) =>
+    filesOfDir(view, folder.dir, excluded).filter(
+      (path) => stemIn(folder, path) !== null,
+    ),
+  );
+
 /**
  * Every instruction CANDIDATE on disk, with its contents — the input a harness's
  * `instructionChain` is allowed to classify.
@@ -176,35 +211,14 @@ function filesDirectlyIn(view: FileView, base: string): readonly string[] {
  * `"**\/AGENTS.md"` by recursing through the whole tree, so registering an
  * adapter widened what testbud read in everyone's repository.
  *
+ * The rules trees are read RECURSIVELY, from the folders the layout names for
+ * its project and from nowhere else: `.github/rules` is no harness's by its name
+ * (#271). They go through the same symlink and exclude policy as a surface
+ * folder, so a `.claude/rules` linked to a shared policy directory is walked.
+ *
  * The one read outside that bound is the IMPORT PASS below, and the difference
  * is who chose the path.
  */
-/**
- * The `rules` tree under one dot-directory, read RECURSIVELY.
- *
- * Recursive because the vendor documents it that way — and because the scan
- * classifier now says the same through `RULE_FILE_LEAF_RE`; a rule the loader
- * reads and the classifier ignores is a file that is never checked, counted or
- * weighed. The entry point goes through the same symlink and exclude policy as
- * a surface dir, `filesUnder` applies `exclude` per entry below it.
- */
-function addRulesTree(
-  view: FileView,
-  rulesRel: string | null,
-  excluded: (abs: string) => boolean,
-  out: string[],
-): void {
-  if (rulesRel === null) return;
-  // The same entry question `openableSurfaceDir` answers for a surface dir, so
-  // it is asked through that function rather than spelled a second time. The
-  // second spelling was `kind !== "dir"`, and `entryOfIn` says "skip" for a
-  // symlinked directory on purpose — so a `.claude/rules` linked to a shared
-  // policy directory was dropped whole, while the same link as `.claude/skills`
-  // was walked.
-  if (!openableSurfaceDir(view, rulesRel, excluded)) return;
-  filesUnder(view, rulesRel, excluded, out);
-}
-
 export function boundedInstructionFiles(
   view: FileView,
   layout: PluginLayout,
@@ -219,21 +233,10 @@ export function boundedInstructionFiles(
   // filter keeps the instruction-shaped ones plus the layout's own named files
   // (`.codex/config.toml` is neither markdown nor an instruction — it is the
   // settings source that decides WHICH files load, and is never weighed).
-  const candidates: string[] = [];
-  for (const base of roots) {
-    candidates.push(...filesDirectlyIn(view, base));
-  }
-  // 🔴 THE RULES TREE HAS ONE HOME, AND THE LAYOUT NAMES IT (#271).
-  //
-  // This used to run INSIDE the loop above, joining `<base>/<rulesDir>` for
-  // every discovery root and guarding the repository root out with
-  // `if (base !== "")`. Two wrong answers fell out of that, measured on layouts
-  // built from the type: a layout declaring `rulesDir` with no
-  // `userSurfaceRoot` had its tree skipped entirely, while `.github/rules` was
-  // walked for every layout, declared or not. `rulesHome` is the same answer
-  // `ruleFileRe` gives the classifier, so the walk and the filter can no longer
-  // disagree about which tree belongs to this harness.
-  addRulesTree(view, rulesHome(layout), excluded, candidates);
+  const candidates = [
+    ...roots.flatMap((base) => filesDirectlyIn(view, base)),
+    ...ruleFiles(view, layout, excluded),
+  ];
   const candidateFiles: Record<string, string> = {};
   for (const rel of instructionCandidatePaths(candidates, layout)) {
     if (excluded(join(view.root, rel))) continue;
@@ -293,13 +296,13 @@ function sessionSkillFiles(
 
 /**
  * The files the ALWAYS-LOADED CONTEXT reads beyond the instruction candidates: the
- * style files in the folder a session at the root reads styles from, and each
- * `SKILL.md` under the session's skills folder at a depth the harness reads —
+ * style files in the folders a session at the root reads styles from, and each
+ * `SKILL.md` under the session's skills folders at a depth the harness reads —
  * the two inputs `core/always-loaded.ts` filters, by the same paths, out of the
  * browser engine's fetched tree.
  *
- * Two NAMED directories, not a walk of the repository: the layout says where
- * both are and how deep the harness looks under each, and nothing else is
+ * NAMED directories, not a walk of the repository: the layout says where they
+ * are and how deep the harness looks under each, and nothing else is
  * read. `exclude` does not apply, for the reason it does not apply to the
  * instruction weight: the harness loads these whatever testbud lints, and the
  * number is a committed baseline that one more `exclude` line would otherwise
@@ -309,14 +312,12 @@ export function alwaysLoadedFiles(
   view: FileView,
   layout: PluginLayout,
 ): Readonly<Record<string, string>> {
-  const styleHome = outputStyleHomes(layout).at(-1);
-  const skillHome = skillsHome(layout);
-  const styles =
-    styleHome === undefined ? [] : filesDirectlyIn(view, styleHome);
-  const skills =
-    skillHome === null
-      ? []
-      : sessionSkillFiles(view, skillHome, skillDiscoveryOf(layout));
+  const styles = foldersOf(layout, "output-style", "project").flatMap((f) =>
+    filesDirectlyIn(view, f.dir),
+  );
+  const skills = foldersOf(layout, "skill", "project").flatMap((f) =>
+    sessionSkillFiles(view, f.dir, skillDiscoveryOf(layout)),
+  );
   return Object.fromEntries(
     [...styles, ...skills].flatMap((rel) => {
       const text = readIfFile(view, rel);

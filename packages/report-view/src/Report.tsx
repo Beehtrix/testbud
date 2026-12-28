@@ -1,10 +1,14 @@
+import { entryLabel } from "./lib/entry-label";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { CheckCircle2, ChevronRight, Copy, Check, Info } from "lucide-react";
 import type {
   AuditReport,
+  AuditedHarness,
   CategoryScore,
+  ContextCostReport,
   Recommendation,
   RuleResult,
+  SkippedFile,
   UngradedGroup,
 } from "./schema";
 import { Badge } from "./components/ui/badge";
@@ -16,6 +20,7 @@ import { Adopt } from "./components/Adopt";
 import { RuleInventory } from "./components/RuleInventory";
 import { Observations } from "./components/Observations";
 import { AlwaysLoaded } from "./components/AlwaysLoaded";
+import { Setups } from "./components/Setups";
 import { band, ringBand, type Band as Tone, TEXT } from "./lib/band";
 import { cn } from "./lib/utils";
 
@@ -63,6 +68,17 @@ function CheckLink({
       {children}
     </a>
   );
+}
+
+/** The harnesses a fact holds for, named only when the report was read under
+ * another one it does not hold for; `null` otherwise. */
+function heldFor(
+  item: { harnesses: readonly string[] },
+  read: readonly AuditedHarness[],
+): string | null {
+  return item.harnesses.length === read.length
+    ? null
+    : item.harnesses.join(", ");
 }
 
 /** The last path segment — the audited dir reads as a plugin name, not a path. */
@@ -233,7 +249,9 @@ function TodoList({
   fixes,
   reviews,
   safetyTone,
+  read,
 }: {
+  read: readonly AuditedHarness[];
   fixes: readonly { r: Recommendation; points: number }[];
   reviews: readonly string[];
   safetyTone: Tone;
@@ -251,6 +269,7 @@ function TodoList({
                 {r.action} · {r.surface}
               </span>
               {points > 0 && <span>+{points} pts</span>}
+              {heldFor(r, read) && <span>{heldFor(r, read)}</span>}
             </>
           }
         >
@@ -291,7 +310,13 @@ function TodoList({
 /** The graded rules' located findings: each where it is written
  * (`path:line`), so a reader can open the file at the line. These are the
  * findings the rings above count — not extra ones. */
-function FindingsBlock({ results }: { results: RuleResult[] }) {
+function FindingsBlock({
+  results,
+  read,
+}: {
+  results: RuleResult[];
+  read: readonly AuditedHarness[];
+}) {
   return (
     <section className="mt-8" aria-label="Located findings">
       <p className="font-display text-[15px] font-semibold">Where</p>
@@ -303,14 +328,17 @@ function FindingsBlock({ results }: { results: RuleResult[] }) {
               {res.findings.map((f) => (
                 <li key={`${f.path}:${f.line ?? 0}:${f.subject}`}>
                   <span aria-hidden className="mr-1">
-                    ✗
+                    {res.advisory ? "⚠" : "✗"}
                   </span>
                   <span className="break-all font-mono">
                     {f.path}
                     {f.line === undefined ? "" : `:${f.line}`}
                   </span>{" "}
                   <span className="break-all font-mono">{f.subject}</span>{" "}
-                  <span className="text-muted-foreground">— {f.message}</span>
+                  <span className="text-muted-foreground">
+                    — {f.message}
+                    {heldFor(f, read) && ` (${heldFor(f, read)})`}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -354,7 +382,7 @@ function UngradedBlock({ group }: { group: UngradedGroup }) {
                       />
                     ) : (
                       <span aria-hidden className="mr-1">
-                        ✗
+                        {res.advisory ? "⚠" : "✗"}
                       </span>
                     )}
                     <span className="break-all font-mono">{f.subject}</span>{" "}
@@ -370,6 +398,26 @@ function UngradedBlock({ group }: { group: UngradedGroup }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Each harness's always-loaded context: a harness loads its own files, so two
+ * of them are two answers, never one sum. A repository one harness reads has no
+ * heading to name it. */
+function LoadedPerHarness({ costs }: { costs: readonly ContextCostReport[] }) {
+  return (
+    <div className="space-y-12">
+      {costs.map(({ harness, alwaysLoaded }) => (
+        <div key={harness}>
+          {costs.length > 1 && (
+            <h3 className="mb-4 font-display text-[17px] font-semibold">
+              {harness}
+            </h3>
+          )}
+          <AlwaysLoaded data={alwaysLoaded} />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -426,7 +474,9 @@ function categoriesSection(data: AuditReport, reviewed: ReadonlySet<string>) {
     <Band id="report-categories" title="Categories" alt={alt}>
       <CategoryRings categories={score.categories} />
       <FlaggedList categories={score.categories} exclude={reviewed} />
-      {findings && <FindingsBlock results={findings} />}
+      {findings && (
+        <FindingsBlock results={findings} read={data.meta.harnesses} />
+      )}
       {/* Apart from the rings: these findings are not in any category,
           because no category is graded on them. */}
       {ungraded?.map((g) => (
@@ -461,7 +511,12 @@ function todoSection(
       {empty ? (
         <FixesEmptyState clean={structureIsClean(data.score)} />
       ) : (
-        <TodoList fixes={fixes} reviews={reviews} safetyTone={safetyTone} />
+        <TodoList
+          read={data.meta.harnesses}
+          fixes={fixes}
+          reviews={reviews}
+          safetyTone={safetyTone}
+        />
       )}
     </Band>
   );
@@ -530,7 +585,7 @@ function detailSections(data: AuditReport): Section[] {
           key: "loaded",
           render: (alt) => (
             <Band id="report-loaded" title="Always-loaded context" alt={alt}>
-              <AlwaysLoaded data={contextCost.alwaysLoaded} />
+              <LoadedPerHarness costs={contextCost} />
             </Band>
           ),
         }
@@ -558,6 +613,54 @@ function detailSections(data: AuditReport): Section[] {
   return out.filter((x): x is Section => x !== null);
 }
 
+/** `5 GitHub Copilot (not supported yet), 1 unreadable`: what was skipped, by reason. */
+function skippedText(skipped: readonly SkippedFile[]): string {
+  const reasons = skipped.map((s) => {
+    switch (s.reason) {
+      case "unsupported-tool":
+        return `${s.tool} (not supported yet)`;
+      case "unreadable":
+        return "unreadable";
+      case "unread-folder":
+        return s.unknownFolder === undefined
+          ? "in folders none of your agents reads"
+          : `in ${s.unknownFolder} (testbud does not know which agent reads it)`;
+    }
+  });
+  return [...new Set(reasons)]
+    .map((r) => `${reasons.filter((x) => x === r).length} ${r}`)
+    .join(", ");
+}
+
+/** What the grade covers, said only when some agent file was not checked. */
+function CoverageLine({ coverage }: { coverage: AuditReport["coverage"] }) {
+  if (coverage === undefined || coverage.skipped.length === 0) return null;
+  return (
+    <p className="mt-2 text-[15px] text-foreground-soft">
+      Checked {plural(coverage.checked, "file")}, skipped{" "}
+      {coverage.skipped.length}: {skippedText(coverage.skipped)}
+    </p>
+  );
+}
+
+/** The entries no harness loads, said only when there is one. */
+function NotLoadedLines({ entries }: { entries: AuditReport["notLoaded"] }) {
+  if (entries === undefined || entries.length === 0) return null;
+  return (
+    <div className="mt-4 text-[15px] text-foreground-soft">
+      <p>Not loaded:</p>
+      <ul className="mt-1 list-disc pl-5">
+        {entries.map((e) => (
+          <li key={`${e.surface} ${entryLabel(e)} ${e.why}`}>
+            {e.surface} <code className="break-all">{entryLabel(e)}</code>:{" "}
+            {e.why}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** "What it ships" — context, not a finding, so it closes the report as one
  * line; the optional spec-adoption fold sits under it, collapsed. */
 function ShipsSection({ data, alt }: { data: AuditReport; alt: boolean }) {
@@ -583,6 +686,9 @@ function ShipsSection({ data, alt }: { data: AuditReport; alt: boolean }) {
             <span className={TEXT.warn}>{inventory.untested} untested</span>
           )}
         </p>
+        <CoverageLine coverage={data.coverage} />
+        <NotLoadedLines entries={data.notLoaded} />
+        <Setups setups={data.setups} />
         {/* Optional, folded, last on purpose: spec-adoption is a hardening
             upsell, not a failure — surfacing "N surfaces not yet managed" high
             up reads as a nag to a first-time reader. Collapsed by default. */}
@@ -642,7 +748,7 @@ function FullReport({
           verdict={verdict}
           overall={score.overall}
           name={basename(meta.dir)}
-          harness={meta.harness}
+          harness={meta.harnesses.map((h) => h.name).join(" + ")}
         />
         {sections.map((sec, i) => (
           <Fragment key={sec.key}>{sec.render(i % 2 === 1)}</Fragment>

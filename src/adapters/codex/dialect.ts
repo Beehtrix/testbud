@@ -5,7 +5,8 @@
  * exported from `testbud/*` and NOT registered in the adapter registry — it
  * exists to be run through the conformance kit + real Codex-shaped fixtures.
  */
-import type { HarnessDialect } from "../../core/dialect.js";
+import type { HarnessDialect } from "../../entries/harness/kit.js";
+import { joinedMcpNames } from "../../core/mcp-names.js";
 import { codexSkillListing } from "./skill-listing.js";
 
 export const codexDialect: HarnessDialect = {
@@ -21,7 +22,7 @@ export const codexDialect: HarnessDialect = {
   unboundedTools: ["shell"],
   // No documented "never available to a subagent" set yet — left empty.
   neverAvailableTools: [],
-  mcpToolPattern: /^mcp__[a-z0-9_-]+__[a-z0-9_-]+$/i,
+  mcpTool: joinedMcpNames("mcp__", "__"),
   // Codex hooks (near-1:1 with Claude Code) + its extras.
   hookEvents: [
     "SessionStart",
@@ -63,7 +64,6 @@ export const codexDialect: HarnessDialect = {
   // the same bytes as the instructions; see ./skill-listing.ts.
   skillListing: codexSkillListing,
   instructionTargets: ["AGENTS.md"],
-  pluginRootToken: "${PLUGIN_ROOT}",
   // Codex SKILL.md frontmatter is name + description ONLY — the richer keys
   // (disable-model-invocation, argument-hint, disallowed-tools, …) are not part
   // of its format, so the compiler omits them instead of writing inert noise.
@@ -72,9 +72,8 @@ export const codexDialect: HarnessDialect = {
   // rejects is read as dropped: the answer that never claims a field is read
   // when it may not be.
   experimental_frontmatterLoad: { kind: "strict" },
-  // What each event's matcher selects (#1124). Codex compiles every matcher as
-  // a regex. `SessionStart` matches the start source, the compaction events
-  // the trigger. Codex has no `Setup` event. Left out, so not judged: the
+  // What each event's matcher selects (#1124). `SessionStart` matches the
+  // start source, the compaction events the trigger. Codex has no `Setup` event. Left out, so not judged: the
   // subagent events (an agent type) and the events that ignore the matcher.
   // `SessionEnd` (only `other`) is left out too: it is not in `hookEvents`.
   // developers.openai.com/codex/hooks § Matcher patterns, read 2026-12-09.
@@ -90,7 +89,22 @@ export const codexDialect: HarnessDialect = {
       PreCompact: { kind: "source", values: ["manual", "auto"] },
       PostCompact: { kind: "source", values: ["manual", "auto"] },
     },
+    // Live on codex-cli 0.153.0, 2026-12-27, with a `.*` control in every run:
+    // `Bas` did not fire on a shell call and `x-|as` did, so only words and `|`
+    // are a list of names. `Write, Bash` and ` Bash ` did not fire, `Bash\>`
+    // and `Bas(h/**)` did (Rust syntax). MCP tools `a.b`, `c:d`, `e/f`, `g h`
+    // and `ok-1` of the server `my-srv` reached the hook as `mcp__my_srv__a_b`, ….
+    toolNames: {
+      readMatcher: (matcher) =>
+        /^[\w|]*$/.test(matcher)
+          ? { kind: "names", names: matcher.split("|") }
+          : { kind: "pattern", source: matcher, syntax: "rust" },
+      nameHolds: (character) => /[\w-]/.test(character),
+      // The shell is `Bash` to a hook, whatever the model calls it (#1021).
+      builtin: ["Bash", "apply_patch", "update_plan", "spawn_agent"],
+      aliases: ["Edit", "Write", "Agent"],
+    },
     capturedFrom:
-      "developers.openai.com/codex/hooks § Matcher patterns, read 2026-12-09",
+      "developers.openai.com/codex/hooks § Matcher patterns, read 2026-12-09; toolNames probed live on codex-cli 0.153.0, 2026-12-27",
   },
 };

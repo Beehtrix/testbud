@@ -344,7 +344,7 @@ function groupContractTools(
   const byServer = new Map<string, ContractRef[]>();
   const seen = new Set<string>();
   for (const raw of tools) {
-    const parts = mcpToolParts(raw, dialect);
+    const parts = mcpToolParts(raw, dialect, Object.keys(servers));
     if (!parts || !(parts.server in servers)) continue; // skip non-MCP/undeclared
     const full = raw.split("(")[0].trim();
     if (seen.has(full)) continue;
@@ -407,6 +407,7 @@ export async function verifyMcpContractTools(
 export function mcpRefMessage(e: McpRefError): string {
   switch (e.reason) {
     case "server-undeclared":
+      // TODO(#957): name the files the layout reads servers from.
       return `MCP server "${e.server}" is not declared in .mcp.json`;
     case "server-unreachable":
       return `MCP server "${e.server}" failed to start`;

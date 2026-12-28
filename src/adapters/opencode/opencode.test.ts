@@ -13,9 +13,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { HarnessAdapter } from "../../core/adapter.js";
+import { compileAgent } from "../../linters/with-linters.test-support.js";
 import { opencodeAdapter } from "./adapter.js";
 import { opencodeDialect } from "./dialect.js";
 import { opencodeLayout } from "./layout.js";
+import { settingsFiles } from "../../core/layout-lists.js";
 import { findOutputStyles } from "../../core/output-style.js";
 import {
   assertAdapterConformance,
@@ -23,7 +25,6 @@ import {
 } from "../../adapter-conformance.js";
 import { ADAPTERS, getAdapter } from "../../adapter-registry.js";
 import { harnessEvidence } from "../../core/harness-evidence.js";
-import { compileAgent } from "../../core/compile.js";
 import { effectSurface, purityViolations } from "../../core/effects.js";
 import { experimental_agent } from "../../core/spec.js";
 // The generic, layout-driven loader lives at the composition root; the OpenCode
@@ -178,9 +179,7 @@ const holding = (...files: string[]) => ({
   exists: (rel: string) => files.includes(rel),
 });
 
-test("AGENTS.md never decides for OpenCode either: its declared sharedPaths, not the registry, says so (#1025)", () => {
-  // Alone, nothing else reads AGENTS.md, so only the DECLARED list can make
-  // it shared: the readers testbud does not model are invisible to derivation.
+test("AGENTS.md never decides for OpenCode either: it is not among the files OpenCode owns (#1025)", () => {
   const alone = harnessEvidence([opencodeAdapter], holding("AGENTS.md"));
   assert.equal(alone.kind, "shared-only");
   // Beside the registered harnesses, it is one more candidate, never the pick.
@@ -195,11 +194,14 @@ test("AGENTS.md never decides for OpenCode either: its declared sharedPaths, not
   );
 });
 
-test("OpenCode's own config file is its own evidence", () => {
-  const own = harnessEvidence(
-    [...ADAPTERS, opencodeAdapter],
-    holding("AGENTS.md", opencodeLayout.settingsPath),
-  );
-  assert.equal(own.kind, "own");
-  assert.equal(own.kind === "own" && own.found[0].adapter, opencodeAdapter);
-});
+test.each(settingsFiles(opencodeLayout))(
+  "OpenCode's own config file is its own evidence: $path",
+  ({ path }) => {
+    const own = harnessEvidence(
+      [...ADAPTERS, opencodeAdapter],
+      holding("AGENTS.md", path),
+    );
+    assert.equal(own.kind, "own");
+    assert.equal(own.kind === "own" && own.found[0].adapter, opencodeAdapter);
+  },
+);

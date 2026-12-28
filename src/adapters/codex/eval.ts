@@ -38,6 +38,7 @@ import {
   experimental_withReportedRead as withReportedRead,
   type BuiltInEvalDriver,
 } from "../../entries/harness/kit.js";
+import { codexDialect } from "./dialect.js";
 import { codexRunLoss, codexRunOut } from "./eval-loss.js";
 import { didFire, firedAnswer } from "../../core/skill-fired.js";
 import { itemOutcome } from "./item-outcome.js";
@@ -93,21 +94,25 @@ function isToolItem(itemType: string): boolean {
   );
 }
 
-/**
- * The name of an MCP call: its item carries the server and the tool apart, and
- * a trace names an MCP tool `mcp__<server>__<tool>` on every harness.
- */
-function mcpName(item: Readonly<Record<string, unknown>>): string {
+/** The MCP tool an item ran: its item carries the server and the tool apart. */
+function mcpOf(item: Readonly<Record<string, unknown>>): ToolCall["mcp"] {
   const [server, tool] = [str(item.server), str(item.tool)];
-  return server && tool ? `mcp__${server}__${tool}` : "";
+  return server && tool ? { server, tool } : undefined;
 }
+
+/** That tool's name, as the model calls it. */
+const mcpName = (mcp: ToolCall["mcp"]): string =>
+  mcp === undefined
+    ? ""
+    : codexDialect.mcpTool.name({ ...mcp, place: "model" });
 
 function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
   const command = str(item.command);
+  const mcp = mcpOf(item);
   return {
     // command_execution → the shell command; an MCP call → its full tool name;
     // function-style → its name.
-    name: command || mcpName(item) || str(item.name) || itemType,
+    name: command || mcpName(mcp) || str(item.name) || itemType,
     input: item,
     resultText: str(item.aggregated_output),
     outcome: itemOutcome(item),
@@ -116,6 +121,7 @@ function buildCall(item: Record<string, unknown>, itemType: string): ToolCall {
     ...(itemType === "command_execution" && command !== ""
       ? { shell: codexShell(command) }
       : {}),
+    ...(mcp === undefined ? {} : { mcp }),
   };
 }
 
@@ -165,12 +171,12 @@ export function parseCodexEvalRun(out: { stdout: string }): ReportedModelRun {
     },
     ...codexCaptureFacts(events, toolCalls),
     // `--json` prints no hook status lines (measured on 0.153.0), so hooks
-    // are a harness-tier fact here, never "none fired".
+    // are an integration-test fact here, never "none fired".
     hooks: {
       observable: false,
       declared: [],
       harness: "codex",
-      why: "the eval tier runs `codex exec --json`, which prints no hook status lines; observe hooks on the harness tier",
+      why: "an eval runs `codex exec --json`, which prints no hook status lines; observe hooks in an integration test",
     },
     subagents: [],
     // testbud reads no subagent from `codex exec --json` yet, so the list is
@@ -278,8 +284,8 @@ function installOrStop(args: AgentRunArgs): void {
 
 /* v8 ignore start -- real codex subprocess; validated against the binary, not the unit gate */
 /**
- * The Codex eval-tier `AgentRunner`: install the run's skills into `.agents/skills`
- * (Codex's discovery path, vs Claude's `--plugin-dir`), then drive a real
+ * The Codex eval-tier `AgentRunner`: install the run's skills into the layout's
+ * first skill folder (vs Claude's `--plugin-dir`), then drive a real
  * `codex exec --json` turn. The seam the eval tier dispatches through.
  */
 export function codexEvalAgentRunner(args: AgentRunArgs): Promise<RunOut> {

@@ -23,15 +23,15 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { AUDIT_SUMMARY_MARKER } from "./audit-pr-summary.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import { skillsHome } from "./core/layout.js";
 import { lastAuditRecord } from "./core/last-audit.js";
-import { enumerateEslintCatalog } from "./core/rule-catalog.js";
+import { enumerateEslintCatalog } from "./linters/rule-catalogs.io.js";
 import {
   AUDIT_REPORT_DIR,
   LAST_AUDIT_FILE,
   TESTBUD_DIR,
 } from "./local-files.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
+import { projectHome } from "./core/layout-lists.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -56,15 +56,24 @@ function run(
 }
 
 let dir = "";
-/** A temp repo laid out for `adapter`: its instruction file and one skill. */
+/** `.testbudrc.json` naming `adapter`, with whatever else the test sets. */
+function configure({ name }: HarnessAdapter, more: object = {}): void {
+  writeFileSync(
+    join(dir, ".testbudrc.json"),
+    JSON.stringify({ harnesses: { [name]: {} }, ...more }),
+  );
+}
+
+/** A temp repo laid out for `adapter`: its config, instruction file and one skill. */
 function repoFor(adapter: HarnessAdapter): void {
   dir = mkdtempSync(join(tmpdir(), "testbud-audit-summary-"));
   const { layout } = adapter;
+  configure(adapter);
   writeFileSync(
     join(dir, layout.instructionFile),
     "# Project\n\nBe careful.\n",
   );
-  const skill = join(dir, skillsHome(layout) ?? "skills", "greet");
+  const skill = join(dir, projectHome(layout, "skill") ?? "skills", "greet");
   mkdirSync(skill, { recursive: true });
   writeFileSync(
     join(skill, "SKILL.md"),
@@ -155,7 +164,7 @@ sharedSuite("a headless audit never loads the repo's linter", (adapter) => {
       join(pkg, "index.js"),
       `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "loaded");\n`,
     );
-    writeFileSync(join(dir, ".testbudrc.json"), '{"audit":{"measure":true}}');
+    configure(adapter, { audit: { measure: true } });
     return marker;
   }
 

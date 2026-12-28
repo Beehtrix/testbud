@@ -14,7 +14,8 @@
 import { uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { sortBy, unique, uniqueBy } from "remeda";
 import type { AuditReport } from "./audit-report.js";
-import { groupFindings } from "./core/finding-groups.js";
+import { unknownFoldersFinding } from "./audit-score.js";
+import { groupFindings, type NamedFinding } from "./core/finding-groups.js";
 import {
   deadToolBrief,
   termBrief,
@@ -192,14 +193,14 @@ function chargedRows(
 
 /** Named items grouped by problem, as notes with no edit. */
 function grouped(
-  items: readonly { readonly name: string; readonly problem: string }[],
+  items: readonly Omit<NamedFinding, "edit">[],
 ): readonly SlotBody[] {
   return groupFindings(items.map((i) => ({ ...i, edit: "" }))).map((g) =>
     asIs({ problem: g.problem, edit: null, names: g.names }),
   );
 }
 
-type VocabularyNote = NonNullable<ScanReport["vocabularyNotes"]>[number];
+type VocabularyNote = ScanReport["vocabularyNotes"][number];
 
 /**
  * The notes about one tool name, grouped by message: the agents that list it
@@ -223,31 +224,37 @@ function vocabularyBodies(
 /** The scan's ungraded notes: unvouched names, delegation risks, long descriptions. */
 function scanNotes(r: GradedView<ScanReport>): readonly SlotBody[] {
   return [
-    ...vocabularyBodies(r.vocabularyNotes ?? []),
+    ...vocabularyBodies(r.vocabularyNotes),
     ...grouped(
-      r.delegationTrifecta.map((d) => ({
+      r.delegationRisks.map((d) => ({
         name: d.finding.name,
         problem: d.finding.message,
+        harnesses: d.harnesses,
       })),
     ),
     ...grouped(
       r.descriptionBudgetIssues.map((i) => ({
         name: i.name,
         problem: i.message,
+        harnesses: i.harnesses,
       })),
     ),
   ];
 }
 
-/** Notes that move no grade: the scan's, then each graded ring's advisories. */
+/**
+ * Notes that move no grade: the scan's, then each graded ring's advisories,
+ * but for the ones the lines under the rings already say.
+ */
 function noteBodies(
   r: GradedView<ScanReport>,
   score: AuditReport["score"],
 ): readonly SlotBody[] {
+  const saidAbove = [uncheckedHooksFinding(r), unknownFoldersFinding(r)];
   const advisories = score.categories
     .filter((c) => GRADED_RINGS.some((k) => k === c.key))
     .flatMap((c) => c.advisoryFindings ?? [])
-    .filter((problem) => problem !== uncheckedHooksFinding(r))
+    .filter((problem) => !saidAbove.includes(problem))
     .map((problem) => asIs({ problem, edit: null, names: [] }));
   return [...scanNotes(r), ...advisories];
 }

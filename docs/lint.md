@@ -13,10 +13,12 @@
 ```
 
 ```bash
-npx testbud lint CLAUDE.md
+npx testbud lint CLAUDE.md --harness=claude-code
 ```
 
-Each rule is checked against your real linter config. Typos get closest-match suggestions. Disabled rules are flagged. `testbud lint` enforces them in CI. Zero install commitment, zero new files.
+`--harness=` names your agent for one run. To drop the flag, list your agents in [`.testbudrc.json`](configuration.md#harnesses).
+
+Each rule is checked against your real linter config. Typos get closest-match suggestions. Disabled rules are flagged. `testbud lint` enforces them in CI. Zero install commitment.
 
 Under GitHub Actions `lint` emits `::error` annotations, and it exits code 2 on any failed rule, so CI fails fast.
 
@@ -198,7 +200,7 @@ The before/after table for Claude Code and Codex, and the split between what is 
 
 ## See also
 
-- [Checking instruction files](checking/instruction-files.md): static check, test and eval, cheapest first.
+- [Checking instruction files](checking/instruction-files.md): lint, unit, integration, eval.
 - [Linter support](linter-support.md): the 11 linters + `generate-types` / `generate-schema`.
 - [CLI & CI reference](cli.md) · [Installing testbud](install.md).
 - [Compiled hooks](compiled-hooks.md): the deterministic **gate** instrument: author a hook that can't be wrong.

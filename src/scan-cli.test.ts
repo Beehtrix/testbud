@@ -25,7 +25,7 @@ import {
   existsSync,
   rmSync,
 } from "node:fs";
-import { join, resolve, dirname } from "node:path";
+import { basename, join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, spawnSync } from "node:child_process";
 
@@ -33,13 +33,14 @@ import { VERBS } from "./cli-commands.js";
 import { ADAPTERS, adapterForInstructionFile } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { notYet, suite } from "./testing/harnesses.test-support.js";
-import { skillsHome } from "./core/layout.js";
+import { foldersOf, projectHome, settingsTarget } from "./core/layout-lists.js";
 import { knownFlagsFor } from "./cli-flag-check.js";
 import { adoptInstructionFileRemedy } from "./core/instruction-remedies.js";
 import { z } from "zod";
 import { RULES } from "./rules/index.js";
 import { runCliInProcess, type CliResult } from "./host/cli-in-process.io.js";
 import { AUDIT_SCHEMA_VERSION } from "./audit-report.js";
+import { asPlugin } from "./testing/plugin-dir.test-support.js";
 
 /** The part of `audit --json` the adoption tests read — parsed, not cast. */
 const adoptableReport = z.object({
@@ -79,11 +80,13 @@ const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
  * The harness that reads `CLAUDE.md`, by name: for fixtures that hold no
  * harness's own file, where a headless run never guesses one (#1025).
  */
-const MD_HARNESS = adapterForInstructionFile("CLAUDE.md")?.name ?? "";
+const MD_ADAPTER = adapterForInstructionFile("CLAUDE.md");
+const MD_HARNESS = MD_ADAPTER?.name ?? "";
 const HARNESS = `--harness=${MD_HARNESS}`;
 const agentsReader = adapterForInstructionFile("AGENTS.md");
 const AGENTS_HARNESS = agentsReader?.name ?? "";
-const AGENTS_MANIFEST = agentsReader?.layout.manifestPath ?? "";
+const AGENTS_CONFIG =
+  (agentsReader && settingsTarget(agentsReader.layout)?.path) ?? "";
 const VENDOR = resolve(import.meta.dirname, "..", "test/dogfood");
 
 async function run(
@@ -141,22 +144,19 @@ function marketplaceWithAgent(
   memberManifest: boolean,
 ): void {
   const layout = adapterForInstructionFile("CLAUDE.md")?.layout;
-  assert.ok(
-    layout?.marketplacePath,
-    "a harness declares a marketplace listing",
-  );
+  const listing = layout?.marketplaces?.[0];
+  const manifest = layout?.manifests[0]?.path;
+  assert.ok(listing, "a harness declares a marketplace listing");
+  assert.ok(manifest, "a harness with a listing declares a manifest");
   mk(
-    join(name, layout.marketplacePath),
+    join(name, listing),
     JSON.stringify({
       name,
       plugins: [{ name: "team", source: "./plugins/team" }],
     }),
   );
   if (memberManifest)
-    mk(
-      join(name, "plugins/team", layout.manifestPath),
-      JSON.stringify({ name: "team" }),
-    );
+    mk(join(name, "plugins/team", manifest), JSON.stringify({ name: "team" }));
   mk(
     `${name}/plugins/team/agents/planner.md`,
     "---\nname: planner\ndescription: plans work\ntools: Read, AskUserQuestion\n---\nbody\n",
@@ -227,10 +227,10 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
 
     // 3. A mixed repo: OWN files of both harnesses → ambiguous. CLAUDE.md +
     // AGENTS.md alone is not: AGENTS.md is shared, so it never decides (#1025);
-    // the AGENTS.md reader's own manifest is what makes this repo both.
+    // the AGENTS.md reader's own config file is what makes this repo both.
     mk("mixed/CLAUDE.md", "# CC\nRun `npm test`.\n");
     mk("mixed/AGENTS.md", "# Codex\nRun `make`.\n");
-    mk(`mixed/${AGENTS_MANIFEST}`, "");
+    mk(`mixed/${AGENTS_CONFIG}`, "");
 
     // 3b. A repo that AUTO-DETECTS as claude-code (only a CLAUDE.md) but
     // config-DECLARES codex. Audit must honor the `.testbudrc.json` `harnesses`
@@ -375,28 +375,23 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // A subagent rule is configured, but Codex has no subagents → n/a, not a
     // false pass and not a crash.
     assert.match(r.stdout, /Subagent tool-contract check:/);
-    assert.match(r.stdout, /n\/a: codex has no subagents/);
+    assert.match(r.stdout, /n\/a: no selected agent has subagents \(codex\)/);
   });
 
-  it("mixed repo: warns it matches both harnesses, and --harness overrides", async () => {
+  it("mixed repo: names every harness it read, and --harness narrows it to one", async () => {
     const auto = await run(`audit ${join(root, "mixed")}`);
     assert.equal(auto.exitCode, 0, auto.stdout + auto.stderr);
-    // The stronger own file decides: a manifest outranks an instruction file.
+    // Guards: half of the repository goes unread without a word.
     assert.match(
       auto.stdout,
-      new RegExp(`Harness: ${AGENTS_HARNESS} \\(from ${AGENTS_MANIFEST}\\)`),
-    );
-    // The ambiguity notice now flows through the SAME resolveHarnessSelection
-    // path as lint/compile (dogfood A) — it names both harnesses and points at
-    // the config key / --harness override.
-    assert.match(
-      auto.stdout,
-      new RegExp(`repo has files of ${AGENTS_HARNESS}, ${MD_HARNESS} `),
+      new RegExp(
+        `Harnesses: ${MD_HARNESS} \\(from .*\\), ${AGENTS_HARNESS} \\(from ${AGENTS_CONFIG}\\)`,
+      ),
     );
 
     const forced = await run(`audit ${join(root, "mixed")} ${HARNESS}`);
     assert.match(forced.stdout, new RegExp(`Harness: ${MD_HARNESS} \\(from `));
-    assert.doesNotMatch(forced.stdout, /repo has files of/); // override silences it
+    assert.doesNotMatch(forced.stdout, new RegExp(AGENTS_HARNESS));
   });
 
   it("an unknown --harness fails with a clean message, not a stack trace (dogfood C2)", async () => {
@@ -438,8 +433,8 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // skipped, which is the part of #240 worth having on its own ("a scan that
     // opened no skill … should say so instead of grading it 100").
     const bare = await run(`audit ${join(root, "vlad240")} --verbose`);
-    assert.match(bare.stdout, /Surfaces no harness reads/);
-    assert.match(bare.stdout, /\.ai\/skills\//);
+    assert.match(bare.stdout, /unread-surface/);
+    assert.match(bare.stdout, /\.ai\/skills:/);
     // …and it points at the fix rather than only at moving the files.
     assert.match(bare.stdout, /roots/);
     // Not graded as a clean A: nothing readable was read.
@@ -454,7 +449,7 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     // read — this is the half that vanished under `harness` + `surfaceRoots`.
     assert.match(cfg.stdout, /AGENTS\.md/);
     // And the finding is gone, because the tree now has a reader.
-    assert.doesNotMatch(cfg.stdout, /Surfaces no harness reads/);
+    assert.doesNotMatch(cfg.stdout, /unread-surface/);
   });
 
   it("marketplace root: expands members into a ranked leaderboard", async () => {
@@ -569,11 +564,14 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
     const r = await run(`audit ${join(root, "codex")} --json`);
     assert.equal(r.exitCode, 0);
     const report = JSON.parse(r.stdout) as {
-      meta: { schemaVersion: number; harness: string };
+      meta: { schemaVersion: number; harnesses: { name: string }[] };
       inventory: { skills: number; mcp: boolean };
     };
     assert.equal(report.meta.schemaVersion, AUDIT_SCHEMA_VERSION);
-    assert.equal(report.meta.harness, "codex");
+    assert.deepEqual(
+      report.meta.harnesses.map((h) => h.name),
+      ["codex"],
+    );
     assert.equal(report.inventory.skills, 1);
     assert.equal(report.inventory.mcp, true);
   });
@@ -592,13 +590,14 @@ describe("a marketplace member's inherited harness (#1011)", () => {
 
   it("does not erase the roots the config declares", async () => {
     const layout = adapterForInstructionFile("CLAUDE.md")?.layout;
-    assert.ok(layout?.marketplacePath);
+    const listing = layout?.marketplaces?.[0];
+    assert.ok(layout && listing);
     const put = (rel: string, content: string): void => {
       mkdirSync(dirname(join(root, rel)), { recursive: true });
       writeFileSync(join(root, rel), content);
     };
     put(
-      layout.marketplacePath,
+      listing,
       JSON.stringify({ name: "mp", plugins: [{ name: "self", source: "./" }] }),
     );
     put(
@@ -611,7 +610,7 @@ describe("a marketplace member's inherited harness (#1011)", () => {
     );
     const r = await run("audit .", root);
     // Guards: the declared `.ai` root is still read when the member inherits the marketplace's harness.
-    assert.doesNotMatch(r.stdout, /Surfaces no harness reads/);
+    assert.doesNotMatch(r.stdout, /unread-surface/);
     assert.match(r.stdout, /alpha/);
   });
 });
@@ -990,11 +989,18 @@ export default railway({ name: "ship", steps: [delegate("planner"), delegate("im
  * lattice reads its other surfaces (#747).
  */
 const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
-  const agentsDir = adapter.layout.surfaces.agent;
+  const agentsDir =
+    foldersOf(adapter.layout, "agent", "plugin").at(0)?.dir ??
+    projectHome(adapter.layout, "agent") ??
+    undefined;
   if (agentsDir === undefined)
     throw new Error(`${adapter.name} has no subagent surface to diff`);
-  const manifest = adapter.layout.manifestPath;
-  const plugin = JSON.stringify({ name: "demo" });
+  // No entry where the layout has no manifest.
+  const manifest: Record<string, string> = Object.fromEntries(
+    adapter.layout.manifests
+      .slice(0, 1)
+      .map(({ path, codec }) => [path, codec.render({ name: "demo" })]),
+  );
   const agent = (name: string, tools: string) =>
     `---\nname: ${name}\ndescription: A ${name} agent\ntools: ${tools}\n---\nbody\n`;
 
@@ -1003,7 +1009,7 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     const mk = (sub: string, tools: string) =>
       tree(root, sub, {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", tools),
       });
     return {
@@ -1058,11 +1064,11 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     try {
       const before = tree(root, "before", {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
       });
       const after = tree(root, "after", {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
         [`${agentsDir}/evil.md`]: agent("evil", "Read, Bash"),
         ".testbudrc.json": JSON.stringify({
@@ -1085,7 +1091,7 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     try {
       const files = {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
         [`${agentsDir}/vendored.md`]: agent("vendored", "Read, Bash"),
       };
@@ -1113,7 +1119,7 @@ const capabilityDiffE2e = (adapter: HarnessAdapter): void => {
     const root = mkdtempSync(join(tmpdir(), "testbud-capdiff-"));
     try {
       const files = {
-        [manifest]: plugin,
+        ...manifest,
         [`${agentsDir}/worker.md`]: agent("worker", "Read, Grep"),
         [`.ai/${agentsDir}/extra.md`]: agent("extra", "Read, Bash"),
         ".testbudrc.json": JSON.stringify({
@@ -1261,7 +1267,7 @@ describe("scan default output — health score header", () => {
   let root: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "scan-score-"));
+    root = asPlugin(mkdtempSync(join(tmpdir(), "scan-score-")));
     // A clean plugin — CLAUDE.md + one well-formed skill (nothing broken).
     mkdirSync(join(root, "skills", "greet"), { recursive: true });
     writeFileSync(join(root, "CLAUDE.md"), "# Project\nRun the build.\n");
@@ -1313,7 +1319,7 @@ describe("audit default artifacts (html + json) written to .testbud/report/", ()
   let root: string;
 
   beforeAll(() => {
-    root = mkdtempSync(join(tmpdir(), "audit-artifacts-"));
+    root = asPlugin(mkdtempSync(join(tmpdir(), "audit-artifacts-")));
     mkdirSync(join(root, "skills", "greet"), { recursive: true });
     writeFileSync(join(root, "CLAUDE.md"), "# Project\n");
     writeFileSync(
@@ -1360,6 +1366,8 @@ describe("lint scopes surface checks to an explicit directory (P0-2)", () => {
   beforeAll(() => {
     repo = mkdtempSync(join(tmpdir(), "vig-lint-scope-"));
     // pkgA ships a subagent with a typo'd tool → subagent-tool-contract fires.
+    asPlugin(join(repo, "pkgA"));
+    asPlugin(join(repo, "pkgB"));
     mkdirSync(join(repo, "pkgA", "agents"), { recursive: true });
     writeFileSync(
       join(repo, "pkgA", "agents", "bad.md"),
@@ -1427,7 +1435,7 @@ describe("a skill ref that resolves only from the repo root is a note (#382)", (
   });
 
   for (const adapter of ADAPTERS) {
-    const skillsDir = skillsHome(adapter.layout);
+    const skillsDir = projectHome(adapter.layout, "skill");
     if (skillsDir === null) continue;
     const harness = `--harness=${adapter.name}`;
 
@@ -1586,7 +1594,7 @@ describe("the experimental rule group (skill-resource-resolves)", () => {
   });
 
   for (const adapter of ADAPTERS) {
-    const skillsDir = skillsHome(adapter.layout);
+    const skillsDir = projectHome(adapter.layout, "skill");
     if (skillsDir === null) continue;
     const harness = `--harness=${adapter.name}`;
     const graderOf = async (args: string, dir: string) =>
@@ -1717,7 +1725,7 @@ describe("lint of a foreign repo does not satisfy target refs from the caller's 
     );
     // The TARGET repo (elsewhere) has a skill referencing scripts/foo.py, which
     // is MISSING in the target. The caller's file must not satisfy it.
-    target = mkdtempSync(join(tmpdir(), "vig-target-"));
+    target = asPlugin(mkdtempSync(join(tmpdir(), "vig-target-")));
     mkdirSync(join(target, "skills", "rca"), { recursive: true });
     writeFileSync(
       join(target, "skills", "rca", "SKILL.md"),
@@ -1898,6 +1906,44 @@ describe("`nothing to audit here` is a distinct outcome, not a grade of F", () =
     }
   });
 
+  it("documents in a root folder only a plugin has are named, with the reason", async () => {
+    // Guards: pages about agents graded as agents, or "nothing" with no word of them.
+    const [folder] = MD_ADAPTER?.layout.surfaces.agent ?? [];
+    assert.ok(folder);
+    const root = mkdtempSync(join(tmpdir(), "scan-docs-"));
+    try {
+      const dir = join(root, basename(folder.dir));
+      mkdirSync(dir);
+      writeFileSync(join(dir, "design.md"), "# How our agents talk\n");
+      const r = await run(`audit ${root} ${HARNESS}`);
+      assert.equal(r.exitCode, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /design\.md.*only in a plugin.*"roots"/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("beside an instruction file they are named too, with no --verbose", async () => {
+    // Guards: the grade gone and "0 skills were read" the only word about it.
+    assert.ok(MD_ADAPTER);
+    const { layout } = MD_ADAPTER;
+    const [folder] = layout.surfaces.agent ?? [];
+    assert.ok(folder);
+    const root = mkdtempSync(join(tmpdir(), "scan-docs-beside-"));
+    try {
+      const dir = join(root, basename(folder.dir));
+      mkdirSync(dir);
+      writeFileSync(join(dir, "design.md"), "# How our agents talk\n");
+      writeFileSync(join(root, layout.instructionFile), "# Repo\n\nUse npm.\n");
+      const r = await run(`audit ${root} ${HARNESS}`);
+      assert.equal(r.exitCode, 0, r.stdout + r.stderr);
+      const said = r.stdout.replace(/\s+/g, " ");
+      assert.match(said, /not loaded:.*design\.md.*only in a plugin.*"roots"/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("--json still emits the report for an empty target (machine contract kept)", async () => {
     const root = mkdtempSync(join(tmpdir(), "scan-empty-json-"));
     try {
@@ -2046,6 +2092,7 @@ describe("audit → a rule that is off shows nothing", () => {
   };
 
   beforeAll(() => {
+    asPlugin(dir);
     mkdirSync(join(dir, "hooks"), { recursive: true });
     writeFileSync(join(dir, "CLAUDE.md"), "# Instructions\nRun `npm test`.\n");
     writeFileSync(

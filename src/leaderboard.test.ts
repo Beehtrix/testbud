@@ -20,17 +20,21 @@ import {
   reportWith,
   scoringSweep,
 } from "./score-fixtures.test-support.js";
-import { scanPlugin, type ScanReport } from "./scan.js";
+import { type HarnessScan, type ScanReport } from "./scan.js";
+import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
+import { scanOne } from "./testing/scan-one.test-support.js";
+import { pluginManifest } from "./testing/plugin-dir.test-support.js";
 
 /** One compiled hook line — what a report's hook FILES come from. */
 const COMPILED_LINE = {
-  harness: { name: "test-harness", pluginRootToken: "$ROOT" },
-  source: "loaded",
+  harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
+  declaredBy: "project",
   event: "PreToolUse",
+  file: "hooks.json",
   command: "bash h",
   line: { kind: "compiled", files: ["h"], runs: { kind: "program", ref: "h" } },
 } as const;
@@ -38,56 +42,20 @@ const COMPILED_LINE = {
 /** A report's hook fields for that one line, whose file has `status`. */
 function wiredHook(
   status: "ok" | "missing",
-): Pick<ScanReport, "hooks" | "hookInventory"> {
+): Pick<HarnessScan, "hooks" | "hookInventory"> {
   return {
     hooks: [{ command: "bash h", script: "h", status }],
     hookInventory: [COMPILED_LINE],
   };
 }
 
-function report(over: Partial<ScanReport> = {}): ScanReport {
-  return {
-    dir: "x",
-    instructions: null,
-    skills: [],
-    agents: [],
-    hooks: [],
-    hookInventory: [],
-    handWrittenHooks: [],
-    staleHooks: [],
-    commands: 0,
-    mcp: false,
-    hookEventIssues: [],
-    frontmatterIssues: [],
-    frontmatterValueIssues: [],
-    skillMetaIssues: [],
-    mcpIssues: [],
-    mcpHookIssues: [],
-    descriptionOverlaps: [],
-    descriptionBudgetIssues: [],
-    trifectaFindings: [],
-    skillFenceIssues: [],
-    instructionImportIssues: [],
-    instructionImportsChecked: 0,
-    deadReferences: () => [],
-    pluginLayoutIssues: [],
-    unclaimedSurfaces: [],
-    delegationTrifecta: [],
-    hookBlockFindings: [],
-    hookMatcherFindings: [],
-    malformedFrontmatter: [],
-    warnings: [],
-    instructionWeight: null,
-    untested: 0,
-    puritySummary: { pure: 0, bounded: 0, unrestricted: 0 },
-    ...over,
-  };
-}
+const report = (over: Partial<HarnessScan> = {}): ScanReport =>
+  oneHarnessReport({ dir: "x", ...over });
 
 test("a leaderboard never charges an import seen only on this machine (seenIn: effective)", () => {
   // A leaderboard ranks a raw scan — it does not go through `applyRules` — so
   // the committed-view rule has to hold at the scoring boundary itself.
-  const clean: Partial<ScanReport> = {
+  const clean: Partial<HarnessScan> = {
     skills: [
       {
         name: "s",
@@ -257,6 +225,7 @@ test("the NEW non-advisory detectors are scored (not ranked A/100 while printing
           event: "SessionStart",
           kind: "wrong-event",
           scriptPath: null,
+          configFile: "hooks.json",
           message: "x",
         },
       ],
@@ -399,9 +368,10 @@ test("score clamps at 0 and an empty machine is not scored", () => {
 test("a hooks-only plugin is a real surface, not score 0", () => {
   // hand-written lines, which testbud does not read — the shape from #199.
   const line = (kind: "hand-written" | "compiled") => ({
-    harness: { name: "test-harness", pluginRootToken: "$ROOT" },
-    source: "loaded" as const,
+    harness: { name: "test-harness", pluginRootTokens: ["$ROOT"] },
+    declaredBy: "project" as const,
     event: "Stop",
+    file: "hooks.json",
     command: "echo done",
     line:
       kind === "compiled"
@@ -474,7 +444,10 @@ test("a real hooks-only plugin dir grades on its hooks, not as empty", () => {
       },
     }),
   );
-  const r = scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect);
+  const r = scanOne(diskView(dir), {
+    layout: claudeCodeLayout,
+    dialect: claudeCodeDialect,
+  });
   // The loader SEES them — that is what made the 0 read as a contradiction.
   assert.deepEqual(
     r.hookInventory.map((e) => e.line.kind),
@@ -509,6 +482,7 @@ test("rankPlugins orders healthy above broken, with grades", () => {
   };
 
   const healthy = mk("healthy", {
+    ...pluginManifest("healthy"),
     "skills/ok/SKILL.md":
       "---\nname: ok\ndescription: A healthy skill with a usable long description\n---\n#ok\n",
   });
@@ -564,6 +538,15 @@ test("formatLeaderboard renders the mode header, ranks, grades, and reasons", ()
   assert.match(text, /Full report for any plugin: npx testbud audit <dir>/);
   // A C-grade plugin has a real finding → NOT the "all clean" model-tier note.
   assert.ok(!text.includes("All structurally clean"));
+});
+
+test("a ranking says how to audit the project's own files, when it has some", () => {
+  const command = "npx testbud audit . --single";
+  [formatLeaderboard, formatLeaderboardMarkdown].forEach((format) => {
+    // Guards: a project left out of its own ranking without a word.
+    assert.ok(format([], command).includes(command));
+    assert.ok(!format([]).includes("agent files of its own"));
+  });
 });
 
 test("formatLeaderboard points an all-clean board at the model tier", () => {
@@ -694,7 +677,10 @@ test("…and a real Claude Code plugin is scored exactly as it was before", () =
     const dir = join(vendor, name);
     const [ranked] = rankPlugins([dir], diskView);
     const direct = scoreReport(
-      scanPlugin(diskView(dir), claudeCodeLayout, claudeCodeDialect),
+      scanOne(diskView(dir), {
+        layout: claudeCodeLayout,
+        dialect: claudeCodeDialect,
+      }),
     );
     assert.equal(ranked.score, direct.score, name);
     assert.deepEqual(ranked.issues, direct.issues, name);

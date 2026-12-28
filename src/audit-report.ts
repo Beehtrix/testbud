@@ -12,6 +12,12 @@
  * the embedded-in-HTML form stays deterministic).
  */
 import {
+  switchedOffHooks,
+  type SwitchedOffHooks,
+} from "./core/switched-off-hooks.js";
+import { checkedCoverage, type CheckedCoverage } from "./checked-files.js";
+import { hasAtLeast, map } from "remeda";
+import {
   auditScore,
   type AuditScore,
   type AuditScoreOptions,
@@ -20,8 +26,12 @@ import { optimize, type Recommendation } from "./optimize.js";
 import { computeVerdict, type Verdict } from "./audit-verdict.js";
 import type { LedgerSummary } from "./observe.js";
 import type { AdoptabilityResult } from "./adoptability.js";
+import type { NonEmpty } from "./core/harness-evidence.js";
+import type { Held } from "./core/held.js";
 import type { ScanReport } from "./scan.js";
+import type { HarnessReading, ReadCounts } from "./scan-report.js";
 import type { MarketplaceInfo } from "./marketplace.js";
+import type { RepoSetups } from "./setup.js";
 import type { PluginScore } from "./score-core.js";
 import type { RuleInventoryItem } from "./rule-inventory.js";
 import type { RuleRouting } from "./rule-routing.js";
@@ -61,8 +71,26 @@ import {
  * v7 (2026-12-11): the tool is renamed to testbud, so `meta.vigilesVersion` is
  * now `meta.testbudVersion`. A v6 consumer reading the old field gets
  * `undefined`.
+ * v8 (2026-12-24): a repository is scanned under every harness that reads it.
+ * `meta.harness` and `meta.harnessBasis` are gone; `meta.harnesses[]` names each
+ * harness, why it was chosen and what it read. Every finding, recommendation and
+ * finding group carries `harnesses`, the names it holds for. `contextCost` is a
+ * list with one entry per harness, each in its own unit.
  */
-export const AUDIT_SCHEMA_VERSION = 7;
+export const AUDIT_SCHEMA_VERSION = 8;
+
+/** One harness the repository was scanned under. */
+export interface AuditedHarness {
+  /** `claude-code`, `codex`, … */
+  readonly name: string;
+  /**
+   * Why it was scanned: `--harness=`, `.testbudrc.json`, or the repo-relative
+   * file that is its own evidence (#1025). Absent when the caller gave none.
+   */
+  readonly basis?: string;
+  /** What it read here, as counts. */
+  readonly read: ReadCounts;
+}
 
 export interface AuditReportMeta {
   /** Wire-format version — consumers gate on this. */
@@ -78,14 +106,8 @@ export interface AuditReportMeta {
   readonly kind: "audit";
   /** The testbud version that produced the report. */
   readonly testbudVersion: string;
-  /** The detected/selected harness (`claude-code`, `codex`, …). */
-  readonly harness: string;
-  /**
-   * Why that harness: `--harness=`, `.testbudrc.json`, or the repo-relative
-   * file that is its own evidence (#1025). Additive/optional — schema version
-   * unchanged.
-   */
-  readonly harnessBasis?: string;
+  /** Every harness the repository was scanned under, at least one. */
+  readonly harnesses: NonEmpty<AuditedHarness>;
   /** The audited directory. */
   readonly dir: string;
   /** ISO-8601 produced-at stamp — set by the CLI at write time (NOT the pure builder). */
@@ -147,10 +169,10 @@ export interface AuditInventory {
    * The two tiers, carried SEPARATELY so a consumer can tell "has deterministic
    * coverage, no evals" from "has neither" — a distinction the single `untested`
    * count erased. `untestedHarness` is free-and-every-push work; `unevaluated` is
-   * paid real-model work. Additive/optional — schema version unchanged.
+   * paid real-model work.
    */
-  readonly untestedHarness?: number;
-  readonly unevaluated?: number;
+  readonly untestedHarness: number;
+  readonly unevaluated: number;
   /**
    * HOW the covered surfaces were decided to be covered — `declared` (an explicit
    * `testbud:covers` marker), `colocated` (a test placed at the surface), or
@@ -191,6 +213,8 @@ export interface Adoptable {
 /** One file's share of an always-loaded part, in the report's unit. */
 export interface AlwaysLoadedFile {
   readonly path: string;
+  /** Which entry of `path` this is, when one file holds several. */
+  readonly id?: string;
   readonly size: number;
 }
 
@@ -233,8 +257,10 @@ export interface AlwaysLoadedReport {
   readonly parts: readonly AlwaysLoadedPart[];
 }
 
-/** How much context the harness carries before the conversation starts. */
+/** How much context one harness carries before the conversation starts. */
 export interface ContextCostReport {
+  /** The harness that loads it; its unit is that harness's own. */
+  readonly harness: string;
   readonly alwaysLoaded: AlwaysLoadedReport;
 }
 
@@ -262,7 +288,13 @@ export interface AuditReport {
    * characters). Advisory — never scored. Present only when at least one spec
    * uses the field. Additive/optional — schema version unchanged.
    */
-  readonly deprecatedKeyFiles?: readonly DeprecatedKeyFilesFinding[];
+  readonly deprecatedKeyFiles?: readonly Held<DeprecatedKeyFilesFinding>[];
+  /**
+   * The hooks a committed setting switches off, per hook file and setting: they
+   * are declared and never run. Advisory, never scored. Present only when there
+   * are some. Additive/optional — schema version unchanged.
+   */
+  readonly switchedOffHooks?: readonly SwitchedOffHooks[];
   /**
    * The UNGRADED rule groups — checks testbud ships but has not measured as
    * reliable enough to grade you on. One block per group with a rule this run
@@ -288,6 +320,13 @@ export interface AuditReport {
    * Additive/optional, so the schema version is unchanged.
    */
   readonly adoptability?: AdoptabilityResult;
+  /**
+   * Every setup of the repository, the audited one included: the project, each
+   * plugin it lists or switches on, each folder with agent files of its own,
+   * and the plugins it names that are not here. Never graded. Absent where only
+   * part of the repository was read, as in the browser. Additive/optional.
+   */
+  readonly setups?: RepoSetups;
   /**
    * The surfaces that exist but aren't spec-managed yet, each with the command
    * that adopts it, plus a "create all" command. Drives the report's "Create
@@ -325,19 +364,42 @@ export interface AuditReport {
    */
   readonly ruleRouting?: RuleRouting;
   /**
-   * The context the harness carries before any decision, per part
-   * ({@link ContextCostReport}). Present whenever the harness publishes an
+   * The context each harness carries before any decision, per part
+   * ({@link ContextCostReport}): one entry per harness that publishes an
    * instruction budget — the same condition as the terminal's weight block.
-   * Additive/optional — schema version unchanged.
+   * Absent when none does.
    */
-  readonly contextCost?: ContextCostReport;
+  readonly contextCost?: NonEmpty<ContextCostReport>;
+  /**
+   * How many agent files were checked, and each one that was not with the
+   * reason: a tool testbud does not support yet, a folder no harness reads, a
+   * file the system would not open. Never scored. Additive: schema version
+   * unchanged.
+   */
+  readonly coverage?: CheckedCoverage;
+  /**
+   * Skills, agents and commands a harness finds and does not load, each with
+   * the reason. Absent when there is none. Never scored. Additive: schema
+   * version unchanged.
+   */
+  readonly notLoaded?: readonly NotLoadedEntry[];
+}
+
+/** An entry no harness loads; `id` says which one of a file that holds several. */
+export interface NotLoadedEntry {
+  readonly surface: "skill" | "agent" | "command" | "hook";
+  readonly path: string;
+  readonly id?: string;
+  readonly why: string;
+  readonly harnesses: NonEmpty<string>;
 }
 
 export interface BuildAuditReportOptions extends AuditScoreOptions {
-  readonly harness: string;
-  /** See {@link AuditReportMeta.harnessBasis}. */
-  readonly harnessBasis?: string;
+  /** Why each harness was scanned, by its name ({@link AuditedHarness.basis}). */
+  readonly harnessBasis?: Readonly<Record<string, string>>;
   readonly testbudVersion: string;
+  /** The repository's setups ({@link AuditReport.setups}). */
+  readonly setups?: RepoSetups;
   /** The flight-recorder summary from the local ledger (omit when empty). */
   readonly observations?: LedgerSummary;
   /**
@@ -394,24 +456,16 @@ function inventoryOf(report: ScanReport): AuditInventory {
     ...outputStylesField(report.outputStyles),
     mcp: report.mcp,
     untested: report.untested,
-    ...(report.untestedHarness !== undefined
-      ? { untestedHarness: report.untestedHarness }
-      : {}),
-    ...(report.unevaluated !== undefined
-      ? { unevaluated: report.unevaluated }
-      : {}),
-    ...(report.coverageEvidence
-      ? { coverageEvidence: report.coverageEvidence }
-      : {}),
+    untestedHarness: report.untestedHarness,
+    unevaluated: report.unevaluated,
+    coverageEvidence: report.coverageEvidence,
   };
 }
 
 /** The inventory's `outputStyles` entry: present unless there are none to report. */
-function outputStylesField(n: number | "not-supported" | undefined): {
-  readonly outputStyles?: number | "not-supported";
-} {
-  return n === undefined || n === 0 ? {} : { outputStyles: n };
-}
+const outputStylesField = (
+  n: ScanReport["outputStyles"],
+): Pick<AuditInventory, "outputStyles"> => (n === 0 ? {} : { outputStyles: n });
 
 /** One scan-side part as the report carries it. */
 function loadedPartReport(
@@ -430,18 +484,40 @@ function loadedPartReport(
   }
 }
 
-/** The report's `contextCost`, or nothing when the scan weighed no instructions. */
-function contextCostField(report: ScanReport): {
-  readonly contextCost?: ContextCostReport;
-} {
-  const weight = report.instructionWeight;
-  const loaded = report.alwaysLoaded;
-  if (weight === null || loaded === undefined) return {};
+/** The report's `notLoaded`, or nothing when every entry found is loaded. */
+function notLoadedField({
+  notLoadedSurfaces = [],
+}: ScanReport): Pick<AuditReport, "notLoaded"> {
+  if (notLoadedSurfaces.length === 0) return {};
+  return {
+    notLoaded: notLoadedSurfaces.map(({ entry, ...said }) => ({
+      ...entry,
+      ...said,
+    })),
+  };
+}
+
+/** The report's `contextCost`, or nothing when no harness weighed its instructions. */
+function contextCostField(
+  report: ScanReport,
+): Pick<AuditReport, "contextCost"> {
+  const costs = report.harnesses.flatMap(contextCostOf);
+  return hasAtLeast(costs, 1) ? { contextCost: costs } : {};
+}
+
+/** What one harness loads at launch, or nothing when it has no such budget. */
+function contextCostOf({
+  name,
+  instructionWeight: weight,
+  alwaysLoaded: loaded,
+}: HarnessReading): readonly ContextCostReport[] {
+  if (weight === null || loaded === undefined) return [];
   const files = weight.files
     .filter((f) => f.scope === "repo")
     .map((f) => ({ path: f.path, size: f.size }));
-  return {
-    contextCost: {
+  return [
+    {
+      harness: name,
       alwaysLoaded: {
         unit: loaded.unit,
         total: loaded.total,
@@ -457,7 +533,7 @@ function contextCostField(report: ScanReport): {
         ],
       },
     },
-  };
+  ];
 }
 
 /**
@@ -466,12 +542,17 @@ function contextCostField(report: ScanReport): {
  */
 function scanFindingLists(
   report: FilteredScan<ScanReport>,
-): Pick<AuditReport, "deprecatedKeyFiles" | "ungraded" | "findings"> {
+): Pick<
+  AuditReport,
+  "deprecatedKeyFiles" | "switchedOffHooks" | "ungraded" | "findings"
+> {
   const found = report.findings.filter((r) => r.findings.length > 0);
+  const off = switchedOffHooks(report.declaredHooks);
   return {
+    ...(off.length > 0 ? { switchedOffHooks: off } : {}),
     ...(report.ungraded.length > 0 ? { ungraded: report.ungraded } : {}),
     ...(found.length > 0 ? { findings: found } : {}),
-    ...(report.deprecatedKeyFiles
+    ...(report.deprecatedKeyFiles.length > 0
       ? { deprecatedKeyFiles: report.deprecatedKeyFiles }
       : {}),
   };
@@ -489,6 +570,7 @@ function gradedPart(
   const score = auditScore(graded, {
     firingMeasured: opts.firingMeasured,
     triggerRateRoute: opts.triggerRateRoute,
+    hasOtherSetups: opts.hasOtherSetups,
   });
   const recommendations = optimize(graded).recommendations;
   const verdict = computeVerdict({ report: graded, score, recommendations });
@@ -497,7 +579,7 @@ function gradedPart(
 
 /** The report's self-description; `generatedAt` is the CLI's, never set here. */
 function auditMeta(
-  dir: string,
+  report: ScanReport,
   opts: BuildAuditReportOptions,
 ): AuditReportMeta {
   return {
@@ -505,11 +587,11 @@ function auditMeta(
     tool: "testbud",
     kind: "audit",
     testbudVersion: opts.testbudVersion,
-    harness: opts.harness,
-    ...(opts.harnessBasis === undefined
-      ? {}
-      : { harnessBasis: opts.harnessBasis }),
-    dir,
+    harnesses: map(report.harnesses, ({ name, read }) => {
+      const basis = opts.harnessBasis?.[name];
+      return { name, ...(basis === undefined ? {} : { basis }), read };
+    }),
+    dir: report.dir,
   };
 }
 
@@ -526,13 +608,16 @@ export function buildAuditReport(
   const adoptable = buildAdoptable(opts.adoptableSurfaces);
   const { score, verdict, recommendations } = gradedPart(report, opts);
   return {
-    meta: auditMeta(report.dir, opts),
+    meta: auditMeta(report, opts),
     score,
     verdict,
     recommendations,
     inventory: inventoryOf(report),
     ...scanFindingLists(report),
     ...contextCostField(report),
+    coverage: checkedCoverage(report),
+    ...notLoadedField(report),
+    ...(opts.setups ? { setups: opts.setups } : {}),
     ...(adoptable ? { adoptable } : {}),
     ...(opts.observations ? { observations: opts.observations } : {}),
     ...(opts.rulesInventory && opts.rulesInventory.length
@@ -566,22 +651,40 @@ export interface LeaderboardReport {
     readonly generatedAt?: string;
   };
   readonly plugins: readonly PluginScore[];
+  /** The setups of the one directory whose plugins are ranked. */
+  readonly setups?: RepoSetups;
+  /** The project's own setup, which is not ranked, and the command that audits it. */
+  readonly projectSetup?: ProjectSetup;
+}
+
+/** Where a ranked repository's own agent files are, and how to audit them. */
+export interface ProjectSetup {
+  readonly dir: string;
+  readonly command: string;
 }
 
 /** Assemble the versioned {@link LeaderboardReport} — pure, no clock. */
 export function buildLeaderboardReport(
   plugins: readonly PluginScore[],
-  opts: { testbudVersion: string; dir: string },
+  {
+    testbudVersion,
+    dir,
+    ...fields
+  }: { testbudVersion: string; dir: string } & Pick<
+    LeaderboardReport,
+    "setups" | "projectSetup"
+  >,
 ): LeaderboardReport {
   return {
     meta: {
       schemaVersion: AUDIT_SCHEMA_VERSION,
       tool: "testbud",
       kind: "leaderboard",
-      testbudVersion: opts.testbudVersion,
-      dir: opts.dir,
+      testbudVersion,
+      dir,
     },
     plugins,
+    ...fields,
   };
 }
 
@@ -601,12 +704,13 @@ export interface MarketplaceReport {
     readonly generatedAt?: string;
   };
   readonly marketplace: MarketplaceInfo;
+  readonly setups?: RepoSetups;
 }
 
 /** Assemble the versioned {@link MarketplaceReport} — pure, no clock. */
 export function buildMarketplaceReport(
   marketplace: MarketplaceInfo,
-  opts: { testbudVersion: string; dir: string },
+  opts: { testbudVersion: string; dir: string; setups?: RepoSetups },
 ): MarketplaceReport {
   return {
     meta: {
@@ -617,5 +721,6 @@ export function buildMarketplaceReport(
       dir: opts.dir,
     },
     marketplace,
+    ...(opts.setups ? { setups: opts.setups } : {}),
   };
 }

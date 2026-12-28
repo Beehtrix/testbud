@@ -69,6 +69,7 @@ import {
   type HookProgram,
   type Decision,
   type RawHookEvent,
+  withShellTool,
   type HookEvent,
 } from "./core/hook-program.js";
 import { hookStampRef } from "./core/hook-paths.js";
@@ -117,9 +118,9 @@ const require = createRequire(import.meta.url);
  * role needs it; a gate or an inject must not pay for it.
  */
 function injectableEventsFor(root: string): readonly string[] {
-  const { resolveAdapter } =
+  const { harnessOfUnnamedHookLine } =
     require("./adapter-registry.js") as typeof import("./adapter-registry.js");
-  const adapter = resolveAdapter(root);
+  const adapter = harnessOfUnnamedHookLine(root);
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- the legacy list is the FALLBACK an adapter without a capability table still relies on; reading it here is the point
   return injectableEventsOf(adapter.dialect, adapter.hookProtocol?.injectableEvents); // prettier-ignore
 }
@@ -522,7 +523,7 @@ function warnIfPathUndecidable(
 }
 
 /**
- * `testbud hook-runtime run-program <file>` — the runtime the compiled hooks block
+ * `testbud hook-runtime run-program <file> [shell-tool]` — the runtime the compiled hooks block
  * points at. Runs the hook ({@link runHookProgram}) and exits with
  * {@link hookExitCode} of what it came to — the ONE place the exit code is set:
  * 2 only when the hook's own `decide` denied, 1 for any failure (printed as one
@@ -531,8 +532,9 @@ function warnIfPathUndecidable(
  */
 export async function runHookProgramCommand(
   file: string | undefined,
+  shellTool?: string,
 ): Promise<void> {
-  const outcome = await runHookProgram(file).catch(crashed);
+  const outcome = await runHookProgram(file, shellTool).catch(crashed);
   if (outcome.kind === "failed") console.error(failureLine(file, outcome));
   exitAfterFlush(hookExitCode(outcome));
 }
@@ -605,6 +607,7 @@ function isOutcome(v: unknown): v is HookRunOutcome {
  */
 async function runHookProgram(
   file: string | undefined,
+  shellTool: string | undefined,
 ): Promise<HookRunOutcome> {
   if (!file) {
     return failed(
@@ -629,7 +632,11 @@ async function runHookProgram(
   // two others in this file are back-compat defaults on exported helpers
   // (`loadProvider`, `hookStampPath`) for callers outside the runtime; the
   // runtime itself always passes a root and never takes them.
-  const event = resolveHookEvent(payload, process.env, process.cwd());
+  const event = resolveHookEvent(
+    withShellTool(payload, shellTool),
+    process.env,
+    process.cwd(),
+  );
   const root = event.root;
   // ⚠️ THE DECISION LAYER MUST NOT SEE THE FALLBACK, and this is not a detail.
   // `parseFilePath` treats an undefined root as "I cannot place this path" and errs

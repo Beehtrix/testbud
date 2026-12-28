@@ -31,11 +31,13 @@ on:
   # it in this workflow would report `alpine` as skipped, and a skipped job satisfies the required
   # check without running it (the trap the label note above describes).
   workflow_dispatch:
-  # The nightly sandbox rows (`sandbox-nightly` below, #1062): distros, AppArmor, concurrency,
-  # air-gap, resource bounds. Too slow for every PR, and none of them is what a diff usually
-  # breaks; a scheduled run reports to the default branch, never to a PR's required checks.
-  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly` runs on it: every
-  # other job's `if:` names pull_request or workflow_dispatch.
+  # The nightly sandbox rows (`sandbox-nightly` below, #1062): the distros and Ubuntu's AppArmor.
+  # They test a world that changes without us (an image, a package, a kernel policy), so a night
+  # finds what no diff does. The rows our own code can break run on pull requests
+  # (`sandbox-on-change`). A scheduled run reports to the default branch, never to a PR's checks.
+  # `loading-nightly` watches another such world: the newest agents.
+  # 21:17 UTC, outside the busy US-morning hours. Only `sandbox-nightly`, `loading-nightly` and
+  # `nightly-issue` run on it: every other job's `if:` names pull_request or workflow_dispatch.
   schedule:
     - cron: "17 21 * * *"
 
@@ -61,7 +63,7 @@ jobs:
     container:
       image: node:22-alpine
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install pnpm 12.5.1 (corepack) and fetch yarn 4
         env:
           COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -98,7 +100,8 @@ jobs:
   # macos-quickstart run beside the shards. Measured 2026-12-20 (run 50607827430) at four shards:
   # 6 to 7 min each (about 2.3 min of setup), but the fourth shard queued 5 min for a free runner.
   macos-unit-shard:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     strategy:
       # Every shard runs to the end, so one red run shows every failing file.
@@ -109,21 +112,25 @@ jobs:
     # duration, so the slowest is more). Re-measure after the first sharded runs.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.x"
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1
         with:
           ruby-version: "3.3"
-      - uses: actions/setup-java@v6
-        with:
-          distribution: "temurin"
-          java-version: "21"
+      # Java 21 ships in the macos-15 image. actions/setup-java does not find it there and
+      # downloads one, so an outage of the download API failed every shard.
+      - name: Use the preinstalled Java 21
+        run: |
+          [ -x "$JAVA_HOME_21_arm64/bin/java" ] || { echo "::error::the runner image has no Java 21 at JAVA_HOME_21_arm64"; exit 1; }
+          echo "JAVA_HOME=$JAVA_HOME_21_arm64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_arm64/bin" >> "$GITHUB_PATH"
+          "$JAVA_HOME_21_arm64/bin/java" -version
       - run: npm ci
       # The same linter CLIs and pinned harness CLIs as ci.yml's `test` job, so their tests run
       # here instead of skipping. sed, not `grep -oP`: macOS grep has no -P.
@@ -153,7 +160,7 @@ jobs:
           TESTBUD_EXPECT_SANDBOX: "1"
           TESTBUD_REQUIRE_BINARIES: "claude,codex"
         run: npx vitest run --project unit --shard=${{ matrix.shard }}/3 --reporter=default --reporter=blob --outputFile.blob=.vitest/blob/macos-unit-${{ matrix.shard }}.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-unit-blob-${{ matrix.shard }}
@@ -170,8 +177,8 @@ jobs:
   # Linux: the report's paths are the runner's absolute paths, and the skip gate compares them
   # against this checkout's root.
   macos-unit:
-    needs: macos-unit-shard
-    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) }}
+    needs: [platform-changes, macos-unit-shard]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # Estimated: checkout + npm ci (~80 s) + merge.
     timeout-minutes: 8
@@ -181,13 +188,13 @@ jobs:
         run: |
           echo "::error::the macOS unit shards ended '${{ needs.macos-unit-shard.result }}'; see the macos-unit-shard jobs"
           exit 1
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: macos-unit-blob-*
           path: .vitest/blob
@@ -197,20 +204,21 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-unit.json --expected test/platform-skips/macos-unit.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-unit
           path: macos-unit.json
 
   macos-harness:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # measured 2m20s on the first run (1m13s npm ci, 28s build, 17s tests).
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -227,7 +235,7 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-harness.json --expected test/platform-skips/macos-harness.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-harness
@@ -239,7 +247,8 @@ jobs:
   # those tests skip and are listed in test/platform-skips/macos-quickstart.json. STRICT turns an
   # unreachable registry into a failure instead of a skip.
   macos-quickstart:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && (needs.platform-changes.outputs.mac != 'false' || needs.platform-changes.outputs.mac-docs != 'false'))) }}
     runs-on: macos-15
     # An ESTIMATE until the first run is measured: npm ci ~80s and build ~30s (as macos-unit
     # measured), the walks 58-72s in a Linux container (2026-12-10), doubled for a Mac runner:
@@ -248,8 +257,8 @@ jobs:
     env:
       TESTBUD_INSTALL_E2E_STRICT: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -260,7 +269,7 @@ jobs:
       - name: Every skip is listed
         if: ${{ !cancelled() }}
         run: node scripts/check-platform-skips.mjs --report macos-quickstart.json --expected test/platform-skips/macos-quickstart.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: ${{ !cancelled() }}
         with:
           name: macos-quickstart
@@ -291,8 +300,8 @@ jobs:
       matrix:
         suite: [stock, installed]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -301,41 +310,110 @@ jobs:
       - name: Sandbox scenarios (${{ matrix.suite }})
         run: node test/e2e/sandbox-scenarios/run-scenario.ts --suite "${{ matrix.suite }}"
 
-  # The nightly sandbox rows (#1062, plan §7 rows 5, 6, 8, 9, 10): every distro's exact cure
-  # and a confined run after it, the narrow AppArmor profile beside Ubuntu's own bwrap
-  # restriction, two processes at once, no network at all, 100 MB of stdout, a noexec /tmp, a
-  # SIGKILLed test runner mid-battery. Rows 8 and 10-bounds run on macOS too. Row 7 (SELinux
-  # enforcing) has no cell: no GitHub-hosted runner enforces SELinux; the driver runs it by
-  # hand on a machine that does.
-  sandbox-nightly:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+  # Whether this pull request changes what `sandbox-on-change` tests. The same action and the same
+  # reasoning as ci.yml's `changes` job: any doubt runs the rows. The filter is wide on purpose:
+  # the probe and the CLI load most of src/, and the night these rows were moved here for was
+  # broken by a change to the eval command, not to the sandbox. Pinned by
+  # src/ci-path-filter.test.ts.
+  platform-changes:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The action reads the file list over REST on a pull request, so it needs no checkout.
+    permissions:
+      pull-requests: read
+    outputs:
+      sandbox: ${{ steps.f.outputs.sandbox }}
+      confine: ${{ steps.f.outputs.confine }}
+      mac: ${{ steps.f.outputs.mac }}
+      mac-docs: ${{ steps.f.outputs.mac-docs }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: f
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            # The code the packed tarball ships, what builds it, and the scenarios. Not a unit
+            # test (it is not in the tarball) and not a lint rule (no scenario lints).
+            sandbox:
+              - 'src/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'tsconfig*.json'
+              - 'scripts/build-*.mjs'
+              - 'test/e2e/sandbox-scenarios/**'
+              - 'test/fixtures/sandbox-guards/**'
+              - '.github/workflows/platform.yml'
+              - '!src/**/*.test.ts'
+              - '!src/rules/**'
+              - '!**/*.md'
+              - '!**/*.md.spec.ts'
+            # What the macOS sandbox rows can break on their own: the sandbox itself. The Linux
+            # rows still run on all of `sandbox`, and they catch the rest (#1554).
+            confine:
+              - 'src/host/**'
+              - 'src/**/*confin*.ts'
+              - 'src/**/*egress*.ts'
+              - 'src/**/*sandbox*.ts'
+              - 'src/**/*srt*.ts'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'test/e2e/sandbox-scenarios/**'
+              - 'test/fixtures/sandbox-guards/**'
+              - '.github/workflows/platform.yml'
+              - '!src/**/*.test.ts'
+              - '!**/*.md'
+            # The required macOS jobs. They skip ONLY when every changed file is prose or the site,
+            # whose tests give the same answer on Linux, and none is in `mac-docs` below. The account runs about five macOS jobs at
+            # once, so a job that proves nothing delays every other pull request (#1554).
+            # 🔴 A skipped required job counts as passed, so only the word 'false' may skip these.
+            mac:
+              - '**'
+              - '!site/**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!**/*.md.spec.ts'
+            # Pages whose commands the macOS jobs RUN, so an edit here is a code change:
+            # src/quickstart.e2e.test.ts and src/safety-self-check.test.ts. An exclusion always
+            # wins in this filter, so they cannot be added back to `mac`.
+            mac-docs:
+              - 'README.md'
+              - 'docs/for-agents.md'
+              - 'docs/guides/is-testbud-safe.md'
+
+  # The sandbox rows our own code can break (#1062, plan §7 rows 8, 9, 10): two processes at
+  # once, no network at all, 100 MB of stdout and a SIGKILLed test runner mid-battery, a noexec
+  # /tmp. They ran nightly until 2026-12-25, and a breakage merged by day turned up at night.
+  # Rows 8 and 10-bounds run on macOS too.
+  #
+  # 🔴 A FILTER THAT CANNOT ANSWER RUNS THEM: `!cancelled()` starts this job when `platform-changes`
+  # failed (or was skipped, on a dispatch), and only the word 'false' skips it. The event is named
+  # because on a schedule that output is empty too. ADVISORY: the ruleset requires none of these,
+  # so a skip satisfies nothing.
+  sandbox-on-change:
+    needs: platform-changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.platform-changes.outputs.sandbox != 'false')) }}
     runs-on: ${{ matrix.os }}
-    # Not measured yet. Estimate per cell: npm ci + build ~70 s, then 1-2 min (plan §7: ~2 min
-    # for a distro row, ~1-1.5 min for the others). Set it from the first runs.
-    timeout-minutes: 10
+    # Measured on two nights (2026-12-24 and 25): 91 to 185 s a cell, ~70 s of it npm ci + build.
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04]
+        # No answer from the filter means both systems.
+        os: ${{ fromJSON(needs.platform-changes.outputs.confine == 'false' && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-15"]') }}
         scenario:
-          - 5-debian
-          - 5-fedora
-          - 5-arch
-          - 5-alpine
-          - 5-opensuse
-          - "6"
           - "8"
           - "9"
           - 10-bounds
           - 10-noexec
-        include:
+        exclude:
           - os: macos-15
-            scenario: "8"
+            scenario: "9"
           - os: macos-15
-            scenario: 10-bounds
+            scenario: 10-noexec
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
           cache: "npm"
@@ -343,6 +421,124 @@ jobs:
       - run: npm run build
       - name: Sandbox scenario ${{ matrix.scenario }}
         run: node test/e2e/sandbox-scenarios/run-scenario.ts --scenario "${{ matrix.scenario }}"
+
+  # The nightly sandbox rows (#1062, plan §7 rows 5 and 6): every distro's exact cure and a
+  # confined run after it, and the narrow AppArmor profile beside Ubuntu's own bwrap
+  # restriction. Row 7 (SELinux enforcing) has no cell: no GitHub-hosted runner enforces
+  # SELinux; the driver runs it by hand on a machine that does.
+  sandbox-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # Measured on 2026-12-25: 108 to 206 s a cell.
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - 5-debian
+          - 5-fedora
+          - 5-arch
+          - 5-alpine
+          - 5-opensuse
+          - "6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run build
+      - name: Sandbox scenario ${{ matrix.scenario }}
+        run: node test/e2e/sandbox-scenarios/run-scenario.ts --scenario "${{ matrix.scenario }}"
+
+  # Which skills, agents and commands testbud says an agent loads, asked of the NEWEST agents. A
+  # pull request runs the same file on the pinned versions, so an agent that changes what it
+  # loads is seen here first, and no pull request turns red over somebody else's release.
+  # No key and no model call: the test points both agents at an address nothing listens on.
+  loading-nightly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # Not run in CI yet. `sandbox-nightly` does the same install and more in 108 to 206 s; on a
+    # dev container the agents install in 6 s and the test takes 3 s.
+    timeout-minutes: 5
+    env:
+      # A missing agent fails the test instead of skipping it.
+      TESTBUD_REQUIRE_BINARIES: claude,codex
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Install the newest agents
+        run: |
+          npm i -g @anthropic-ai/claude-code@latest @openai/codex@latest
+          claude --version
+          codex --version
+      - run: npx vitest run --project unit src/loading-oracle.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts src/adapters/claude-code/surface-loading.binary.test.ts
+
+  # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The
+  # first red night opens it, the next ones comment on it, and the first green night after a red
+  # one says so there. It stays open until a person closes it: a green night does not say why.
+  # The schedule only, so no pull request and no dispatch ever holds `issues: write`.
+  #
+  # drivendataorg/failed-build-issue-action finds the open issue by label and opens or comments.
+  # It sets one label and knows only the run, so the failed cells, `P1` and the green note are
+  # the `gh` steps around it. Its v1 tag gets no more updates; the SHA is v1.4.0.
+  nightly-issue:
+    needs: [sandbox-nightly, loading-nightly]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    # A few API calls, no checkout.
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: nightly-sandbox-red
+      RED: ${{ needs.sandbox-nightly.result != 'success' || needs.loading-nightly.result != 'success' }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: List the failed jobs
+        id: failed
+        if: ${{ env.RED == 'true' }}
+        run: |
+          {
+            echo 'rows<<END_OF_ROWS'
+            gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '.jobs[] | select((.name | startswith("sandbox-nightly") or . == "loading-nightly") and .conclusion != "success") | "- [\(.name)](\(.html_url)): \(.conclusion)"'
+            echo 'END_OF_ROWS'
+          } >> "$GITHUB_OUTPUT"
+      # Also when the list above failed: an issue with only the run's link beats none.
+      - name: Open the issue or comment on it
+        id: issue
+        if: ${{ !cancelled() && env.RED == 'true' }}
+        uses: drivendataorg/failed-build-issue-action@20c082d7b8ad9e32464211b83fe07b1175164335 # v1.4.0
+        with:
+          label-name: ${{ env.LABEL }}
+          label-description: "The nightly run is red (platform.yml)"
+          title-template: "The nightly run is red"
+          body-template: |
+            [The nightly run](${{ env.RUN_URL }}) failed on `{{sha}}`.
+
+            ${{ steps.failed.outputs.rows }}
+      # Only on a new issue, so a priority a person changed later stays as they set it.
+      - name: Label a new issue P1
+        if: ${{ !cancelled() && steps.issue.outcome == 'success' && !contains(steps.issue.outputs.html-url, '#issuecomment') }}
+        env:
+          ISSUE: ${{ steps.issue.outputs.issue-number }}
+        run: gh issue edit "$ISSUE" --add-label P1
+      - name: Say a green night on the open issue, once
+        if: ${{ env.RED == 'false' }}
+        run: |
+          issue=$(gh issue list --label "$LABEL" --state open --limit 1 --json number --jq '.[].number')
+          [ -n "$issue" ] || exit 0
+          said=$(gh issue view "$issue" --json comments --jq '.comments | last | .body // "" | startswith("Green again: ")')
+          [ "$said" = true ] || gh issue comment "$issue" --body "Green again: [the nightly run]($RUN_URL) passed."
 
   # One test file on a Mac, on demand (testbud#815): only a dispatch with `test` runs it. It reads
   # its result through the same checker with an EMPTY skip list, so a skip, a failure or a run

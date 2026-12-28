@@ -8,27 +8,24 @@
  * ask here, so the names a scorer is checked against are the names its runs'
  * fires get.
  */
-import { join } from "node:path";
 
-import { sessionSkills } from "./core/always-loaded.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { KitRunMachine } from "./core/eval-kit/machine.js";
 import type { SkillsSetup } from "./core/eval-kit/samples.js";
-import { skillsHome, type PluginLayout } from "./core/layout.js";
+import { projectSkillsOf } from "./plugin-format.js";
+import type { PluginLayout } from "./core/layout.js";
 import type { HarnessLiveDriver } from "./core/live-driver.js";
 import {
   LOOSE_SKILLS_NAMESPACE,
-  pluginName,
   skillNamesIn,
   type PluginSkills,
+  installedSkillsDir,
+  pluginName,
 } from "./eval-skill-install.js";
-import {
-  extensionNamed,
-  laySetup,
-  type LaidExtension,
-  type LaidSetup,
-} from "./eval-kit-lay.js";
-import { copyWorkspace, type WorkspacePort } from "./eval-kit-workspace.js";
+import { extensionNamed, type LaidExtension } from "./eval-kit-lay.js";
+import { withLaid, type LaidWith } from "./eval-kit-laid.js";
+import type { WorkspacePort } from "./eval-kit-workspace.js";
+import { sessionSkills } from "./read-surfaces.js";
 import { alwaysLoadedFiles } from "./surface-discovery-fs.js";
 
 /** What finding a run's skills asks of its harness, and the port its copies are laid by. */
@@ -38,29 +35,11 @@ export interface SkillPlaces {
   readonly port: WorkspacePort & { readonly machine: KitRunMachine };
 }
 
-/** `read` over `setup` laid in a dir of its own, which is gone when it returns or throws. */
-function withLaid<T>(
-  setup: SkillsSetup,
-  { layout, port }: SkillPlaces,
-  read: (laid: LaidSetup<void>) => T,
-): T {
-  const { machine } = port;
-  const base = machine.tree();
-  const workspace = (cwd: string): void => {
-    copyWorkspace(port, setup, cwd);
-  };
-  try {
-    return read(
-      laySetup(machine, setup, {
-        base,
-        workspace,
-        skillsHome: skillsHome(layout) ?? undefined,
-      }),
-    );
-  } finally {
-    machine.remove([base]);
-  }
-}
+/** The port and the skills folders a setup is laid with. */
+const laidWith = ({ layout, port }: SkillPlaces): LaidWith => ({
+  port,
+  skillsHomes: projectSkillsOf(layout),
+});
 
 const NOTHING: PluginSkills = { namespace: "", skills: [] };
 
@@ -70,7 +49,7 @@ function carriedBy(ext: LaidExtension): PluginSkills {
     case "plugin":
       return {
         namespace: pluginName(ext.copy) ?? LOOSE_SKILLS_NAMESPACE,
-        skills: skillNamesIn(join(ext.copy, "skills")),
+        skills: skillNamesIn(installedSkillsDir(ext.copy)),
       };
     case "skills":
       return {
@@ -95,29 +74,36 @@ const ofExtension =
   };
 
 /** The skills the project laid at `cwd` holds as its own. */
-const ofProject = (at: SkillPlaces, cwd: string): readonly FoundSkill[] =>
-  sessionSkills(
-    at.layout,
-    alwaysLoadedFiles(at.port.machine.view(cwd), at.layout),
-  ).map(({ dirName: name }) => ({
+function ofProject(at: SkillPlaces, cwd: string): readonly FoundSkill[] {
+  const { layout, port, live } = at;
+  const view = port.machine.view(cwd);
+  return sessionSkills(alwaysLoadedFiles(view, layout), {
+    view,
+    layout,
+    dialect: {},
+  }).map(({ dirName: name }) => ({
     name,
-    firesAs: at.live.skillId?.(name, { name: null }) ?? name,
+    firesAs: live.skillId?.(name, { name: null }) ?? name,
     from: "the project",
   }));
+}
 
 /** Every skill a run with `setup` loads, its project's own first. */
 export const foundSkills = (
   setup: SkillsSetup,
   at: SkillPlaces,
 ): readonly FoundSkill[] =>
-  withLaid(setup, at, ({ cwd, extensions }) => [
+  withLaid(setup, laidWith(at), ({ cwd, extensions }) => [
     ...ofProject(at, cwd),
     ...extensions.flatMap(ofExtension(at)),
   ]);
 
 /** What the plugin at `dir` installs in a run that names it. */
 export const pluginSkillsAt = (dir: string, at: SkillPlaces): PluginSkills =>
-  withLaid({ extensions: [{ kind: "plugin", dir }] }, at, ({ extensions }) =>
-    // One extension was laid, so this is what it carries.
-    extensions.map(carriedBy).reduce((_none, one) => one, NOTHING),
+  withLaid(
+    { extensions: [{ kind: "plugin", dir }] },
+    laidWith(at),
+    ({ extensions }) =>
+      // One extension was laid, so this is what it carries.
+      extensions.map(carriedBy).reduce((_none, one) => one, NOTHING),
   );

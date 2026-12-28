@@ -11,6 +11,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import experimentalName from "./eslint-rules/experimental-name.mjs";
 import frameMint from "./eslint-rules/frame-mint.mjs";
+import noLinterNames from "./eslint-rules/no-linter-names.mjs";
 import noHarnessNames from "./eslint-rules/no-harness-names.mjs";
 import harnessScope from "./eslint-rules/harness-scope.mjs";
 import noGroupNames from "./eslint-rules/no-group-names.mjs";
@@ -18,11 +19,13 @@ import noRuleIds from "./eslint-rules/no-rule-ids.mjs";
 import noKitNames from "./eslint-rules/no-kit-names.mjs";
 import noSkillFormat from "./eslint-rules/no-skill-format.mjs";
 import noHandRolledResult from "./eslint-rules/no-hand-rolled-result.mjs";
+import noFirstHarness from "./eslint-rules/no-first-harness.mjs";
 import noHandRolledGuard from "./eslint-rules/no-hand-rolled-guard.mjs";
 import growthPromise from "./eslint-rules/growth-promise.mjs";
 import {
   GROUP_NAMES,
   GROUP_SET_NAMES,
+  LINTER_NAMES,
   RULE_IDS,
   RULE_IDS_IN_IDENTIFIERS,
   RULE_IDS_NOT_IN_STRINGS,
@@ -188,6 +191,8 @@ const PARSES_SHELL = [
   "src/core/bash-lookalikes.ts",
   // A subagent's tool contract: is a granted Bash read-only?
   "src/core/effects.ts",
+  // The commands an instruction file's code tells the agent to run (a prose model, not a hook line).
+  "src/core/documented-commands.ts",
   // Compiled hooks evaluate the agent's tool-input command, never their own line.
   "src/core/hook-program.ts",
   "src/core/hook-providers.ts",
@@ -247,9 +252,11 @@ const local = {
     "no-rule-ids": noRuleIds,
     "no-group-names": noGroupNames,
     "no-kit-names": noKitNames,
+    "no-linter-names": noLinterNames,
     "no-skill-format": noSkillFormat,
     "no-hand-rolled-result": noHandRolledResult,
     "no-hand-rolled-guard": noHandRolledGuard,
+    "no-first-harness": noFirstHarness,
     "growth-promise": growthPromise,
   },
 };
@@ -280,8 +287,8 @@ const CLI_ROOT =
  * (#607). Its existing ones are grandfathered in `eslint-suppressions.json`.
  */
 const MACHINE_ROOT = "src/{cli,eval-program,hook-entry}.ts";
-const HOST_AND_HARNESS_ADAPTERS = "src/{adapters/*,host}";
-const IO_FILES = "src/{adapters/*,host}/*.io.ts";
+const HOST_AND_HARNESS_ADAPTERS = "src/{adapters/*,host,linters}";
+const IO_FILES = "src/{adapters/*,host,linters}/*.io.ts";
 /**
  * Test files, and the `*.test-support.ts` modules only tests import (a shared
  * gate or fixture that imports vitest, spawns, or reads `process.env`). Every
@@ -362,12 +369,13 @@ const without = (record, key) =>
 /**
  * Each adapter may spell its own harness and no other; everything else outside
  * the root may spell none. Tests included: a test of generic code that names
- * Claude Code is testing Claude Code.
+ * Claude Code is testing Claude Code. `src/unsupported-tools.ts` is data about
+ * tools with no registered adapter, and a prototype's tool is one of them.
  */
 const harnessFences = [
   {
     files: ["src/**/*.ts"],
-    ignores: ["src/adapters/**", CLI_ROOT],
+    ignores: ["src/adapters/**", "src/unsupported-tools.ts", CLI_ROOT],
     plugins: { local },
     rules: {
       "local/no-harness-names": [
@@ -451,7 +459,14 @@ const harnessScopeFences = [
  * MODELS, facts about the loaded harness that any rule may judge. A detector's
  * finding type is not one (see the rule-port block below).
  */
-const RULE_PORT_MODELS = ["allowed-tools"];
+const RULE_PORT_MODELS = [
+  "allowed-tools",
+  "held",
+  "surface-discovery",
+  "documented-commands",
+  "hook-status",
+  "project-facts",
+];
 /** Verdict types the port carried before the fence; testbud#390 removes them. */
 const RULE_PORT_GRANDFATHERED = [
   "skill-resources",
@@ -539,14 +554,28 @@ const KIT_NAMES = readdirSync("src/core/rule-proof/kits")
  * What a skill file is (its name, its format) is the adapter's knowledge
  * (testbud#999): generic code outside `src/adapters/` may not spell it. Old
  * sites are grandfathered in eslint-suppressions.json and only shrink.
+ * `src/unsupported-tools.ts` is data about tools that have no adapter yet; the
+ * adapter that replaces a row takes the name with it.
  */
 const skillFormatFence = {
   files: ["src/**/*.ts"],
-  ignores: ["src/adapters/**", TEST_FILES],
+  ignores: ["src/adapters/**", "src/unsupported-tools.ts", TEST_FILES],
   plugins: { local },
   rules: {
     "local/no-skill-format": ["error", { names: ["SKILL.md"] }],
   },
+};
+
+/**
+ * A program started by bare name runs whatever `PATH` finds first, so shipped
+ * code that starts one says where it looks. Old sites are grandfathered in
+ * eslint-suppressions.json and only shrink. Tests start `git` and `node` in
+ * fixtures of their own.
+ */
+const toolLookupFence = {
+  files: ["src/**/*.ts"],
+  ignores: [TEST_FILES],
+  rules: { "sonarjs/no-os-command-from-path": "error" },
 };
 
 const kitNameFence = {
@@ -555,6 +584,19 @@ const kitNameFence = {
   plugins: { local },
   rules: {
     "local/no-kit-names": ["error", { names: KIT_NAMES, identifiers: true }],
+  },
+};
+
+/** `spec.ts` publishes the list (`BUILTIN_LINTERS`); rule-proof has its own fence, above. */
+const linterNameFence = {
+  files: ["src/core/**/*.ts"],
+  ignores: ["src/core/spec.ts", "src/core/rule-proof/**", TEST_FILES],
+  plugins: { local },
+  rules: {
+    "local/no-linter-names": [
+      "error",
+      { names: LINTER_NAMES, identifiers: true },
+    ],
   },
 };
 
@@ -597,6 +639,35 @@ const guardFence = {
   plugins: { local },
   rules: { "local/no-hand-rolled-guard": "error" },
 };
+
+/**
+ * A repository can have files of several harnesses, so nothing takes one off a
+ * selection's list by its place (#1438): a command goes over the list, or asks
+ * `singleHarness`, the one function that may look at the first item and only to
+ * refuse when there are more.
+ */
+const FIRST_HARNESS_OPTIONS = {
+  elements: ["SelectedHarness", "DeclaredHarness"],
+  property: "harnesses",
+};
+const firstHarnessFences = [
+  {
+    files: ["src/**/*.ts"],
+    ignores: [TEST_FILES],
+    plugins: { local },
+    rules: { "local/no-first-harness": ["error", FIRST_HARNESS_OPTIONS] },
+  },
+  {
+    files: ["src/single-harness.ts"],
+    plugins: { local },
+    rules: {
+      "local/no-first-harness": [
+        "error",
+        { ...FIRST_HARNESS_OPTIONS, door: "singleHarness" },
+      ],
+    },
+  },
+];
 
 /**
  * I8: the report VIEW (`packages/report-view`, rendered from the AuditReport
@@ -679,6 +750,7 @@ const OWN_EXIT_PROTOCOL = [
   "src/entries/eval.ts",
   "src/host/egress-proxy-server.io.ts",
   "src/host/egress-proxy-plan.io.ts",
+  "src/host/runner-script.io.ts",
 ];
 
 const ONE_EXIT_DOOR = ["exit", "exitCode"].map((property) => ({
@@ -746,9 +818,10 @@ export default [
           .filter((rule) => rule.startsWith("sonarjs/aws-"))
           .map((rule) => [rule, "off"]),
       ),
-      // Security hotspots, not defects: they flag every process spawn, every
-      // command found on PATH and every temp directory. Running the user's
-      // linters and harness binaries in scratch directories is this tool's job.
+      // Security hotspots, not defects: they flag every process spawn and every
+      // temp directory. Running the user's linters and harness binaries in
+      // scratch directories is this tool's job. The third one, a command looked
+      // up on PATH, is on for shipped code (`toolLookupFence`).
       "sonarjs/os-command": "off",
       "sonarjs/no-os-command-from-path": "off",
       "sonarjs/publicly-writable-directories": "off",
@@ -1241,6 +1314,10 @@ export default [
       "@iarna/toml",
       // Comment-keeping TOML edits (core/settings-codec.ts): text in, text out.
       "@decimalturn/toml-patch",
+      // The same for JSON with comments: text in, text out.
+      "jsonc-parser",
+      // A regex as a syntax tree (core/matcher-language.ts).
+      "@eslint-community/regexpp",
       "minimatch",
       "zod",
       "effect",
@@ -1286,9 +1363,12 @@ export default [
   ...ruleIdFences,
   groupNameFence,
   kitNameFence,
+  linterNameFence,
+  toolLookupFence,
   skillFormatFence,
   resultFence,
   guardFence,
+  ...firstHarnessFences,
   reportViewFences,
   // A JSDoc `@param` names a real parameter: TypeDoc renders the API site from
   // these comments, so a renamed parameter must not leave a stale name behind.
@@ -1337,6 +1417,27 @@ export default [
     },
   },
   testSizes([TEST_FILES]),
+  // An agent testbud does not ship an adapter for, written as a third party
+  // would write one: from the public kit alone. A fact the kit cannot express
+  // then fails here, not in a stranger's package. The last block for these
+  // files, so nothing replaces its options.
+  {
+    files: ["src/testing/{copilot,cursor}-prototype.test-support.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: String.raw`^(?!\.\./entries/harness/kit\.js$)`,
+              message:
+                "This adapter proves the public kit is enough: import testbud/harness/kit only. A fact it cannot express is a gap in the kit.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // One real-binary gate (testbud#984). Tests only: the gate itself lives in a
   // `.test-support.ts` file and probes `--version` by design. Restates
   // AS_UNKNOWN_AS: flat config replaces a rule's options per block.

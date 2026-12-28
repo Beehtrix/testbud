@@ -16,6 +16,7 @@ import { join, resolve } from "node:path";
 
 import { ADAPTERS } from "./adapter-registry.js";
 import { cleanupTmpDir, humanCliEnv, makeTmpDir } from "./core/test-utils.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -60,8 +61,8 @@ describe("lint starts no MCP server (#949)", () => {
 
   // Every harness whose MCP config is `.mcp.json`, each through its own
   // instruction file.
-  const harnesses = ADAPTERS.filter(
-    (a) => a.layout.mcpConfigFile === ".mcp.json",
+  const harnesses = ADAPTERS.filter((a) =>
+    a.layout.mcpFiles.some((f) => f.path === ".mcp.json"),
   ).map((a) => ({ name: a.name, file: a.layout.instructionFile }));
 
   test("more than one harness is covered", () => {
@@ -107,6 +108,7 @@ describe("lint starts no MCP server (#949)", () => {
 
 describe("a config that does not parse (#742)", () => {
   beforeEach(() => {
+    writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
     writeFileSync(
       join(dir, ".mcp.json"),
       '{"mcpServers": {"gh": {"command": "x"}},}',

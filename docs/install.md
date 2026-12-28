@@ -17,7 +17,7 @@ For every repository:
 - **the dependency:** `testbud` in `devDependencies`, added with your own package manager, because the spec and the test import it (`--ci-only` writes neither, so it leaves `package.json` and the lockfile alone). A repository with no `package.json` gets a private one, and `node_modules/` in `.gitignore`;
 - **the config:** `.testbudrc.json`, which harnesses you use and which rule groups fail the build;
 - **CI:** `.github/workflows/testbud.yml`, the `lint` gate on every pull request, plus `test` and [the eval check](eval-lock.md) when the repository has a `package.json`;
-- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types and schema (`.testbud/generated.d.ts`, `.testbud/schema.json`), and [a starter harness test](#the-starter-test).
+- **the spec and a test:** an optional typed `.spec.ts` beside your instruction file (the instruction file itself stays as it is), its generated types and schema (`.testbud/generated.d.ts`, `.testbud/schema.json`), and [a starter test](#the-starter-test).
 
 Then, for each harness it detects (or you name with `--harness`):
 
@@ -137,7 +137,7 @@ each with the command that fixes it.
 
 ### The starter test
 
-`init` writes a starter harness test, `testbud.harness.ts`. A `.ts` harness gets type errors as you edit
+`init` writes a starter test, `testbud.harness.ts`. A `.ts` harness gets type errors as you edit
 it: a misspelled option or a wrong argument is red in your editor, not a failure
 after the run. `init` writes `testbud.harness.ts` whenever this machine can run
 it (`tsx` is installed, or Node strips the types itself), and
@@ -174,8 +174,9 @@ is **minimal**:
 - ✅ it links any shipped skill that is not linked yet;
 - ✅ it writes the hook rows that are missing (and removes the plugin declaration an earlier version wrote);
 - ✅ it adds `testbud` to `devDependencies` only if nothing declares it;
-- ❌ it does **not** add a CI workflow, change `.testbudrc.json`, scaffold a
-  harness test or schema, write specs for your hand-written files, change an
+- ✅ it writes the [`harnesses` list](harnesses.md#how-the-cli-picks-a-harness) into `.testbudrc.json` if it is missing, because `lint` needs it;
+- ❌ it does **not** add a CI workflow, change anything else in `.testbudrc.json`, scaffold a
+  starter test or schema, write specs for your hand-written files, change an
   existing version pin.
 
 It then lists what a full setup would add in this repo, and the flag that does
@@ -220,14 +221,13 @@ Run on the new version, `init`:
 
 `init` reads the repository to find the agents you already use, so you rarely need `--harness`:
 
-| Signal                                     | What it means                      |
-| ------------------------------------------ | ---------------------------------- |
-| `CLAUDE.md` or a `.claude/` directory      | Claude Code                        |
-| `AGENTS.md`                                | Codex (or GitHub Copilot)          |
-| `.cursorrules`                             | Cursor                             |
-| `.github/copilot-instructions.md`          | GitHub Copilot                     |
-| `.windsurfrules`                           | Windsurf                           |
-| `rule-porter` / `rulesync` in package.json | a sync tool already fans files out |
+| Signal                                                   | What it means                                                                                                                     |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `CLAUDE.md` or `.claude/`                                | Claude Code                                                                                                                       |
+| `.codex/` or `AGENTS.override.md`                        | Codex                                                                                                                             |
+| `AGENTS.md` or `.agents/`                                | nobody in particular: many agents read them, so `init` asks                                                                       |
+| another agent's own files (`.cursor/`, `GEMINI.md`, ...) | [an agent testbud does not support yet](harnesses.md#agents-testbud-does-not-support-yet). `init` names it and does not set it up |
+| `rule-porter` / `rulesync` in package.json               | a sync tool already fans files out                                                                                                |
 
 **Claude Code and Codex together:** one spec can compile to both files, so there is one source of truth:
 
@@ -276,16 +276,26 @@ For a repo that is **not** a published `.claude-plugin/` marketplace: a CI-teste
 
 ### The three repo shapes testbud recognizes
 
-You do **not** need a `plugin.json` or a marketplace layout. testbud loads any of
-these as first-class:
+| Shape                      | Where skills live                                                                           | What testbud needs     |
+| -------------------------- | ------------------------------------------------------------------------------------------- | ---------------------- |
+| **Plain Claude Code repo** | `.claude/skills/<name>/SKILL.md` (+ `.claude/agents`, `.claude/settings.json`, `CLAUDE.md`) | nothing                |
+| **Published plugin**       | `skills/<name>/SKILL.md` + `.claude-plugin/plugin.json`                                     | nothing                |
+| **Skills library**         | `skills/<name>/SKILL.md` at the repo root, no manifest                                      | one line in the config |
 
-| Shape                      | Where skills live                                                                           | Typical repo                     |
-| -------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------- |
-| **Published plugin**       | `skills/<name>/SKILL.md` + `.claude-plugin/plugin.json`                                     | a marketplace plugin             |
-| **Skills library**         | `skills/<name>/SKILL.md` at the repo root, no manifest                                      | a CI-tested skill monorepo       |
-| **Plain Claude Code repo** | `.claude/skills/<name>/SKILL.md` (+ `.claude/agents`, `.claude/settings.json`, `CLAUDE.md`) | a normal user repo, not a plugin |
+Claude Code reads a root `skills/`, `agents/` or `commands/` folder only when the
+repo is a plugin. In any other repo an `agents/` folder may just as well hold
+documentation, so testbud lists those files as "not loaded" and does not grade them.
 
-Point `audit`/`lint` at the repo root and testbud reads every shape it finds.
+If your repo is a skills library, say so in `.testbudrc.json`:
+
+```json
+{ "harnesses": { "claude-code": { "roots": ["."] } } }
+```
+
+The repo counts as a plugin, with no config, when it has `.claude-plugin/plugin.json`
+or a root [Agent Plugins](for-plugin-authors.md#6-ship-it-in-the-portable-agent-plugins-format)
+`plugin.json`, or when a marketplace in the same repo lists it.
+
 You can also point it at a **skill directory** (the dir holding one
 `SKILL.md`) and it scans just that skill.
 
@@ -294,7 +304,7 @@ npx testbud audit .                      # the whole repo
 npx testbud audit skills/rca-investigation   # one skill dir
 ```
 
-ℹ️ **A repo with BOTH `skills/` and `.claude/skills/` is audited as both**, because
+ℹ️ **A plugin with BOTH `skills/` and `.claude/skills/` is audited as both**, because
 Claude Code loads both:
 
 > Plugin skills use a `plugin-name:skill-name` namespace, so they can't conflict
@@ -387,7 +397,8 @@ never says which skill a file covers, so it credits nothing.
 ### Which surfaces gate CI
 
 `audit` is a **local report** (like Lighthouse). For CI, use `testbud lint`, the
-deterministic gate. The lethal-trifecta findings are summarized with a count (one
+deterministic gate. It needs the [`harnesses`](configuration.md#harnesses) list,
+which `init` writes. The lethal-trifecta findings are summarized with a count (one
 line per subagent). Skills that declare no `disallowed-tools:` fence collapse into an
 aggregate line, since that is the default state of nearly every skill (see
 [lethal-trifecta](rules/lethal-trifecta.md#skills-the-fence-is-disallowed-tools)).
@@ -397,6 +408,7 @@ the list.
 **Scoping.** `testbud lint` (no path) lints the whole repo, the normal CI call.
 Pass a directory (`testbud lint packages/foo`) to scope every surface rule
 to just that subtree. A file, several paths, or none falls back to the whole repo.
+A folder's own `.testbudrc.json` applies when you lint that folder.
 A surface outside the path you pass (and the machine-global `~/.claude`) never
 enters the report.
 
@@ -406,20 +418,20 @@ For a harness whose repo has no Node toolchain. testbud's reference and structur
 
 ### What works with no toolchain
 
-Everything below runs with **only `npx`** (Node is fetched on demand), identical output on every OS:
+Everything below runs with **only `npx`** (Node is fetched on demand), identical output on every OS. `lint` also needs your [`harnesses`](configuration.md#harnesses) list or `--harness=<name>`:
 
 | Command               | Works? | What it checks                                                                                                                                                                                              |
 | --------------------- | :----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npx testbud audit`   |   ✅   | The four graded rings plus the two advisory ones ([the six rings](audit.md#the-six-rings)). A local report, like Lighthouse.                                                                                |
 | `npx testbud lint`    |   ✅   | The CI gate, reference integrity, subagent tool contracts, hook events/scripts, MCP resolution, skill triggers, lethal-trifecta. Exits `0`, or `2` on an `error` finding ([exit codes](cli.md#exit-codes)). |
 | `npx testbud compile` |   ✅   | The typed-spec path. A spec's `import … from "testbud/spec"` is resolved from the CLI's own install, so it needs no `node_modules/testbud` in your repo.                                                    |
-| `npx testbud test`    |   ✅   | The deterministic harness tier (`*.harness.mjs`), same resolution, so `import { runHook } from "testbud"` works uninstalled. You still author the test file in JS (see below).                              |
+| `npx testbud test`    |   ✅   | Unit and integration tests (`*.harness.mjs`), same resolution, so `import { runHook } from "testbud"` works uninstalled. You still author the test file in JS (see below).                                  |
 
 None of these read your repo's source language: they read the **harness** (`CLAUDE.md`/`AGENTS.md`, `skills/`, `agents/`, hooks, MCP config), which is markdown + shell regardless of what your app is written in.
 
 ### CI on a non-JS repo
 
-`npx testbud` needs only Node for the CLI itself, so the CI job is a checkout + `setup-node` + the Action:
+`npx testbud` needs only Node for the CLI itself, so the CI job is a checkout + `setup-node` + the Action (with `.testbudrc.json` committed: `npx testbud init --ci-only` writes both):
 
 ```yaml
 jobs:
@@ -433,7 +445,7 @@ jobs:
       - uses: zernie/testbud@v1
 ```
 
-On a repo with no `package.json`, `init` creates the private `package.json` described in the table above (so the install step has somewhere to land). The workflow's `harness` job, which runs `*.harness.*` files that `import "testbud"`, is written only when a `package.json` existed at that point. A non-JS repo that wants the JS test tier in CI adds one and re-runs `init`.
+On a repo with no `package.json`, `init` creates the private `package.json` described in the table above (so the install step has somewhere to land). The workflow's `harness` job, which runs `*.harness.*` files that `import "testbud"`, is written only when a `package.json` existed at that point. A non-JS repo that wants the JS tests in CI adds one and re-runs `init`.
 
 ### Linter cross-referencing for JVM / Go
 
@@ -457,7 +469,7 @@ See [`linter-support.md`](linter-support.md) for the full linter list and each t
 
 ### The Tested / Evaluated metrics for a native test loop
 
-`audit`/`lint` count testbud-native files for two advisory metrics (printed together as Tests & evals), split by what they cost and what they answer: `*.harness.mjs` feeds **Tested** (free, deterministic, every push) and `*.eval.mjs` feeds **Evaluated**, the paid real-model tier that is the only thing that can say whether a skill fires. A file matched by a custom `include` counts toward **Tested**.
+`audit`/`lint` count testbud-native files for two advisory metrics (printed together as Tests & evals), split by what they cost and what they answer: `*.harness.mjs` feeds **Tested** (free, deterministic, every push) and `*.eval.mjs` feeds **Evaluated**, the paid level that is the only thing that can say whether a skill fires. A file matched by a custom `include` counts toward **Tested**.
 
 > ⚠️ **Changed in 15.x:** `*.test.*` / `*.spec.*` no longer count. If you have a `foo.test.mjs` beside a skill, **rename it `foo.harness.mjs`**, see [the migration note](rules/untested-skill.md#migrating-a-test-named-footestmjs-changed-in-15x). If you test your skills through a native loop instead (a Kotlin test suite, a Go benchmark, a promptfoo config), point `include` at it so those files count, see [the external-suite section in the untested-skill rule](rules/untested-skill.md#counting-an-external-test-suite-promptfoo-a-home-grown-eval-loop).
 

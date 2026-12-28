@@ -3,8 +3,11 @@
  * root hands it, and the same options with the adapter's run defaults read
  * once, at the boundary.
  */
+import type { HookSwitchesReader } from "./core/hook-switches.js";
+import type { ConfigFile } from "./core/layout-files.js";
 import type { HarnessLiveDriver, RunDefaults } from "./core/live-driver.js";
 import type { UnconfinedSh } from "./core/eval-kit/def.js";
+import type { RunPort } from "./core/eval-kit/execute.js";
 import type { FoundSkill } from "./core/eval-kit/loaded-skills.js";
 import type { PlannedRequest } from "./core/eval-kit/planned-request.js";
 import { parsedRunDefaults } from "./core/run-defaults-parse.js";
@@ -61,11 +64,22 @@ export interface LivePortOptions extends Pick<ProbeAt, "host" | "proc"> {
    */
   readonly skills?: (request: PlannedRequest) => readonly FoundSkill[];
   /**
-   * Where the harness keeps a project's skills (`skillsHome` of its layout),
-   * which a plugin dir that is a project holds them in. Absent: only the
-   * plugin's own `skills/` is read.
+   * Every folder the harness reads a project's skills from, by its layout: a
+   * plugin dir that is a project holds them there. Absent: only the plugin's
+   * own `skills/` is read.
    */
-  readonly skillsHome?: string;
+  readonly skillsHomes?: readonly string[];
+  /**
+   * The project's settings files, the one that wins first: where a project may
+   * turn hooks off, which an eval that intercepts tools refuses. Absent: none
+   * is looked at.
+   */
+  readonly settingsFiles?: readonly ConfigFile[];
+  /**
+   * What switches hooks off in one of those files, or in a request's own
+   * `settings`. Absent: a request's `interceptTools` is refused.
+   */
+  readonly hookSwitches?: HookSwitchesReader;
   /** How the harness writes a hook: absent, a request's `interceptTools` is refused. */
   readonly hookProtocol?: DenyHookWriter;
 }
@@ -92,3 +106,14 @@ export function withParsedDefaults(o: LivePortOptions): ParsedPortOptions {
     defaults: parsedRunDefaults(harness, o.live.runDefaults),
   };
 }
+
+/** How a request's own settings are read for a switch: as a file of the run's. */
+export const switchesOfRequest = ({
+  hookSwitches: read,
+  settingsFiles,
+}: ParsedPortOptions): Pick<RunPort, "hookSwitches"> => {
+  const path = settingsFiles?.at(-1)?.path ?? "settings";
+  return read === undefined
+    ? {}
+    : { hookSwitches: (settings) => read({ path, settings }) };
+};

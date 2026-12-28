@@ -41,11 +41,12 @@
 import { describe, test, expect, beforeAll, afterAll } from "vitest";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { encodeStub } from "./core/stub-rules.js";
 import { ADAPTERS } from "./adapter-registry.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const CLI = resolve(REPO_ROOT, "dist", "cli.js");
@@ -312,7 +313,7 @@ describe("the rule set's place in the module graph", () => {
 //     eager thunk:  107 modules, 7 ast-grep, 1 native .node,  95 ms
 //     lazy  thunk:   18 modules, 0 ast-grep, 0 native .node,   6 ms
 //
-// ...against a `resolveAdapter()` whose own work is about one millisecond.
+// ...against a harness lookup whose own work is about one millisecond.
 // ---------------------------------------------------------------------------
 describe("the harness-test driver is not on the hook path", () => {
   function reactFixture(): string {
@@ -369,6 +370,7 @@ export default experimental_defineReact({
     // holds a LOADER for the sanitiser (`KeptHomeFile.sanitizer`), so only an
     // eval that copies the file pays for the parser.
     expect(has(graph, "node_modules/zod/")).toBe(false);
+    expect(has(graph, "node_modules/jsonc-parser/")).toBe(false);
     expect(graph.some((m) => m.endsWith(".node"))).toBe(false);
 
     // 🔴 AND A CEILING, because every assertion above names something we ALREADY
@@ -411,21 +413,36 @@ export default experimental_defineReact({
     // import is a js-yaml TYPE, erased at build; js-yaml itself stays lazy (the
     // assertion above). It hangs off the frontmatter reader, already on the path.
     // 90 still fails long before the 107-module eager tree.
+    //
+    // Raised 90 → 100 on 2026-12-24, measured at 92 (89 on main). Added: how a
+    // harness spells an MCP tool (`core/mcp-names.js` and Claude Code's part of
+    // it, reached from the dialects) and `core/jsonc-edit.js`, reached from the
+    // settings codecs. None imports a library: `jsonc-parser` is handed in, and
+    // loaded only when a codec method runs (asserted above).
+    // 100 still fails before the 107-module eager tree.
+    //
+    // Raised 100 → 105 on 2026-12-27, measured at 100 (99 on main). Added:
+    // `adapters/claude-code/plugin-folders.js`, which says which root folders
+    // Claude Code loads; it imports only its two neighbours, already on the path,
+    // and `node:path`. It costs 0.6 ms of a 53 ms run. No hook needs it: it is
+    // here because `experimental_load` hangs off the layout.
+    // TODO(#725): moving it to the adapter takes three modules off this path.
+    // 105 still fails before the 107-module eager tree.
     expect(
       graph.length,
       `react graph grew to ${graph.length} modules — re-measure and justify before raising the bound`,
-    ).toBeLessThan(90);
+    ).toBeLessThan(105);
   });
 
   // The other direction, because an "is absent" assertion that can never fail is
   // worth nothing: CALLING the thunk is what loads the driver.
   test("...but CALLING the thunk loads it, so the test tier still gets a driver", async () => {
     const registry = (await import("./adapter-registry.js")) as {
-      resolveAdapter: (root: string) => {
+      harnessOfUnnamedHookLine: (root: string) => {
         harnessTestDriver?: () => Promise<unknown>;
       };
     };
-    const adapter = registry.resolveAdapter(REPO_ROOT);
+    const adapter = registry.harnessOfUnnamedHookLine(REPO_ROOT);
     expect(typeof adapter.harnessTestDriver).toBe("function");
     expect(await adapter.harnessTestDriver?.()).toBeDefined();
   });
@@ -571,6 +588,7 @@ describe("typescript loads on first use, not at CLI start (#603)", () => {
     // deprecated `keyFiles` check), whatever else the repo holds.
     writeFileSync(join(repo, "CLAUDE.md.spec.ts"), "export default {};\n");
     writeFileSync(join(repo, "CLAUDE.md"), "# Project\n");
+    writeFileSync(join(repo, ".testbudrc.json"), declaringMd());
     // Guards: the "--help does not load typescript" absence is a real absence.
     expect(has(graphOf(["lint"], "", repo), "node_modules/typescript/")).toBe(
       true,
@@ -587,7 +605,22 @@ describe("typescript loads on first use, not at CLI start (#603)", () => {
 // ---------------------------------------------------------------------------
 let entryRuns = 0;
 const HOOK_ENTRY = resolve(REPO_ROOT, "dist", "hook-entry.js");
-const ENTRY_HEAVY = ["core/compile.js", "core/linters.js", "cli-main.js"];
+const DIST = resolve(REPO_ROOT, "dist");
+const ENTRY_HEAVY = [
+  "core/compile.js",
+  "core/linter-check.js",
+  "linters/",
+  "cli-main.js",
+];
+
+/**
+ * The heavy modules in a graph, matched from the start of the path INSIDE
+ * `dist/`: the checkout's own folder may have any name, `linters` included.
+ */
+const heavyIn = (graph: readonly string[]): readonly string[] => {
+  const built = graph.map((m) => relative(DIST, m).split(sep).join("/"));
+  return ENTRY_HEAVY.filter((heavy) => built.some((m) => m.startsWith(heavy)));
+};
 
 /** Run the built entry under the preload; return the modules it loaded. */
 function entryGraph(args: string[], file: string): string[] {
@@ -626,8 +659,7 @@ describe("hook-entry module graph", () => {
       const graph = entryGraph([name, "pre-edit"], join(dir, "PLAIN.md"));
       // Guards: the positive half — the entry and its decision module ran.
       expect(has(graph, "core/edit-hook.js")).toBe(true);
-      for (const heavy of ENTRY_HEAVY)
-        expect(has(graph, heavy), `pre-edit pulled ${heavy}`).toBe(false);
+      expect(heavyIn(graph)).toEqual([]);
     },
   );
 
@@ -636,8 +668,7 @@ describe("hook-entry module graph", () => {
     (name) => {
       const graph = entryGraph([name, "post-edit"], "src/x.ts");
       expect(has(graph, "core/edit-hook.js")).toBe(true);
-      for (const heavy of ENTRY_HEAVY)
-        expect(has(graph, heavy), `post-edit pulled ${heavy}`).toBe(false);
+      expect(heavyIn(graph)).toEqual([]);
     },
   );
 
@@ -646,7 +677,8 @@ describe("hook-entry module graph", () => {
     (name, instructionFile) => {
       writeFileSync(join(dir, instructionFile), "# x\n");
       const graph = entryGraph([name, "post-edit"], join(dir, instructionFile));
-      expect(has(graph, "cli-main.js")).toBe(true);
+      // Guards: every name above still names a real module.
+      expect(heavyIn(graph)).toEqual(ENTRY_HEAVY);
     },
   );
 });

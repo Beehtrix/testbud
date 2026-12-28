@@ -18,9 +18,11 @@ import { z } from "zod";
 
 import { makeTmpDir, cleanupTmpDir } from "../../core/test-utils.js";
 import { claudeCodeLayout as layout } from "./layout.js";
+import { declaringMd } from "../../testing/harness-list.test-support.js";
+import { projectFolder } from "../../testing/layout-files.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
-const AGENTS = `${layout.userSurfaceRoot}/${layout.surfaces.agent}`;
+const AGENTS = projectFolder(layout, "agent");
 const DOC = `${AGENTS}/README.md`;
 const AGENT = `${AGENTS}/real-one.md`;
 
@@ -60,6 +62,7 @@ function cli(...args: string[]): string {
 beforeEach(() => {
   dir = makeTmpDir("cli-agent-docs");
   write("package.json", JSON.stringify({ name: "demo-repo" }));
+  write(".testbudrc.json", declaringMd());
   write(DOC, "# Agents in this folder\n\nprose\n");
   write(
     AGENT,

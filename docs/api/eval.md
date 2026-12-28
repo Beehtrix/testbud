@@ -166,7 +166,7 @@ if (outcome.kind !== "passed") throw new Error(`greet-fires: ${outcome.kind}`);
 `experimental_outputStyleArms` builds the `with` and `without` arms from the
 style file, as `abTest` takes them:
 `abTest({ arms: await experimental_outputStyleArms(path), baseline: "without", treatment: "with", … })`.
-A complete example: [checking output styles](../checking/output-styles.md#eval-tier-does-a-real-model-follow-it).
+A complete example: [checking output styles](../checking/output-styles.md#4-eval-does-a-real-model-follow-it).
 
 ## Reference
 
@@ -201,7 +201,7 @@ and the fix.
 ### `RunRequest` and `Run`
 
 A `task` returns a `RunRequest`: the setup a
-[harness test](testbud.md) takes, plus who runs it and what it asks.
+[integration test](testbud.md) takes, plus who runs it and what it asks.
 
 | Field                                                            | What it is                                                                                                                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -320,7 +320,8 @@ It fails closed: a request is refused before any run on a harness that
 cannot deny a call this way (Codex reads no hook testbud writes, and a
 third-party adapter that declares nothing is refused too), and beside a
 setting that turns every hook off
-(`claudeCode({ settings: { disableAllHooks: true } })`). If the hook cannot read its list at run time, it denies the
+(`claudeCode({ settings: { disableAllHooks: true } })`, or the same key in the
+project's own settings files, which the error names). If the hook cannot read its list at run time, it denies the
 call rather than let it run, and a run in which a matching call ran anyway is
 lost as `intercept-not-enforced`. An `abTest` arm may name `interceptTools`, with
 `RegExp` values in `when`.
@@ -608,7 +609,7 @@ A statistic built with `stat()` refuses anything that is not the engine's
 
 - The description: `EvalEnv`, the `env` an eval runs in (more kinds may be added, so a `switch` keeps a `default`), and `EvalHome` (`env.home`). The objects you only write inline, such as the ones `defineEval`, `abTest` and `triggerRate` take, have no exported type.
 - The pieces: `Scorer`, `ScoreContext`, `Aggregator`, `ReduceInput`, `InputReader`, `EvalParts`, `StatFn`, and `EvalCapability`, what a piece's `requires` names: `"skillFiring"`, `"skillFiringInferred"`, or an adapter's own `<vendor>:<name>`.
-- Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [STABILITY.md](../../STABILITY.md#outputs-that-may-gain-fields).
+- Sealed outputs: `Run`, `Sample`, `Samples`, `Stat`, `ScoreContext`, `ReduceInput`, `InputReader`, the values, the reports and `JudgeResult` cannot be written as a literal, so a minor release may add a field to them. A test builds one with the doubles in `testbud/eval/testing` ([eval-score.md](eval-score.md)). See [results that may grow](README.md#results-that-may-grow).
 - The run: `Run`, `RunRequest`, `AgentSetup` (its `harness`, `model` and `effort`, over the `Setup` every run shares: `project`, `extensions`, `timeoutMs`, `sandbox`), `ExtensionKind` (an extension's `kind`), `ToolIntercept` (one entry of a request's `interceptTools`), `RunWorkspace` (a request's `experimental_workspace`), `RunChange` (one entry of `run.experimental_changes()`, its `kind` a `RunChangeKind`: more may be added, so keep a `default`), `RunSubagent` (one entry of `run.experimental_subagents`), `ShResult`, `RunFile`, `AgentText`. The stub types a request's `experimental_stubs` holds (`ToolStub`, `StubCall`) are on the root, `testbud`.
 - The samples: `Samples`, `Sample`, `CaseSamples`, `Dropped`, `DropReason`, and `RunLoss` (what ended an errored run: `timed-out`, `exited`, `signal`, `harness-error`, `hook-not-launched`, `hook-launch-unknown`, `parse-failed`, `not-started`, `setup-failed`, `rate-limited`, `model-substituted`, `instructions-missing`, `stub-unanswered`, `subagents-cut`, `intercept-not-enforced`, `over-budget`, `run-failed`, `not-evidence`; more kinds may be added, so a `switch` keeps a `default`).
 - The verdict: `Stat`, `Joint`, `Claim`, `Claims`, `Coverage`, `CoverageCounts`, `CannotTell`, `Scored`.

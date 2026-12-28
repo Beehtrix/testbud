@@ -12,11 +12,14 @@ import { defaultAdapter } from "../adapter-registry.js";
 import type { HarnessDialect } from "../core/dialect.js";
 import type { Finding } from "../core/rule.js";
 import { resolveAllowedTools } from "../core/allowed-tools.js";
+import { MARKDOWN } from "../core/markdown-surfaces.js";
 import { RULE_GROUPS } from "./groups.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
 
 const PATH = "skills/release/SKILL.md";
 const KEY = "allowed-tools";
+/** The one harness of the two loading the skill that cannot read the entry. */
+const HOLDS = ["reads-it"] as const;
 
 /** A SKILL.md whose frontmatter carries `allowed-tools:` as written. */
 function skill(allowed: string): string {
@@ -30,13 +33,23 @@ function lint(
 ): readonly Finding[] {
   return skillAllowedToolsTypo.findings({
     instructionImportIssues: [],
+    unclaimedSurfaces: [],
+    declaredHooks: [],
     deadReferences: () => [],
+    documentedCommands: () => ({ commands: [], project: {} }),
     skills: [
       {
         name: "release",
         path: PATH,
         resourceIssues: [],
-        allowedTools: resolveAllowedTools(md, dialect),
+        allowedTools: resolveAllowedTools(
+          MARKDOWN.skill(md, dialect).allowedTools ?? [],
+          dialect,
+        ).map((entry) => ({
+          ...entry,
+          harnesses: HOLDS,
+        })),
+        harnesses: ["loads-it", ...HOLDS],
       },
     ],
   });
@@ -58,6 +71,8 @@ describe("skill-allowed-tools-typo — fires on a one-edit slip", () => {
     expect(found.map((f) => [f.kind, f.path, f.subject])).toEqual([
       ["finding", PATH, "release"],
     ]);
+    // Guards: a harness that reads the entry fine named beside the one that does not.
+    expect(found[0]?.harnesses).toEqual(HOLDS);
     // Guards: the message says what the slip costs and what to write instead.
     expect(found[0]?.message).toBe(
       'allowed-tools entry "Bsh" is not a tool, so it pre-approves nothing; did you mean "Bash"?',

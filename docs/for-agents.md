@@ -17,7 +17,9 @@ npx testbud test                     # runs every *.harness.* file; exit 0 = all
 
 Between `lint` and `test`, write one `*.harness.ts` test for a hook or skill of the user's (start from the `testbud.harness.ts` that `init` writes).
 
-If a command exits `2` saying it cannot tell which harness the repository targets (only an `AGENTS.md`, say), it prints one `npx testbud init --harness=<name>` command per possible harness. Run the one for the harness you are, then go on; to read the grade without writing anything, use `npx testbud audit --json --no-open --harness=<name>`.
+If a command exits `2` saying it cannot tell which harness the repository targets (only an `AGENTS.md`, say), run `npx testbud init --harness=<name>` for the harness you are, then go on; to read the grade without writing anything, use `npx testbud audit --json --no-open --harness=<name>`.
+
+`lint` reads the `harnesses` list in `.testbudrc.json`, which `init` writes. If `lint` still says it needs to know which agents the repository uses (testbud was set up before without the list), add it: `{"harnesses": {"<name>": {}}}`.
 
 `init` ends by suggesting `npx testbud compile`. Skip it unless the user wants the typed spec: `lint` and `test` work without it.
 
@@ -37,17 +39,19 @@ The full table, including `init`, is [Exit codes](cli.md#exit-codes).
 ## What to know
 
 - **Ask the user before `npx testbud eval`.** It runs a real model on the user's Claude subscription (on Codex, the skill-firing check runs on their Codex login), and it uses their quota. Its own guard is narrow: with no file named, a headless run refuses (exit `2`) only when two or more `*.eval.*` files match; one match runs, and `--yes` or `--all` skips the guard. So the user's yes is yours to get. [Evals](evals.md).
+- **Asked only to explain the grade?** Run `npx testbud@latest audit --no-open` (the text report names the first fixes), explain them, and change nothing until the user says so. After `init`, the `audit-harness` skill does this: [Let your agent run it](audit.md#let-your-agent-run-it).
 - **No separate install after `init`.** `init` runs the package manager's install (`npm install --save-dev testbud@latest`) itself, so a test can `import { runHook } from "testbud"` right away. In a fresh clone of a repo already set up, run `npm install` first: the linked skills point into `node_modules`. With `--no-install`, install it yourself.
 - **`init` never asks a question** when an agent or CI runs it. **What it writes** goes into the repository and is listed in [Installing testbud](install.md#what-init-writes).
 - **Tests run in a sandbox.** macOS has one built in. On Linux, `bubblewrap` and `socat` must be installed, or `npx testbud test` exits `1` and prints the install command. [Set up the sandbox](safety.md#set-up-the-sandbox).
-- **Testing a skill** (does it load, does it stay inside its tools) drives the real `claude` CLI against a scripted model, so it needs `claude` installed but no key. It is not available on Codex. Without `claude` the test **fails** (exit `1`) unless it checks first and calls `skip()`: [the guard](checking/skills.md#no-claude-cli-skip-instead-of-failing). Whether a skill fires on a prompt is an eval. Every way to test a skill: [Checking skills](checking/skills.md).
+- **Testing a skill** (does it load, does it stay inside its tools) drives the real `claude` CLI against a scripted model, so it needs `claude` installed but no key. It is not available on Codex. Without `claude` the test is reported as [skipped](checking/skills.md#no-claude-cli-the-test-is-skipped), not failed. Whether a skill fires on a prompt is an eval. Every way to test a skill: [Checking skills](checking/skills.md).
 - **On Codex**, the checks on `AGENTS.md` are the same as on `CLAUDE.md`. Checks for things Codex doesn't have (`@` imports, subagents) don't run, testing works differently, and a few gaps are silent. [What works on Codex](harnesses.md#what-works-on-codex).
 - **A repo that only wants the CI check**, or isn't JavaScript: `npx testbud init --ci-only` adds the check and installs nothing. [Which one to pick](install.md#non-interactive-setup-agents--ci).
 
 ## Guides
 
+- [Is testbud safe to run?](guides/is-testbud-safe.md): what each command reads, runs, writes and sends, and how to check it.
 - [Claude skill not triggering?](guides/claude-skill-not-triggering.md): every static cause of a skill that never fires, then how to measure its trigger rate.
-- [How to test Claude skills](guides/how-to-test-claude-skills.md): static check, deterministic test, real-model eval, and what each needs.
+- [How to test Claude skills](guides/how-to-test-claude-skills.md): lint, unit, integration, eval, and what each needs.
 - [claude plugin eval vs testbud](guides/claude-plugin-eval-vs-testbud.md): what each one loads, costs and does in CI, and when the built-in one is enough.
 - [skill-creator vs testbud](guides/skill-creator-vs-testbud.md): writing a skill with one, keeping it working with the other.
 - [AGENTS.md vs CLAUDE.md](guides/agents-md-vs-claude-md.md): which file Claude Code and Codex read, and when Claude Code skips `AGENTS.md`.

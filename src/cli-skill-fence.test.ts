@@ -32,6 +32,8 @@ import {
   readFrontmatter,
   yaml,
 } from "./core/frontmatter-read.js";
+import { declaringMd } from "./testing/harness-list.test-support.js";
+import { projectFolder } from "./testing/layout-files.test-support.js";
 
 const REPO = resolve(import.meta.dirname, "..");
 const CLI = join(REPO, "dist", "cli.js");
@@ -56,15 +58,12 @@ function run(...args: readonly string[]): { code: number; out: string } {
   return { code: r.status ?? 1, out: `${r.stdout}${r.stderr}` };
 }
 
-/** `<root>/<surface>/<rest>`, skipping a root the layout does not have. */
+/** `rest` in the folder a project keeps `surface` in. */
 const under = (
   layout: PluginLayout,
   surface: "skill" | "agent",
   rest: string,
-): string =>
-  [layout.userSurfaceRoot, layout.surfaces[surface] ?? `${surface}s`, rest]
-    .filter((part) => part !== undefined && part !== "")
-    .join("/");
+): string => `${projectFolder(layout, surface)}/${rest}`;
 
 /** The fence fields of a pure skill fenced for `harness`, as spec source. */
 const pureFields = (harness: string): string =>
@@ -97,6 +96,7 @@ function writeSpec(
 
 beforeEach(() => {
   dir = makeTmpDir();
+  writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
   writeFileSync(
     join(dir, "package.json"),
     JSON.stringify({ name: "fence-fixture", version: "0.0.0", type: "module" }),
@@ -242,7 +242,7 @@ test("an excluded hand-written agent at the companion's path is not overwritten"
   writeFileSync(agent, mine);
   writeFileSync(
     join(dir, ".testbudrc.json"),
-    JSON.stringify({ exclude: [under(FENCED.layout, "agent", "**")] }),
+    declaringMd({ exclude: [under(FENCED.layout, "agent", "**")] }),
   );
   // Guards: the harness does not read `exclude`, so the clash check does not either.
   assert.notEqual(run("compile", writeSpec(skill, FENCED.name)).code, 0);

@@ -11,7 +11,6 @@ import {
   type LinkTarget,
   type ViewEntry,
 } from "./core/file-view.js";
-import type { DeadReference } from "./core/instruction-references.js";
 import {
   defaultSeverities,
   type RuleGroups,
@@ -91,14 +90,19 @@ export function readDirToMap(view: FileView): Readonly<Record<string, string>> {
 }
 
 /** A report with its lazy detector read: JSON keeps a value, never a function. */
-export type Settled = Omit<ScanReport, "deadReferences"> & {
-  readonly deadReferences: readonly DeadReference[];
+export type Settled = Omit<
+  ScanReport,
+  "deadReferences" | "documentedCommands"
+> & {
+  readonly deadReferences: ReturnType<ScanReport["deadReferences"]>;
+  readonly documentedCommands: ReturnType<ScanReport["documentedCommands"]>;
 };
 
 /** The report with its dead-reference thunk read, so two reports compare what it computes. */
 export const settled = (report: ScanReport): Settled => ({
   ...report,
   deadReferences: report.deadReferences(),
+  documentedCommands: report.documentedCommands(),
 });
 
 /** Sort the walk-order-dependent arrays so a raw-report compare is order-robust. */

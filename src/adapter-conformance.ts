@@ -8,9 +8,9 @@
  */
 import { seal } from "./core/future.js";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { join, dirname, basename } from "node:path";
+import { join, dirname } from "node:path";
 
-import { keys } from "remeda";
+import { isDeepEqual, keys } from "remeda";
 import { z } from "zod";
 
 import type { HarnessAdapter, HarnessTestCaps } from "./core/adapter.js";
@@ -36,12 +36,16 @@ import {
   FRONTMATTER_LENIENCIES,
   type FrontmatterLoadRules,
 } from "./core/frontmatter-read.js";
-import { SURFACE_KINDS, surfaceDirs } from "./core/layout.js";
+import type { OwnedPaths } from "./core/layout.js";
+import { foldersOf, settingsTarget } from "./core/layout-lists.js";
+import { layoutListProblems } from "./core/layout-problems.js";
+import type { SettingsCodec } from "./core/settings-codec.js";
 import { hookMatcherSubjectProblems } from "./core/matcher-subjects.js";
 import { agentFileRuleProblems } from "./core/agent-files.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import type { HookProtocol, InitHookCommand } from "./core/hook-protocol.js";
 import { normalizeHooks } from "./core/hook-normalize.js";
+import { hookSwitchProblems } from "./core/hook-switch-problems.js";
 import {
   initHookCommands,
   mergeInitHooksWith,
@@ -49,8 +53,34 @@ import {
   type InitHookPlan,
 } from "./core/init-hooks.js";
 
-/** The cross-tool instruction file (agents.md) that no one harness owns. */
-const CROSS_TOOL_INSTRUCTIONS = "AGENTS.md";
+/** The files and folders several tools read (agents.md, agentskills.io), owned by none. */
+const CROSS_TOOL = ["AGENTS.md", ".agents", ".mcp.json"];
+
+/** Why no one harness can own `path`, or nothing when one can. */
+function ownedPathProblem(
+  { files }: OwnedPaths,
+  path: string,
+): readonly string[] {
+  if (CROSS_TOOL.some((c) => path === c || path.startsWith(`${c}/`)))
+    return [
+      `layout.owns lists "${path}", which several tools read: leave it out`,
+    ];
+  return path.startsWith(".") || files.includes(path)
+    ? []
+    : [
+        `layout.owns lists the folder "${path}", which any project may have: own a dot-folder or a file instead`,
+      ];
+}
+
+/** What is wrong with a layout's `owns`. */
+function ownedPathProblems(owns: OwnedPaths): readonly string[] {
+  const all = [...owns.files, ...owns.dirs];
+  return all.length === 0
+    ? [
+        "layout.owns is empty, so no repository is ever found to use this harness",
+      ]
+    : all.flatMap((path) => ownedPathProblem(owns, path));
+}
 
 /**
  * The verdict of an adapter conformance check: `ok` is true when the adapter honours every port contract,
@@ -71,31 +101,36 @@ export const conformanceResult = (
 ): ConformanceResult =>
   seal<ConformanceResult>({ ok: failures.length === 0, failures });
 
-/** Every optional path a layout names, with the field it sits in. */
-function optionalPaths(
-  layout: HarnessAdapter["layout"],
-): readonly (readonly [string, string | undefined])[] {
-  return [
-    ["rulesDir", layout.rulesDir],
-    ["outputStyles.dir", layout.outputStyles?.dir],
-    ["hookScriptsDir", layout.hookScriptsDir],
-    ["hooksConventionPath", layout.hooksConventionPath],
-    ["userSurfaceRoot", layout.userSurfaceRoot],
-    ["surfaces.skill", layout.surfaces.skill],
-    ["surfaces.agent", layout.surfaces.agent],
-    ["surfaces.command", layout.surfaces.command],
-    ["lspServers.manifestKey", layout.lspServers?.manifestKey],
-    ["lspServers.configFile", layout.lspServers?.configFile],
-  ];
-}
-
 type SettingsValue = Readonly<Record<string, unknown>>;
 
 /** A value as the adapter's codec writes it and reads it back. */
 const roundTrip = (
-  codec: Readonly<HarnessAdapter["layout"]["settings"]>,
+  codec: Readonly<SettingsCodec>,
   value: SettingsValue,
 ): SettingsValue => codec.parse(codec.render(value));
+
+/**
+ * What `compile` would install is not what `registration` writes: the harness
+ * then ignores the installed hook, or drops the whole file.
+ */
+function installedShapeProblems(
+  { dialect }: HarnessAdapter,
+  protocol: HookProtocol,
+): readonly string[] {
+  const event = dialect.hookEvents[0] ?? "PreToolUse";
+  const command = "testbud hook-runtime run-program .testbud/hooks/x.hook.mjs";
+  const installed = protocol.mergeRegistrations(
+    {},
+    { [event]: [{ matcher: "Bash", hooks: [{ type: "command", command }] }] },
+    ".testbud/hooks/x.hook.mjs",
+  );
+  const written = protocol.registration(event, "Bash", command);
+  return isDeepEqual<unknown>(installed, written)
+    ? []
+    : [
+        `hookProtocol.mergeRegistrations installs ${JSON.stringify(installed)}, and registration writes ${JSON.stringify(written)}: make the merge with experimental_mergeAsRegistered(registration, layout.projectRootTokens)`,
+      ];
+}
 
 /** Settings holding a user's command, a look-alike, the legacy lines and a foreign key. */
 function initHookFixture(
@@ -152,6 +187,18 @@ function mergeVerdicts(f: MergeFacts): readonly string[] {
     .map(([, problem]) => `mergeInitHooks: ${problem}`);
 }
 
+const initHookPlan = (
+  adapter: HarnessAdapter,
+  protocol: HookProtocol,
+): InitHookPlan => ({
+  rows: initHookCommands(protocol, {
+    harness: adapter.name,
+    packageDir: "node_modules/testbud",
+    packageManager: "npm",
+  }),
+  owned: ownedInitCommands(adapter.name, protocol, 1),
+});
+
 /**
  * The `init` rows' merge, through the adapter's own settings codec: it is
  * idempotent, it drops a legacy line, and it keeps a look-alike command, a
@@ -162,18 +209,14 @@ function initHookProblems(
   adapter: HarnessAdapter,
   protocol: HookProtocol,
 ): readonly string[] {
-  const site = {
-    harness: adapter.name,
-    packageDir: "node_modules/testbud",
-    packageManager: "npm",
-  };
-  const plan = {
-    rows: initHookCommands(protocol, site),
-    owned: ownedInitCommands(adapter.name, protocol, 1),
-  };
+  const plan = initHookPlan(adapter, protocol);
   const first = plan.rows.at(0);
   if (first === undefined) return [];
-  const codec = adapter.layout.settings;
+  const codec = settingsTarget(adapter.layout)?.codec;
+  if (codec === undefined)
+    return [
+      "hookProtocol.init needs a file to write: layout.settings is absent",
+    ];
   const merge = (value: SettingsValue): SettingsValue =>
     roundTrip(codec, mergeInitHooksWith(protocol, value, plan));
   const once = merge(roundTrip(codec, initHookFixture(protocol, first)));
@@ -328,6 +371,20 @@ export function runAdapterConformance(
       `layout.experimental_redirectTargets claims ${JSON.stringify(text)} is a redirect`,
     );
   });
+  // Settings that are absent, empty or broken switch no plugin on, and say so
+  // without throwing: the reader runs over repositories nobody checked.
+  [undefined, "", "{", "[]"].forEach((text) => {
+    need(
+      (adapter.layout.experimental_enabledPlugins?.(() => text) ?? [])
+        .length === 0,
+      `layout.experimental_enabledPlugins finds a plugin in ${JSON.stringify(text) ?? "no settings file"}`,
+    );
+  });
+  // The switches are asked about every settings and hook file of a repository,
+  // most of which say nothing of switches.
+  hookSwitchProblems(adapter.layout).forEach((problem) => {
+    need(false, problem);
+  });
   // The key set replaced a two-valued profile enum, which means a dialect can
   // now declare a set that no code path honours. Both halves are checkable:
   // a key the compiler cannot render is a declaration nothing acts on, and a
@@ -352,10 +409,19 @@ export function runAdapterConformance(
   // would make the hook-matcher check judge a matcher against nothing (#1124).
   hookMatcherSubjectProblems(
     adapter.dialect.experimental_hookMatcherSubjects,
-    adapter.dialect.hookEvents,
+    adapter.dialect,
   ).forEach((problem) => {
     need(false, `dialect.experimental_hookMatcherSubjects: ${problem}`);
   });
+  // The hook's own permission-rule field has a second home on the hook
+  // protocol, which the dialect's readers do not get. The two must agree, or
+  // lint would send a rule to a field no hook reads (testbud#1540).
+  const toolNames = adapter.dialect.experimental_hookMatcherSubjects?.toolNames;
+  if (toolNames !== undefined && adapter.hookProtocol !== undefined)
+    need(
+      toolNames.ruleField === adapter.hookProtocol.condition?.field,
+      "dialect toolNames.ruleField is not the field hookProtocol.condition reads",
+    );
   // Agent-file rules say which agents-directory files register, by scope: rules
   // on a layout with no agents, or a project rule with no project scope, would
   // say nothing true about any file (#1123).
@@ -369,50 +435,23 @@ export function runAdapterConformance(
     adapter.layout.instructionFile.length > 0,
     "layout.instructionFile is empty",
   );
-  // `AGENTS.md` is a cross-tool standard: tools the registry does not model
-  // read it too, which only the layout can say. Undeclared, an AGENTS.md-only
-  // repository is read as this harness alone (#1025).
-  need(
-    adapter.layout.instructionFile !== CROSS_TOOL_INSTRUCTIONS ||
-      (adapter.layout.sharedPaths ?? []).includes(CROSS_TOOL_INSTRUCTIONS),
-    `layout.instructionFile is "${CROSS_TOOL_INSTRUCTIONS}", a cross-tool standard, but layout.sharedPaths does not list it`,
-  );
-  need(adapter.layout.manifestPath.length > 0, "layout.manifestPath is empty");
-  need(
-    surfaceDirs(adapter.layout).length > 0,
-    "layout.surfaces names no surface — at least one kind is required",
-  );
-  // A manifest key that lists a surface's paths materializes them under that
-  // surface's directory, so a key for a kind the layout has no directory for
-  // would read files into nowhere.
-  SURFACE_KINDS.forEach((kind) => {
-    const key = adapter.layout.manifestSurfaces?.[kind];
+  // A path has one owner or none. One that names several tools' files, or a
+  // folder any project has, would make a repository this harness's by accident.
+  ownedPathProblems(adapter.layout.owns).forEach((problem) => {
+    need(false, problem);
+  });
+  layoutListProblems(adapter.layout).forEach((problem) => {
+    need(false, problem);
+  });
+  [
+    ["hookScriptsDir", adapter.layout.hookScriptsDir],
+    ["lspServers.manifestKey", adapter.layout.lspServers?.manifestKey],
+  ].forEach(([field, value]) => {
     need(
-      key === undefined ||
-        (key.key.length > 0 && adapter.layout.surfaces[kind] !== undefined),
-      `layout.manifestSurfaces.${kind} needs a non-empty key and a layout.surfaces.${kind} to load into`,
+      value !== "",
+      `layout.${String(field)} is "" — absence is spelled by omitting the key, never by an empty string`,
     );
   });
-  // A2: TypeScript has no non-empty-string type worth the ceremony (the
-  // template-literal `${string}${string}` trick matches `""` too), so the "no
-  // second spelling of absent" rule is a test for every optional path. An
-  // absent key already means "this harness has no such thing"; `""` would be a
-  // second one, and every reader would have to remember to test for both.
-  for (const [field, value] of optionalPaths(adapter.layout))
-    need(
-      value === undefined || value.length > 0,
-      `layout.${field} is "" — absence is spelled by omitting the key, never by an empty string`,
-    );
-  // A7: `hooksConventionPath` names a FILE, and every reader treats it as one
-  // (dirname it, parse it, round-trip it). `opencodeLayout` used to name the
-  // DIRECTORY `.opencode/plugin` there, so each of those readers was wrong
-  // about it in its own way. A basename with an extension is the cheapest
-  // statement of "this is a file" that does not touch the disk.
-  if (adapter.layout.hooksConventionPath !== undefined)
-    need(
-      /\.[^./]+$/.test(basename(adapter.layout.hooksConventionPath)),
-      `layout.hooksConventionPath "${adapter.layout.hooksConventionPath}" has no file extension — it names a standalone hooks FILE, not a directory (omit it when the harness has none)`,
-    );
   need(typeof adapter.detect === "function", "detect is not a function");
 
   // --- Pillar 2 transport ports: required ONLY for the capabilities the
@@ -514,6 +553,11 @@ export function runAdapterConformance(
           `hookProtocol.injectableEvents disagrees with dialect.eventCapabilities — the list says [${[...declaredInject].sort().join(", ")}], the table says [${derived.join(", ")}]; they describe the same fact and must match`,
         );
       }
+      installedShapeProblems(adapter, adapter.hookProtocol).forEach(
+        (problem) => {
+          need(false, problem);
+        },
+      );
       canaryProblems(adapter, adapter.hookProtocol).forEach((problem) => {
         need(false, problem);
       });
@@ -538,41 +582,9 @@ export function runAdapterConformance(
     );
   }
   need(
-    adapter.layout.pluginRootToken === adapter.dialect.pluginRootToken,
-    "layout.pluginRootToken and dialect.pluginRootToken disagree",
-  );
-  need(
     adapter.dialect.instructionTargets.includes(adapter.layout.instructionFile),
     `layout.instructionFile "${adapter.layout.instructionFile}" is not one of dialect.instructionTargets`,
   );
-  // 🔴 THE ENUM CHECK THAT USED TO BE HERE IS DELETED, and its deletion is the
-  // ratchet rather than a loosening. It asserted
-  // `layout.settingsFormat === "json" || === "toml"` — the core re-checking a
-  // closed set it had itself declared, which is the tell that the "data" field
-  // was a hidden switch. With a CODEC there is no set to be outside of, so a
-  // third-party adapter whose settings are YAML is legal and every reader
-  // already handles it. What IS checked is the round trip, below: a codec has
-  // to be able to read back what it wrote.
-  need(
-    adapter.layout.settings.label.length > 0,
-    "layout.settings has no label",
-  );
-  try {
-    const probe = { testbudConformance: { n: 1 } };
-    const back = adapter.layout.settings.parse(
-      adapter.layout.settings.render(probe),
-    );
-    need(
-      JSON.stringify(back) === JSON.stringify(probe),
-      `layout.settings ("${adapter.layout.settings.label}") does not round-trip: rendered then parsed gave ${JSON.stringify(back)}`,
-    );
-  } catch (e) {
-    need(
-      false,
-      `layout.settings ("${adapter.layout.settings.label}") threw on its own output: ${String(e)}`,
-    );
-  }
-
   // Behavioural: the dialect drives the subagent tool-contract check — its own built-in tool
   // must pass that check under this dialect. This calls the SAME validator `compileAgent` uses
   // (`verifyToolContract` + `authoringIssues`) rather than `compileAgent` itself: the tool
@@ -650,18 +662,19 @@ export function assertAdapterLoadsHooksWith(
       `Adapter "${adapter.name}" declares shellHooks:false — there is no shell-hook settings round-trip to assert.`,
     );
   }
+  const target = settingsTarget(adapter.layout);
+  if (target === undefined) {
+    throw new Error(
+      `Adapter "${adapter.name}" declares shellHooks:true and no layout.settings — there is no file its hooks are written to.`,
+    );
+  }
   const dir = makeTmpDir("conformance");
   try {
-    const settingsAbs = join(dir, adapter.layout.settingsPath);
+    const settingsAbs = join(dir, target.path);
     mkdirSync(dirname(settingsAbs), { recursive: true });
-    // 🔴 THE FIXTURE IS NOW BUILT FROM THE PORTS, not from a format branch.
-    // It used to be `settingsFormat === "toml" ? <TOML text> : <JSON text>`,
-    // which tested the two encodings the CHECK knew about rather than the ones
-    // the ADAPTER declares — a third encoding would have been handed JSON and
-    // failed for the wrong reason. `registration` supplies the harness's entry
-    // SHAPE and `settings.render` its ENCODING, which is exactly the pair this
-    // assertion exists to prove is wired to the same file.
-    const content = adapter.layout.settings.render(
+    // Built from the ports: `registration` is the harness's entry SHAPE and the
+    // file's codec its ENCODING, the pair this proves is wired to one file.
+    const content = target.codec.render(
       adapter.hookProtocol.registration(
         "PreToolUse",
         undefined,
@@ -672,7 +685,7 @@ export function assertAdapterLoadsHooksWith(
     const loaded = loadPlugin(viewOf(dir), adapter.layout);
     if (!loaded.settings.hooks) {
       throw new Error(
-        `Adapter "${adapter.name}": loadPlugin read no hooks from a ${adapter.layout.settings.label} settings file at ${adapter.layout.settingsPath} — the settings codec / registration wiring is broken.`,
+        `Adapter "${adapter.name}": loadPlugin read no hooks from a ${target.codec.label} settings file at ${target.path} — the settings codec / registration wiring is broken.`,
       );
     }
   } finally {
@@ -939,25 +952,31 @@ function probeToolSelection(run: ProbeRun): Promise<CapabilityProbeResult> {
   );
 }
 
+/** Where a plugin keeps skills: its own folder, else the one a project does. */
+const pluginSkills = (layout: HarnessAdapter["layout"]): string | undefined =>
+  (
+    foldersOf(layout, "skill", "plugin").at(0) ??
+    foldersOf(layout, "skill").at(0)
+  )?.dir;
+
 /**
- * An extension built from the adapter's own layout: a JSON manifest at
- * `manifestPath` and one skill under `surfaces.skill`. False when the layout
- * has no skill surface to put one in.
+ * An extension built from the adapter's own layout: its manifest, where it has
+ * one, and one skill in the folder a plugin keeps skills in. False when the
+ * layout has no skill surface to put one in.
  */
 function writeExtensionFixture(
   layout: HarnessAdapter["layout"],
   dir: string,
 ): boolean {
-  const skills = layout.surfaces.skill;
+  const skills = pluginSkills(layout);
   if (skills === undefined) return false;
   const write = (rel: string, text: string): void => {
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
   };
-  write(
-    layout.manifestPath,
-    JSON.stringify({ name: PROBE_SKILL, version: "0.0.0" }) + "\n",
-  );
+  layout.manifests.slice(0, 1).forEach(({ path, codec }) => {
+    write(path, codec.render({ name: PROBE_SKILL, version: "0.0.0" }));
+  });
   // Where a plugin holds its skills, and where a bare folder of skills does.
   [join(skills, PROBE_SKILL), PROBE_SKILL].forEach((at) => {
     write(
@@ -997,7 +1016,7 @@ const fixtureDir = (
   { layout }: TestableAdapter,
   kind: ExtensionKind,
   dir: string,
-): string => (kind === "skills" ? join(dir, layout.surfaces.skill ?? "") : dir);
+): string => (kind === "skills" ? join(dir, pluginSkills(layout) ?? "") : dir);
 
 /** Every declared kind proven, in order; the first failure otherwise. */
 async function probeKinds(
@@ -1059,10 +1078,10 @@ function stopOnceProject(
   if (!adapter.shellHooks) return undefined;
   const protocol = adapter.hookProtocol;
   const command = `test -f .stopped-once && exit 0; touch .stopped-once; echo "say more" >&2; exit ${String(protocol.blockExitCode)}`;
+  const target = settingsTarget(adapter.layout);
+  if (target === undefined) return undefined;
   const settings = protocol.registration("Stop", undefined, command);
-  return {
-    [adapter.layout.settingsPath]: adapter.layout.settings.render(settings),
-  };
+  return { [target.path]: target.codec.render(settings) };
 }
 
 /** A two-turn run reports exactly its two replies, in order. */

@@ -14,9 +14,31 @@ run them.
 npx testbud audit
 ```
 
+Or [let your agent run it and explain the result](#let-your-agent-run-it).
+
 Run it from your repo root (or pass a directory). It prints one screen, writes
 the full report to `.testbud/report/testbud-report.html` and, at a terminal,
 opens it in your browser.
+
+## Let your agent run it
+
+Paste this to Claude Code. It needs no install:
+
+```text
+Run `npx testbud@latest audit --no-open` in this repo and explain the three
+most important problems in plain words, with a fix for each. Don't change any
+files until I say so.
+```
+
+If you use the plugin or have run `npx testbud init`, you already have this as the
+`audit-harness` skill: ask _"what's wrong with my CLAUDE.md and skills?"_, or type
+`/testbud:audit-harness` (`/audit-harness` after `init`). It runs the audit, opens the
+files behind the first three findings, explains each one, and asks before it edits
+anything.
+
+The skill pre-approves nothing, so your agent asks you before it runs the command.
+An audit started by an agent only reads: the checks that start your MCP servers or
+call a model need a person at a terminal.
 
 ## What it prints
 
@@ -62,6 +84,8 @@ Fix first
 - **One row per printed ring** with one status phrase: Integrity, Safety, and
   Tests & evals, which doesn't change your grade and is drawn muted (`○`).
   A clean Integrity row names only the kinds of reference it checked.
+- **Hooks that are switched off**, named first: the hook file and the committed
+  setting that stops it ([hooks-switched-off](rules/hooks-switched-off.md)).
 - **Unchecked hook lines**, counted under the rows: testbud does not read a
   [hand-written hook line](rules/hand-written-hook.md), so no sentence of the
   report speaks for it: Integrity drops hooks, Tests & evals says they are not
@@ -71,6 +95,8 @@ Fix first
   findings of a rule group you turned on). The rest, such as loader warnings,
   share one line that counts them and points at `--verbose`. No alert vanishes
   without a count.
+- **The other setups**, when the repository has more than one: see
+  [below](#a-repository-with-more-than-one-setup).
 - **Fix first**: the three fixes to make first, each said plainly: who it is
   about (a count of agents or skills), why it matters, and the edit. A muted
   line under it says where: the file and line of the finding when the finding
@@ -87,6 +113,36 @@ Fix first
 the grade's arithmetic, the inventory, the effect surface, the full fix list,
 this machine's sandbox, and the full note on the skipped checks. `--json` and
 `--format=md` are unchanged by it.
+
+## A repository with more than one setup
+
+A repository can hold agent files in several places: the project's own, the
+plugins its marketplace file lists, the plugins its settings switch on, and
+folders with agent files of their own. testbud calls each one a **setup**. An
+`audit` grades one of them and names the rest.
+
+| The project has agent files | Plugins listed, on disk | `audit .` reports on                                                                           |
+| --------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------- |
+| yes                         | none or one             | the project, with the plugin named under it                                                    |
+| no                          | one                     | that plugin                                                                                    |
+| yes                         | two or more             | [every plugin, ranked](#more-than-one-directory), and the command for the project's own report |
+| no                          | two or more             | every plugin, ranked                                                                           |
+| only in subfolders          | none                    | the project, not scored, with those folders named                                              |
+
+The rest are named under the rings, three at most and then a count:
+
+```
+  Also in this repository, not graded here:
+    skills (listed in .claude-plugin/marketplace.json)
+    audit it: npx testbud audit skills
+```
+
+- **A setup that is only named never moves the grade.** Neither do its skills
+  count as the project's.
+- **A plugin the settings switch on loads once you trust the folder.** That is up
+  to your machine, so testbud names it and does not say that it loads.
+- **Installed packages** (`node_modules`) and folders your
+  [`exclude`](configuration.md) list covers are not setups.
 
 ## When to run it
 
@@ -126,14 +182,14 @@ skill trigger work as named? A missing file a compiled hook needs, a tool name t
 available and a skill whose description cannot route all answer it "no". The
 JSON (`audit --json`) keeps all six rings as they are.
 
-| Ring             | Asks                                            | Counts toward the grade? | Fed by                                                                                                                                                                                                                                                                                                |
-| ---------------- | ----------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Truthfulness** | Do the references resolve?                      | graded                   | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here |
-| **Triggering**   | Can each skill fire, and fire alone?            | graded                   | skills whose description is missing or shorter than 20 characters, near-identical descriptions (the wrong one fires)                                                                                                                                                                                  |
-| **Structure**    | Will the harness load what you wrote?           | graded                   | unavailable agent tools, a typo in a skill's `allowed-tools`, MCP servers that cannot start, hooks on an unknown event, matchers that never fire, hooks that look like they block but do not, missing frontmatter, misplaced folders                                                                  |
-| **Safety**       | Does any unit hold the "lethal trifecta"?       | graded                   | a static read of each unit's tool set: can it read private data, take in untrusted content **and** send data out, a path for a prompt injection to send secrets out                                                                                                                                   |
-| **Tested**       | Does each surface have a testbud harness test?  | advisory                 | `*.harness.*` files covering your skills, agents and hooks (free, deterministic)                                                                                                                                                                                                                      |
-| **Evaluated**    | Has each surface been measured on a real model? | advisory                 | `*.eval.*` files covering your surfaces (real model, on your subscription)                                                                                                                                                                                                                            |
+| Ring             | Asks                                               | Counts toward the grade? | Fed by                                                                                                                                                                                                                                                                                                |
+| ---------------- | -------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Truthfulness** | Do the references resolve?                         | graded                   | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here |
+| **Triggering**   | Can each skill fire, and fire alone?               | graded                   | skills whose description is missing or shorter than 20 characters, near-identical descriptions (the wrong one fires)                                                                                                                                                                                  |
+| **Structure**    | Will the harness load what you wrote?              | graded                   | unavailable agent tools, a typo in a skill's `allowed-tools`, MCP servers that cannot start, hooks on an unknown event, matchers that never fire, hooks that look like they block but do not, missing frontmatter, misplaced folders                                                                  |
+| **Safety**       | Does any unit hold the "lethal trifecta"?          | graded                   | a static read of each unit's tool set: can it read private data, take in untrusted content **and** send data out, a path for a prompt injection to send secrets out                                                                                                                                   |
+| **Tested**       | Does each surface have a unit or integration test? | advisory                 | `*.harness.*` files covering your skills, agents and hooks (free, deterministic)                                                                                                                                                                                                                      |
+| **Evaluated**    | Has each surface been measured on a real model?    | advisory                 | `*.eval.*` files covering your surfaces (real model, on your subscription)                                                                                                                                                                                                                            |
 
 Every ring is computed from files on disk. None of them runs anything. The
 Safety ring reads declared tool sets only. Whether your hooks _actually block_ is
@@ -180,13 +236,13 @@ Harness health: C (72/100)
 
 What each graded finding costs:
 
-| Finding                                                                                                                                                                                                                                                                              | Points per finding                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires                                                                                                                                     | −15                                                                                                                                                                                                                                  |
-| a skill whose description is missing or shorter than 20 characters, a surface missing required frontmatter, a skill that never triggers (no opening `---`), a folder misplaced inside `.claude-plugin/`, folders no harness reads, when nothing else is read (charged once in total) | −10                                                                                                                                                                                                                                  |
-| near-identical skill descriptions, an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an incomplete `mcp_tool` hook, an instruction import naming a missing file                                                            | −8                                                                                                                                                                                                                                   |
-| a `disallowedTools` typo that blocks nothing, an agent with an invalid `model` or `color`                                                                                                                                                                                            | −5                                                                                                                                                                                                                                   |
-| a lethal-trifecta unit (Safety)                                                                                                                                                                                                                                                      | −10 per unit, never more than 30 × the share of units exposed. Units that hold the trifecta only through what the session hands them (no tool list, or one that closes none of the three) count once, together; −30 at most in total |
+| Finding                                                                                                                                                                                                                   | Points per finding                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires                                                                          | −15                                                                                                                                                                                                                                  |
+| a skill whose description is missing or shorter than 20 characters, a surface missing required frontmatter, a skill that never triggers (no opening `---`), a folder misplaced inside `.claude-plugin/`                   | −10                                                                                                                                                                                                                                  |
+| near-identical skill descriptions, an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an incomplete `mcp_tool` hook, an instruction import naming a missing file | −8                                                                                                                                                                                                                                   |
+| a `disallowedTools` typo that blocks nothing, an agent with an invalid `model` or `color`                                                                                                                                 | −5                                                                                                                                                                                                                                   |
+| a lethal-trifecta unit (Safety)                                                                                                                                                                                           | −10 per unit, never more than 30 × the share of units exposed. Units that hold the trifecta only through what the session hands them (no tool list, or one that closes none of the three) count once, together; −30 at most in total |
 
 Three rules sit on top of the sum:
 
@@ -206,8 +262,9 @@ Three rules sit on top of the sum:
 surface in Integrity)`. Folders no harness reads never cap: a sync tool's
   source folder is read by nothing on purpose. They cost points only when the
   repo has nothing a harness does read; beside a surface one reads they are
-  most likely another agent tool's folders (`.cursor/skills`, `.kiro/agents`),
-  which load in that tool, so they are shown as advisory.
+  shown as advisory. The folders of an agent testbud
+  [knows and does not support yet](harnesses.md#agents-testbud-does-not-support-yet)
+  (`.cursor/skills`, `.kiro/agents`) are counted as skipped instead.
 - **Advisory findings cost nothing.** An agent with no `tools:` line (it inherits
   every tool), an MCP server an agent uses that the plugin does not declare (the
   user's or the project's config may provide it),
@@ -240,7 +297,8 @@ the same result on macOS and Linux, and nothing in your repo executes.
 - **None of your repo's code executes.** It does not run your hooks, start your
   MCP servers, call a model or load your linter config: those checks wait for
   your consent ([below](#the-executing-checks-ask-first)). It only asks your own
-  `git`, `npm` and `claude` for their versions.
+  `git` about the checkout and its `origin`, and your own `npm` and `claude` about
+  the installed Claude Code. It looks these up outside the audited repository.
 - **It writes only its own files**, and keeps them out of git without touching
   your `.gitignore`:
 
@@ -376,7 +434,7 @@ every-commit).
 | Adoptability preview (broken refs in your instruction file)       |    -     |       -       |          ✓⁴           |
 | Safety battery (does a hook block?), `testbud`                    |    -     |       -       |          -⁵           |
 | Config severities + CI exit codes                                 |    ✓     |   read-only   |       read-only       |
-| **Cost tier**                                                     | free/det |   free/det    |     **model/sub**     |
+| **Cost**                                                          | free/det |   free/det    |     **model/sub**     |
 
 The executing checks ([the list](cli.md#the-executing-checks-audit-asks-interactive-only))
 share **one consent**: a plain `audit` is a read. At a TTY it **asks on every
@@ -385,7 +443,7 @@ the `testbud` testing API, not the report verb.
 
 ¹ Live MCP **starts your servers** (connects to real backends), so it's **own-repo
 only**. A foreign plugin's servers are never spawned.
-² The trigger tier needs model auth. It **degrades** ("unavailable") when
+² The trigger-rate eval needs model auth. It **degrades** ("unavailable") when
 absent and runs on your subscription (or a metered key).
 ⁴ The adoptability preview uses a model to draft a spec from your instruction file and
 then verifies every reference deterministically. The model runs only in the
@@ -410,7 +468,7 @@ Only running the hook answers it: a hook test with `testbud test`
 | ------------------ | :------------------: | :-------------------: | :-------------------: |
 | Normal app repo    |   ✓ (marked refs)    | ✓ (instruction file)⁴ |    n/a (no skills)    |
 | Claude Code plugin |          ✓           |           ✓           |           ✓           |
-| Codex plugin/repo  | ✓ (harness-agnostic) | ✓ (auto-detect, TOML) |  ✓ `--harness=codex`  |
+| Codex plugin/repo  | ✓ (harness-agnostic) |  ✓ (own files, TOML)  |  ✓ `--harness=codex`  |
 | Marketplace (many) |       per-file       |     ✓ leaderboard     |    per-plugin only    |
 
 ⁴ On a plain repo `audit` reports the detected instruction file (`CLAUDE.md` /
@@ -500,20 +558,47 @@ npx testbud audit ./marketplace --single  # one report for the root itself
 `--json` and `testbud-report.json` carry the same versioned report. The HTML
 report and the PR comment render from it, never the other way round.
 
-- **`meta.schemaVersion`** is `6` today. It changes only on a breaking change;
+- **`meta.schemaVersion`** is `8` today. It changes only on a breaking change;
   new fields are added within a version, so gate on it and ignore fields you do
   not know.
-- **`meta.kind`** says which shape you got: `audit` (one harness), `leaderboard`
+- **`meta.kind`** says which shape you got: `audit` (one directory), `leaderboard`
   (several), or `marketplace` (a marketplace with no members on disk).
+- **`meta.harnesses`** lists every harness the directory was read under, in name
+  order: its `name`, the `basis` (why it was read) and `read`, the counts of what
+  it read. Each fix in `recommendations` and each finding in `findings` and
+  `ungraded` carries `harnesses`, the names it holds for, and `contextCost` has
+  one entry per harness.
 - An `audit` report holds `score` (the overall, the grade and the six rings),
   `verdict` (the sentence, `pointsToNextGrade`, `fixesToNextGrade` and each fix's
   `pointsIfFixed`), `recommendations` (the fixes) and `inventory` (what the
   harness ships). Optional blocks, such as `contextCost`, `ungraded` and
   `adoptable`, appear only when they have content.
+- **`coverage`** says how much of the repo the report covers: `checked`, how many
+  agent files were read, and `skipped`, each file that was not, with its `reason`
+  (`unsupported-tool` with the `tool`, `unread-folder` or `unreadable`). An
+  `unread-folder` file carries `unknownFolder` when testbud does not know which
+  agent reads that folder.
+- **`setups`** lists [every setup](#a-repository-with-more-than-one-setup) of the
+  directory named. `project` is the directory itself. `others` has each other
+  folder once, with its `dir`, the `harnesses` that read it and its `origins`:
+  `listed` (with `by`, the marketplace file), `enabled` (with `by`, the settings
+  file, and the plugin's `id`) or `nested` (agent files of its own).
+  `unresolved` lists the plugins that are named and not in the repository, each
+  with `id`, `by` and `why`: `remote-source`, `outside-repository`,
+  `unknown-marketplace`, `no-such-plugin` or `folder-missing`. It is absent when
+  you name several directories.
+- **`projectSetup`** is on a `leaderboard` report when the project has agent
+  files the ranking leaves out: its `dir`, and the `command` that audits it.
+- **`notLoaded`** lists each skill, agent and command a harness finds and leaves
+  out: its `surface`, `path`, `why` and `harnesses`, and an `id` when one file
+  holds several. It is absent when there is none.
 - **`score.grade` and `score.overall` are `null`** when testbud has nothing to
   check: no loadable surface, or a plugin that ships only LSP servers.
-  `score.notScored.kind` says why: `"no-surface"` (nothing loads, and
-  `score.empty` is `true`) or `"lsp-only"` (`score.empty` is `false`). A repo with nothing to check is not scored, never graded F.
+  `score.notScored.kind` says why: `"no-surface"` (nothing loads),
+  `"lsp-only"` or `"unverified-instructions"` (an instruction file alone, with no
+  reference testbud can verify). `score.empty` is `true` only when the whole
+  repository has no agent files. When its folders have some and its root has
+  none, `score.notScored.elsewhere` is `true`. A repo with nothing to check is not scored, never graded F.
 - A graded ring's `score` is 100 minus its own findings' cost, never capped;
   `deadSurface: true` marks a ring holding a finding that caps the grade, and
   `score.cap` (`summed`, `at`) appears only when that cap lowered the overall.

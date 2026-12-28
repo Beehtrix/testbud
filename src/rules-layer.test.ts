@@ -9,9 +9,13 @@
  * `testbud lint` did not mention them at all.
  *
  * The additive promise is tested as hard as the feature: a layout without
- * `rulesDir` must behave EXACTLY as before, and rules must not start counting as
+ * `rules` must behave EXACTLY as before, and rules must not start counting as
  * a loadable machine (they are instructions, not an invocable surface).
  */
+import { mapView } from "./core/map-view.js";
+import type { LoadedPlugin } from "./plugin-loader.js";
+import { loadedFiles, readSurfaces } from "./read-surfaces.js";
+import type { SurfaceClassifier } from "./scan-core.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -25,6 +29,7 @@ import {
   type HarnessFrontmatterDialect,
 } from "./scan-core.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
+import { thirdHarness } from "./third-harness.test-support.js";
 import { diskView } from "./host/disk-view.io.js";
 
 /**
@@ -54,6 +59,20 @@ function skillAt(dir: string, base: string, name: string): void {
     `---\nname: ${name}\ndescription: Does the ${name} thing.\n---\n\nBody.\n`,
   );
 }
+
+/** `frontmatter-valid`'s detector over a loaded folder, as the scan calls it. */
+const malformedIn = (loaded: LoadedPlugin, cls: SurfaceClassifier) => {
+  const { skill, agent } = readSurfaces(loadedFiles(loaded, cls, "/r"), {
+    view: mapView({}, "/r"),
+    layout: thirdHarness.layout,
+    roots: [],
+    dialect: {},
+  });
+  const rules = Object.fromEntries(
+    Object.entries(loaded.files).filter(([key]) => cls.isRule(key)),
+  );
+  return malformedFrontmatterFor([...skill, ...agent], rules, ANY_HARNESS);
+};
 
 test("a rules file under .claude/ is loaded", () => {
   const dir = withRules((d) => {
@@ -102,7 +121,7 @@ test("frontmatter-valid now sees a broken rule file", () => {
   try {
     const loaded = loadPlugin(diskView(dir), claudeCodeLayout);
     const cls = makeClassifier(claudeCodeLayout);
-    const issues = malformedFrontmatterFor(loaded.files, cls, ANY_HARNESS);
+    const issues = malformedIn(loaded, cls);
     assert.deepEqual(
       issues.map((i) => i.path),
       [".claude/rules/git.md"],
@@ -113,7 +132,7 @@ test("frontmatter-valid now sees a broken rule file", () => {
 });
 
 test("a rule in a SUBDIRECTORY is classified — the dir is read recursively", () => {
-  // 🔴 THE CLASSIFIER USED TO BE FLAT (`<rulesDir>/[^/]+\.md`) WHILE THE LOADER
+  // 🔴 THE CLASSIFIER USED TO BE FLAT (`<rules folder>/[^/]+\.md`) WHILE THE LOADER
   // WALKED THE DIRECTORY RECURSIVELY, so a nested rule was READ into the file
   // map and classified as nothing: never frontmatter-checked, never counted,
   // never weighed (zernie/testbud#262 §3). Vendor: all `.md` files under a rules
@@ -129,9 +148,7 @@ test("a rule in a SUBDIRECTORY is classified — the dir is read recursively", (
     const cls = makeClassifier(claudeCodeLayout);
     assert.equal(cls.isRule(".claude/rules/team/git.md"), true);
     assert.deepEqual(
-      malformedFrontmatterFor(loaded.files, cls, ANY_HARNESS).map(
-        (i) => i.path,
-      ),
+      malformedIn(loaded, cls).map((i) => i.path),
       [".claude/rules/team/git.md"],
     );
   } finally {
@@ -152,11 +169,7 @@ test("a WELL-FORMED rule file is not flagged", () => {
   });
   try {
     const loaded = loadPlugin(diskView(dir), claudeCodeLayout);
-    const issues = malformedFrontmatterFor(
-      loaded.files,
-      makeClassifier(claudeCodeLayout),
-      ANY_HARNESS,
-    );
+    const issues = malformedIn(loaded, makeClassifier(claudeCodeLayout));
     assert.deepEqual(issues, []);
   } finally {
     cleanupTmpDir(dir);
@@ -183,9 +196,9 @@ test("rules alone are NOT a loadable machine", () => {
   }
 });
 
-test("a layout WITHOUT rulesDir reads nothing and classifies nothing", () => {
+test("a layout WITHOUT rules folders reads nothing and classifies nothing", () => {
   // Byte-for-byte the old behaviour for any harness that does not have the layer.
-  const noRules = { ...claudeCodeLayout, rulesDir: undefined };
+  const noRules = { ...claudeCodeLayout, rules: undefined };
   const dir = withRules((d) => {
     skillAt(d, ".claude", "demo");
     mkdirSync(join(d, ".claude", "rules"), { recursive: true });
