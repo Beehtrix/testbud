@@ -77,6 +77,28 @@ it("hashes a present read, keeps an absent one, and names each one it drops", ()
   }
 });
 
+it("counts the files of testbud's own temporary folders on one line, and names every other", () => {
+  const root = temp();
+  const run = temp();
+  const theirs = realpathSync(mkdtempSync(join(tmpdir(), "my-inputs-")));
+  try {
+    const { notes } = readsIn(root, [
+      join(run, "home", "a.json"),
+      join(run, "b.json"),
+      join(theirs, "prices.json"),
+    ]);
+    // Guards: 60 lines of a run's own scratch files hide the one real input.
+    assert.equal(notes.length, 2);
+    assert.ok(notes.some((n) => n.includes("read 2 files in temporary")));
+    // Guards: another program's temporary file is an input, and is named.
+    assert.ok(notes.some((n) => n.includes("prices.json")));
+  } finally {
+    [root, run, theirs].forEach((d) => {
+      rmSync(d, { recursive: true, force: true });
+    });
+  }
+});
+
 it("outside a git work tree, a dotfile read is treated as ignored", () => {
   const root = temp();
   try {
