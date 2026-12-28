@@ -455,7 +455,9 @@ jobs:
   # Which skills, agents and commands testbud says an agent loads, asked of the NEWEST agents. A
   # pull request runs the same file on the pinned versions, so an agent that changes what it
   # loads is seen here first, and no pull request turns red over somebody else's release.
-  # No key and no model call: the test points both agents at an address nothing listens on.
+  # No key and no model call: the test points the agents at an address nothing listens on, or at
+  # a server it starts itself. Cursor runs here only: its download is 174 MB from a host that is no
+  # package registry, too much to hold a pull request to.
   loading-nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -464,7 +466,7 @@ jobs:
     timeout-minutes: 5
     env:
       # A missing agent fails the test instead of skipping it.
-      TESTBUD_REQUIRE_BINARIES: claude,codex
+      TESTBUD_REQUIRE_BINARIES: claude,codex,cursor-agent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -477,6 +479,14 @@ jobs:
           npm i -g @anthropic-ai/claude-code@latest @openai/codex@latest
           claude --version
           codex --version
+      # Cursor's own installer: the newest release, its checksum verified.
+      - name: Install the newest Cursor CLI
+        timeout-minutes: 2
+        run: |
+          curl -fsSL --retry 3 -o /tmp/install-cursor.sh https://cursor.com/install
+          bash /tmp/install-cursor.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/cursor-agent" --version
       - run: npx vitest run --project unit src/loading-oracle.binary.test.ts src/skill-load.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts src/adapters/claude-code/surface-loading.binary.test.ts src/adapters/claude-code/mcp-loading.binary.test.ts src/adapters/claude-code/unit-approvals.binary.test.ts src/adapters/codex/mcp-loading.binary.test.ts
 
   # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The

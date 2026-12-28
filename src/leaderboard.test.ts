@@ -145,7 +145,7 @@ test("penalties: missing hook -15, skill left out -10; inherit-all + untested ad
             resourceIssues: [],
             allowedTools: [],
             trifecta: null,
-            leftOut: { lacks: "description" },
+            leftOut: { lacks: "no-description" },
             fenceIssue: null,
           },
         ],

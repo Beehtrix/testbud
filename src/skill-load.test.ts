@@ -5,14 +5,15 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import * as Schema from "effect/Schema";
-import { entries, pickBy } from "remeda";
+import { entries, keys, mapValues, pickBy } from "remeda";
 
 import { auditScore } from "./audit-score.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { SkillLoadRules } from "./core/skill-load.js";
+import type { SkillLoadRules } from "./core/skill-load-rules.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
-import { suite } from "./testing/harnesses.test-support.js";
+import { sharedSuite, suite } from "./testing/harnesses.test-support.js";
+import { cursorPrototype } from "./testing/cursor-prototype.test-support.js";
 import {
   madeUp,
   REGISTERED,
@@ -88,12 +89,50 @@ suite("a skill that lacks a header or a description", {
   }),
 });
 
+// Cursor has no `audit` yet: this is the grade its prototype would give.
+describe("a skill that lacks a header or a description [cursor prototype]", () => {
+  it("is charged for what Cursor refuses, and not for a line of spaces", () => {
+    const cursor = { ...cursorPrototype, roots: [] };
+    const { file } = skillAt(cursor, "s");
+    const grades = mapValues(
+      FILES,
+      ({ text }) =>
+        auditScore(scanUnder(written({ files: { [file]: text } }), [cursor]))
+          .overall,
+    );
+    expect(keys(pickBy(grades, (grade) => grade !== 100))).toEqual([
+      "no-opening",
+      "no-lines",
+      "no-header",
+      "no-description",
+      "null-description",
+      "empty-description",
+      "number-description",
+      "date-description",
+      "boolean-description",
+    ]);
+  });
+});
+
+sharedSuite("what becomes of a skill with a gap", ({ dialect }) => {
+  // Guards: a check that says nothing on one harness, and nobody is told.
+  it("is measured for every gap", () => {
+    const load: unknown = expect.stringMatching(/^(?:listed|left-out)$/);
+    expect(dialect.experimental_skillLoad?.byGap).toEqual({
+      "no-header": load,
+      "no-description": load,
+      "empty-description": load,
+      "blank-description": load,
+      "non-text-description": load,
+    });
+  });
+});
+
 const LISTS: SkillLoadRules = {
-  withoutHeader: "listed",
-  withoutDescription: "listed",
+  byGap: { "no-header": "listed" },
   capturedFrom: "this test",
 };
-const OMITS: SkillLoadRules = { ...LISTS, withoutHeader: "left-out" };
+const OMITS: SkillLoadRules = { ...LISTS, byGap: { "no-header": "left-out" } };
 
 describe("one skill file two harnesses read", () => {
   it("is charged once, and held by the harness that leaves it out", () => {

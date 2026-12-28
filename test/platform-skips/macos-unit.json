@@ -214,5 +214,11 @@
     "name": "what the kernel saw audit --json for codex starts nothing, reaches nothing and writes nothing",
     "kind": "impossible",
     "reason": "the test records system calls with strace, which exists only on Linux; the audit runs the same code on macOS"
+  },
+  {
+    "file": "src/skill-load.binary.test.ts",
+    "name": "a skill that lacks a header or a description [cursor prototype] is left out exactly where testbud says so [skipped: cursor-agent is not on PATH]",
+    "kind": "not-installed",
+    "reason": "cursor-agent is a 174 MB download from a host that is no package registry; the nightly loading job runs this test on the newest release"
   }
 ]

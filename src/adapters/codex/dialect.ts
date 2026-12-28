@@ -74,8 +74,13 @@ export const codexDialect: HarnessDialect = {
   experimental_frontmatterLoad: { kind: "strict" },
   // Held to the real program by `skill-load.binary.test.ts`.
   experimental_skillLoad: {
-    withoutHeader: "left-out",
-    withoutDescription: "left-out",
+    byGap: {
+      "no-header": "left-out",
+      "no-description": "left-out",
+      "empty-description": "left-out",
+      "blank-description": "left-out",
+      "non-text-description": "listed",
+    },
     capturedFrom:
       "codex debug prompt-input, codex-cli 0.153.0 and 0.180.0, 2026-12-28",
   },

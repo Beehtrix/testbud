@@ -142,7 +142,7 @@ test("likely dead-ends are ordered before possible proxies", () => {
         },
       ],
       // … and a `likely` skill left out
-      skills: [skill({ name: "z", leftOut: { lacks: "description" } })],
+      skills: [skill({ name: "z", leftOut: { lacks: "no-description" } })],
     }),
   );
   assert.equal(plan.recommendations.length, 2);
@@ -154,9 +154,9 @@ test("the score tracks structural penalties (skills left out drop the grade)", (
   const plan = optimize(
     report({
       skills: [
-        skill({ name: "x", leftOut: { lacks: "description" } }),
-        skill({ name: "y", leftOut: { lacks: "description" } }),
-        skill({ name: "z", leftOut: { lacks: "description" } }),
+        skill({ name: "x", leftOut: { lacks: "no-description" } }),
+        skill({ name: "y", leftOut: { lacks: "no-description" } }),
+        skill({ name: "z", leftOut: { lacks: "no-description" } }),
       ],
     }),
   );

@@ -24,12 +24,15 @@ import {
   mapValues,
   pickBy,
 } from "remeda";
-import { afterAll, expect } from "vitest";
+import { afterAll, describe, expect } from "vitest";
 
 /* eslint-disable local/no-harness-names -- a harness is asked in its own words, by the probe in its own folder; `suite` below fails to compile until a new harness has one */
 import { claudeOffers } from "./adapters/claude-code/offered-skills.test-support.js";
 import { codexOffers } from "./adapters/codex/loaded-session.test-support.js";
+import { cursorOffers } from "./testing/cursor-offered-skills.test-support.js";
+import { cursorPrototype } from "./testing/cursor-prototype.test-support.js";
 /* eslint-enable local/no-harness-names */
+import type { HarnessAdapter } from "./core/adapter.js";
 import type { TestableAdapter } from "./core/harness-test-spec.js";
 import { foldersOf } from "./core/layout-lists.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
@@ -54,7 +57,7 @@ const FILES: Readonly<Record<string, SkillFile>> = SKILL_FILES;
 /** Every file, in the harness's own folder of skills. */
 const filesFor = ({
   layout,
-}: TestableAdapter): Readonly<Record<string, string>> => {
+}: HarnessAdapter): Readonly<Record<string, string>> => {
   const folder = foldersOf(layout, "skill", "project")[0]?.dir ?? "";
   return mapKeys(
     mapValues(FILES, (f) => f.text),
@@ -74,7 +77,7 @@ function repoOf(name: string, files: Readonly<Record<string, string>>): string {
 
 /** The skills testbud says the harness leaves out, by the name of their folder. */
 const saidLeftOut = (
-  adapter: TestableAdapter,
+  adapter: HarnessAdapter,
   repo: string,
 ): readonly string[] =>
   scanOne(diskView(repo), adapter)
@@ -83,31 +86,45 @@ const saidLeftOut = (
 
 const JUDGED = keys(pickBy(FILES, (f) => f.lacks !== "not-judged"));
 
+const agrees = (
+  adapter: HarnessAdapter,
+  binary: string,
+  offer: SkillOffer,
+): void => {
+  testWithBinary(binary)(
+    "is left out exactly where testbud says so",
+    async () => {
+      const files = filesFor(adapter);
+      const cwd = repoOf(adapter.name, files);
+      const home = join(tmp, "home", adapter.name);
+      const offered = await offer({ cwd, home, files });
+      const said = saidLeftOut(adapter, cwd);
+      // THE CONTROL: a program that offered nothing would agree with any claim.
+      expect(offered).toContain("whole");
+      // Guards (P0): a skill the model is offered, charged as one left out.
+      expect(intersection(offered, said)).toEqual([]);
+      // Guards: a skill the program leaves out, passed as healthy.
+      expect(difference(JUDGED, offered)).toEqual(intersection(JUDGED, said));
+    },
+    60_000,
+  );
+};
+
 const agreesWith =
   (offer: SkillOffer) =>
   (adapter: TestableAdapter): void => {
-    testWithBinary(adapter.runtime.agentBinary)(
-      "is left out exactly where testbud says so",
-      async () => {
-        const files = filesFor(adapter);
-        const cwd = repoOf(adapter.name, files);
-        const home = join(tmp, "home", adapter.name);
-        const offered = await offer({ cwd, home, files });
-        const said = saidLeftOut(adapter, cwd);
-        // THE CONTROL: a program that offered nothing would agree with any claim.
-        expect(offered).toContain("whole");
-        // Guards (P0): a skill the model is offered, charged as one left out.
-        expect(intersection(offered, said)).toEqual([]);
-        // Guards: a skill the program leaves out, passed as healthy.
-        expect(difference(JUDGED, offered)).toEqual(intersection(JUDGED, said));
-      },
-      60_000,
-    );
+    agrees(adapter, adapter.runtime.agentBinary, offer);
   };
 
 /* eslint-disable local/no-harness-names -- the probes imported above */
 suite("a skill that lacks a header or a description", {
   "claude-code": agreesWith(claudeOffers),
   codex: agreesWith(codexOffers),
+});
+
+// Not registered, so in no suite: the nightly job installs it, and elsewhere
+// the test says by name that it did not run.
+describe("a skill that lacks a header or a description [cursor prototype]", () => {
+  agrees(cursorPrototype, "cursor-agent", cursorOffers);
 });
 /* eslint-enable local/no-harness-names */

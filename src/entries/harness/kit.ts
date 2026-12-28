@@ -111,7 +111,7 @@ export type {
   UnnamedAgentFile,
 } from "../../core/agent-files.js";
 // `HarnessDialect.experimental_skillLoad`: which skills the model never hears of.
-export type { SkillLoad, SkillLoadRules } from "../../core/skill-load.js";
+export type * from "../../core/skill-load-rules.js";
 export type {
   PluginLayout,
   SkillDiscovery,

@@ -1,4 +1,4 @@
-import { entries, mapValues } from "remeda";
+import { entries, keys, mapValues } from "remeda";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -6,20 +6,28 @@ import {
   type SkillFile,
 } from "../testing/skill-lacks.test-support.js";
 import { MARKDOWN } from "./markdown-surfaces.js";
-import { skillLeftOut, type SkillLoadRules } from "./skill-load.js";
+import type {
+  SkillGap,
+  SkillLoad,
+  SkillLoadRules,
+} from "./skill-load-rules.js";
+import { skillLeftOut, type SkillLack } from "./skill-load.js";
 
 const FILES: Readonly<Record<string, SkillFile>> = SKILL_FILES;
 
-const LISTS_NONE: SkillLoadRules = {
-  withoutHeader: "left-out",
-  withoutDescription: "left-out",
+const rulesOf = (byGap: SkillLoadRules["byGap"]): SkillLoadRules => ({
+  byGap,
   capturedFrom: "this test",
-};
-const LISTS_ALL: SkillLoadRules = {
-  withoutHeader: "listed",
-  withoutDescription: "listed",
-  capturedFrom: "this test",
-};
+});
+const all = (load: SkillLoad): Record<SkillGap, SkillLoad> => ({
+  "no-header": load,
+  "no-description": load,
+  "empty-description": load,
+  "blank-description": load,
+  "non-text-description": load,
+});
+const LISTS_NONE = rulesOf(all("left-out"));
+const LISTS_ALL = rulesOf(all("listed"));
 
 const skillOf = (text: string, id?: string, path = "skills/s/SKILL.md") => ({
   entry: { path, ...(id === undefined ? {} : { id }) },
@@ -38,23 +46,23 @@ describe("skillLeftOut", () => {
     );
   });
 
-  it("asks the harness about the header and the description apart", () => {
-    const { text: headless } = SKILL_FILES["no-opening"];
-    const { text: undescribed } = SKILL_FILES["no-description"];
-    const only = (key: "withoutHeader" | "withoutDescription") => ({
-      ...LISTS_ALL,
-      [key]: "left-out" as const,
-    });
-    expect(lackOf(headless, only("withoutDescription"))).toBeNull();
-    expect(lackOf(headless, only("withoutHeader"))).toBe("opening-line");
-    expect(lackOf(undescribed, only("withoutHeader"))).toBeNull();
-    expect(lackOf(undescribed, only("withoutDescription"))).toBe("description");
+  it.each(keys(all("listed")))("asks the harness about %s apart", (gap) => {
+    const rules = rulesOf({ [gap]: "left-out" });
+    const lacksOfGap: readonly (SkillLack | "not-judged" | null)[] =
+      gap === "no-header" ? ["opening-line", gap] : [gap];
+    // Guards: one harness's answer about one gap, charged for another.
+    expect(mapValues(FILES, ({ text }) => lackOf(text, rules))).toEqual(
+      mapValues(FILES, ({ lacks }) =>
+        lacksOfGap.includes(lacks) ? lacks : null,
+      ),
+    );
   });
 
-  it("claims nothing for a harness that lists them all, or has no rules", () => {
+  it("claims nothing for a harness that lists them all, or was not measured", () => {
     // Guards: an adapter written before the fact existed, charged for a guess.
     for (const [name, { text }] of entries(FILES)) {
       expect(lackOf(text, LISTS_ALL), name).toBeNull();
+      expect(lackOf(text, rulesOf({})), name).toBeNull();
       expect(lackOf(text), name).toBeNull();
     }
   });

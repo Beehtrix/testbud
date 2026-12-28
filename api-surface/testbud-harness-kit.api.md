@@ -1577,6 +1577,9 @@ export type SkillFiringSignal = {
     readonly "~unconstructible": never;
 };
 
+// @beta
+export type SkillGap = "no-header" | "no-description" | "blank-description" | "non-text-description";
+
 // @public
 export interface SkillListingBudget {
     readonly capturedFrom: string;
@@ -1595,9 +1598,8 @@ export type SkillLoad = "listed" | "left-out";
 
 // @beta
 export interface SkillLoadRules {
+    readonly byGap: Readonly<Partial<Record<SkillGap, SkillLoad>>>;
     readonly capturedFrom: string;
-    readonly withoutDescription: SkillLoad;
-    readonly withoutHeader: SkillLoad;
 }
 
 // @beta

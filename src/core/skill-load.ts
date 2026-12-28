@@ -6,47 +6,28 @@
  *
  * The answers differ per harness, measured on the real programs: Claude Code
  * lists every one of them (the first line of the text stands in for the
- * description), Codex lists none, OpenCode lists the one without a description.
+ * description). Codex leaves out a description of spaces and lists a number,
+ * Cursor does the opposite, and OpenCode leaves out a missing description and
+ * lists an empty one. So each gap is asked about apart.
  *
  * WHAT IT DOES NOT JUDGE, so that a listed skill is never called missing: a
  * header that does not parse, one that opens in an unusual way (`---` with
- * trailing spaces, a comment or a blank line above it: testbud#1615), a skill
- * only a person starts, an empty file, and a `SKILL.md` at the root of what is
- * read, which is a skill to whoever points at that folder and a plain document
- * to an agent started there (Codex 0.153.0 lists none). A description that is not text (a number,
- * a date) is there: Codex lists it.
+ * trailing spaces, a comment or a blank line above it: testbud#1615), a
+ * description that is a list, a skill only a person starts, an empty file, and
+ * a `SKILL.md` at the root of what is read, which is a skill to whoever points
+ * at that folder and a plain document to an agent started there (Codex 0.153.0
+ * lists none).
  */
 import { readFrontmatter } from "./frontmatter-read.js";
 import { SESSION_SKILL_FILE } from "./layout.js";
 import type { ReadSurface } from "./read-surface.js";
+import type { SkillGap, SkillLoadRules } from "./skill-load-rules.js";
 
 /**
- * Whether the model is offered the skill, or never hears of it.
- *
- * @beta
+ * What a skill's file lacks, as it is reported: its gap, and for a header that
+ * only misses the `---` line above its fields, that line.
  */
-export type SkillLoad = "listed" | "left-out";
-
-/**
- * What a harness does with a skill that lacks a part, with the program it was
- * measured on.
- *
- * @beta
- */
-export interface SkillLoadRules {
-  /** A file with no `---` header. */
-  readonly withoutHeader: SkillLoad;
-  /** A header with no `description`, or an empty one. */
-  readonly withoutDescription: SkillLoad;
-  /** e.g. `"codex debug prompt-input, codex-cli 0.180.0, 2026-12-28"`. */
-  readonly capturedFrom: string;
-}
-
-/**
- * What a skill's file lacks: the `---` line above its fields, any header at
- * all, or a description in the header it has.
- */
-export type SkillLack = "opening-line" | "header" | "description";
+export type SkillLack = "opening-line" | SkillGap;
 
 /** Why a harness leaves a skill out of the model's list. */
 export interface SkillLeftOut {
@@ -65,21 +46,29 @@ const HEADER_MAY_FOLLOW = /^(?:---|<!--)/;
 function headerLack({ text, fenceIssue }: SkillText): SkillLack | null {
   if (fenceIssue !== null) return "opening-line";
   const start = text.replace(/^\uFEFF/, "").trimStart();
-  return start === "" || HEADER_MAY_FOLLOW.test(start) ? null : "header";
+  return start === "" || HEADER_MAY_FOLLOW.test(start) ? null : "no-header";
 }
 
-/** A value the author wrote, whatever its type; YAML's `null` is none. */
-const isWritten = (value: unknown): boolean =>
-  typeof value === "string"
-    ? value.trim() !== ""
-    : value !== undefined && value !== null;
+const isList = (value: unknown): boolean =>
+  typeof value === "object" && !(value instanceof Date);
+
+function textGap(text: string): SkillGap | null {
+  if (text === "") return "empty-description";
+  return text.trim() === "" ? "blank-description" : null;
+}
+
+/** The gap of a `description` as YAML reads it; its `null` is none. */
+function descriptionGap(value: unknown): SkillGap | null {
+  if (value === undefined || value === null) return "no-description";
+  if (typeof value === "string") return textGap(value);
+  return isList(value) ? null : "non-text-description";
+}
 
 function descriptionLack({ entry, text, record }: SkillText): SkillLack | null {
-  if (isWritten(record.description)) return null;
   // The record holds only text; the file may say a date. An entry of a shared
   // file has no header of its own to ask.
   const header = entry.id === undefined ? readFrontmatter(text).data : null;
-  return isWritten(header?.["description"]) ? null : "description";
+  return descriptionGap(header?.["description"] ?? record.description);
 }
 
 /** What the skill's own file lacks, whichever harness reads it. */
@@ -101,15 +90,15 @@ function skillLack(skill: SkillText): SkillLack | null {
 /** Each lack as a person reads it, after the skill's name. */
 export const LACK_TEXT: { readonly [K in SkillLack]: string } = {
   "opening-line": "its header has no opening `---` line",
-  header: "it has no `---` header",
-  description: "its header has no description",
+  "no-header": "it has no `---` header",
+  "no-description": "its header has no description",
+  "empty-description": "its description is empty",
+  "blank-description": "its description is blank",
+  "non-text-description": "its description is not text",
 };
 
-const LOAD_OF = {
-  "opening-line": "withoutHeader",
-  header: "withoutHeader",
-  description: "withoutDescription",
-} as const satisfies Readonly<Record<SkillLack, keyof SkillLoadRules>>;
+const gapOf = (lack: SkillLack): SkillGap =>
+  lack === "opening-line" ? "no-header" : lack;
 
 /**
  * Why the harness never offers this skill to the model, or `null` when it does
@@ -121,7 +110,7 @@ export function skillLeftOut(
 ): SkillLeftOut | null {
   if (rules === undefined) return null;
   const lacks = skillLack(skill);
-  return lacks !== null && rules[LOAD_OF[lacks]] === "left-out"
+  return lacks !== null && rules.byGap[gapOf(lacks)] === "left-out"
     ? { lacks }
     : null;
 }

@@ -81,7 +81,7 @@ test("description overlap → wrong-skill-fires, with a differentiate fix", () =
 test("skill its harness leaves out → skill-never-fires (likely)", () => {
   const exps = explainScore(
     report({
-      skills: [skill({ name: "lonely", leftOut: { lacks: "description" } })],
+      skills: [skill({ name: "lonely", leftOut: { lacks: "no-description" } })],
     }),
   );
   assert.equal(exps.length, 1);
@@ -275,7 +275,7 @@ test("likely causes sort before possible (overlap) ones", () => {
           message: "x and y overlap",
         },
       ],
-      skills: [skill({ name: "nodesc", leftOut: { lacks: "description" } })],
+      skills: [skill({ name: "nodesc", leftOut: { lacks: "no-description" } })],
     }),
   );
   assert.equal(exps.length, 2);
@@ -323,7 +323,9 @@ test("formatExplanations renders the symptom, cause+detector, and fix", () => {
   const out = formatExplanations(
     explainScore(
       report({
-        skills: [skill({ name: "ghost", leftOut: { lacks: "description" } })],
+        skills: [
+          skill({ name: "ghost", leftOut: { lacks: "no-description" } }),
+        ],
       }),
     ),
   );

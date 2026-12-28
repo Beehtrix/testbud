@@ -323,8 +323,13 @@ export const claudeCodeDialect: HarnessDialect = {
   // The first line of the text stands in for a description. Held to the real
   // program by `skill-load.binary.test.ts`.
   experimental_skillLoad: {
-    withoutHeader: "listed",
-    withoutDescription: "listed",
+    byGap: {
+      "no-header": "listed",
+      "no-description": "listed",
+      "empty-description": "listed",
+      "blank-description": "listed",
+      "non-text-description": "listed",
+    },
     capturedFrom:
       "the skill list of a session's first model request, claude-code 2.1.187 and 2.1.358, 2026-12-28",
   },

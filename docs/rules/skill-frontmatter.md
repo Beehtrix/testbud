@@ -36,9 +36,23 @@ surface deliberate.
 | `false`            | Skip the check                                                    |
 
 **Default is `warn`, deliberately.** Claude Code loads the skill regardless, so
-erroring by default would break a working third-party plugin. Codex leaves out a
-skill with no description, and `audit` takes 10 points for one there. Set `"error"` in your own repo
-to hold your skills to the explicit-metadata standard.
+erroring by default would break a working third-party plugin. Set `"error"` in
+your own repo to hold your skills to the explicit-metadata standard.
+
+### What each agent does
+
+Does the model hear of the skill?
+
+| The skill file has               | Claude Code | Codex | OpenCode | Cursor |
+| -------------------------------- | ----------- | ----- | -------- | ------ |
+| no `---` header                  | yes         | no    | no       | no     |
+| no description                   | yes         | no    | no       | no     |
+| `description: ""`                | yes         | no    | yes      | no     |
+| a description of spaces only     | yes         | no    | yes      | yes    |
+| a number, a date or `true` there | yes         | yes   | no       | no     |
+
+`audit` takes 10 points for each "no", on the agent it audits. It does not audit
+OpenCode or Cursor yet. Each answer comes from the real program, on 2026-12-28.
 
 ## Scope
 

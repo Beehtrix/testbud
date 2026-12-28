@@ -29,21 +29,29 @@ export const SKILL_FILES = {
     lacks: "opening-line",
   },
   "no-lines": { text: `${FIELDS}\n\nDo the work.`, lacks: "opening-line" },
-  "no-header": { text: "# A page\n\nDo the work.", lacks: "header" },
-  "no-description": { text: under("license: MIT"), lacks: "description" },
-  "null-description": { text: under("description:"), lacks: "description" },
+  "no-header": { text: "# A page\n\nDo the work.", lacks: "no-header" },
+  "no-description": { text: under("license: MIT"), lacks: "no-description" },
+  "null-description": { text: under("description:"), lacks: "no-description" },
   "empty-description": {
     text: under('description: ""'),
-    lacks: "description",
+    lacks: "empty-description",
   },
   "blank-description": {
     text: under('description: "  "'),
-    lacks: "description",
+    lacks: "blank-description",
   },
-  // A value that is not text is a description all the same.
-  "number-description": { text: under("description: 12345"), lacks: null },
-  "date-description": { text: under("description: 2026-01-01"), lacks: null },
-  "boolean-description": { text: under("description: true"), lacks: null },
+  "number-description": {
+    text: under("description: 12345"),
+    lacks: "non-text-description",
+  },
+  "date-description": {
+    text: under("description: 2026-01-01"),
+    lacks: "non-text-description",
+  },
+  "boolean-description": {
+    text: under("description: true"),
+    lacks: "non-text-description",
+  },
   "windows-lines": {
     text: under("description: Checks a release").replaceAll("\n", "\r\n"),
     lacks: null,

@@ -98,8 +98,13 @@ function overlapExplanations(report: ScanReport): ScoreExplanation[] {
 /** The edit that ends each lack. */
 const LACK_FIX: { readonly [K in SkillLack]: string } = {
   "opening-line": "Put a `---` line above its header and one below it",
-  header: "Add a `---` header with a `description:` that says when to use it",
-  description: "Add a `description:` that says when to use it",
+  "no-header":
+    "Add a `---` header with a `description:` that says when to use it",
+  "no-description": "Add a `description:` that says when to use it",
+  "empty-description": "Say in its `description:` when to use it",
+  "blank-description": "Say in its `description:` when to use it",
+  "non-text-description":
+    "Say in its `description:` when to use it, in words or in quotes",
 };
 
 // 2. Skill its harness leaves out → the model is never offered it.
