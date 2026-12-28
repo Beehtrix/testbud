@@ -401,9 +401,3 @@
     }
   }
 }
-
-/* The Evals band: blue marks the one place a real model runs. A pale blue
-   ground with the page's own ink on it, so the numbers are what stands out. */
-.band-blue {
-  background-color: #edf2fe;
-}

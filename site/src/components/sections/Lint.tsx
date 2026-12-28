@@ -151,7 +151,12 @@ function RuleTabs() {
 
 export function Lint() {
   return (
-    <Section id="lint" verb="lint" title="keeps CLAUDE.md honest and small.">
+    <Section
+      id="lint"
+      divided
+      verb="lint"
+      title="keeps CLAUDE.md honest and small."
+    >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-14 min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] min-[1000px]:gap-16">
         <div className="min-w-0">
           <h3 className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">

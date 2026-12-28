@@ -39,13 +39,13 @@ function Result({
       <p className="text-sm text-muted-foreground">{kind}</p>
       <div className="mt-1 flex items-baseline justify-between gap-4">
         <span className="text-[17px] leading-snug">{name}</span>
-        <span className="shrink-0 text-3xl font-bold tracking-tight tabular-nums text-blue-700 sm:text-4xl">
+        <span className="shrink-0 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
           {count(result.with)}
         </span>
       </div>
       <div aria-hidden className="mt-3 h-2 rounded-full bg-black/10">
         <div
-          className="h-2 rounded-full bg-blue-700"
+          className="h-2 rounded-full bg-good"
           style={{ width: `${String(share)}%` }}
         />
       </div>
@@ -61,7 +61,6 @@ export function Evals() {
   return (
     <Section
       id="evals"
-      blue
       verb="eval"
       title="measures whether your setup works."
       lead="Run the same tasks on a real model with and without a skill, a CLAUDE.md rule or a hook, and count how often Claude does the right thing."

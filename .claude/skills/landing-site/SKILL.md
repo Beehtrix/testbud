@@ -95,10 +95,10 @@ real iteration to reach; don't silently undo one.
   does NOT sit right under the hero: there its repo input read as a second call to
   action competing with the command (the owner rejected it on sight). Every
   section is the one `Section` component (`site/src/components/Section.tsx`): a
-  full-width band alternating white and zinc-50, no border lines, the 1180px
+  full-width white or cream band, a hairline between two of one colour, the 1180px
   column with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 at one size, a
-  lead of at most two lines. The ONE coloured band is Evals, a pale blue, because
-  blue means "a real model runs here"; no other section gets a coloured fill. It
+  lead of at most two lines. No section gets a coloured fill: the owner
+  rejected Evals in pale blue (it looked cheap) and in black (scary). Evals
   leads with an outcome, a skill measured with and without it: the owner rejected
   a saturated band (louder than its own numbers) and a trigger rate as the
   headline (a skill that loads can still change nothing). The command is
