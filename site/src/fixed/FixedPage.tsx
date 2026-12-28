@@ -39,10 +39,6 @@ export function FixedPage() {
         <h1 className="mt-8 text-3xl font-bold tracking-tight sm:text-4xl">
           Agent setup fixes in open source
         </h1>
-        <p className="mt-4 max-w-[42rem] text-lg leading-relaxed text-muted-foreground">
-          Pull requests to other projects&apos; AGENTS.md, skills, subagents and
-          hooks: what each fix does, how it was checked, and where it stands.
-        </p>
         <p className="mt-4 text-sm text-muted-foreground">
           By zernie. Status read from GitHub on {shortDate(STATUS_READ_AT)}.
         </p>
