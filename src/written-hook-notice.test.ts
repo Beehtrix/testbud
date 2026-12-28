@@ -2,7 +2,8 @@
  * `init` and `compile` say it when the harness they wrote a hook for does not
  * run it yet (`HookProtocol.writtenHooksDoNotRun`): one line per command,
  * through the built CLI, on every registered harness. A harness that runs its
- * hooks gets no line.
+ * hooks gets no line. And `init` says what its own hooks run, before writing
+ * them, in the real run and in `--dry-run`.
  */
 import { expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -10,6 +11,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import type { HarnessAdapter } from "./core/adapter.js";
+import { initHookNotice } from "./core/init-hooks.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
@@ -90,6 +92,37 @@ sharedSuite("a written hook the harness does not run", (adapter) => {
   it("compile that writes no hook says nothing", () => {
     const dir = repo({});
     expect(printed(dir, ["compile", flag])).not.toContain(NOTICE);
+    cleanupTmpDir(dir);
+  });
+});
+
+sharedSuite("what init's own hooks run", (adapter) => {
+  const file = committedSettings(
+    (adapter satisfies HarnessAdapter).layout,
+  ).path;
+  const notice = initHookNotice(adapter.hookProtocol, file);
+  const args = ["init", "--no-lint", "--no-test", "--no-gha", "--no-install"];
+  const flag = `--harness=${adapter.name}`;
+
+  it("init says it before it writes them, and a re-run that writes none does not", () => {
+    const dir = repo({});
+    const out = printed(dir, [...args, flag]);
+    const wrote = out.indexOf(`Wrote testbud's hook rows into ${file}`);
+    expect(notice).not.toEqual([]);
+    for (const line of notice) {
+      // Guards: hooks that load the repo's code written without a word.
+      expect(out.indexOf(line)).toBeGreaterThan(-1);
+      expect(out.indexOf(line)).toBeLessThan(wrote);
+    }
+    expect(printed(dir, [...args, flag])).not.toContain(notice[0]);
+    cleanupTmpDir(dir);
+  });
+
+  it("init --dry-run says it too", () => {
+    const dir = repo({});
+    const out = printed(dir, [...args, "--dry-run", flag]);
+    // Guards: a preview that lists the file and hides what it makes run.
+    for (const line of notice) expect(out).toContain(line);
     cleanupTmpDir(dir);
   });
 });

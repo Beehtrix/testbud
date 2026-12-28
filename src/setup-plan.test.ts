@@ -215,7 +215,9 @@ test("dryRunReport: the package step lists every file it creates and the install
         addsDependency: false,
         lockfile: "pnpm-lock.yaml",
       },
-      hookFiles: [".codex/config.toml"],
+      hookFiles: [
+        { file: ".codex/config.toml", notice: ["What the hook runs."] },
+      ],
     },
     "testbud:recommended",
   ).join("\n");
@@ -226,6 +228,7 @@ test("dryRunReport: the package step lists every file it creates and the install
     "`pnpm install`",
     "pnpm-lock.yaml",
     ".codex/config.toml",
+    "What the hook runs.",
   ])
     assert.ok(lines.includes(named), named);
 });
