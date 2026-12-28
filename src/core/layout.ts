@@ -209,6 +209,7 @@ export interface PluginLayout {
    * and hands them to `instructionChain`, which decides which of them load. Optional: absent ⇒ the harness's folder
    * files are not modelled, and the check says so.
    */
+  // TODO(#1620): replace the list with a `discover` on the adapter, as `experimental_sources` has.
   readonly folderInstructionFiles?: readonly string[];
   /**
    * Manifest keys that list a surface's paths, e.g. `"agents": ["./x.md"]`
