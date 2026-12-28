@@ -49,6 +49,7 @@
   <a href="https://www.npmjs.com/package/testbud"><img src="https://img.shields.io/npm/v/testbud?color=orange" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/testbud#provenance"><img src="https://img.shields.io/badge/npm-signed_build-brightgreen" alt="Signed build: npm shows the commit each release was built from" /></a>
   <a href="https://www.bestpractices.dev/projects/18916"><img src="https://www.bestpractices.dev/projects/18916/badge" alt="OpenSSF Best Practices: passing" /></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/zernie/testbud"><img src="https://api.scorecard.dev/projects/github.com/zernie/testbud/badge" alt="OpenSSF Scorecard" /></a>
   <a href="https://github.com/zernie/testbud/actions"><img src="https://img.shields.io/github/actions/workflow/status/zernie/testbud/ci.yml?branch=main" alt="CI" /></a>
   <a href="https://github.com/zernie/testbud/blob/main/LICENSE"><img src="https://img.shields.io/github/license/zernie/testbud" alt="License" /></a>
 </p>
