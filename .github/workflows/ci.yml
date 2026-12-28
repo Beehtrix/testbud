@@ -89,9 +89,9 @@ jobs:
     # is not false but MISSING, and the condition would evaluate false and silently
     # kill every check on the default branch.
     #
-    # ⚠️ AND IT SITS ON BOTH UNCONDITIONAL JOBS. `changes` and `check` are the only
-    # two with no `needs:`; `test`, `harness` and `site` gate on `changes` outputs
-    # and skip with it. Putting this on `changes` alone leaves `check` running, so
+    # ⚠️ AND IT SITS ON EVERY UNCONDITIONAL JOB: `changes`, `check-suite` and
+    # `check-lint` have no `needs:`; `test`, `harness` and `site` gate on `changes`
+    # outputs and skip with it. Putting this on `changes` alone leaves these running, so
     # the draft would be cheaper rather than free — a half-applied gate that looks
     # applied.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -408,7 +408,46 @@ jobs:
       - name: Container runner tests against the runner's Docker (ARM64)
         run: npx vitest run src/host/container.io.test.ts
 
+  # The required check. It keeps the name `check`, so the branch ruleset is
+  # unchanged, and it runs whenever its two parts were due (`!cancelled()`), so a
+  # red, timed-out or skipped part turns it red instead of leaving it `skipped`,
+  # which a ruleset reads as a pass. Same shape as `test` above.
+  # Guarded by scripts/check-covers-ci.test.ts.
   check:
+    needs: [check-suite, check-lint]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: ubuntu-latest
+    # Measured 2 s: one step, no checkout.
+    timeout-minutes: 2
+    steps:
+      - name: Both parts passed
+        if: ${{ needs.check-suite.result != 'success' || needs.check-lint.result != 'success' }}
+        run: |
+          echo "::error::check-suite ended '${{ needs.check-suite.result }}', check-lint ended '${{ needs.check-lint.result }}'; see those jobs"
+          exit 1
+
+  # ESLint alone: the longest command of the check suite (188 to 235 s on a
+  # runner). Beside the rest it pushed the job past its limit whenever a lockfile
+  # change cost it a cold `npm ci` (testbud#1572). It needs no build.
+  check-lint:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    # Measured 163 s with cached `node_modules`.
+    # TODO(#1137): 5 once every job runs under 3.5 min.
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - uses: ./.github/actions/node-deps
+
+      - name: ESLint
+        run: npm run lint
+
+  check-suite:
     runs-on: ubuntu-latest
     # 🔴 A DRAFT PULL REQUEST PAYS NOTHING. Until 2026-09-21 this workflow had no
     # draft condition at all, so every push to an open draft bought the full run
@@ -422,13 +461,13 @@ jobs:
     # is not false but MISSING, and the condition would evaluate false and silently
     # kill every check on the default branch.
     #
-    # ⚠️ AND IT SITS ON BOTH UNCONDITIONAL JOBS. `changes` and `check` are the only
-    # two with no `needs:`; `test`, `harness` and `site` gate on `changes` outputs
-    # and skip with it. Putting this on `changes` alone leaves `check` running, so
+    # ⚠️ AND IT SITS ON EVERY UNCONDITIONAL JOB: `changes`, `check-suite` and
+    # `check-lint` have no `needs:`; `test`, `harness` and `site` gate on `changes`
+    # outputs and skip with it. Putting this on `changes` alone leaves these running, so
     # the draft would be cheaper rather than free — a half-applied gate that looks
     # applied.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # measured 2m36s.
+    # Measured 288 s with cached `node_modules`.
     # TODO(#1137): 5 once every job runs under 3.5 min.
     timeout-minutes: 8
     # pull-requests: write lets the dogfooded action post its sticky PR comment.
@@ -526,8 +565,8 @@ jobs:
       #
       # The `uses: ./` steps in this job are NOT in it on purpose: they dogfood
       # this repo's own composite Action, which has no shell equivalent.
-      - name: Check suite (`npm run check` locally; the unit suite runs in the `test` job)
-        run: npm run check -- --skip-unit --skip-build
+      - name: Check suite (`npm run check` locally; the unit suite runs in `test`, ESLint in `check-lint`)
+        run: npm run check -- --skip-unit --skip-lint --skip-build
 
       # The Action's `compile` path (specs → markdown, ~6 s), so every command the
       # Action accepts runs through it here (src/action-dogfood.test.ts).

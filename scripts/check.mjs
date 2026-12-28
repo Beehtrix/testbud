@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check.mjs — every command CI's `check` job runs, runnable in one line locally.
+ * check.mjs — every command CI's `check` jobs run, runnable in one line locally.
  *
  * WHY THIS EXISTS, and it is not "convenience". On 2026-08-16 three PRs went to
  * `main` red. The author had run a five-command list from memory; the `check` job
@@ -33,6 +33,7 @@
  *
  *   node scripts/check.mjs               # everything, the unit suite included
  *   node scripts/check.mjs --skip-unit   # without the unit suite (CI: the `test` job runs it)
+ *   node scripts/check.mjs --skip-lint   # without ESLint (CI: the `check-lint` job runs it)
  *   node scripts/check.mjs --skip-build  # on the dist/ already there (CI: an earlier step built it)
  *   node scripts/check.mjs --list        # print the commands, run nothing
  */
@@ -218,7 +219,7 @@ export const CI_JOBS_NOT_COVERED = [
 const BUILD = { name: "build", cmd: "npm run build" };
 
 /** Stage 2 — read-only. Safe to run together; none of these writes a tracked file. */
-const PARALLEL = [
+const READERS = [
   { name: "types:root", cmd: "npx tsc --noEmit" },
   { name: "types:test", cmd: "npx tsc --noEmit -p test/types/tsconfig.json" },
   // The published `.d.ts`, and every TypeScript example, on the other compilers
@@ -301,6 +302,10 @@ const UNIT = {
 
 /** `--skip-unit` drops stage 4 and says so on the last line of the run. */
 const SKIP_UNIT = process.argv.includes("--skip-unit");
+
+/** `--skip-lint` drops ESLint from stage 2 and says so on the last line too. */
+const SKIP_LINT = process.argv.includes("--skip-lint");
+const PARALLEL = READERS.filter((s) => !(SKIP_LINT && s.name === "lint"));
 
 /** `--skip-build` drops stage 1, for a caller that has just built. */
 const SKIP_BUILD = process.argv.includes("--skip-build");
@@ -426,6 +431,7 @@ if (failures.length)
 console.log(
   `\n${ALL.length - failures.length}/${ALL.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s` +
     (SKIP_UNIT ? " · unit tests NOT run (--skip-unit): npm run coverage" : "") +
+    (SKIP_LINT ? " · ESLint NOT run (--skip-lint): npm run lint" : "") +
     (SKIP_BUILD ? " · dist/ NOT rebuilt (--skip-build)" : ""),
 );
 process.exit(failures.length ? 1 : 0);
