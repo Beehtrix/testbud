@@ -14,10 +14,11 @@
  *    block-vs-feedback intent isn't deterministically separable.
  *
  * 2. **wrong-field** — the hook IS on a permission-gated event (e.g. PreToolUse)
- *    but emits the LEGACY top-level `"decision":"block"` field instead of the
- *    required `hookSpecificOutput.permissionDecision:"deny"`. A copied template
- *    (PostToolUse style → PreToolUse registration) is the usual cause; the deny
- *    is silently discarded, nothing is blocked.
+ *    and answers `"decision":"deny"`. The top-level field knows `"block"`, which
+ *    does stop the call; `"deny"` belongs to
+ *    `hookSpecificOutput.permissionDecision`, and up here the answer is dropped.
+ *    Held to the real program in
+ *    `src/adapters/claude-code/hook-block.binary.test.ts`.
  *
  * Both shapes cause identical user-visible behaviour: the hook "works" (exits,
  * no crash) but never actually stops anything. The only signal is "why did this
@@ -90,9 +91,8 @@ export interface HookBlockOptions {
    */
   readonly noEffectEvents: ReadonlySet<string>;
   /**
-   * Events that require the structured `permissionDecision` field for a deny
-   * (e.g. `PreToolUse`). On these events the legacy top-level `"decision":"block"`
-   * field is ignored; only `hookSpecificOutput.permissionDecision:"deny"` works.
+   * Events with a structured `permissionDecision` field (e.g. `PreToolUse`),
+   * where a deny can be written into the wrong one of the two fields.
    */
   readonly permissionDecisionEvents: ReadonlySet<string>;
   /**
@@ -126,38 +126,12 @@ const EXIT_2 = /(^|[\s;&|])exit\s+2(\s|;|$|['")])/m;
 const EXIT_2_CODE =
   /\b(?:process\.exit|sys\.exit|os\._exit|Process\.exit|exit)\s*\(\s*2\s*\)/;
 
-/**
- * A legacy top-level `"decision":"block"` or `"decision":"deny"` JSON field.
- * This is the OLD Claude Code hook output format. On permission-gated events
- * (PreToolUse) it is ignored; on non-blocking events it never had any effect.
- */
-const DECISION_BLOCK = /"decision"\s*:\s*"(block|deny)"/;
+/** The top-level `"decision":"block"`, or `"deny"`, which that field ignores. */
+const DECISION_BLOCK = /"decision"\s*:\s*"block"/;
+const DECISION_DENY = /"decision"\s*:\s*"deny"/;
 
-/**
- * The CORRECT structured deny for permission-gated events:
- * `"permissionDecision":"deny"` or `"permissionDecision":"ask"`.
- * (Both require a structured response, as opposed to the legacy field.)
- */
+/** The structured answer: `"permissionDecision":"deny"` or `"ask"`. */
 const PERMISSION_DENY = /"permissionDecision"\s*:\s*"(deny|ask)"/;
-
-/**
- * A `"continue": false` halt — the OTHER documented way a Claude Code hook stops
- * an action (it ends the turn and returns `stopReason` to the agent).
- *
- * Read ONLY as a SUPPRESSOR of `wrong-field`, never as a block ATTEMPT, and the
- * asymmetry is the whole point. #174 proposed adding it alongside the three
- * mechanisms above; doing that would have made `wrong-event` fire on a hook that
- * works, because a halt is NOT event-scoped — it stops the turn from
- * `SessionStart` just as it does from `PreToolUse`, which is precisely the set
- * `wrong-event` flags. For a rule that can be wired at `error`, a false positive
- * costs more than a miss: it fails a correct build, and a rule that fails
- * correct builds gets switched off rather than fixed.
- *
- * What it legitimately fixes is the reverse: a hook on a permission-gated event
- * that pairs a legacy `"decision":"block"` with a real halt was told "nothing is
- * blocked" while it blocked.
- */
-const CONTINUE_FALSE = /"continue"\s*:\s*false/;
 
 // ---------------------------------------------------------------------------
 // Detector
@@ -212,12 +186,12 @@ export function hookBlockIssues(
     const text = stripFullLineComments(rawText);
     const hasExit2 = EXIT_2.test(text) || EXIT_2_CODE.test(text);
     const hasDecisionBlock = DECISION_BLOCK.test(text);
+    const hasDecisionDeny = DECISION_DENY.test(text);
     const hasPermissionDeny = PERMISSION_DENY.test(text);
-    const hasContinueFalse = CONTINUE_FALSE.test(text);
-
-    // Deliberately NOT `|| hasContinueFalse` — see CONTINUE_FALSE.
-    const triesBlock = hasExit2 || hasDecisionBlock || hasPermissionDeny;
-    if (!triesBlock) continue;
+    // `"continue": false` is no block attempt: a halt works on every event, so
+    // reading it as one would call a working halt broken (#174).
+    const blocks = hasExit2 || hasDecisionBlock || hasPermissionDeny;
+    if (!blocks && !hasDecisionDeny) continue;
 
     let kind: HookBlockKind | null = null;
     let message = "";
@@ -234,20 +208,17 @@ export function hookBlockIssues(
         `so the deny fires BEFORE the action.`;
     } else if (
       permissionDecisionEvents.has(entry.event) &&
-      hasDecisionBlock &&
-      !hasPermissionDeny &&
-      // A halt alongside the legacy field DOES stop the action, so the legacy
-      // field being ignored costs nothing. Flagging it would be a false alarm.
-      !hasContinueFalse
+      // Any answer that does block, anywhere in the script, and the "deny" may
+      // be a spare: silence, not a false alarm.
+      !blocks
     ) {
-      // wrong-field: on a permission-gated event, uses the legacy field.
       kind = "wrong-field";
       message =
-        `On "${entry.event}" a deny must use ` +
-        `\`hookSpecificOutput.permissionDecision:"deny"\`; this script uses the ` +
-        `legacy top-level \`"decision"\` field, which is ignored on this event, ` +
-        `so nothing is blocked. Update the JSON output to the structured form: ` +
-        `\`{"hookSpecificOutput":{"permissionDecision":"deny"}}\`.`;
+        `This hook answers "decision":"deny" on "${entry.event}". The top-level ` +
+        `"decision" field knows only "block", so the answer is dropped and ` +
+        `nothing is blocked. Write "decision":"block", or ` +
+        `{"hookSpecificOutput":{"hookEventName":"${entry.event}",` +
+        `"permissionDecision":"deny"}}.`;
     }
 
     if (kind === null) continue;
