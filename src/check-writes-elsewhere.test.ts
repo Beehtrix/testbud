@@ -10,7 +10,7 @@ import { describe, expect, test } from "vitest";
 import { check, type WritesOptions } from "./check.js";
 import type { FolderWrites } from "./core/folder-writes.js";
 import { makeTmpDir } from "./core/tmp-root.js";
-import { runScript } from "./run-script.js";
+import { runScript, runScriptWith } from "./run-script.js";
 import { hostSandbox } from "./host/sandbox-availability.io.js";
 
 const ran = (folder: FolderWrites) => ({
@@ -70,6 +70,39 @@ describe("a `writable` folder nobody could list", () => {
   ])("%s", (_what, opts, want) => {
     expect(judge(opts, UNLISTED)).toBe(want);
   });
+});
+
+test("a sandbox that lists nothing of a `writable` folder leaves it unanswered", () => {
+  const dir = makeTmpDir("writes-silent");
+  const silent = {
+    launched: true,
+    status: 0,
+    signal: null,
+    stdout: "",
+    stderr: "",
+    filesWritten: [],
+    createdDangerous: [],
+    timedOut: false,
+    egress: [],
+  } as const;
+  const r = runScriptWith(
+    "x",
+    "",
+    { writable: [dir] },
+    {
+      direct: () => silent,
+      confiner: () => ({
+        kind: "usable",
+        name: "fake",
+        runSync: () => silent,
+        run: () => Promise.resolve(silent),
+      }),
+    },
+  );
+  expect(r.writesElsewhere).toMatchObject([{ kind: "unwatched", dir }]);
+  // Guards: a backend that says nothing must not read as "nothing was written".
+  expect(check.writes({ only: [] }).eval(r).verdict).toBe("unknown");
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test.skipIf(hostSandbox().kind !== "usable")(
