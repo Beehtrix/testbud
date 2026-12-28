@@ -133,6 +133,12 @@ export const CI_JOBS_NOT_COVERED = [
     why: "platform.yml: the path filter that decides whether `sandbox-on-change` runs; nothing to run locally",
   },
   {
+    job: "platform-check",
+    cmd: "",
+    ciOnly: true,
+    why: "platform.yml: fails unless every required platform job passed; nothing to run locally",
+  },
+  {
     job: "sandbox-on-change",
     cmd: "npm run build && node test/e2e/sandbox-scenarios/run-scenario.ts --scenario 8",
     ciOnly: true,

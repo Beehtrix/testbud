@@ -30,7 +30,12 @@ const root = join(import.meta.dirname, "..");
 const checkSource = readFileSync(join(root, "scripts/check.mjs"), "utf8");
 
 interface Workflow {
-  readonly on?: { readonly pull_request?: { readonly types?: string[] } };
+  readonly on?: {
+    readonly pull_request?: {
+      readonly types?: string[];
+      readonly branches?: string[];
+    };
+  };
   readonly jobs?: Record<string, unknown>;
 }
 
@@ -54,39 +59,42 @@ function allJobs(wfs: Record<string, Workflow>): string[] {
   return Object.values(wfs).flatMap((wf) => Object.keys(wf.jobs ?? {}));
 }
 
-/** The `pull_request.types` a workflow listens to (empty when absent). */
-function prTypes(wf: Workflow | undefined): string[] {
-  return wf?.on?.pull_request?.types ?? [];
-}
+/** Every push to a ready pull request starts both workflows; a label starts neither. */
+const PR_TYPES = ["opened", "synchronize", "reopened", "ready_for_review"];
 
 /**
- * The trigger invariants of the platform scheme, as one pure function so a mutation can be run
- * against a modified copy of the parsed workflows. Returns the violated invariants.
+ * The trigger invariants, as one pure function so a mutation can be run against a modified copy
+ * of the parsed workflows. Returns the violated invariants.
  */
 function triggerViolations(wfs: Record<string, Workflow>): string[] {
-  const out: string[] = [];
-  if (
-    JSON.stringify(prTypes(wfs["platform.yml"])) !==
-    JSON.stringify(["opened", "ready_for_review"])
-  )
-    out.push("platform.yml must run on exactly [opened, ready_for_review]");
-  for (const [f, wf] of Object.entries(wfs))
-    if (prTypes(wf).includes("labeled"))
-      out.push(`${f} listens to \`labeled\``);
-  if (!prTypes(wfs["ci.yml"]).includes("ready_for_review"))
-    out.push("ci.yml must listen to ready_for_review");
-  return out;
+  return ["ci.yml", "platform.yml"].flatMap((f) => {
+    const on = wfs[f]?.on?.pull_request;
+    return [
+      ...PR_TYPES.filter((t) => !on?.types?.includes(t)).map(
+        (t) => `${f} must listen to ${t}`,
+      ),
+      ...(on?.types?.includes("labeled")
+        ? [`${f} listens to \`labeled\``]
+        : []),
+      ...(JSON.stringify(on?.branches) === JSON.stringify(["main"])
+        ? []
+        : [`${f} must run for pull requests into main only`]),
+    ];
+  });
 }
 
-/** The two jobs `check` stands for (testbud#1572). Together they are `npm run check` minus the unit suite. */
+/** The two jobs that together are `npm run check` minus the unit suite (testbud#1572). */
 const CHECK_PARTS = ["check-suite", "check-lint"] as const;
 
 interface Job {
+  readonly name?: string;
   readonly needs?: string | readonly string[];
   readonly if?: string;
   readonly steps?: ReadonlyArray<{
     readonly if?: string;
     readonly run?: string;
+    readonly uses?: string;
+    readonly with?: Readonly<Record<string, string>>;
   }>;
 }
 
@@ -97,36 +105,120 @@ const jobOf = (wf: Workflow | undefined, name: string): Job =>
 const runsOf = (wf: Workflow | undefined, name: string): string[] =>
   (jobOf(wf, name).steps ?? []).flatMap((s) => (s.run ? [s.run] : []));
 
+/** A gate: the one job per workflow that must not go green while a required job did not run. */
+interface Gate {
+  readonly job: string;
+  /** The jobs that must have passed. */
+  readonly waitsFor: readonly string[];
+  /** The jobs that may skip, each group with every filter output that must say 'false' first. */
+  readonly maySkip: ReadonlyArray<{
+    readonly jobs: readonly string[];
+    readonly filter: string;
+    readonly outputs: readonly string[];
+  }>;
+  /** The jobs that may fail: a filter whose failure runs everything. */
+  readonly mayFail: readonly string[];
+}
+
+const GATES: Readonly<Record<string, Gate>> = {
+  "ci.yml": {
+    job: "check",
+    waitsFor: [
+      "changes",
+      "check-suite",
+      "check-lint",
+      "test",
+      "e2e",
+      "harness",
+      "container",
+      "site",
+    ],
+    maySkip: [
+      {
+        jobs: ["test", "e2e", "harness", "container"],
+        filter: "changes",
+        outputs: ["root"],
+      },
+      { jobs: ["site"], filter: "changes", outputs: ["site"] },
+    ],
+    mayFail: [],
+  },
+  "platform.yml": {
+    job: "platform-check",
+    waitsFor: [
+      "alpine",
+      "platform-changes",
+      "macos-unit",
+      "macos-harness",
+      "macos-quickstart",
+    ],
+    maySkip: [
+      {
+        jobs: ["macos-unit", "macos-harness", "macos-quickstart"],
+        filter: "platform-changes",
+        outputs: ["mac", "mac-docs"],
+      },
+    ],
+    mayFail: ["platform-changes"],
+  },
+};
+
+/** The `allowed-skips` a gate must carry: a group is allowed only on a filter that SAID 'false'. */
+const allowedSkips = (gate: Gate): string =>
+  gate.maySkip
+    .map(({ jobs, filter, outputs }) => {
+      const said = outputs.map(
+        (o) => `needs.${filter}.outputs.${o} == 'false'`,
+      );
+      const when = [`needs.${filter}.result == 'success'`, ...said];
+      return `\${{ ${when.join(" && ")} && '${jobs.join(",")}' || '' }}`;
+    })
+    .join(",");
+
 /**
- * Ways the required `check` could go green although a part did not pass, as a
- * pure function so each one is run against a broken copy of the workflow too.
+ * Ways a workflow's gate could go green although a required job did not run, as a pure function so
+ * each one is run against a broken copy of the workflow too.
  */
-function checkSummaryHoles(wf: Workflow | undefined): string[] {
-  const check = jobOf(wf, "check");
-  const needs = [check.needs ?? []].flat();
-  const failing = (check.steps ?? []).filter((s) =>
-    /\bexit 1\b/.test(s.run ?? ""),
+function gateHoles(wf: Workflow | undefined, gate: Gate): string[] {
+  const { job } = gate;
+  const it = jobOf(wf, job);
+  const needs = [it.needs ?? []].flat();
+  const step = it.steps?.find((s) =>
+    s.uses?.startsWith("re-actors/alls-green@"),
   );
-  const conditions = failing.map((s) => s.if ?? "");
-  return [
-    ...CHECK_PARTS.filter((p) => !needs.includes(p)).map(
-      (p) => `check does not wait for ${p}`,
+  const checks: ReadonlyArray<readonly [boolean, string]> = [
+    ...gate.waitsFor.map(
+      (n) => [needs.includes(n), `${job} does not wait for ${n}`] as const,
     ),
-    ...CHECK_PARTS.filter(
-      (p) =>
-        !conditions.some((c) => c.includes(`needs.${p}.result != 'success'`)),
-    ).map((p) => `check does not fail when ${p} did not pass`),
-    ...(conditions.some((c) => c.includes("&&"))
-      ? ["check fails only when both parts fail"]
-      : []),
-    // Without it a failed part leaves `check` skipped, which a ruleset reads as a pass.
-    ...(check.if?.includes("!cancelled()")
-      ? []
-      : ["check is skipped when a part fails"]),
-    ...(runsOf(wf, "check-lint").includes("npm run lint")
-      ? []
-      : ["check-lint does not run ESLint"]),
+    [
+      // A draft's run must not carry the name the ruleset requires.
+      it.name ===
+        `\${{ github.event.pull_request.draft && '${job} (draft, nothing ran)' || '${job}' }}`,
+      `${job} reports its required name on a draft`,
+    ],
+    // Without it a failed job leaves the gate skipped, which a ruleset reads as a pass.
+    [
+      it.if?.includes("!cancelled()") ?? false,
+      `${job} is skipped when a job fails`,
+    ],
+    [
+      step?.if === "${{ !github.event.pull_request.draft }}",
+      `${job} does not judge every ready pull request`,
+    ],
+    [
+      step?.with?.["jobs"] === "${{ toJSON(needs) }}",
+      `${job} does not judge the jobs it waits for`,
+    ],
+    [
+      step?.with?.["allowed-skips"] === allowedSkips(gate),
+      `${job} allows a skip the path filter did not ask for`,
+    ],
+    [
+      (step?.with?.["allowed-failures"] ?? "") === gate.mayFail.join(","),
+      `${job} allows a failure`,
+    ],
   ];
+  return checks.flatMap(([ok, hole]) => (ok ? [] : [hole]));
 }
 
 /** The `job:` fields of CI_JOBS_NOT_COVERED, read from the source text. */
@@ -237,45 +329,59 @@ describe("the unit suite is in the local gate, and only once in CI", () => {
   });
 });
 
-// testbud#1572: ESLint runs in a job of its own, so the required `check` is a summary.
-describe("the required `check` cannot pass without both of its parts", () => {
-  /** ci.yml with one edit to its `check` job. */
-  const withCheck = (edit: Partial<Job>): Workflow => ({
-    ...workflows["ci.yml"],
-    jobs: {
-      ...workflows["ci.yml"]?.jobs,
-      check: { ...jobOf(workflows["ci.yml"], "check"), ...edit },
-    },
+// testbud#1554: a skipped required job counts as passed, so one job per workflow says it all ran.
+describe("a gate cannot pass while a required job did not run", () => {
+  it.each(Object.entries(GATES))("holds on the real %s", (file, gate) => {
+    expect(gateHoles(workflows[file], gate)).toEqual([]);
   });
 
-  it("holds on the real workflow", () => {
-    expect(checkSummaryHoles(workflows["ci.yml"])).toEqual([]);
+  /** One workflow with one edit to its gate job, or to the step that judges. */
+  const broken = (
+    file: string,
+    gate: Gate,
+    edit: Partial<Job>,
+    input: Readonly<Record<string, string>> = {},
+  ): Workflow => {
+    const job = { ...jobOf(workflows[file], gate.job), ...edit };
+    const steps = job.steps?.map((s) => ({
+      ...s,
+      with: { ...s.with, ...input },
+    }));
+    return {
+      ...workflows[file],
+      jobs: { ...workflows[file]?.jobs, [gate.job]: { ...job, steps } },
+    };
+  };
+
+  describe.each(Object.entries(GATES))("on a broken %s", (file, gate) => {
+    const [first] = gate.waitsFor;
+    it.each<[string, Partial<Job>, Readonly<Record<string, string>>?]>([
+      [
+        `${gate.job} does not wait for ${first}`,
+        { needs: gate.waitsFor.slice(1) },
+      ],
+      [`${gate.job} reports its required name on a draft`, { name: gate.job }],
+      [`${gate.job} is skipped when a job fails`, { if: "true" }],
+      [
+        `${gate.job} allows a skip the path filter did not ask for`,
+        {},
+        // The complement form: also true when the filter failed and said nothing.
+        {
+          "allowed-skips": allowedSkips(gate).replaceAll(
+            "== 'false'",
+            "!= 'true'",
+          ),
+        },
+      ],
+      [`${gate.job} allows a failure`, {}, { "allowed-failures": "alpine" }],
+      [`${gate.job} does not judge the jobs it waits for`, {}, { jobs: "{}" }],
+    ])("reports: %s", (hole, edit, input) => {
+      expect(gateHoles(broken(file, gate, edit, input), gate)).toEqual([hole]);
+    });
   });
 
-  it.each<[string, Partial<Job>]>([
-    ["check does not wait for check-lint", { needs: ["check-suite"] }],
-    [
-      "check does not fail when check-lint did not pass",
-      {
-        steps: [
-          { if: "${{ needs.check-suite.result != 'success' }}", run: "exit 1" },
-        ],
-      },
-    ],
-    [
-      "check fails only when both parts fail",
-      {
-        steps: [
-          {
-            if: "${{ needs.check-suite.result != 'success' && needs.check-lint.result != 'success' }}",
-            run: "exit 1",
-          },
-        ],
-      },
-    ],
-    ["check is skipped when a part fails", { if: "true" }],
-  ])("reports: %s", (hole, edit) => {
-    expect(checkSummaryHoles(withCheck(edit))).toEqual([hole]);
+  it("CI lints in a job of its own (testbud#1572)", () => {
+    expect(runsOf(workflows["ci.yml"], "check-lint")).toContain("npm run lint");
   });
 
   it("the suite leaves out ESLint in CI only, and says so", () => {
@@ -286,37 +392,35 @@ describe("the required `check` cannot pass without both of its parts", () => {
   });
 });
 
-// 🔴 THE PLATFORM TRIGGER: once per PR, never per push (see platform.yml's header). With
-// `synchronize` the job runs on every push; with a label it re-fires on every push AND a foreign
-// label can satisfy the required check by skipping; without `ready_for_review` in ci.yml, marking
-// a draft ready runs nothing.
-describe("platform trigger invariants", () => {
+// Without `synchronize` a push leaves its head without the required checks (testbud#1554); without
+// `ready_for_review`, marking a draft ready runs nothing.
+describe("trigger invariants", () => {
   it("hold on the real workflows", () => {
     expect(triggerViolations(workflows)).toEqual([]);
   });
 
   // Both halves of each invariant: the check must FAIL on the shape it forbids.
-  it("fail when platform.yml also listens to synchronize", () => {
+  it.each(
+    ["ci.yml", "platform.yml"].flatMap((f) => PR_TYPES.map((t) => [f, t])),
+  )("fail when %s stops listening to %s", (file, type) => {
     const bad = structuredClone(workflows);
-    bad["platform.yml"].on!.pull_request!.types!.push("synchronize");
-    expect(triggerViolations(bad)).toContain(
-      "platform.yml must run on exactly [opened, ready_for_review]",
-    );
+    const types = bad[file].on!.pull_request!.types!;
+    types.splice(types.indexOf(type), 1);
+    expect(triggerViolations(bad)).toEqual([`${file} must listen to ${type}`]);
   });
 
-  it("fail when any workflow listens to labeled", () => {
+  it("fail when a workflow listens to labeled", () => {
     const bad = structuredClone(workflows);
     bad["ci.yml"].on!.pull_request!.types!.push("labeled");
-    expect(triggerViolations(bad)).toContain("ci.yml listens to `labeled`");
+    expect(triggerViolations(bad)).toEqual(["ci.yml listens to `labeled`"]);
   });
 
-  it("fail when ci.yml stops listening to ready_for_review", () => {
+  it("fail when platform.yml runs for any base branch", () => {
     const bad = structuredClone(workflows);
-    const t = bad["ci.yml"].on!.pull_request!.types!;
-    t.splice(t.indexOf("ready_for_review"), 1);
-    expect(triggerViolations(bad)).toContain(
-      "ci.yml must listen to ready_for_review",
-    );
+    bad["platform.yml"].on!.pull_request!.branches!.push("other");
+    expect(triggerViolations(bad)).toEqual([
+      "platform.yml must run for pull requests into main only",
+    ]);
   });
 });
 

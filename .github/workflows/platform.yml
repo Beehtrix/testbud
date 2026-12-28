@@ -1,29 +1,30 @@
 # Platform cells: the packaging e2e again on another libc (Alpine / musl), where a native prebuild
 # is the thing most likely to be missing. Moved out of ci.yml (#257).
 #
-# 🔴 WHEN IT RUNS — ONCE, WHEN A PULL REQUEST IS OFFERED FOR MERGE. The trigger list is `opened` +
-# `ready_for_review` and deliberately NOT `synchronize`. A draft pays nothing; marking it ready
-# runs this once. A push AFTER that leaves the new head commit without this check, and the branch
-# ruleset requires it on the latest commit ("Checks from earlier commits don't satisfy the
-# requirement"), so the PR is blocked until the check is re-run on purpose: draft → ready again,
-# then turn auto-merge back on (a draft conversion turns it off). Do NOT `workflow_dispatch` this
-# on the branch to unblock a PR: its four required jobs go green, yet the ruleset counts none of
-# them, so the PR stays blocked (#1264).
+# 🔴 WHEN IT RUNS: on every push to a pull request that is ready for review. Until 2026-12-29 it ran
+# only on `opened` and `ready_for_review`, so a push to a ready pull request left its head without
+# the macOS checks and blocked it until someone made it a draft and ready again (#1554).
 #
-# 🔴 WHY NOT A LABEL. A label stays on the PR, so a `labeled` trigger re-fires on every later push;
-# and any OTHER label fires `labeled` too, the job's `if:` skips, a skipped job reports Success,
-# and a required check is satisfied with the platform never run. `ready_for_review` fires once per
-# transition and cannot produce a green by skipping.
+# 🔴 A SKIPPED REQUIRED CHECK COUNTS AS PASSED, and every job here skips on a draft. What keeps a
+# draft's skips from standing in for a real run is the last job, `platform-check`: it is the check
+# the branch ruleset must require, it fails unless the jobs it waits for passed, and on a draft it
+# reports under another name, so the required one is missing. Do NOT `workflow_dispatch` this on a
+# branch to unblock a pull request: its jobs go green, yet the ruleset counts none of them (#1264).
+#
+# 🔴 WHY NOT A LABEL. A `labeled` trigger fires for ANY label, so it only adds runs.
 #
 # There is no merge queue to hang this on: merge queues exist only for organization-owned
 # repositories, and this one belongs to a personal account.
 #
-# The job name `alpine` is load-bearing: it is the check name the branch ruleset requires.
+# The names `platform-check`, `alpine`, `macos-unit`, `macos-harness` and `macos-quickstart` are
+# load-bearing: the branch ruleset requires them.
 name: platform
 
 on:
   pull_request:
-    types: [opened, ready_for_review]
+    # Only `main` has the ruleset, and a pull request retargeted to it needs a new push to run.
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   # Each job's `if:` names the event: on a dispatch `github.event.pull_request.draft` is null, and
   # `null == false` is TRUE in GitHub expressions (both coerce to 0), so a bare draft test would
   # also pass every dispatch. A dispatch runs every job.
@@ -85,8 +86,6 @@ jobs:
   # WHAT RUNS: the `unit` vitest project and the harness tier (`testbud test`). NOT the `runners`
   # project (it checks vitest/jest/node:test matcher wiring, which does not depend on the OS), the
   # integration or e2e projects (Linux CI covers them), or evals (they need a real model).
-  #
-  # ADVISORY for now: the ruleset does not require these checks yet.
   #
   # A SKIP IS NOT A PASS: each skip must be on the committed list for that job
   # (test/platform-skips/macos-*.json). check-platform-skips fails on an unlisted skip, a stale
@@ -380,6 +379,31 @@ jobs:
               - 'README.md'
               - 'docs/for-agents.md'
               - 'docs/guides/is-testbud-safe.md'
+
+  # The one check that says this workflow is done. It waits for every job the ruleset requires and
+  # fails unless each passed, so no skip can stand in for a run. The macOS jobs may skip only when
+  # the path filter succeeded AND said 'false' twice; a filter that failed or gave no answer allows
+  # nothing. The filter itself may fail: the jobs then run anyway.
+  #
+  # On a draft nothing ran, so it reports under another name and the required one stays missing.
+  # `!cancelled()`: a cancelled run reports this job as `cancelled`, which blocks the merge
+  # (measured 2026-12-28, run 52359468753). Guarded by scripts/check-covers-ci.test.ts.
+  platform-check:
+    name: ${{ github.event.pull_request.draft && 'platform-check (draft, nothing ran)' || 'platform-check' }}
+    needs:
+      [alpine, platform-changes, macos-unit, macos-harness, macos-quickstart]
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    # One step, no checkout.
+    timeout-minutes: 2
+    steps:
+      - name: Every required platform job passed
+        if: ${{ !github.event.pull_request.draft }}
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
+          allowed-failures: platform-changes
+          allowed-skips: ${{ needs.platform-changes.result == 'success' && needs.platform-changes.outputs.mac == 'false' && needs.platform-changes.outputs.mac-docs == 'false' && 'macos-unit,macos-harness,macos-quickstart' || '' }}
 
   # The sandbox rows our own code can break (#1062, plan §7 rows 8, 9, 10): two processes at
   # once, no network at all, 100 MB of stdout and a SIGKILLed test runner mid-battery, a noexec

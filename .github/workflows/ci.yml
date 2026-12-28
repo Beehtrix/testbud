@@ -408,23 +408,29 @@ jobs:
       - name: Container runner tests against the runner's Docker (ARM64)
         run: npx vitest run src/host/container.io.test.ts
 
-  # The required check. It keeps the name `check`, so the branch ruleset is
-  # unchanged, and it runs whenever its two parts were due (`!cancelled()`), so a
-  # red, timed-out or skipped part turns it red instead of leaving it `skipped`,
-  # which a ruleset reads as a pass. Same shape as `test` above.
-  # Guarded by scripts/check-covers-ci.test.ts.
+  # The one check that says this workflow is done. It keeps the name `check`, which the branch
+  # ruleset requires, waits for every other required job here and fails unless each passed: a
+  # ruleset reads a skipped job as a pass, and all of them skip on a draft (#1554). A job may skip
+  # only when the path filter succeeded AND said 'false'; a filter that failed allows nothing.
+  #
+  # On a draft nothing ran, so it reports under another name and the required one stays missing.
+  # `!cancelled()`: a cancelled run reports this job as `cancelled`, which blocks the merge.
+  # Same shape as `platform-check` in platform.yml. Guarded by scripts/check-covers-ci.test.ts.
   check:
-    needs: [check-suite, check-lint]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    name: ${{ github.event.pull_request.draft && 'check (draft, nothing ran)' || 'check' }}
+    needs:
+      [changes, check-suite, check-lint, test, e2e, harness, container, site]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    # Measured 2 s: one step, no checkout.
+    # One step, no checkout.
     timeout-minutes: 2
     steps:
-      - name: Both parts passed
-        if: ${{ needs.check-suite.result != 'success' || needs.check-lint.result != 'success' }}
-        run: |
-          echo "::error::check-suite ended '${{ needs.check-suite.result }}', check-lint ended '${{ needs.check-lint.result }}'; see those jobs"
-          exit 1
+      - name: Every required job passed
+        if: ${{ !github.event.pull_request.draft }}
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}
+          allowed-skips: ${{ needs.changes.result == 'success' && needs.changes.outputs.root == 'false' && 'test,e2e,harness,container' || '' }},${{ needs.changes.result == 'success' && needs.changes.outputs.site == 'false' && 'site' || '' }}
 
   # ESLint alone: the longest command of the check suite (188 to 235 s on a
   # runner). Beside the rest it pushed the job past its limit whenever a lockfile
