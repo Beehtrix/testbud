@@ -473,8 +473,7 @@ experimental_runPluginGuards("~/.claude/plugins/some-plugin", {
 config never says which of its hooks is meant to be a safety guard. Once _you_ know
 which hook must block what, `runGuardrail` with `guardrail()` is still the gate.
 
-⚠️ **It runs each reachable hook.** Point it at a repo whose hooks you are willing
-to execute, or pass `trusted: false` to isolate them.
+⚠️ **It runs each reachable hook**, isolated as described above.
 
 Works on any harness with shell hooks — Claude Code by default, Codex via
 `{ adapter: codexAdapter }`. A harness whose hooks are not shell processes reports
