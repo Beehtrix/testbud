@@ -98,6 +98,8 @@ The six are the three shards, `macos-unit` after them, `macos-harness` and `maco
 
 Added on 2026-12-28: `src/adapters/claude-code/mcp-loading.binary.test.ts` (34 starts of the real `claude`) and `src/adapters/codex/mcp-loading.binary.test.ts` (`codex mcp list` in fourteen repositories), 29 s together on a dev container (Linux), in the same two places as the next one.
 
+Added on 2026-12-29: `src/planted-problems.test.ts`, one planted problem for each charged row and agent, 114 cases, 36 of them through `testbud audit` in-process, 6 s on a dev container (Linux). It runs in the unit shards.
+
 Added on 2026-12-28: `src/core/shell-syntax-oracle.test.ts`, 5,000 generated command lines read by one real `bash` process, and `src/core/bash-effects-fuzz.test.ts`, 3,000 generated commands, 0.9 s together on a dev container (Linux). They run in the unit shards.
 
 Added on 2026-12-28: `src/audit-syscalls.test.ts`, three traced Node starts, 2.5 s on a dev container (Linux). It runs in the unit shards.
