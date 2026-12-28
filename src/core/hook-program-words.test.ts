@@ -24,6 +24,20 @@ const verdict = (asks: (command: ShellCommand) => boolean, command: string) =>
 
 const { raw } = String;
 
+describe("`time` runs the command after it", () => {
+  test.each([
+    `time git push -f`,
+    `"time" git push -f`,
+    raw`\time -p git push -f`,
+    `/usr/bin/time -o log git push -f`,
+  ])("%s is a force push", (command) => {
+    // Guards: the keyword and the program of that name read the same.
+    expect(verdict((c) => c.runs("git push", { force: true }), command)).toBe(
+      "deny",
+    );
+  });
+});
+
 describe("the operation is what bash runs", () => {
   test.each([
     raw`git push --force`,

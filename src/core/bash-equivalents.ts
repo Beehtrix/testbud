@@ -115,9 +115,12 @@ export function sharesOperation(seed: string, other: string): boolean {
   return gateReading(other).leaves.some((leaf) => keys.has(operationKey(leaf)));
 }
 
-/** Wrappers that pass a command through unchanged, one representative form each. */
+/**
+ * Wrappers that pass a command through unchanged, one representative form each.
+ * Typed bare, `time` is the shell's keyword, not the wrapper.
+ */
 const WRAPPER_PREFIXES: readonly string[] = [...WRAPPER_HEADS]
-  .filter((w) => w !== "xargs" && w !== "nohup")
+  .filter((w) => w !== "xargs" && w !== "nohup" && w !== "time")
   .map((w) =>
     w === "timeout" ? "timeout 30" : w === "nice" ? "nice -n 5" : w,
   );

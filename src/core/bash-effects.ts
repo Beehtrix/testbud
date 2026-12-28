@@ -893,6 +893,9 @@ export const WRAPPER_HEADS = new Set([
   "sudo",
   "xargs",
   "nohup",
+  // The program. Unquoted, `time` is bash's keyword and the parser removes it;
+  // `"time" git push`, `\time git push` and `/usr/bin/time git push` run this one.
+  "time",
 ]);
 
 /**
@@ -962,6 +965,7 @@ const WRAPPER_VALUE_OPTS: Readonly<Record<string, ReadonlySet<string>>> = {
     "--arg-file",
   ]),
   nohup: new Set(),
+  time: new Set(["-f", "--format", "-o", "--output"]),
 };
 
 /**
