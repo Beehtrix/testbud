@@ -37,12 +37,7 @@ export interface CategoryScore {
   /** The findings above that are shown but never charged (advisory); absent when none. */
   advisoryFindings?: string[];
   /** The units behind an advisory line that only counts them, by name; absent when none. */
-  advisoryGroups?: {
-    problem: string;
-    edit: string;
-    names: readonly string[];
-    harnesses: readonly string[];
-  }[];
+  advisoryGroups?: FindingGroup[];
   /**
    * The ring holds a finding that means a surface is definitively dead. Its
    * `score` stays what it charges (the graded rings add up to the headline);
@@ -50,6 +45,14 @@ export interface CategoryScore {
    * of the CLI's `ringBandScore`.
    */
   deadSurface?: true;
+}
+
+/** One problem, its fix, and every unit that has it. */
+export interface FindingGroup {
+  problem: string;
+  edit: string;
+  names: readonly string[];
+  harnesses: readonly string[];
 }
 
 /**
@@ -61,13 +64,30 @@ export function categoryScoreLabel(c: CategoryScore): string {
   return c.notMeasured ? "not measured" : "n/a";
 }
 
+/** Whether one of the category's findings is shown without costing points. */
+export function isUncharged(c: CategoryScore, finding: string): boolean {
+  return (
+    Boolean(c.advisory) ||
+    c.score === null ||
+    (c.advisoryFindings ?? []).includes(finding)
+  );
+}
+
 /**
- * How many findings a category carries. A category with no score (`n/a`, `not
- * measured`) carries the REASON it has none, not findings, so it counts zero;
- * the CLI prints that reason as a note beside `n/a`, never as a finding.
+ * How many findings a category carries, the ones that cost nothing left out
+ * (`noteCount` counts those). A category with no score (`n/a`, `not measured`)
+ * carries the REASON it has none, not findings, so it counts zero; the CLI
+ * prints that reason as a note beside `n/a`, never as a finding.
  */
 export function findingCount(c: CategoryScore): number {
-  return c.score === null ? 0 : c.findings.length;
+  if (c.score === null) return 0;
+  return c.findings.length - noteCount(c);
+}
+
+/** How many of a scored category's findings are shown and cost nothing. */
+export function noteCount(c: CategoryScore): number {
+  const shown = new Set(c.advisoryFindings ?? []);
+  return c.score === null ? 0 : c.findings.filter((f) => shown.has(f)).length;
 }
 
 /**

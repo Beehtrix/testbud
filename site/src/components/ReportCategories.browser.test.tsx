@@ -133,3 +133,43 @@ describe("What was flagged keeps every category", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a note that costs nothing", () => {
+  const note = "2 units could leak data if your session allows it";
+  const data = withIntegrity({
+    Safety: {
+      score: 100,
+      findings: [note],
+      advisoryFindings: [note],
+      advisoryGroups: [
+        {
+          problem: "every session tool is inherited",
+          edit: "close one of the three",
+          names: ["release", "triage"],
+          harnesses: ["claude-code"],
+        },
+      ],
+    },
+  });
+
+  it("is a note under a full ring, not a finding", () => {
+    render(<Report data={data} />);
+    // Guards: a ring at 100 captioned "1 finding".
+    expect(within(ring("Safety")).getByText("1 note")).toBeTruthy();
+    const item = screen.getByText(note).closest("li");
+    if (item === null) throw new Error("no item for the note");
+    expect(within(item).getByText(/doesn't change your grade/)).toBeTruthy();
+  });
+
+  it("names the units it counts, with the cause and the fix", () => {
+    render(<Report data={data} />);
+    // Guards: a count with nobody behind it, the names left in the JSON only.
+    const names = screen.getByText("Show the 2 by name").closest("details");
+    if (names === null) throw new Error("no list of names");
+    expect(within(names).getByText("release, triage")).toBeTruthy();
+    expect(
+      within(names).getByText("every session tool is inherited"),
+    ).toBeTruthy();
+    expect(within(names).getByText(/close one of the three/)).toBeTruthy();
+  });
+});

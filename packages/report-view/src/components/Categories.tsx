@@ -1,5 +1,11 @@
-import type { CategoryScore } from "../schema";
-import { categoryScoreLabel, findingCount } from "../schema";
+import { ChevronRight } from "lucide-react";
+import type { CategoryScore, FindingGroup } from "../schema";
+import {
+  categoryScoreLabel,
+  findingCount,
+  isUncharged,
+  noteCount,
+} from "../schema";
 import { ringBand, TEXT, type Band } from "../lib/band";
 import { cn } from "../lib/utils";
 import { printedGroups, type GradedGroup } from "../lib/printed";
@@ -43,8 +49,7 @@ export function orderedFindings(
 ): { text: string; advisory: boolean }[] {
   const all = c.findings.map((f) => ({
     text: f,
-    advisory:
-      Boolean(c.advisory) || c.score === null || f.endsWith(ADVISORY_SUFFIX),
+    advisory: isUncharged(c, f) || f.endsWith(ADVISORY_SUFFIX),
   }));
   return [...all.filter((f) => !f.advisory), ...all.filter((f) => f.advisory)];
 }
@@ -57,11 +62,18 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-/** What sits under a ring's name: "not scored", "clean", or how many findings. */
+/**
+ * What sits under a ring's name: "not scored", how many findings cost points,
+ * how many notes cost nothing when no finding does, or "clean".
+ */
 function caption(score: number | null, members: readonly CategoryScore[]) {
   if (score === null) return "not scored";
-  const n = members.reduce((sum, c) => sum + findingCount(c), 0);
-  return n === 0 ? "clean" : plural(n, "finding");
+  const total = (count: (c: CategoryScore) => number) =>
+    members.reduce((sum, c) => sum + count(c), 0);
+  const findings = total(findingCount);
+  if (findings > 0) return plural(findings, "finding");
+  const notes = total(noteCount);
+  return notes > 0 ? plural(notes, "note") : "clean";
 }
 
 /** One ring in the strip: a number (or its stand-in), a name, a caption. */
@@ -183,6 +195,34 @@ export function CategoryRings({
   );
 }
 
+/** The units a note only counts: each cause, its fix, and who has it. */
+function NotedUnits({ groups }: { groups: readonly FindingGroup[] }) {
+  if (groups.length === 0) return null;
+  const units = groups.reduce((sum, g) => sum + g.names.length, 0);
+  return (
+    <details className="group mt-2">
+      <summary className="flex cursor-pointer list-none items-center gap-1 text-[15px] text-foreground-soft hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+        />
+        Show the {units} by name
+      </summary>
+      <ul className="mt-2 space-y-3 text-[15px] leading-relaxed">
+        {groups.map((g) => (
+          <li key={JSON.stringify([g.problem, g.edit, g.harnesses])}>
+            <p>{g.problem}</p>
+            <p className="text-foreground-soft">To close it: {g.edit}</p>
+            <p className="break-words font-mono text-[13px] text-muted-foreground">
+              {g.names.join(", ")}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /**
  * The words behind the rings: every printed ring's findings, in full, at
  * reading size, its rings' findings together under its one name. `exclude` drops findings shown elsewhere (the Safety findings listed
@@ -241,6 +281,9 @@ export function FlaggedList({
                   ))}
                 </ul>
               )}
+              <NotedUnits
+                groups={g.members.flatMap((c) => c.advisoryGroups ?? [])}
+              />
             </dd>
           </div>
         ))}
