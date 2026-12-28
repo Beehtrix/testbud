@@ -29,6 +29,11 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     project: { c: SETTINGS, db: SETTINGS },
     notLoaded: [DOT],
   },
+  "no plugin, .mcp.json alone": {
+    files: (s) => ({ [DOT]: keyed(s(DOT, "d")) }),
+    project: {},
+    notLoaded: [DOT],
+  },
   "a plugin": {
     files: (s) => ({
       ...manifest(),
