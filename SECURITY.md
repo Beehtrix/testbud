@@ -1,10 +1,10 @@
 # Security Policy
 
-testbud audits an agent harness — and, at some tiers, **runs it**. Testing a hook, skill, or
-plugin means executing someone else's code with your privileges, and an `eval` lets a real model
-decide which tools to call. Both are deliberate (that's the point — test what actually ships), and
-both are where the interesting bugs live. See [`docs/safety.md`](docs/safety.md) and
-[`docs/safety.md`](docs/safety.md#host-confinement-in-depth-whats-isolated-whats-recorded) for the full model.
+A plain `testbud audit` reads files and runs none of the repository's code. Other commands do run
+code: `test` runs the hooks and scripts it tests, in a sandbox or not at all
+([one exception](docs/safety.md#when-there-is-no-sandbox)), and `eval` lets a real model decide which
+tools to call. Those two are where the interesting bugs live. [`docs/safety.md`](docs/safety.md) has
+the full model.
 
 ## Reporting a vulnerability
 
@@ -27,7 +27,7 @@ testbud is maintained by one person, so these are honest targets rather than a c
 | Triage — confirmed, needs-info, or out of scope | 10 business days                                        |
 | Fix for a confirmed high-impact issue           | best effort, with progress notes in the advisory thread |
 
-The clock starts when a report is confirmed as a valid vulnerability, not on first receipt. If a
+The first two targets count from the day you send the report. If a
 report goes quiet for more than two weeks, please ping the advisory thread — that's a dropped ball,
 not a decision.
 

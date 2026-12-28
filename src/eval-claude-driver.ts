@@ -187,7 +187,7 @@ export const claudeCodeLiveDriver: HarnessLiveDriver = {
   evalDriver: claudeEvalDriver,
   // Env-only, and never a spent token: deciding whether to OFFER a measurement
   // must not cost one. The three arms are what the consent prompt words
-  // differently — a key bills per token, a session is $0 metered, and neither
+  // differently — a key bills per token, a session is the plan's normal usage, and neither
   // present means the tier is skipped with `fix` printed.
   access: (env) =>
     isMeteredAccess(env)

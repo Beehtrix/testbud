@@ -314,7 +314,7 @@ which is why every LLM-eval tool is separate from jest too.
 
 By default `init` sets up **both layers**, **Lint** (verify instruction-file
 references) and **Test** (test the harness): it scaffolds a typed spec + types
-(Lint), a starter `testbud.harness.ts` (Test), wires CI as a
+(Lint), a [starter test](install.md#the-starter-test) (Test), wires CI as a
 `zernie/testbud@v1` workflow (creating `.github/workflows/testbud.yml` when none
 exists), links testbud's skills into the repo (`.claude/skills/<name>` →
 `node_modules/testbud/skills/<name>`, to commit), and writes testbud's hook rows

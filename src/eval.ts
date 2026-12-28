@@ -1172,7 +1172,7 @@ export async function measureTriggerRate(
     ? { ...measured, experimental: d.experimental }
     : measured;
   if (d.experimental) notify(driverCaveat(d.harness, d.experimental));
-  // Surface what the run spent (tokens + API-equivalent $ + metered warning).
+  // Surface what the run spent (tokens + API-equivalent $ + who is billed).
   emitCostSummary(costFromArm(report.usage), {
     billing: proc.billing,
     out: (text) => {

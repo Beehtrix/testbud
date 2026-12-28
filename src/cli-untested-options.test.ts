@@ -57,7 +57,7 @@ function suggestion(out: string): string {
 beforeEach(() => {
   dir = makeTmpDir("cli-untested-opts");
   write(".testbudrc.json", declaringMd());
-  // A TypeScript-SHAPED repo: detection will say `.ts` unless told otherwise.
+  // A TypeScript-SHAPED repo: detection will say `.mts` unless told otherwise.
   write("tsconfig.json", "{}\n");
   write("package.json", JSON.stringify({ name: "demo-repo" }));
   write(
@@ -74,8 +74,8 @@ afterEach(() => {
  * The extension DETECTION arrives at on THIS host, and one it never would.
  *
  * 🔴 BOTH HALVES ARE HOST-DEPENDENT, AND PINNING EITHER ONE HAS BROKEN CI. A
- * `tsconfig.json` buys `.ts` only where a TypeScript file can actually RUN, so a
- * Node 22 dev box detects `.ts` and CI's Node 20 detects `.mjs` — and both are
+ * `tsconfig.json` buys `.mts` only where a TypeScript file can actually RUN, so a
+ * Node 22 dev box detects `.mts` and CI's Node 20 detects `.mjs` — and both are
  * correct. That cuts both ways: a config test that pins `.mjs` proves the option
  * travelled on the dev box and proves NOTHING on Node 20, where detection would
  * have produced `.mjs` unaided. So the configured value is picked to DIFFER from
@@ -83,7 +83,7 @@ afterEach(() => {
  */
 function extensions(): { detected: RegExp; configure: string; want: RegExp } {
   return canRunTypeScript(detectNodeCaps(dir))
-    ? { detected: /\.ts$/, configure: "mjs", want: /\.mjs$/ }
+    ? { detected: /\.mts$/, configure: "mjs", want: /\.mjs$/ }
     : { detected: /\.mjs$/, configure: "cjs", want: /\.cjs$/ };
 }
 
@@ -140,7 +140,7 @@ test("a nonsense extension is ignored, not written into an unrunnable path", () 
   );
   const got = suggestion(lint());
   assert.doesNotMatch(got, /\.rb$/, "the nonsense extension reached the path");
-  const runnable = canRunTypeScript(detectNodeCaps(dir)) ? /\.ts$/ : /\.mjs$/;
+  const runnable = canRunTypeScript(detectNodeCaps(dir)) ? /\.mts$/ : /\.mjs$/;
   assert.match(
     got,
     runnable,

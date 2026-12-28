@@ -12,6 +12,7 @@ import {
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -30,7 +31,11 @@ import { diskView } from "./host/disk-view.io.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { type ScanReport } from "./scan.js";
-import { GRADED_RINGS, ringDeductions } from "./score-core.js";
+import {
+  GRADED_RINGS,
+  installedSkillsLine,
+  ringDeductions,
+} from "./score-core.js";
 import {
   CLEAN_REPORT,
   FINDINGS,
@@ -40,6 +45,7 @@ import {
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { readerOf } from "./third-harness.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import { projectFolder } from "./testing/layout-files.test-support.js";
 import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 
@@ -167,6 +173,50 @@ sharedSuite(
     });
   },
 );
+
+const skillFile = (name: string, description: string): string =>
+  `---\nname: ${name}\ndescription: ${description}\ndisallowed-tools: Bash, WebFetch, WebSearch\n---\n\n# ${name}\n\nWrite one line.\n`;
+
+sharedSuite("skills graded in their own package are not a fix", (adapter) => {
+  it("leaves Fix first empty, and the ring still names the package", () => {
+    const dir = mkdtempSync(join(tmpdir(), "testbud-fix-first-"));
+    const write = (path: string, text: string): void => {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    };
+    try {
+      const skills = projectFolder(adapter.layout, "skill");
+      write("package.json", "{}");
+      write(
+        `${skills}/greet/SKILL.md`,
+        skillFile("greet", "Use when a new teammate asks for a welcome note."),
+      );
+      write("node_modules/some-pkg/package.json", '{"name":"some-pkg"}');
+      write(
+        "node_modules/some-pkg/skills/bump/SKILL.md",
+        skillFile("bump", "Raises a dependency to its next major version."),
+      );
+      symlinkSync(
+        join(dir, "node_modules/some-pkg/skills/bump"),
+        join(dir, skills, "bump"),
+        "dir",
+      );
+      const r = scanOf(dir, adapter);
+      const score = auditScore(r);
+      const said = installedSkillsLine(r);
+      // Guards: the case is real on this harness: an own skill beside a linked one.
+      expect(said).toHaveLength(1);
+      // Guards: a clean repo told to fix something that needs no fix.
+      expect(fixSlots(r, score, RULES)).toEqual([]);
+      // Guards: the linked skills dropped silently instead of moved to --verbose.
+      expect(score.categories.flatMap((c) => c.advisoryFindings ?? [])).toEqual(
+        expect.arrayContaining([...said]),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("where a slot says its finding is", () => {
   it("names the file and line of each finding in the mixed fixture", () => {

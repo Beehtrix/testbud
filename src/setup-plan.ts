@@ -821,8 +821,9 @@ export const STARTER_HARNESS_NAMES: readonly StarterHarnessName[] = [
  * stripping) — the same question `testbud test` asks before it runs one
  * (`canRunTypeScript`). Only where nothing can (Node 20 with no `tsx`) is it
  * JavaScript: a starter the runner then refused would be worse than a `.mjs`.
- * The starter uses `import`, so a package that says `"type": "commonjs"` gets
- * `.mts`, which Node runs as ESM whatever the package says (`esmTypeScriptExt`).
+ * The starter uses `import`, so only a package that says `"type": "module"` gets
+ * `.ts`; any other gets `.mts`, which Node runs as ESM whatever the package says
+ * (`esmTypeScriptExt`).
  */
 export function starterHarnessName(
   canRunTypeScript: boolean,

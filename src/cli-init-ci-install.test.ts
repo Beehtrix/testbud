@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import { load } from "js-yaml";
+import { Schema } from "effect";
 import { tmpdir } from "node:os";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
 import { adapterForInstructionFile } from "./adapter-registry.js";
@@ -188,4 +189,29 @@ describe("init --ci-only writes the gate and leaves the package alone (#1162)", 
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+/** What a workflow, or one of its jobs, may do. */
+const SCOPE = Schema.Struct({
+  permissions: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+});
+const WORKFLOW = Schema.Struct({
+  ...SCOPE.fields,
+  jobs: Schema.Record(Schema.String, SCOPE),
+});
+
+test("the generated workflow lets only the job that comments write to pull requests", async () => {
+  const { workflow } = await initIn({ files: { "package-lock.json": "{}" } });
+  const { jobs, permissions } = Schema.decodeUnknownSync(WORKFLOW)(
+    load(workflow),
+  );
+  const writers = Object.entries(jobs)
+    .filter(([, job]) =>
+      Object.values(job.permissions ?? permissions ?? {}).includes("write"),
+    )
+    .map(([name]) => name);
+  // Guards: a job that installs packages and runs the repo's tests holds no
+  // token that can write, and the lint job can still post its comment.
+  expect(Object.keys(jobs).length).toBeGreaterThan(1);
+  expect(writers).toEqual(["lint"]);
 });

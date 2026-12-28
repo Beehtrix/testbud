@@ -5674,6 +5674,9 @@ function testbudWorkflow(
     # Lint pillar — verify the references in your instruction files (composite
     # Action over the published CLI). Posts a sticky PR comment + a \`valid\` output.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write # for the sticky PR comment, in this job only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -5698,7 +5701,7 @@ function testbudWorkflow(
     plan.test && hasPackageJson
       ? `
   harness:
-    # Test pillar — run your *.harness.{ts,mjs} tests against the real agent CLI and
+    # Test pillar — run your *.harness.{ts,mts,mjs} tests against the real agent CLI and
     # (an LTS Node runs a .ts harness with no tsx: it strips the types natively)
     # a scripted mock model (deterministic, no API key). Drop this job if you only
     # author runHook unit tests, or keep it for the deterministic tier.
@@ -5745,7 +5748,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write # for the sticky PR comment
 
 jobs:${lint}${harness}`;
 }
@@ -12358,9 +12360,9 @@ function triggerCostWording(access: ModelAccess): string {
     case "none":
       return `needs model access: none detected, will skip (${access.fix})`;
     case "metered":
-      return "⚠ spends API credits";
+      return "bills your API key per token";
     case "subscription":
-      return "your subscription, $0 metered";
+      return "your subscription, as normal usage";
   }
 }
 

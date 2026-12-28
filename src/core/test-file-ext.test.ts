@@ -11,7 +11,7 @@ test("a plain project gets .mjs — ESM regardless of the package's `type`", () 
 });
 
 test("a tsconfig.json is enough to write TypeScript, with no configuration", () => {
-  assert.equal(testFileExt({ hasTsconfig: true }), "ts");
+  assert.equal(testFileExt({ hasTsconfig: true }), "mts");
 });
 
 test("…so is a typescript dependency, in any of the three dep maps", () => {
@@ -19,7 +19,7 @@ test("…so is a typescript dependency, in any of the three dep maps", () => {
     assert.equal(
       testFileExt({
         hasTsconfig: false,
-        packageJson: pkg({ [key]: { typescript: "^5" } }),
+        packageJson: pkg({ type: "module", [key]: { typescript: "^5" } }),
       }),
       "ts",
       key,
@@ -46,7 +46,7 @@ test("a nonsense config value is IGNORED, not honoured and not thrown on", () =>
   // Writing `foo.harness.rb` because somebody typed `rb` produces a file no runner
   // executes — and the untested finding would then point at a path that can never
   // satisfy it.
-  assert.equal(testFileExt({ hasTsconfig: true, configured: "rb" }), "ts");
+  assert.equal(testFileExt({ hasTsconfig: true, configured: "rb" }), "mts");
   assert.equal(testFileExt({ hasTsconfig: false, configured: "" }), "mjs");
 });
 
@@ -59,12 +59,12 @@ test("a malformed package.json decides nothing rather than throwing", () => {
 });
 
 test("the finding and the generator must not contradict each other", () => {
-  // A generator that writes `foo.harness.ts` while the finding says to add
+  // A generator that writes `foo.harness.mts` while the finding says to add
   // `foo.harness.mjs` teaches the reader that the tool disagrees with itself. Both
   // sides take the extension from this one function; this pins that they do.
   const ts = testFileExt({ hasTsconfig: true });
   const js = testFileExt({ hasTsconfig: false });
-  assert.equal(ts, "ts");
+  assert.equal(ts, "mts");
   assert.equal(js, "mjs");
   assert.notEqual(ts, js);
 });
@@ -87,9 +87,12 @@ test("a TypeScript project whose package says CommonJS gets .mts, not .ts", () =
   );
 });
 
-test("esmTypeScriptExt: .mts only for an explicit CommonJS package", () => {
-  assert.equal(esmTypeScriptExt(undefined), "ts");
-  assert.equal(esmTypeScriptExt("{ not json"), "ts");
-  assert.equal(esmTypeScriptExt(pkg({})), "ts");
+test("esmTypeScriptExt: .ts only for an explicit ES module package", () => {
+  // Guards: Node warns about a `.ts` file on every run where the package names no
+  // `type`, and `init` creates such a package.json where there was none.
+  assert.equal(esmTypeScriptExt(pkg({ type: "module" })), "ts");
+  assert.equal(esmTypeScriptExt(undefined), "mts");
+  assert.equal(esmTypeScriptExt("{ not json"), "mts");
+  assert.equal(esmTypeScriptExt(pkg({})), "mts");
   assert.equal(esmTypeScriptExt(pkg({ type: "commonjs" })), "mts");
 });

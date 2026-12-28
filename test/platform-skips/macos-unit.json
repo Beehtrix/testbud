@@ -196,5 +196,23 @@
     "name": "the namespace launcher refuses to start in the host's own pid namespace",
     "kind": "impossible",
     "reason": "macOS has no pid namespaces, so the launcher under test never runs there; the job-group launcher does"
+  },
+  {
+    "file": "src/audit-syscalls.test.ts",
+    "name": "what the kernel saw the recorder sees a program, a connection and a write",
+    "kind": "impossible",
+    "reason": "the test records system calls with strace, which exists only on Linux; the audit runs the same code on macOS"
+  },
+  {
+    "file": "src/audit-syscalls.test.ts",
+    "name": "what the kernel saw audit --json for claude-code starts nothing, reaches nothing and writes nothing",
+    "kind": "impossible",
+    "reason": "the test records system calls with strace, which exists only on Linux; the audit runs the same code on macOS"
+  },
+  {
+    "file": "src/audit-syscalls.test.ts",
+    "name": "what the kernel saw audit --json for codex starts nothing, reaches nothing and writes nothing",
+    "kind": "impossible",
+    "reason": "the test records system calls with strace, which exists only on Linux; the audit runs the same code on macOS"
   }
 ]
