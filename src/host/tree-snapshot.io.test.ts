@@ -75,6 +75,21 @@ describe("watchFolders leaves out and gives up", () => {
     ]);
   });
 
+  test("a folder that is there and cannot be read says so", () => {
+    // Guards: a folder that takes writes but refuses to be listed, read as
+    // empty, so `only: []` passed. A link loop fails the same way for root.
+    const loop = join(root, "loop");
+    symlinkSync(loop, loop);
+    const inside = join(loop, "in");
+    expect(watchFolders([inside], { skip: [] })()).toEqual([
+      {
+        kind: "unwatched",
+        dir: inside,
+        why: `${inside} could not be read (ELOOP)`,
+      },
+    ]);
+  });
+
   test("a folder over the limit says so, before the run or after it", () => {
     const before = folder("big");
     expect(watchFolders([before], { skip: [], max: 2 })()).toMatchObject([

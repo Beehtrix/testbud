@@ -9,6 +9,7 @@ import { join, relative } from "node:path";
 
 import { diffTrees } from "../core/confine.js";
 import { inFolder, type FolderWrites } from "../core/folder-writes.js";
+import { failure, type Failure } from "./disk-reads.io.js";
 
 type Signature = readonly (readonly [string, string])[];
 
@@ -56,13 +57,13 @@ type Listing = Readonly<Record<string, string>>;
 
 type Listed =
   | { readonly kind: "listed"; readonly files: Listing }
-  | { readonly kind: "too-many" };
+  | { readonly kind: "unlisted"; readonly why: string };
 
-/** One entry, read: a folder to walk, a file's signature, or gone. */
+/** One entry, read: a folder to walk, a file's signature, or why it is neither. */
 type Entry =
   | { readonly kind: "dir"; readonly children: readonly string[] }
   | { readonly kind: "file"; readonly signature: string }
-  | { readonly kind: "gone" };
+  | Failure;
 
 function entryAt(path: string): Entry {
   try {
@@ -76,10 +77,23 @@ function entryAt(path: string): Entry {
       kind: "dir",
       children: readdirSync(path).map((name) => join(path, name)),
     };
-  } catch {
-    return { kind: "gone" };
+  } catch (e) {
+    return failure(e);
   }
 }
+
+const tooMany = (max: number): string =>
+  `it holds more than ${String(max)} files and folders, too many to list on every run`;
+
+/** The first of `entries` that is there and refused to be read, as a reason. */
+const refused = (
+  entries: readonly { readonly path: string; readonly entry: Entry }[],
+): string | undefined =>
+  entries.flatMap(({ path, entry }) =>
+    entry.kind === "unreadable"
+      ? [`${path} could not be read (${entry.code})`]
+      : [],
+  )[0];
 
 /** What a walk has so far. */
 interface Seen {
@@ -87,17 +101,19 @@ interface Seen {
   readonly files: readonly (readonly [string, string])[];
 }
 
-/** The files at `paths` and below, a level at a time, or `too-many` before reading past the limit. */
+/** The files at `paths` and below, a level at a time, or why they cannot be listed. */
 function levelsFrom(
   paths: readonly string[],
   limits: WalkLimits,
   seen: Seen,
 ): Listed {
   const count = seen.count + paths.length;
-  if (count > limits.max) return { kind: "too-many" };
+  if (count > limits.max) return { kind: "unlisted", why: tooMany(limits.max) };
   const entries = paths
     .filter((path) => !limits.skip.includes(path))
     .map((path) => ({ path, entry: entryAt(path) }));
+  const why = refused(entries);
+  if (why !== undefined) return { kind: "unlisted", why };
   const files = seen.files.concat(
     entries.flatMap(({ path, entry }) =>
       entry.kind === "file" ? [[path, entry.signature] as const] : [],
@@ -137,15 +153,29 @@ const changedIn = (
 ): readonly string[] =>
   diffTrees(was, now).map((file) => join(dir, relative(real, file)));
 
+/**
+ * What was written in a folder since `was`, or why that cannot be said. A
+ * folder that could not be listed before the run is not walked again.
+ */
+function writesIn(
+  folder: Folder,
+  was: Listed,
+  limits: WalkLimits,
+): FolderWrites {
+  const { dir } = folder;
+  if (was.kind === "unlisted") return { kind: "unwatched", dir, why: was.why };
+  const now = listed(folder.real, limits);
+  if (now.kind === "unlisted") return { kind: "unwatched", dir, why: now.why };
+  const files = changedIn(folder, [was.files, now.files]);
+  return { kind: "watched", dir, files };
+}
+
 /** The folders of `dirs` no other one holds, each once. */
 const outermost = (dirs: readonly Folder[]): readonly Folder[] =>
   dirs.filter(
     ({ real }, i) =>
       !dirs.some((o, j) => (o.real === real ? j < i : inFolder(real, o.real))),
   );
-
-const tooMany = (max: number): string =>
-  `it holds more than ${String(max)} files and folders, too many to list on every run`;
 
 /**
  * List `dirs` now; the returned call lists them again and says what changed.
@@ -162,16 +192,5 @@ export function watchFolders(
   const before = outermost(dirs.map((dir) => ({ dir, real: realOf(dir) })))
     .filter(({ real }) => !limits.skip.some((s) => inFolder(real, s)))
     .map((folder) => ({ folder, was: listed(folder.real, limits) }));
-  return () =>
-    before.map(({ folder, was }): FolderWrites => {
-      const { dir, real } = folder;
-      const now = was.kind === "listed" ? listed(real, limits) : was;
-      return was.kind === "listed" && now.kind === "listed"
-        ? {
-            kind: "watched",
-            dir,
-            files: changedIn(folder, [was.files, now.files]),
-          }
-        : { kind: "unwatched", dir, why: tooMany(max) };
-    });
+  return () => before.map(({ folder, was }) => writesIn(folder, was, limits));
 }

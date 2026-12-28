@@ -571,7 +571,8 @@ that folder): the `cwd` you named, or the fresh folder of a foreign hook. A
 `scratch-only` run reports `[]`. Files changed in the folders `writable` added
 are in `r.writesElsewhere`, by absolute path, and `check.writes` reads both
 lists. A write by another program during the run counts there too, so give a
-hook a folder of its own. A folder with more than 50,000 entries is not listed:
+hook a folder of its own. A folder with more than 50,000 entries, or one
+that cannot be read, is not listed:
 the result says so, and a check that needs it cannot tell. So you can assert it
 stayed in its lane:
 
