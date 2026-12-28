@@ -27,7 +27,7 @@ testbud is maintained by one person, so these are honest targets rather than a c
 | Triage — confirmed, needs-info, or out of scope | 10 business days                                        |
 | Fix for a confirmed high-impact issue           | best effort, with progress notes in the advisory thread |
 
-The clock starts when a report is confirmed as a valid vulnerability, not on first receipt. If a
+The first two targets count from the day you send the report. If a
 report goes quiet for more than two weeks, please ping the advisory thread — that's a dropped ball,
 not a decision.
 

@@ -357,8 +357,7 @@ The first matching row wins:
 | nothing to run (no MCP server, no skill to measure, no instruction file)                                              | a plain read, no message                                                                |
 | headless: `--json`, `--format=md`, `--no-interactive`, `--yes`, or stdin/stdout not a terminal (CI, an agent, a pipe) | a plain read plus one line saying the checks were skipped. It never waits for an answer |
 | `.testbudrc.json` has `"audit": { "measure": false }`                                                                 | a plain read plus one line saying you turned them off                                   |
-| `.testbudrc.json` has `"audit": { "measure": true }`                                                                  | the checks run, no question                                                             |
-| a person at a terminal, no saved answer                                                                               | the prompt above, once                                                                  |
+| a person at a terminal, no saved no                                                                                   | the prompt above, on every run                                                          |
 
 `--yes` does **not** mean yes here: like `--no-interactive`, it means "nobody is
 here to answer", so the checks are skipped. There is no flag that runs them.
@@ -367,15 +366,15 @@ and [evals](evals.md) (`triggerRate`), which exist for exactly that.
 
 ### Changing your answer
 
-Your answer is saved in the project's `.testbudrc.json` (the one at the project
-root, even when you audit another directory):
+Only a no is saved, in the `.testbudrc.json` at the project root, even when you
+audit another directory:
 
 ```json
-{ "audit": { "measure": true } }
+{ "audit": { "measure": false } }
 ```
 
-Set it to `true` or `false` to change it, or delete the `audit` key to be asked
-again next time.
+Delete the `audit` key to be asked again. A `true` there is ignored with a
+warning: no file can say yes for you.
 
 ## Audit vs lint: gate vs report
 

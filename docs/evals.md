@@ -74,7 +74,7 @@ This is `abTest`: arms × trials → mean ± se per field, and a delta only coun
 |                        | Runs on                 | Cost                            |
 | ---------------------- | ----------------------- | ------------------------------- |
 | promptfoo, DeepEval, … | metered API SDK         | billed **per token, every run** |
-| **testbud**            | your Claude Pro/Max sub | **$0 extra** beyond your sub    |
+| **testbud**            | your Claude Pro/Max sub | your normal Claude usage        |
 
 That's why testbud can measure continuously, on every change, not once, while a per-token competitor cannot. Most of testbud needs no model at all. Only an eval does, and it runs where your subscription already is.
 
@@ -86,7 +86,7 @@ Every run ends with a line that says what it spent, so a paid run is never silen
 30 run(s) · $1.6600 · 240s
 ```
 
-- **The `$`** is what the run _would_ cost at metered API rates. On your subscription you pay **$0 beyond the sub**: the `$` is just the yardstick. A judge's calls are in it, with their part named. A run whose harness reported no cost is counted beside it.
+- **The `$`** is what the run _would_ cost at metered API rates. On a personal subscription the run counts against your plan's limits, and the `$` is just the yardstick. On a plan billed by usage, as some company plans are, that usage costs money. `maxCostUsd` [caps a run](eval-measurements.md). A judge's calls are in it, with their part named. A run whose harness reported no cost is counted beside it.
 - **A metered key warns you.** If `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set, Claude Code's runs are billed **per token**, and testbud says so:
 
 ```text
@@ -750,7 +750,7 @@ Runnable versions: [`side-effect-r3.mjs`](../examples/harness/side-effect-r3.mjs
 
 ## Coming from promptfoo
 
-If you already A/B skills with promptfoo and the **metered-API bill** is the pain, this maps your setup onto testbud: the same questions, run on your **Claude subscription** (`$0` beyond the sub), loading your **real Claude Code / Codex harness** as it ships. A runnable version of the worked example below is [`examples/harness/from-promptfoo.eval.ts`](../examples/harness/from-promptfoo.eval.ts).
+If you already A/B skills with promptfoo and the **metered-API bill** is the pain, this maps your setup onto testbud: the same questions, run on your **Claude subscription** (your normal usage, not a separate API bill), loading your **real Claude Code / Codex harness** as it ships. A runnable version of the worked example below is [`examples/harness/from-promptfoo.eval.ts`](../examples/harness/from-promptfoo.eval.ts).
 
 ### Why move
 

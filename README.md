@@ -85,7 +85,7 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 
 - `audit` reads your files and writes its report to `.testbud/report/`. At a terminal it asks before it starts your MCP servers or runs a model.
 - `lint` loads your linter configs to see which rules are on, which runs their JavaScript.
-- `test` runs your hooks in a sandbox: built into macOS, `bubblewrap` and `socat` on Linux. Where no sandbox works, it refuses to run them. [Sandbox →](docs/safety.md)
+- `test` runs your hooks in a sandbox: built into macOS, `bubblewrap` and `socat` on Linux. Where no sandbox works, it refuses to run them ([one exception](docs/safety.md#when-there-is-no-sandbox)). [Sandbox →](docs/safety.md)
 - `eval` runs a real model through your `claude` CLI.
 
 ## Which command catches what
@@ -99,7 +99,7 @@ Only want the CI check? `npx testbud init --ci-only`. Runs on macOS and Linux, N
 
 Does Claude Code follow your rules? In [one study](https://arxiv.org/abs/2611.04367), Opus 5 broke one added rule in up to 36% of sessions, depending on how it was worded. `eval` measures yours.
 
-Evals run on your own Claude subscription. If `ANTHROPIC_API_KEY` is set, an eval bills that key per token instead, and each run prints which it used. A plugin's hook script that is missing is caught only by `test`, which runs the hook: `lint` and `audit` check the files of hooks testbud compiled, not what a hand-written hook line runs. [Every check, side by side →](docs/audit.md#audit-vs-lint-gate-vs-report) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
+Evals run on your own Claude subscription and count as your normal usage, which some company plans bill for. If `ANTHROPIC_API_KEY` is set, an eval bills that key per token instead, and each run prints which it used. A plugin's hook script that is missing is caught only by `test`, which runs the hook: `lint` and `audit` check the files of hooks testbud compiled, not what a hand-written hook line runs. [Every check, side by side →](docs/audit.md#audit-vs-lint-gate-vs-report) · [What tests and evals cover today →](docs/harness-testing.md#whats-covered-today)
 
 ## What it caught
 
