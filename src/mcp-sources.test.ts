@@ -2,6 +2,7 @@
 import { mergeAll } from "remeda";
 import { describe, expect, test } from "vitest";
 
+import { assertAdapterConformance } from "./adapter-conformance.js";
 import { ADAPTERS } from "./adapter-registry.js";
 import { settingsFiles } from "./core/layout-lists.js";
 import { mapView } from "./core/map-view.js";
@@ -68,7 +69,8 @@ describe.each(FILES)("$name: $path", ({ layout, file, path }) => {
   });
 });
 
-describe.each(ADAPTERS)("$name", ({ layout }) => {
+describe.each(ADAPTERS)("$name", (adapter) => {
+  const { layout } = adapter;
   const read = (files: Files) =>
     declaredMcpServers(mapView(files, "/repo"), layout);
 
@@ -87,17 +89,28 @@ describe.each(ADAPTERS)("$name", ({ layout }) => {
     });
   });
 
-  test("the standard's mcp.json wins over the harness's own files", () => {
-    // Guards: moving the reader onto the layout's list keeps today's winner.
+  test("the standard's mcp.json is read, and wins over no file of the harness's", () => {
+    // Guards: a server judged by a file the harness never opens.
     const files = {
       ...declaring(layout.mcpFiles[0], running("own")),
       "plugin.json": JSON.stringify({
         $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.json",
         name: "p",
       }),
-      "mcp.json": JSON.stringify({ mcpServers: running("standard") }),
+      "mcp.json": JSON.stringify({
+        mcpServers: { ...running("standard"), s: { command: "standard" } },
+      }),
     };
-    expect(read(files).declaredIn).toEqual({ db: "mcp.json" });
+    const own = layout.mcpFiles[0].path;
+    expect(read(files).declaredIn).toEqual({ db: own, s: "mcp.json" });
+  });
+
+  test("a harness with no MCP servers has none, whatever is in the repository", () => {
+    const none = { ...layout, mcpFiles: [] };
+    const files = declaring(layout.mcpFiles[0], running("own"));
+    // Guards: an adapter that cannot say its harness has no MCP servers.
+    expect(declaredMcpServers(mapView(files, "/repo"), none).files).toEqual([]);
+    assertAdapterConformance({ ...adapter, layout: none });
   });
 
   test("nothing there: no file, no server", () => {
@@ -107,6 +120,7 @@ describe.each(ADAPTERS)("$name", ({ layout }) => {
       declaring: [],
       declaredIn: {},
       unread: [],
+      notLoaded: [],
     });
   });
 });

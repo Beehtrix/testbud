@@ -1,0 +1,6 @@
+Upstream: https://github.com/neo4j-contrib/gds-agent
+Commit:   bef2f3bbdf3829915e11013f2a18424631aeab38
+License:  MIT (see LICENSE)
+Files:    .claude-plugin/plugin.json, mcp.json (unmodified)
+Why:      the Claude Code manifest names a root `./mcp.json`, which Claude Code does not read by itself.
+Read by:  src/adapters/*/mcp-*.test.ts, through each harness's mcp-repositories table.

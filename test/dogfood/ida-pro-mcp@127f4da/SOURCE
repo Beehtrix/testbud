@@ -1,0 +1,6 @@
+Upstream: https://github.com/mrexodia/ida-pro-mcp
+Commit:   127f4da7aaad8a5eceee98b28a82f7387d22cb4f
+License:  MIT (see LICENSE)
+Files:    .claude-plugin/plugin.json, .codex-plugin/mcp.json, .codex-plugin/plugin.json (unmodified)
+Why:      the Claude Code manifest holds the servers; the Codex one names `./.codex-plugin/mcp.json`.
+Read by:  src/adapters/*/mcp-*.test.ts, through each harness's mcp-repositories table.

@@ -31,6 +31,8 @@
  * `src/adapters/claude-code/plugin-loader.ts` defaults it to `claudeCodeLayout`
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
+import { unique } from "remeda";
+
 import { futureArm, seal } from "./core/future.js";
 import { hookBlocksOf, manifestIn } from "./hook-blocks.js";
 import { chosenHooks } from "./core/hook-normalize.js";
@@ -921,9 +923,10 @@ function pluginWarnings(
       `plugin defines ${String(count("command"))} slash-command file(s) under ${folderName(layout, "command")}/ — one runs only when the prompt is its slash command.`,
     );
   }
-  if (hasMcp(view, layout)) {
+  const mcpIn = mcpPlaces(view, layout);
+  if (mcpIn.length > 0) {
     warnings.push(
-      `plugin declares MCP server(s) (${mcpPlace(layout)}) — the loaded files do not start it; pass the plugin in \`extensions\` and the run does.`,
+      `plugin declares MCP server(s) (${mcpIn.join(", ")}) — the loaded files do not start it; pass the plugin in \`extensions\` and the run does.`,
     );
   }
   if (!hooks && Object.keys(files).length === 0) {
@@ -937,18 +940,14 @@ const folderName = (layout: PluginLayout, kind: SurfaceKind): string =>
   basename(foldersOf(layout, kind).at(0)?.dir ?? kind);
 
 /**
- * Whether the harness finds MCP servers declared: a file holds the servers'
- * key, or cannot be read and may. A file that is there without the key declares
- * none.
+ * The files the harness finds MCP servers in: each holds the servers' key, or
+ * cannot be read and may. A file that is there without the key declares none.
  */
-function hasMcp(view: FileView, layout: PluginLayout): boolean {
+function mcpPlaces(view: FileView, layout: PluginLayout): readonly string[] {
   const { declaring, unread } = declaredMcpServers(view, layout);
-  return declaring.length > 0 || unread.some(hidesServers);
+  const hiding = unread.filter(hidesServers).map((u) => u.file);
+  return unique([...declaring, ...hiding]);
 }
-
-/** The key servers are declared under, and the file of their own. */
-const mcpPlace = ({ mcpFiles }: PluginLayout): string =>
-  [mcpFiles.at(0)?.key.join("."), mcpFiles.at(-1)?.path].join(" / ");
 
 /**
  * Whether the plugin declares LSP servers: the layout's config file at the

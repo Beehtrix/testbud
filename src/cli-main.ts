@@ -2497,7 +2497,7 @@ function verifyMarkdownMcpRefs(
     case "declared":
       return triageMcpMarks(frame, files, {
         ...base,
-        declared: mcp.servers,
+        mcp,
       });
   }
 }
@@ -2508,12 +2508,12 @@ function triageMcpMarks(
   files: readonly string[],
   opts: {
     readonly silent: boolean;
-    readonly declared: ReadonlySet<string>;
+    readonly mcp: Extract<DeclaredMcp, { readonly kind: "declared" }>;
     readonly rules: RuleResolver;
   },
 ): number {
-  const { silent, declared } = opts;
-  if (declared.size === 0) return 0;
+  const { silent, mcp } = opts;
+  if (mcp.servers.size === 0) return 0;
   const header = headerOnce("\nMCP reference check:\n", silent);
   let errors = 0;
   for (const f of files) {
@@ -2523,14 +2523,22 @@ function triageMcpMarks(
         ? undefined
         : readTextOrUndefined(resolve(process.cwd(), f));
     if (sev === false || markdown === undefined) continue;
-    const triage = triageMcpRefs(markdown, declared);
+    const triage = triageMcpRefs(markdown, mcp.servers);
     if (triage.length > 0) header();
     errors += reportMcpTriage(frame, f, {
       out: { silent, v: { rule: MCP_MARK_RULE, sev } },
       triage,
+      declaring: mcp.files,
     });
   }
   return errors;
+}
+
+/** One file's triaged marks, and the files that declare servers. */
+interface TriagedMcpFile {
+  readonly out: MarkOut;
+  readonly triage: readonly McpRefTriage[];
+  readonly declaring: readonly string[];
 }
 
 /**
@@ -2540,7 +2548,7 @@ function triageMcpMarks(
 function reportMcpTriage(
   frame: Frame,
   filePath: string,
-  t: { readonly out: MarkOut; readonly triage: readonly McpRefTriage[] },
+  t: TriagedMcpFile,
 ): number {
   const live = t.triage.flatMap((x) =>
     x.kind === "needs-live-check" ? [x.ref] : [],
@@ -2554,7 +2562,7 @@ function reportMcpTriage(
   }
   const broken = t.triage.flatMap((x) =>
     x.kind === "server-undeclared"
-      ? [{ line: x.error.line, message: mcpRefMessage(x.error) }]
+      ? [{ line: x.error.line, message: mcpRefMessage(x.error, t.declaring) }]
       : [],
   );
   const at = (n: number): string => `${filePath}:${String(n)}`;

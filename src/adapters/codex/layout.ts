@@ -52,12 +52,10 @@ import type { PluginLayout } from "../../core/layout.js";
 import type { HookSwitchesReader } from "../../entries/harness/kit.js";
 import { settingsFiles } from "../../core/layout-lists.js";
 import type { InstructionChain } from "../../core/instruction-chain.js";
-import {
-  jsonSettingsCodec,
-  tomlSettingsCodec,
-} from "../../core/settings-codec.js";
+import { tomlSettingsCodec } from "../../core/settings-codec.js";
 import { codexInstructionChain } from "./instruction-chain.js";
 import { codexInitRows } from "./init-rows.js";
+import { codexLoad } from "./mcp-servers.js";
 
 /** Settings, hooks and MCP servers in one file. */
 const CONFIG_FILE = ".codex/config.toml";
@@ -107,13 +105,14 @@ export const codexLayout: PluginLayout = {
   },
   hookFiles: [{ kind: "file", path: ".codex/hooks.json", scope: "project" }],
   experimental_hookSwitches: codexHookSwitches,
+  experimental_load: codexLoad,
+  // `.mcp.json` is a plugin's: `codexLoad` answers for it.
   mcpFiles: [
     {
       path: CONFIG_FILE,
       codec: tomlSettingsCodec,
       key: ["mcp_servers"],
     },
-    { path: ".mcp.json", codec: jsonSettingsCodec, key: ["mcpServers"] },
   ],
   // `config.toml` is the settings, not a manifest.
   manifests: [],

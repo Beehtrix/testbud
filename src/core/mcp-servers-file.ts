@@ -127,14 +127,20 @@ const wrongShape = (name: string): McpServersFile => ({
   reason: `"${name}" is not an object of servers`,
 });
 
+/** The servers in a value found under `name`, one by one. */
+export function serversWritten(value: unknown, name: string): McpServersFile {
+  const servers = Servers.safeParse(value);
+  return servers.success
+    ? { kind: "servers", servers: servers.data }
+    : wrongShape(name);
+}
+
 function serversUnder(value: unknown, key: McpFile["key"]): McpServersFile {
   const found = under(value, key);
   if ("wrong" in found) return wrongShape(found.wrong);
-  if (found.at === undefined) return { kind: "no-servers" };
-  const servers = Servers.safeParse(found.at);
-  return servers.success
-    ? { kind: "servers", servers: servers.data }
-    : wrongShape(key.join("."));
+  return found.at === undefined
+    ? { kind: "no-servers" }
+    : serversWritten(found.at, key.join("."));
 }
 
 function configOfText(
@@ -163,6 +169,16 @@ export function mcpServersFileOf(
     case "text":
       return configOfText(read.text, file);
   }
+}
+
+/** What a file of text holds under its key, as written; `undefined` for nothing. */
+export function writtenIn(
+  text: string,
+  { codec, key }: Pick<McpFile, "codec" | "key">,
+): unknown {
+  const got = parsed(withoutBom(text), codec);
+  const found = "failed" in got ? undefined : under(got.value, key);
+  return found !== undefined && "at" in found ? found.at : undefined;
 }
 
 /** The servers a config file declares; empty unless it is `servers`. */

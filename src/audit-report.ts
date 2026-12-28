@@ -28,6 +28,7 @@ import type { LedgerSummary } from "./observe.js";
 import type { AdoptabilityResult } from "./adoptability.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import type { Held } from "./core/held.js";
+import type { LoadKind } from "./core/load.js";
 import type { ScanReport } from "./scan.js";
 import type { HarnessReading, ReadCounts } from "./scan-report.js";
 import type { MarketplaceInfo } from "./marketplace.js";
@@ -387,7 +388,7 @@ export interface AuditReport {
 
 /** An entry no harness loads; `id` says which one of a file that holds several. */
 export interface NotLoadedEntry {
-  readonly surface: "skill" | "agent" | "command" | "hook";
+  readonly surface: LoadKind;
   readonly path: string;
   readonly id?: string;
   readonly why: string;

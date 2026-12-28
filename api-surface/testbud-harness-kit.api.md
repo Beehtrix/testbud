@@ -828,7 +828,7 @@ export interface LoadInput extends RepositoryInput {
 }
 
 // @beta
-export type LoadKind = keyof SurfaceRecords | "hook";
+export type LoadKind = keyof SurfaceRecords | "hook" | "mcp";
 
 // @public
 export interface LspServerSources {
@@ -894,6 +894,13 @@ export type MarketplaceSource =
 | {
     readonly kind: "not-said";
 };
+
+// @beta
+export interface McpConfig {
+    readonly file: string;
+    readonly servers: unknown;
+    readonly unparsable?: string;
+}
 
 // @public
 export interface McpFile extends ConfigFile {
@@ -1463,6 +1470,7 @@ export interface SessionLoad {
     // (undocumented)
     readonly commands: readonly SurfaceEntry[];
     readonly hooks: readonly HookConfig[];
+    readonly mcp: readonly McpConfig[];
     // (undocumented)
     readonly skills: readonly SurfaceEntry[];
 }

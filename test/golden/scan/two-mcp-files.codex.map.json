@@ -113,19 +113,13 @@
         "harnesses": [
           "codex"
         ]
-      },
-      {
-        "path": ".mcp.json",
-        "harnesses": [
-          "codex"
-        ]
       }
     ],
     "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
       {
-        "message": "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "message": "plugin declares MCP server(s) (.codex/config.toml) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
         "harnesses": [
           "codex"
         ]
@@ -298,7 +292,7 @@
       }
     ],
     "coverage": {
-      "checked": 3,
+      "checked": 2,
       "skipped": []
     }
   }

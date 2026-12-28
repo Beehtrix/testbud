@@ -1,0 +1,6 @@
+Upstream: https://github.com/OctagonAI/octagon-mcp-server
+Commit:   4b0db52621bd79cd43136a97f9405142d71d3bcd
+License:  MIT (see LICENSE)
+Files:    .claude-plugin/mcp.json, .claude-plugin/plugin.json (unmodified)
+Why:      the Claude Code manifest names `./.claude-plugin/mcp.json`.
+Read by:  src/adapters/*/mcp-*.test.ts, through each harness's mcp-repositories table.

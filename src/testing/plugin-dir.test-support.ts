@@ -31,10 +31,10 @@ export function asPlugin(dir: string): string {
   return dir;
 }
 
-/** The folder `dir`, made, and a plugin when `layout` tells plugins apart. */
+/** The folder `dir`, made, and a plugin when `layout` tells one by its manifest. */
 export function fixtureDir(dir: string, layout: PluginLayout): string {
   mkdirSync(dir, { recursive: true });
-  return layout.experimental_load === undefined ? dir : asPlugin(dir);
+  return layout.manifests.length === 0 ? dir : asPlugin(dir);
 }
 
 /** A new temporary folder, already a plugin. */
