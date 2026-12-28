@@ -194,9 +194,9 @@ const SUGGEST_MAX = 2;
  *
  * MEASURED, not assumed — and the measurement is the whole reason the old check
  * failed. Over every pair of distinct names in the two shipped Claude Code
- * vocabularies (465 hook-event pairs, 741 subagent-tool pairs):
+ * vocabularies (595 hook-event pairs, 741 subagent-tool pairs):
  *
- *   distance 1 : 0 pairs of the 1,206
+ *   distance 1 : 0 pairs of the 1,336
  *   distance 2 : exactly 1 pair in each — `Setup`/`Stop` and `Bash`/`Task`
  *
  * So the vendor does not ship two real names one edit apart, which makes
@@ -210,7 +210,7 @@ const SUGGEST_MAX = 2;
  * Hence: distance 1 is scored, distance 2 still earns a did-you-mean but stays
  * advisory. RESIDUAL RISK, stated plainly: if the vendor ever ships a name one
  * edit from an existing one, it will be scored as a typo until the catalog is
- * updated. Zero of 1,206 current pairs are that close, and `dialect-drift` plus
+ * updated. Zero of 1,336 current pairs are that close, and `dialect-drift` plus
  * the conformance invariants are what surface the catalog falling behind.
  */
 const TYPO_MAX = 1;

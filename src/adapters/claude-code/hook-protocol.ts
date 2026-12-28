@@ -58,12 +58,15 @@ export const claudeCodeHookProtocol: HookProtocol = {
   // plausibly differ (headless has nobody to ask) — but `ask` is a GATE
   // channel, not this inject one, so it does not bear on this list.
   // `SubagentStop`/`PreCompact` stay out: not measured, so not claimed.
+  // `PostModelSwitch` is here on the vendor's word (§ PostModelSwitch decision
+  // control: `additionalContext`, "delivers it to Claude with the next request").
   injectableEvents: [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
     "Stop",
+    "PostModelSwitch",
   ],
   // The `if` field: a permission-rule pattern deciding whether the hook is spawned
   // at all. See ./hook-condition.ts — without it a conditional guard was reported

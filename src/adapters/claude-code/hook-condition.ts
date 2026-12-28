@@ -59,6 +59,7 @@ const EVALUATED_ON = [
   "PostToolUseFailure",
   "PermissionRequest",
   "PermissionDenied",
+  "PreSkillShellCommand",
 ] as const;
 
 /** A parsed permission rule: `Tool(pattern)`, or a bare `Tool` (any call). */

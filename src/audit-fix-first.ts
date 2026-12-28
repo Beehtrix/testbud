@@ -216,10 +216,16 @@ function vocabularyBodies(
   });
 }
 
-/** The scan's ungraded notes: unvouched names, delegation risks, long descriptions. */
+/**
+ * The scan's ungraded notes: unvouched names, delegation risks, long
+ * descriptions. An event testbud does not know has no edit to offer, so a line
+ * under the rings says it instead (`underRingLines`).
+ */
 function scanNotes(r: GradedView<ScanReport>): readonly SlotBody[] {
   return [
-    ...vocabularyBodies(r.vocabularyNotes),
+    ...vocabularyBodies(
+      r.vocabularyNotes.filter((n) => n.unknownEvent === undefined),
+    ),
     ...grouped(
       r.delegationRisks.map((d) => ({
         name: d.finding.name,

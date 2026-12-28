@@ -6,7 +6,7 @@
  * 1. **wrong-event** — the script tries to block (contains `exit 2`, a legacy
  *    `"decision":"block"` JSON, or a `"permissionDecision":"deny"`) but is
  *    registered on an event where a block is SILENTLY IGNORED ENTIRELY —
- *    SessionStart / SessionEnd / Notification / PreCompact, where exit 2 writes
+ *    SessionStart / SessionEnd / Notification, where exit 2 writes
  *    stderr only to the user (no veto, no model feedback). The author believes a
  *    gate is in place; nothing happens. (#19009 names the class.) NB `PostToolUse`
  *    is deliberately NOT flagged: there exit 2 feeds stderr back to the model — a
@@ -78,7 +78,7 @@ export interface HookBlockOptions {
   /**
    * Events on this harness where a block decision (`exit 2` / a deny field) is
    * SILENTLY IGNORED ENTIRELY — no veto AND no feedback to the model (Claude
-   * Code's `SessionStart`/`SessionEnd`/`Notification`/`PreCompact`: exit 2 there
+   * Code's `SessionStart`/`SessionEnd`/`Notification`: exit 2 there
    * only writes stderr to the user). These are the ONLY events the "wrong-event"
    * check fires on, so it stays FP-safe.
    *

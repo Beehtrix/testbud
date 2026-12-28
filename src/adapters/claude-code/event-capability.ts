@@ -3,11 +3,10 @@
  * it honours. The CAPTURE half of `core/event-capability.ts`; see that module
  * for why the table is partial and why `unknown` is fail-open.
  *
- * NINE of the vendor's 31 events are recorded here, and the other 22 are absent
- * ON PURPOSE. These nine are the ones a capability is actually KNOWN for —
- * either documented by the vendor or measured against a real binary — and every
- * row below carries which. The 22 absent ones are not "no capabilities"; they
- * are "we have not looked", and the classifier says so rather than guessing.
+ * The table is PARTIAL on purpose. A row is here only when the capability is
+ * actually KNOWN — documented by the vendor or measured against a real binary —
+ * and every row below carries which. An absent event is not "no capabilities";
+ * it is "we have not looked", and the classifier says so rather than guessing.
  *
  * Adding a row is a claim about somebody else's product, so it needs a basis in
  * the comment beside it: `doc` (the vendor documents it) or `measured <date> on
@@ -15,13 +14,18 @@
  * basis — `SubagentStop` is in here on the vendor's own wording, not on its
  * resemblance to `Stop`.
  */
-import type { EventCapabilityTable } from "../../core/event-capability.js";
+import type {
+  EventCapabilityTable,
+  HookChannel,
+} from "../../core/event-capability.js";
+
+const STDOUT_CONTEXT: HookChannel = "stdout-context";
 
 /*
  * `halt` (doc, § JSON output, read 2026-10-12): `continue` is a universal field
  * — "If `false`, Claude stops processing entirely after the hook runs" — and
  * "Every event accepts them, but some events discard them [...]. Each event's
- * section says so." The six rows that carry `halt` have no such sentence in
+ * section says so." The rows that carry `halt` have no such sentence in
  * their sections (and § JSON output names PreToolUse and PostToolUse: "the stop
  * applies even when the tool call fails"). § PreCompact and § Notification
  * each say they discard `continue`; SessionEnd has no turn left to stop.
@@ -29,7 +33,7 @@ import type { EventCapabilityTable } from "../../core/event-capability.js";
  */
 export const claudeCodeEventCapabilities: EventCapabilityTable = {
   capturedFrom:
-    "code.claude.com/docs/en/hooks (claude-code 2.1.273) + inject/veto measured 2026-09-16 headless",
+    "code.claude.com/docs/en/hooks (claude-code 2.1.358, read 2026-12-28) + inject/veto measured 2026-09-16 headless",
   events: {
     // doc: SessionStart context is prepended to the session. MEASURED 2026-09-16:
     // inject lands; exit 2 is ignored entirely (it is in noEffectHookEvents).
@@ -38,7 +42,7 @@ export const claudeCodeEventCapabilities: EventCapabilityTable = {
     // and `PostModelSwitch`, where Claude Code adds plain-text stdout as context".
     SessionStart: {
       carries: "session",
-      honours: ["inject", "stdout-context", "halt"],
+      honours: ["inject", STDOUT_CONTEXT, "halt"],
       matcher: false,
       denyShape: "exit-code",
     },
@@ -46,7 +50,7 @@ export const claudeCodeEventCapabilities: EventCapabilityTable = {
     // (the same § Exit code 0 sentence as SessionStart).
     UserPromptSubmit: {
       carries: "prompt",
-      honours: ["veto", "inject", "stdout-context", "halt"],
+      honours: ["veto", "inject", STDOUT_CONTEXT, "halt"],
       matcher: false,
       denyShape: "exit-code",
     },
@@ -89,7 +93,7 @@ export const claudeCodeEventCapabilities: EventCapabilityTable = {
       denyShape: "exit-code",
     },
     // doc + noEffectHookEvents: a block decision here is silently ignored
-    // ENTIRELY — no veto AND no model feedback. A hook on these three is inert
+    // ENTIRELY — no veto AND no model feedback. A hook on these two is inert
     // whatever it returns, which is exactly what `honours: []` says.
     SessionEnd: {
       carries: "none",
@@ -103,10 +107,48 @@ export const claudeCodeEventCapabilities: EventCapabilityTable = {
       matcher: false,
       denyShape: "exit-code",
     },
+    // doc (§ PreCompact, read 2026-12-28): "Exit with code 2 to block
+    // compaction", and at exit 0 "Claude Code uses its stdout as instructions
+    // for the compaction summary".
     PreCompact: {
+      carries: "none",
+      honours: ["veto", STDOUT_CONTEXT],
+      matcher: false,
+      denyShape: "exit-code",
+    },
+    // doc (§ Interrupt, since 2.1.335): "Claude Code ignores the hook's output
+    // and exit code", but for a terminal sequence.
+    Interrupt: {
       carries: "none",
       honours: [],
       matcher: false,
+      denyShape: "exit-code",
+    },
+    // doc (§ PreModelSwitch decision control, since 2.1.251): "Exit code 2 or a
+    // top-level `decision: "block"` cancels the switch", `permissionDecision`
+    // may be `ask`, and `additionalContext` is not accepted.
+    PreModelSwitch: {
+      carries: "none",
+      honours: ["veto", "ask", "halt"],
+      matcher: false,
+      denyShape: "exit-code",
+    },
+    // doc (§ PostModelSwitch, since 2.1.251): "It can't block, because the model
+    // has already changed"; plain stdout and `additionalContext` reach Claude
+    // "with the next request after the switch".
+    PostModelSwitch: {
+      carries: "none",
+      honours: ["inject", STDOUT_CONTEXT, "halt"],
+      matcher: false,
+      denyShape: "exit-code",
+    },
+    // doc (§ PreSkillShellCommand, since 2.1.332): exit 2 or
+    // `permissionDecision: "deny"` blocks the injected command; "You can block a
+    // command from this hook, but you can't approve or change one".
+    PreSkillShellCommand: {
+      carries: "tool",
+      honours: ["veto", "halt"],
+      matcher: true,
       denyShape: "exit-code",
     },
   },
