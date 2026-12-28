@@ -27,6 +27,8 @@
  * reports on it. So the walk reads every declared file, and `exclude` filters
  * only which findings are reported (`measureOnDemand` in `src/scan.ts`).
  *
+ * TODO(#1620): goes once the adapter discovers its instruction files itself.
+ *
  * I/O, so it lives here and the composition root hands the result to the
  * on-demand check (`measureOnDemand` in `src/scan.ts`).
  */

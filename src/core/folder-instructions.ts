@@ -8,6 +8,8 @@
  * twin's filter over its file map ({@link folderInstructionsInMap}) run the
  * same globs: never through a dot-directory a pattern does not name, never
  * through `node_modules`.
+ *
+ * TODO(#1620): goes once the adapter discovers its instruction files itself.
  */
 import { minimatch } from "minimatch";
 import { sortBy } from "remeda";
