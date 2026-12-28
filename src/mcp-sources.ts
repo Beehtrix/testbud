@@ -137,6 +137,16 @@ function listedAnswer(
   };
 }
 
+/** What an adapter's own answer says about one file. */
+const answeredConfig = ({
+  file,
+  servers,
+  unparsable,
+}: McpConfig): McpServersFile =>
+  unparsable === undefined
+    ? serversWritten(servers, file)
+    : { kind: "unparsable", reason: unparsable };
+
 /** The files whose servers some session starts, a plugin's stronger ones first. */
 function startedFrom(
   { view, layout }: { readonly view: FileView; readonly layout: PluginLayout },
@@ -151,11 +161,10 @@ function startedFrom(
   // What the adapter passes on as it got it was judged with the file's own key.
   const judged = new Map(own.map(({ written, config }) => [written, config]));
   const judge = (c: McpConfig): JudgedMcpFile => {
-    const { file } = c;
     const config = judged.get(c);
     return config === undefined
-      ? { file, config: serversWritten(c.servers, file), answered: true }
-      : { file, config };
+      ? { file: c.file, config: answeredConfig(c), answered: true }
+      : { file: c.file, config };
   };
   const started = unique([...plugin.mcp, ...project.mcp]).map(judge);
   return { started, notLoaded };

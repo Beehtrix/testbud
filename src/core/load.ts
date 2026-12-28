@@ -33,6 +33,11 @@ export interface McpConfig {
    * this answer does not follow, and then none is called undeclared.
    */
   readonly servers: unknown;
+  /**
+   * The file is there and the harness cannot parse it: why, for the finding.
+   * Absent for a file that is not there, since a build may still write it.
+   */
+  readonly unparsable?: string;
 }
 
 /**

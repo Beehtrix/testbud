@@ -19,7 +19,7 @@ import {
   tomlSettingsCodec,
 } from "../core/settings-codec.js";
 import { cleanupTmpDir, humanCliEnv, makeTmpDir } from "../core/test-utils.js";
-import { declaredMcpServers } from "../mcp-sources.js";
+import { declaredMcpServers, type UnreadMcpFile } from "../mcp-sources.js";
 
 /** The file each server starts from, by server name. */
 export type StartedFrom = Readonly<Record<string, string>>;
@@ -37,8 +37,8 @@ export interface McpRepository {
   readonly project: StartedFrom;
   /** Absent: the repository is no plugin. */
   readonly plugin?: StartedFrom;
-  /** The files testbud says it could not follow. */
-  readonly unread?: readonly string[];
+  /** The files whose servers testbud says it did not read, and why. */
+  readonly unread?: Readonly<Record<string, UnreadMcpFile["kind"]>>;
   readonly notLoaded?: readonly string[];
 }
 
@@ -118,7 +118,10 @@ export function readsAsTabled(
       ...repository.project,
       ...repository.plugin,
     });
-    expect(got.unread.map((u) => u.file)).toEqual(repository.unread ?? []);
+    // Guards: a broken file passed over without a finding.
+    expect(mapToObj(got.unread, (u) => [u.file, u.kind])).toEqual(
+      repository.unread ?? {},
+    );
     expect(got.notLoaded.map((n) => n.entry.path)).toEqual(
       repository.notLoaded ?? [],
     );

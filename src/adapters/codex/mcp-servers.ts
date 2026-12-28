@@ -34,25 +34,50 @@ type Json = Readonly<Record<string, unknown>>;
 const isRecord = (v: unknown): v is Json =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The JSON object in the file at `path`; `undefined` when there is none. */
-function recordAt({ repo }: LoadInput, path: string): Json | undefined {
+/** A JSON file: not there, there and broken, or an object. */
+type JsonFile =
+  | { readonly kind: "missing" }
+  | { readonly kind: "broken"; readonly why: string }
+  | { readonly kind: "object"; readonly held: Json };
+
+function parsed(text: string): JsonFile {
   try {
-    const value: unknown = JSON.parse(repo.read(path) ?? "");
-    return isRecord(value) ? value : undefined;
-  } catch {
-    return undefined;
+    const held: unknown = JSON.parse(text);
+    return isRecord(held)
+      ? { kind: "object", held }
+      : { kind: "broken", why: "not an object" };
+  } catch (e) {
+    return { kind: "broken", why: e instanceof Error ? e.message : String(e) };
   }
+}
+
+function jsonAt({ repo }: LoadInput, path: string): JsonFile {
+  const text = repo.read(path);
+  return text === null ? { kind: "missing" } : parsed(text);
 }
 
 /** The servers of a file: under the key, or bare at the top. */
 function serversAt(input: LoadInput, file: string): McpConfig {
-  const held = recordAt(input, file);
-  return { file, servers: held?.[KEY] ?? held };
+  const got = jsonAt(input, file);
+  switch (got.kind) {
+    case "missing":
+      return { file, servers: undefined };
+    case "broken":
+      return { file, servers: undefined, unparsable: got.why };
+    case "object":
+      return { file, servers: got.held[KEY] ?? got.held };
+  }
+}
+
+/** What the manifest says about servers. */
+function namedIn(input: LoadInput): unknown {
+  const manifest = jsonAt(input, MANIFEST);
+  return manifest.kind === "object" ? manifest.held[KEY] : undefined;
 }
 
 /** What an installed plugin starts. */
 function pluginMcp(input: LoadInput): readonly McpConfig[] {
-  const named = recordAt(input, MANIFEST)?.[KEY];
+  const named = namedIn(input);
   if (isRecord(named)) return [{ file: MANIFEST, servers: named }];
   if (typeof named === "string" && named.startsWith("./"))
     return [serversAt(input, posix.normalize(named))];

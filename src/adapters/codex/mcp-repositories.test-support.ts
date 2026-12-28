@@ -55,7 +55,23 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     files: (s) => ({ ...manifest(), [DOT]: `\uFEFF${keyed(s(DOT, "d"))}` }),
     project: {},
     plugin: {},
-    unread: [DOT],
+    unread: { [DOT]: "unparsable" },
+  },
+  "a plugin whose file is cut short": {
+    files: () => ({ ...manifest(), [DOT]: '{ "mcpServers": {' }),
+    project: {},
+    plugin: {},
+    unread: { [DOT]: "unparsable" },
+  },
+  "a plugin whose manifest names a file cut short": {
+    files: (s) => ({
+      ...manifest(`./${NAMED}`),
+      [NAMED]: '{ "mcpServers": {',
+      [DOT]: keyed(s(DOT, "d")),
+    }),
+    project: {},
+    plugin: {},
+    unread: { [NAMED]: "unparsable" },
   },
   "a plugin whose manifest holds servers": {
     files: (s) => ({
@@ -82,7 +98,7 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     project: {},
     plugin: {},
     // A build may write it: no server is called undeclared.
-    unread: ["gone.json"],
+    unread: { "gone.json": "not-modelled" },
   },
   "a plugin whose manifest names a path without ./": {
     files: (s) => ({

@@ -899,6 +899,7 @@ export type MarketplaceSource =
 export interface McpConfig {
     readonly file: string;
     readonly servers: unknown;
+    readonly unparsable?: string;
 }
 
 // @public

@@ -70,6 +70,9 @@ In a settings file, such as `.codex/config.toml`, an entry with neither a
 `command` nor a `url` is not reported: `enabled = false` alone changes a server
 from the user's own settings, which testbud does not read.
 
+A file that is there but does not parse is reported too, and no server is then
+called undeclared.
+
 ## Why
 
 An MCP server is how a plugin extends the agent's tools; a misconfigured one is a

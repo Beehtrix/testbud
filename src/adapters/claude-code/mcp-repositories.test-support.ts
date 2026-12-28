@@ -82,7 +82,7 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     project: { d: DOT },
     plugin: { d: DOT },
     // A build may write it: no server is called undeclared.
-    unread: [MANIFEST],
+    unread: { [MANIFEST]: "not-modelled" },
   },
   "a plugin whose manifest names a file outside it": {
     files: (s) => ({
