@@ -4,10 +4,9 @@
  *
  * A SKILL.md that begins with frontmatter-looking keys (`name:`, `description:`,
  * `allowed-tools:`, etc.) but is MISSING the opening `---` fence is a very
- * common real-world pain: the harness loads the whole file as plain body text —
- * no name, no description, no tool list — so the skill is INVISIBLE and never
- * fires. The model-selector has nothing to match against and the agent can never
- * find the skill at all.
+ * common real-world pain: the harness reads the whole file as plain text, so
+ * none of the fields apply. Whether the model still hears of the skill is the
+ * harness's own answer (`./skill-load.ts`).
  *
  * HIGH-PRECISION / FP-SAFE, by the same don't-cry-wolf discipline as the rest of
  * testbud (see `confidentToolIssues`): we flag ONLY when the
@@ -138,8 +137,8 @@ export function skillMissingFence(skillBody: string): SkillFenceFinding | null {
     line: firstMeaningfulLineNo,
     message:
       `SKILL.md is missing its opening \`---\` frontmatter fence: ` +
-      `\`${key}:\` on line ${firstMeaningfulLineNo} is loaded as body text, ` +
-      `so the skill has no name, description, or trigger and will never fire. ` +
+      `\`${key}:\` on line ${firstMeaningfulLineNo} is read as body text, ` +
+      `so none of the header's fields apply. ` +
       `Wrap the metadata block in \`---\` … \`---\`.`,
   };
 }

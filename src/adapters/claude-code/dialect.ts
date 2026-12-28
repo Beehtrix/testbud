@@ -323,6 +323,21 @@ export const claudeCodeDialect: HarnessDialect = {
     capturedFrom:
       "code.claude.com/docs/en/sub-agents § Subagent files Claude Code skips, read 2026-12-09; probed live on claude-code 2.1.340, 2026-12-09",
   },
+  // The first line of the text stands in for a description. Held to the real
+  // program by `skill-load.binary.test.ts`.
+  experimental_skillLoad: {
+    byGap: {
+      "no-header": "listed",
+      "no-description": "listed",
+      "null-description": "listed",
+      "empty-description": "listed",
+      "blank-description": "listed",
+      "date-description": "listed",
+      "non-text-description": "listed",
+    },
+    capturedFrom:
+      "the skill list of a session's first model request, claude-code 2.1.187 and 2.1.358, 2026-12-28",
+  },
 };
 
 // ---------------------------------------------------------------------------

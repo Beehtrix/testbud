@@ -27,6 +27,7 @@ function skill(over: Partial<ScanSkill> = {}): ScanSkill {
     resourceIssues: [],
     allowedTools: [],
     trifecta: null,
+    leftOut: null,
     fenceIssue: null,
     ...over,
   };
@@ -77,15 +78,17 @@ test("description overlap → wrong-skill-fires, with a differentiate fix", () =
   assert.match(exps[0].fix, /0\.86/);
 });
 
-test("skill with no description → skill-never-fires (likely)", () => {
+test("skill its harness leaves out → skill-never-fires (likely)", () => {
   const exps = explainScore(
-    report({ skills: [skill({ name: "lonely", hasDescription: false })] }),
+    report({
+      skills: [skill({ name: "lonely", leftOut: { lacks: "no-description" } })],
+    }),
   );
   assert.equal(exps.length, 1);
   assert.equal(exps[0].symptom, "skill-never-fires");
   assert.equal(exps[0].confidence, "likely");
   assert.equal(exps[0].detector, "skill-frontmatter");
-  assert.match(exps[0].fix, /Add a "description:" to "lonely"/);
+  assert.match(exps[0].fix, /Add a `description:`/);
 });
 
 test("a described skill produces no explanation", () => {
@@ -272,11 +275,11 @@ test("likely causes sort before possible (overlap) ones", () => {
           message: "x and y overlap",
         },
       ],
-      skills: [skill({ name: "nodesc", hasDescription: false })],
+      skills: [skill({ name: "nodesc", leftOut: { lacks: "no-description" } })],
     }),
   );
   assert.equal(exps.length, 2);
-  assert.equal(exps[0].confidence, "likely"); // the no-description dead-end first
+  assert.equal(exps[0].confidence, "likely"); // the left-out dead-end first
   assert.equal(exps[1].confidence, "possible"); // the overlap proxy after
 });
 
@@ -319,10 +322,14 @@ test("explainSurface filters to one surface, including overlap pairs", () => {
 test("formatExplanations renders the symptom, cause+detector, and fix", () => {
   const out = formatExplanations(
     explainScore(
-      report({ skills: [skill({ name: "ghost", hasDescription: false })] }),
+      report({
+        skills: [
+          skill({ name: "ghost", leftOut: { lacks: "no-description" } }),
+        ],
+      }),
     ),
   );
   assert.match(out, /ghost: the skill never fires/);
   assert.match(out, /cause:.*\[skill-frontmatter\]/);
-  assert.match(out, /fix:\s+Add a "description:"/);
+  assert.match(out, /fix:\s+Add a `description:`/);
 });

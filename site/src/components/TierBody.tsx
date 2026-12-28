@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
-import { RunExample, type Run } from "@/components/RunExample";
+import {
+  CodeFold,
+  RunCode,
+  RunOutput,
+  type Run,
+} from "@/components/RunExample";
 
 /**
  * The body of the Tests section: up to three things the tier
- * checks, then one example with its real output, then the section's link.
+ * checks, then one example's real output with its code behind a tap, and the section's link.
  * Wide: the list on the left, the example beside it. Phone: one column.
  */
 export function TierBody({
@@ -39,8 +44,13 @@ export function TierBody({
       </div>
       <div className="min-w-0">
         <p className="mb-3 text-sm text-muted-foreground">{caption}</p>
-        <RunExample run={run} />
-        <div className="mt-5">{link}</div>
+        <RunOutput run={run} />
+        <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
+          <CodeFold label="Show the test">
+            <RunCode run={run} />
+          </CodeFold>
+          {link}
+        </div>
       </div>
     </div>
   );

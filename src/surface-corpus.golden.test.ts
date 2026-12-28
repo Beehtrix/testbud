@@ -125,13 +125,17 @@ const HEADER_AS_TEXT = "header: dropped, after a comment";
 const TEXT = "Read the diff, then say what is wrong with it.";
 const describedAs = (text: string): string =>
   `"hasDescription":true,"description":"${text}"`;
-const asItWas = (name: string, text: string): string =>
-  name === HEADER_AS_TEXT
+/** A field the file is older than, in every skill that has nothing in it. */
+const NEWER_FIELD = ',"leftOut":null';
+const asItWas = (name: string, report: string): string => {
+  const text = report.replaceAll(NEWER_FIELD, "");
+  return name === HEADER_AS_TEXT
     ? text.replaceAll(
         describedAs(TEXT),
         describedAs(`<!-- c --> --- name: [ a --- ${TEXT}`),
       )
     : text;
+};
 
 const hash = (text: string): string =>
   createHash("sha256").update(text).digest("hex").slice(0, 16);

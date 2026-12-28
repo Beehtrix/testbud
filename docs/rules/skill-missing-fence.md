@@ -2,11 +2,19 @@
 
 Flag a **SKILL.md** that begins with **frontmatter-looking keys** (`name:`,
 `description:`, `allowed-tools:`, etc.) but is **missing the opening `---` fence**.
-When the fence is absent, the harness loads the entire file as plain body text —
-no name, no description, no tool list — so the skill is **invisible and never
-fires**. This is a very common real-world authoring mistake. Same detector
-`testbud audit` uses (`skillMissingFence` in
-`src/core/skill-missing-fence.ts`).
+Without the fence, every agent reads the header as plain body text, so **none of
+its fields apply**: no description, no `allowed-tools`, no
+`disable-model-invocation`. Whether the model is still offered the skill depends
+on the agent:
+
+| Agent       | What the model is offered                                | `audit`                 |
+| ----------- | -------------------------------------------------------- | ----------------------- |
+| Claude Code | the skill, with the file's first line as its description | −10 points              |
+| Codex       | nothing: the skill is left out                           | −10, grade capped at 89 |
+| OpenCode    | nothing: the skill is left out                           | −10, grade capped at 89 |
+
+Measured on Claude Code 2.1.187 and 2.1.358, Codex 0.153.0 and 0.180.0, and
+OpenCode 1.19.6 (2026-12-28). CI asks the first two again on every run.
 
 ## What it flags
 
@@ -15,8 +23,8 @@ column 0 but is not preceded by a `---` fence:
 
 ```
 ✗ my-skill: frontmatter key "name" on line 1 is missing the opening ---
-  fence — the key loads as body text and the skill has no name, description,
-  or trigger. Wrap the metadata block in --- … ---.
+  fence — the header is read as body text, so none of its fields apply. Wrap
+  the metadata block in --- … ---.
 ```
 
 A "known frontmatter key" is any member of the explicit whitelist:
@@ -85,11 +93,12 @@ The YAML frontmatter block in a SKILL.md depends on the opening `---` fence to
 be parsed by the harness. Without it, the harness sees the entire file as a
 freeform markdown body:
 
-- The **model-selector** has nothing to match — the skill is invisible.
-- The **tool allow-list** is never applied — the skill either gets no tools or
-  inherits all of them.
-- The **trigger description** is absent — the skill can never fire
-  model-invocably.
+- The **description** is lost. Claude Code shows the model the file's first line
+  instead (`name: my-skill`), which says nothing about when to use it. Codex and
+  OpenCode leave the skill out of the list.
+- The **tool list** is never applied.
+- **`disable-model-invocation: true` is never applied**: in Claude Code the model
+  can start a skill you kept for yourself.
 
 The mistake is easy to make when copy-pasting a snippet or when an editor
 auto-strips leading `---` lines. testbud catches it before the skill is ever

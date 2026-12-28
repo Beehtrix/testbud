@@ -43,6 +43,7 @@ function twoHarnesses(): FilteredScan<ScanReport> {
     userInvoked: true,
     resourceIssues: [],
     trifecta: null,
+    leftOut: null,
     fenceIssue: null,
   };
   return shown(

@@ -3,7 +3,7 @@
  * signals `scan` already computes (research/divergent-bets.md #9, the engine).
  *
  * This is the no-model half: a defensible health score from concrete facts
- * (missing hook scripts, skills that can't trigger, agents with no tool
+ * (missing hook scripts, skills the model is never offered, agents with no tool
  * contract, untested surfaces). It deliberately does NOT score on the loader's
  * free-text warnings — those include doc-mention false positives (see
  * src/scan.ts), and a ranking that penalizes a prose mention would be unfair.
@@ -30,7 +30,7 @@ export {
   type PluginScore,
   type Deduction,
   W_MISSING_HOOK,
-  W_NO_DESCRIPTION,
+  W_DEAD_UNIT,
   W_DANGLING_REF,
   W_OVERLAP,
   W_NO_CONTRACT,
@@ -178,7 +178,7 @@ export function formatLeaderboard(
   out.push(
     "",
     "Structural health only (no model). Weights: missing hook -15,",
-    "unit whose own tools can leak data -10, no-description skill -10,",
+    "unit whose own tools can leak data -10, skill left out -10,",
     "dead tool/MCP ref -8. Inherit-all subagents, inherited data-leak",
     "risk and untested surfaces are advisory — shown, not scored.",
   );
@@ -187,7 +187,7 @@ export function formatLeaderboard(
 
 const LEADERBOARD_METHOD =
   "_Structural health only (deterministic, no model): missing hook −15, " +
-  "unit whose own tools can leak data −10, no-description skill −10, dead-tool ref −8. " +
+  "unit whose own tools can leak data −10, skill left out by its harness −10, dead-tool ref −8. " +
   "Inherit-all subagents, inherited data-leak risk and untested surfaces are advisory " +
   "(shown, not scored). Behavioural columns (trigger-rate, collisions, egress) stack on top._";
 

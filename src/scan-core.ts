@@ -67,6 +67,7 @@ import {
   type HookLinePlan,
   type HookLineRuns,
 } from "./core/hook-command.js";
+import { skillLeftOut } from "./core/skill-load.js";
 import { skillMissingFence } from "./core/skill-missing-fence.js";
 import type { SkillRefSource } from "./skill-refs.js";
 import type {
@@ -614,6 +615,12 @@ export function scanSkills(
     // Only a model-invocable skill can be hijacked by attacker content, so a
     // user-invoked one is excluded.
     const unit = skillUnit(ctx, skill, { skillDir, onDiskDir: source });
+    // Inspect the RAW md (not the frontmatter-stripped body) so the unfenced
+    // keys are visible. An entry of a shared file has no fence to miss.
+    const fenceIssue =
+      headerKind(record) === "absent" && skill.entry.id === undefined
+        ? skillMissingFence(skill.text)
+        : null;
     out.push({
       name: nameOf(skill),
       ...idField(skill),
@@ -624,14 +631,11 @@ export function scanSkills(
       userInvoked: record.userInvoked === true,
       resourceIssues,
       allowedTools: resolveAllowedTools(record.allowedTools ?? [], ctx.dialect),
-      // A SKILL.md opening with `name:`/`description:` but no `---` fence loads
-      // as plain body → the skill is invisible. Inspect the RAW md (not the
-      // frontmatter-stripped body) so the unfenced keys are visible.
-      // An entry of a shared file has no fence to miss.
-      fenceIssue:
-        headerKind(record) === "absent" && skill.entry.id === undefined
-          ? skillMissingFence(skill.text)
-          : null,
+      leftOut: skillLeftOut(
+        { ...skill, fenceIssue },
+        ctx.dialect.experimental_skillLoad,
+      ),
+      fenceIssue,
       ...unit,
     });
   }

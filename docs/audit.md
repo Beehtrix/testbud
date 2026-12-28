@@ -47,11 +47,11 @@ sample project, `acme-app` (the same run the README picture and testbud.dev
 show):
 
 ```
-acme-app                                               D  64/100
+acme-app                                               C  74/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Integrity    74  ⚠ 1 skill lacks a usable description
+  Integrity    84  ⚠ 1 import names a missing file
   Safety       90  ⚠ 1 skill can leak data without asking
   Tests & evals –  ○ 0/2 tested · evals not run
 
@@ -178,13 +178,13 @@ print them grouped in three:
 
 Integrity is one question to a reader: does every file, tool, event, script and
 skill trigger work as named? A missing file a compiled hook needs, a tool name that is never
-available and a skill whose description cannot route all answer it "no". The
+available and a skill the model is never offered all answer it "no". The
 JSON (`audit --json`) keeps all six rings as they are.
 
 | Ring             | Asks                                               | Counts toward the grade? | Fed by                                                                                                                                                                                                                                                                                                       |
 | ---------------- | -------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Truthfulness** | Do the references resolve?                         | graded                   | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here        |
-| **Triggering**   | Can each skill fire, and fire alone?               | graded                   | skills whose description is missing or shorter than 20 characters, near-identical descriptions (the wrong one fires)                                                                                                                                                                                         |
+| **Triggering**   | Can each skill fire, and fire alone?               | graded                   | skills the agent leaves out of the list the model picks from, near-identical descriptions (the wrong one fires). A missing or short description the agent still lists is shown and costs nothing                                                                                                             |
 | **Structure**    | Will the harness load what you wrote?              | graded                   | unavailable agent tools, a typo in a skill's `allowed-tools`, MCP servers that cannot start, hooks on an unknown event, matchers that never fire, hooks that look like they block but do not, missing frontmatter, misplaced folders                                                                         |
 | **Safety**       | Can a skill leak data without asking you?          | graded                   | a static read of each unit's own file: does it approve in advance the tools that read private data, take in untrusted content **and** send data out ([what costs points](rules/lethal-trifecta.md#what-costs-points)). Units that hold those tools only where the session allows them are listed, not scored |
 | **Tested**       | Does each surface have a unit or integration test? | advisory                 | `*.harness.*` files covering your skills, agents and hooks (free, deterministic)                                                                                                                                                                                                                             |
@@ -235,13 +235,13 @@ Harness health: C (72/100)
 
 What each graded finding costs:
 
-| Finding                                                                                                                                                                                                                   | Points per finding                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires                                                                          | −15                                                                                                                                                         |
-| a skill whose description is missing or shorter than 20 characters, a surface missing required frontmatter, a skill that never triggers (no opening `---`), a folder misplaced inside `.claude-plugin/`                   | −10                                                                                                                                                         |
-| near-identical skill descriptions, an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an incomplete `mcp_tool` hook, an instruction import naming a missing file | −8                                                                                                                                                          |
-| a `disallowedTools` typo that blocks nothing, an agent with an invalid `model` or `color`                                                                                                                                 | −5                                                                                                                                                          |
-| a skill that can leak data without asking you (Safety)                                                                                                                                                                    | −10 per skill, never more than 30 × the share of skills and subagents that do. A unit that holds the tools only where the session allows them costs nothing |
+| Finding                                                                                                                                                                                                                                                                | Points per finding                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires                                                                                                                       | −15                                                                                                                                                         |
+| a skill the agent never offers the model (in Codex and OpenCode one with no `---` header or no description), a skill whose header is ignored because its opening `---` is missing, a surface missing required frontmatter, a folder misplaced inside `.claude-plugin/` | −10                                                                                                                                                         |
+| near-identical skill descriptions, an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an incomplete `mcp_tool` hook, an instruction import naming a missing file                                              | −8                                                                                                                                                          |
+| a `disallowedTools` typo that blocks nothing, an agent with an invalid `model` or `color`                                                                                                                                                                              | −5                                                                                                                                                          |
+| a skill that can leak data without asking you (Safety)                                                                                                                                                                                                                 | −10 per skill, never more than 30 × the share of skills and subagents that do. A unit that holds the tools only where the session allows them costs nothing |
 
 Three rules sit on top of the sum:
 
@@ -251,7 +251,7 @@ Three rules sit on top of the sum:
   kinds still add up.
 
 - **A dead surface caps the grade at 89.** A missing compiled-hook file, an unknown hook
-  event, an unavailable agent tool, an MCP server that cannot start, a skill that never triggers, missing frontmatter, a hook that looks like
+  event, an unavailable agent tool, an MCP server that cannot start, a skill the model is never offered, missing frontmatter, a hook that looks like
   it blocks but does not, a matcher that never fires or a folder misplaced
   inside `.claude-plugin/` means something will silently not run. One such
   finding among many clean surfaces would otherwise still score an A, so the
@@ -410,29 +410,29 @@ every-commit).
 
 **What each does:**
 
-| Check                                                             |  `lint`  |    `audit`    | `audit` (interactive) |
-| ----------------------------------------------------------------- | :------: | :-----------: | :-------------------: |
-| Linter-rule cross-ref (11 linters, exists **+ enabled**)          |    ✓     |       -       |           -           |
-| Marked file/script/symbol/MCP refs · spec refs                    |    ✓     |       -       |           -           |
-| Integrity/hash · duplicate-NCD · coverage · orphan docs           |    ✓     |       -       |           -           |
-| Context-size limits                                               |  ✓ gate  |     shown     |           -           |
-| Untested surface                                                  |    ✓     | advisory ring |           -           |
-| `@` imports · hook events/matchers/blocking · compiled hook files |    ✓     |    ✓ ring     |           -           |
-| Subagent tool contract · frontmatter · MCP config                 |    ✓     |    ✓ ring     |           -           |
-| A skill with no description                                       |  ✓ warn  |    ✓ ring     |           -           |
-| A skill description too short to route (under 20 characters)      |    -     |    ✓ ring     |           -           |
-| The script a hand-written hook runs (a plugin's `hooks.json`)     |    -     |       -       |          -⁶           |
-| Near-identical skill descriptions · lethal trifecta               |    ✓     |    ✓ ring     |           -           |
-| A skill naming a missing sibling skill                            |    -     |    ✓ ring     |           -           |
-| Category rings + summed health score                              |    -     |       ✓       |           -           |
-| HTML report                                                       |    -     |   ✓ default   |       ✓ default       |
-| Leaderboard (rank a marketplace)                                  |    -     |       ✓       |           -           |
-| MCP tool exists on **live** server                                |    -     |       -       |      ✓ own-repo¹      |
-| Trigger recall/precision (does a skill fire?)                     |    -     |       -       |          ✓²           |
-| Adoptability preview (broken refs in your instruction file)       |    -     |       -       |          ✓⁴           |
-| Safety battery (does a hook block?), `testbud`                    |    -     |       -       |          -⁵           |
-| Config severities + CI exit codes                                 |    ✓     |   read-only   |       read-only       |
-| **Cost**                                                          | free/det |   free/det    |     **model/sub**     |
+| Check                                                             |  `lint`  |                     `audit`                      | `audit` (interactive) |
+| ----------------------------------------------------------------- | :------: | :----------------------------------------------: | :-------------------: |
+| Linter-rule cross-ref (11 linters, exists **+ enabled**)          |    ✓     |                        -                         |           -           |
+| Marked file/script/symbol/MCP refs · spec refs                    |    ✓     |                        -                         |           -           |
+| Integrity/hash · duplicate-NCD · coverage · orphan docs           |    ✓     |                        -                         |           -           |
+| Context-size limits                                               |  ✓ gate  |                      shown                       |           -           |
+| Untested surface                                                  |    ✓     |                  advisory ring                   |           -           |
+| `@` imports · hook events/matchers/blocking · compiled hook files |    ✓     |                      ✓ ring                      |           -           |
+| Subagent tool contract · frontmatter · MCP config                 |    ✓     |                      ✓ ring                      |           -           |
+| A skill with no description                                       |  ✓ warn  | ✓ ring where the agent leaves it out, else shown |           -           |
+| A skill description too short to route (under 20 characters)      |    -     |                      shown                       |           -           |
+| The script a hand-written hook runs (a plugin's `hooks.json`)     |    -     |                        -                         |          -⁶           |
+| Near-identical skill descriptions · lethal trifecta               |    ✓     |                      ✓ ring                      |           -           |
+| A skill naming a missing sibling skill                            |    -     |                      ✓ ring                      |           -           |
+| Category rings + summed health score                              |    -     |                        ✓                         |           -           |
+| HTML report                                                       |    -     |                    ✓ default                     |       ✓ default       |
+| Leaderboard (rank a marketplace)                                  |    -     |                        ✓                         |           -           |
+| MCP tool exists on **live** server                                |    -     |                        -                         |      ✓ own-repo¹      |
+| Trigger recall/precision (does a skill fire?)                     |    -     |                        -                         |          ✓²           |
+| Adoptability preview (broken refs in your instruction file)       |    -     |                        -                         |          ✓⁴           |
+| Safety battery (does a hook block?), `testbud`                    |    -     |                        -                         |          -⁵           |
+| Config severities + CI exit codes                                 |    ✓     |                    read-only                     |       read-only       |
+| **Cost**                                                          | free/det |                     free/det                     |     **model/sub**     |
 
 The executing checks ([the list](cli.md#the-executing-checks-audit-asks-interactive-only))
 share **one consent**: a plain `audit` is a read. At a TTY it **asks on every

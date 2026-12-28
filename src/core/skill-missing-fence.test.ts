@@ -61,7 +61,8 @@ describe("skillMissingFence", () => {
 
   it("includes a human-readable fix in the message", () => {
     const result = skillMissingFence("name: Demo Skill\n");
-    expect(result?.message).toMatch(/never fire/);
+    // Guards: a claim that the skill never fires, which is the harness's to make.
+    expect(result?.message).not.toMatch(/never|invisible/);
     expect(result?.message).toMatch(/---/);
   });
 

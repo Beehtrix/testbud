@@ -1349,7 +1349,8 @@ test("scanPlugin counts commands and detects MCP", () => {
 test("formatScanReport flags the no-description skill", () => {
   const dir = fixture();
   const text = formatScanReport(shown(scanOne(diskView(dir), CC)));
-  assert.ok(text.includes("structural issue")); // nodesc
+  // Guards: a listed skill with no description called one that cannot trigger.
+  assert.match(text, /⚠ nodesc \(no description .*costs nothing\)/);
   assert.ok(text.includes("inherits all")); // the notools agent footgun
   cleanupTmpDir(dir);
 });

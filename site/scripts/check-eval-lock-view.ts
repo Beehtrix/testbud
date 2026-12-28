@@ -10,7 +10,12 @@
  * Runs site-side (`pretest:browser`), like `check-copy.ts`, because the root CI
  * filter skips root suites on a site-only diff.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,10 +41,6 @@ expect(
 expect(
   "the delta is the line the CLI prints",
   view.deltaLine === "  deltas   testFirst better, +0.800 (p = 0.002)",
-);
-expect(
-  "the fires are the `with` arm's",
-  view.fired.passed === 8 && view.fired.runs === 10,
 );
 expect(
   "the bill reaches the view as the CLI prints it",
@@ -86,6 +87,14 @@ refused(
   }),
 );
 refused("a field the eval never scored", DIR, "noSuchField");
+
+// Guards: one eval of a file that holds several is read by its own path.
+const nested = mkdtempSync(join(tmpdir(), "eval-lock-view-"));
+copyFileSync(join(DIR, `${NAME}.lock.json`), join(nested, "one-of-two.json"));
+expect(
+  "a lock is read from the path it is given",
+  abLockView(nested, NAME, "testFirst", "one-of-two.json").with.passed === 8,
+);
 
 if (failures.length > 0) {
   console.error(

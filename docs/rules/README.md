@@ -91,7 +91,7 @@ A compiled file edited by hand is not in this table: [integrity](../spec-format.
 | [`instruction-command-resolves`](instruction-command-resolves.md)     | `false`  | **Experimental**, off, never graded. On with `--preset=experimental`. A command an instruction file, skill or subagent tells the agent to run names a package script, make target or project that exists   |
 | [`skill-allowed-tools-typo`](skill-allowed-tools-typo.md)             | `"warn"` | A SKILL.md `allowed-tools` entry is not a one-character typo of a real tool (`Bsh` for `Bash`)                                                                                                             |
 | [`unread-surface`](unread-surface.md)                                 | `"warn"` | A folder of skills, subagents or commands is read by at least one harness this repository is for                                                                                                           |
-| [`skill-missing-fence`](skill-missing-fence.md)                       | `"warn"` | A SKILL.md opens with a `---` fence (else it loads as body and never fires)                                                                                                                                |
+| [`skill-missing-fence`](skill-missing-fence.md)                       | `"warn"` | A SKILL.md opens with a `---` fence (else its header is read as text)                                                                                                                                      |
 
 ## Structure
 

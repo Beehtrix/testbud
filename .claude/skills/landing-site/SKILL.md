@@ -1,6 +1,6 @@
 ---
 name: landing-site
-description: The purpose, UX flow, and modern-minimalist design bar for the testbud.dev landing site (site/). Use whenever designing, editing, adding to, or reviewing any site/ component, hero, section, or marketing copy, and for any mock-up, sketch or prototype of testbud.dev made anywhere (a scratch HTML file, an artifact) — read it BEFORE drawing, and hold every change against it. Not for docs/ or the app itself.
+description: The purpose, UX flow, and modern-minimalist design bar for the testbud.dev landing site (site/). Use whenever designing, editing, adding to, or reviewing any site/ component, hero, section, or marketing copy, and for any mock-up, sketch or prototype of testbud.dev made anywhere (a scratch HTML file, an artifact) — read it BEFORE drawing, and hold every change against it. Also when adding a fix sent to another project to the /fixed page. Not for docs/ or the app itself.
 ---
 
 # Landing site — purpose, UX, and design bar
@@ -95,10 +95,12 @@ real iteration to reach; don't silently undo one.
   does NOT sit right under the hero: there its repo input read as a second call to
   action competing with the command (the owner rejected it on sight). Every
   section is the one `Section` component (`site/src/components/Section.tsx`): a
-  full-width band alternating white and zinc-50, no border lines, the 1180px
-  column with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 at one size, a
-  lead of at most two lines. The ONE coloured band is Evals, a pale blue, because
-  blue means "a real model runs here"; no other section gets a coloured fill. It
+  full-width white or cream band, a hairline between two of one colour, the 1180px
+  column with `px-6`, `py-14` on a phone and `py-20` wide, ONE H2 at one size, a
+  lead of at most two lines. Each section shows its result, and the
+  code behind it opens on a tap (`CodeFold`): with every file open the page ran
+  9.8 phone screens. No section gets a coloured fill: the owner
+  rejected Evals in pale blue (it looked cheap) and in black (scary). Evals
   leads with an outcome, a skill measured with and without it: the owner rejected
   a saturated band (louder than its own numbers) and a trigger rate as the
   headline (a skill that loads can still change nothing). The command is
@@ -241,7 +243,8 @@ INVARIANTS to preserve, not future direction.
 - **A real progress bar / streaming state** while the audit runs — fetching files,
   running each ring — never a dead spinner. It should feel like work is happening.
 - **Print, never restyle.** The result is what `npx testbud audit` prints by default,
-  whole and in the CLI's colours. An example's screen is baked from the CLI beside its
+  in the CLI's colours, minus the notes between the rings and "Fix first" (`glanceOf`:
+  lines are cut, never edited). An example's screen is baked from the CLI beside its
   report (`npm run bake:demos -w site`), and a typed repo's comes from the same
   `formatFirstScreen`; `bake-demos.ts --check` and `browser-parity.browser.test.ts`
   hold both to the CLI's own output.
@@ -250,6 +253,26 @@ INVARIANTS to preserve, not future direction.
   baked report the demo showed; `?repo=<slug>` reads the demo's grade cache, else
   grades live in the browser. Never swap a baked report in for a typed repo: it can
   be older than the live grade.
+
+## Fixes sent to other projects (`/fixed/` and the home-page block)
+
+What a person writes and what a script writes live in two files:
+
+| File in `site/src/fixed/` | Holds                                              | Written by                 |
+| ------------------------- | -------------------------------------------------- | -------------------------- |
+| `entries.ts`              | the project, what the fix does, how it was checked | you                        |
+| `status.json`             | merged, open or closed, the date, stars            | `scripts/refresh-fixes.ts` |
+
+- **To add a fix:** add one row to `ENTRIES` in `entries.ts`, then run
+  `npm run refresh:fixes --workspace @testbud/site` and commit both files. A row without a status
+  fails the build. Never edit `status.json` by hand.
+- **Updates are automatic.** `pages.yml` runs the script before every deploy and once a day. If GitHub
+  cannot be read, the page keeps the last committed statuses and the date they were read.
+- **Order:** merged, then open, then closed; inside a group by stars, then the newest first.
+- **The home page shows merged fixes only**, at most four; `/fixed/` lists all of them.
+- **Wording:** say what the fix does, never that a project is broken. "Found with testbud" only where a
+  saved `audit` run shows that exact problem. A fix for a security hole or a guard that does not
+  block is added after it is merged, never while it is open.
 
 ## Repo structure for shared UI (SHIPPED — the invariant to keep)
 

@@ -68,7 +68,7 @@ import { declaredHooksIn, hookBlocksOf } from "./hook-blocks.js";
 // to live with. The default belongs to the CALLER: the CLI already resolves an
 // adapter before every one of these calls, and passing it is what removes the
 // import rather than hiding it.
-import { isEmptyMachine } from "./score-core.js";
+import { hardToPick, isEmptyMachine } from "./score-core.js";
 import { groupFindings } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
@@ -158,6 +158,7 @@ import {
   type DirListing,
   type UnresolvedImport,
 } from "./core/instruction-imports.js";
+import { LACK_TEXT, type SkillLeftOut } from "./core/skill-load.js";
 import type { SkillFenceFinding } from "./core/skill-missing-fence.js";
 import {
   pluginDirLayoutIssues,
@@ -250,7 +251,12 @@ import type {
 } from "./core/apply-rules.js";
 import type { Finding } from "./core/rule.js";
 import type { Held } from "./core/held.js";
-import type { HarnessReading, MergedAgent, ScanReport } from "./scan-report.js";
+import type {
+  HarnessReading,
+  MergedAgent,
+  MergedSkill,
+  ScanReport,
+} from "./scan-report.js";
 
 // Re-export the pure detectors (and their public types: SurfaceClassifier,
 // SkillScanContext, handWrittenHookMessage, ...) that
@@ -268,7 +274,14 @@ export interface ScanSkill {
   /** Which entry of `path` this is, when one file holds several. */
   readonly id?: string;
   readonly path: string;
+  /** Its description is 20 characters or longer: shown when not, never charged. */
   readonly hasDescription: boolean;
+  /**
+   * What its file lacks, when the harness leaves the skill out of the model's
+   * list for that; `null` for a skill the harness lists, or testbud cannot
+   * tell. Computed by `skillLeftOut()` from the dialect's own rules.
+   */
+  readonly leftOut: SkillLeftOut | null;
   /**
    * The skill's effective description (frontmatter `description`, else the first
    * body paragraph — the same text the selector keys on), trimmed; `undefined`
@@ -311,9 +324,9 @@ export interface ScanSkill {
   readonly trifecta: TrifectaFinding | null;
   /**
    * Set when the SKILL.md opens with frontmatter-looking keys (`name:`, …) but
-   * has NO opening `---` fence, so the whole file loads as body — no name, no
-   * description, no trigger (the skill is invisible). Computed by
-   * `skillMissingFence()` (one detector, no drift).
+   * has NO opening `---` fence, so the whole file loads as body and none of
+   * the fields apply. Computed by `skillMissingFence()` (one detector, no
+   * drift); whether the model still hears of the skill is `leftOut`.
    */
   readonly fenceIssue: SkillFenceFinding | null;
   /**
@@ -1722,11 +1735,12 @@ function section(
   return [`${title} (${String(count)}):`, ...lines, ""];
 }
 
-/** One skill's report line: ✓/⚠ + name + notes (no-trigger, user-invoked). */
-function skillLine(s: ScanSkill): string {
-  if (!s.hasDescription) {
-    return `  ⚠ ${s.name} (no usable description: under 20 characters, so it can't trigger)`;
-  }
+/** One skill's report line: ✗ left out, ⚠ hard to pick, ✓ + name + notes. */
+function skillLine(r: ScanReport, s: MergedSkill): string {
+  if (s.leftOut !== null)
+    return `  ✗ ${s.name} (the model is never offered it: ${LACK_TEXT[s.leftOut.lacks]})${heldLabel(r, s.leftOut)}`;
+  if (hardToPick(s))
+    return `  ⚠ ${s.name} (no description or one under 20 characters: little to pick it by; costs nothing)`;
   const notes: string[] = [];
   if (s.userInvoked) notes.push("user-invoked");
   return `  ✓ ${s.name}${notes.length ? ` (${notes.join("; ")})` : ""}`;
@@ -2401,7 +2415,10 @@ function gradedReportLines(
   out.push(...instructionCostLines(r));
 
   out.push(
-    ...section("Skills", r.skills.map(skillLine)),
+    ...section(
+      "Skills",
+      r.skills.map((s) => skillLine(r, s)),
+    ),
     ...notLoadedSection(r),
   );
 
@@ -2485,10 +2502,10 @@ function gradedReportLines(
 
   out.push(
     ...section(
-      "Skills that never trigger (no opening `---` line)",
+      "Skills with no opening `---` line",
       r.skillFenceIssues.map(
         (s) =>
-          `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` fence; loads as body, never fires${heldLabel(r, s)}`,
+          `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` line, so its header is read as text${heldLabel(r, s)}`,
       ),
     ),
   );
@@ -2620,7 +2637,7 @@ function noIssuesLine(r: ScanReport): string {
 function brokenCount(r: FilteredScan<ScanReport>): number {
   return (
     r.hooks.filter((h) => h.status === "missing").length +
-    r.skills.filter((s) => !s.hasDescription).length +
+    r.skills.filter((s) => s.leftOut !== null || s.fenceIssue !== null).length +
     r.agents.reduce(
       (n, a) => n + a.toolIssues.length + a.disallowedToolIssues.length,
       0,
@@ -2630,7 +2647,6 @@ function brokenCount(r: FilteredScan<ScanReport>): number {
     r.frontmatterValueIssues.length +
     r.mcpIssues.length +
     r.mcpHookIssues.length +
-    r.skillFenceIssues.length +
     r.pluginLayoutIssues.length +
     r.hookBlockFindings.length +
     r.hookMatcherFindings.length +

@@ -11,6 +11,7 @@ import {
   type AgentSession,
   type Loaded,
   type LoadingProbe,
+  type SkillOffer,
 } from "../../testing/loaded-session.test-support.js";
 import { listedSkills } from "./offered-skills.js";
 import { codexRuntime } from "./runtime.js";
@@ -35,6 +36,12 @@ function skillsOf({ cwd, home }: AgentSession): Loaded {
   if (!facts.observable) throw new Error(`${facts.why}: ${run.stderr}`);
   return lists(facts.items);
 }
+
+/** What it loads is what it offers: both are read off the model's input. */
+export const codexOffers: SkillOffer = (repo) => {
+  const loaded = skillsOf(repo);
+  return Promise.resolve(loaded.kind === "lists" ? loaded.names : []);
+};
 
 export const codexLoads: LoadingProbe = {
   ask: (session) => ({

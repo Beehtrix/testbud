@@ -7,8 +7,9 @@
  * or, when every cell is the same body, `sharedSuite("what it checks", body)`,
  * and the compiler demands a cell for every adapter in `ADAPTERS`, so adding an
  * adapter turns every such suite red until it is covered or marked
- * `notYet("#<issue>")`. "Every harness" means `ADAPTERS`; a prototype adapter
- * that is not registered there is not in a suite.
+ * `notYet("#<issue>")`. "Every harness" means `ADAPTERS`; `agentSuite` and
+ * `sharedAgentSuite` demand the prototype agents' cells too, for a fact about
+ * what an agent does.
  *
  * `local/harness-scope` refuses the other ways a test reaches one harness
  * (`defaultAdapter`, `ADAPTERS[0]`, `ADAPTERS.find`, a concrete adapter import)
@@ -29,6 +30,7 @@ import {
   type IssueRef,
   type TestRegistrar,
 } from "../harness-suite.js";
+import { AGENT_PROTOTYPES } from "./agent-prototypes.test-support.js";
 
 export { notYet } from "../harness-suite.js";
 
@@ -63,6 +65,14 @@ export const suite = bindHarnessSuite(vitestRegistrar, ADAPTERS);
 
 /** `sharedSuite(title, body)`: the same body as every registered adapter's cell. */
 export const sharedSuite = bindSharedSuite(vitestRegistrar, ADAPTERS);
+
+const AGENTS = [...ADAPTERS, ...AGENT_PROTOTYPES] as const;
+
+/** `suite`, with a cell for each prototype agent as well. */
+export const agentSuite = bindHarnessSuite(vitestRegistrar, AGENTS);
+
+/** `sharedSuite`, with each prototype agent as well. */
+export const sharedAgentSuite = bindSharedSuite(vitestRegistrar, AGENTS);
 
 /** The options {@link harnessOn} takes; a mode is each harness's own vocabulary. */
 export type HarnessTestOptions = Omit<SharedHarnessOptions, "permissionMode">;

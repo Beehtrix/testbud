@@ -38,7 +38,7 @@ npx testbud audit ./my-plugin
 
 It surfaces defects that quietly break a plugin for every user who installs it — the things a "does the JSON parse?" check sails past:
 
-- **Skill with no description**, or one too short to route — it can never be selected by the model.
+- **Skill the model is never offered** — Codex leaves out one with no header or no description. Where the agent lists it anyway, `audit` shows the thin description at no cost.
 - **Subagent tool contract** naming a tool that doesn't exist — a typo, or a never-available tool that just fails at runtime.
 - **MCP server that can't start** (no `command`/`url`), or a tool whose server isn't declared.
 - **Two skills whose descriptions overlap** so closely the selector can't tell them apart — the wrong one fires.

@@ -1,8 +1,8 @@
-acme-app                                               D  64/100
+acme-app                                               C  74/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
-  Integrity    74  ⚠ 1 skill lacks a usable description
+  Integrity    84  ⚠ 1 import names a missing file
   Safety       90  ⚠ 1 skill can leak data without asking
   Tests & evals –  ○ 0/2 tested · evals not run
 

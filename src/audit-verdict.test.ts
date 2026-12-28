@@ -36,8 +36,8 @@ function verdictFor(report: ScanReport) {
   });
 }
 
-/** N model-invocable skills with no usable description (each a −10 finding + a rec). */
-function noDescSkills(names: readonly string[]): ScanReport["skills"] {
+/** N skills their harness leaves out (each a −10 finding + a rec). */
+function leftOutSkills(names: readonly string[]): ScanReport["skills"] {
   return names.map((name) => ({
     name,
     path: `skills/${name}/SKILL.md`,
@@ -46,6 +46,7 @@ function noDescSkills(names: readonly string[]): ScanReport["skills"] {
     resourceIssues: [],
     allowedTools: [],
     trifecta: null,
+    leftOut: { lacks: "description" },
     fenceIssue: null,
   })) as unknown as ScanReport["skills"];
 }
@@ -90,13 +91,23 @@ describe("computeVerdict", () => {
   });
 
   it("names the fix COUNT + target grade when fixing recs raises the grade (one fix)", () => {
-    // Two no-description skills → 100 − 2×10 = 80 (B). Removing ONE reaches 90 (A).
-    const report = makeReport({ skills: noDescSkills(["alpha", "beta"]) });
-    expect(auditScore(report).overall).toBe(80);
+    // Two alike pairs → 100 − 2×8 = 84 (B). Removing ONE reaches 92 (A). A skill
+    // left out would not do: it caps the grade at 89 for as long as one is left.
+    const report = makeReport({
+      descriptionOverlaps: ["alpha", "beta"].map((a) => ({
+        a,
+        b: "gamma",
+        paths: [a, "gamma"] as const,
+        message: `${a} and gamma read alike`,
+        similarity: 0.9,
+        ncd: 0.1,
+      })),
+    });
+    expect(auditScore(report).overall).toBe(84);
 
     const v = verdictFor(report);
     expect(v.grade).toBe("B");
-    expect(v.pointsToNextGrade).toBe(10);
+    expect(v.pointsToNextGrade).toBe(6);
     expect(v.fixesToNextGrade).toBe(1);
     expect(v.sentence).toBe("One fix away from an A.");
     expect(v.perRecommendation).toHaveLength(2);
@@ -162,7 +173,7 @@ describe("computeVerdict", () => {
 
   it("pointsIfFixed is non-negative and sums no more than the gap to 100", () => {
     const report = makeReport({
-      skills: noDescSkills(["alpha", "beta", "gamma"]),
+      skills: leftOutSkills(["alpha", "beta", "gamma"]),
     });
     const base = auditScore(report).overall ?? 100; // 100 − 30 = 70
     const v = verdictFor(report);
@@ -170,7 +181,7 @@ describe("computeVerdict", () => {
     for (const p of v.perRecommendation) {
       expect(p.pointsIfFixed).toBeGreaterThanOrEqual(0);
     }
-    // Each no-desc skill is worth exactly W_NO_DESCRIPTION = 10.
+    // Each no-desc skill is worth exactly W_DEAD_UNIT = 10.
     expect(v.perRecommendation.map((p) => p.pointsIfFixed)).toEqual([
       10, 10, 10,
     ]);
@@ -195,7 +206,7 @@ describe("computeVerdict", () => {
     // An LSP-only plugin has no grade; recommendations from a scored one ride along.
     const report = makeReport({ commands: 0, lsp: true });
     const recommendations = optimize(
-      makeReport({ skills: noDescSkills(["alpha", "beta"]) }),
+      makeReport({ skills: leftOutSkills(["alpha", "beta"]) }),
     ).recommendations;
     const v = computeVerdict({
       report,
@@ -210,7 +221,7 @@ describe("computeVerdict", () => {
   });
 
   it("index-aligns perRecommendation to the input recommendations array", () => {
-    const report = makeReport({ skills: noDescSkills(["alpha", "beta"]) });
+    const report = makeReport({ skills: leftOutSkills(["alpha", "beta"]) });
     const recommendations = optimize(report).recommendations;
     const v = computeVerdict({
       report,
