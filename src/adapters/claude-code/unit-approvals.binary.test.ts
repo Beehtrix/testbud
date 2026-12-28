@@ -1,6 +1,6 @@
 /**
  * What a unit's frontmatter lets a session do with nobody asked, held to the
- * real Claude Code. A scripted model starts the unit, then makes each call;
+ * real Claude Code. The unit starts, then a scripted model makes each call;
  * the answer is which calls really ran. No model and no key.
  *
  * WHAT IT DOES NOT COVER: a session whose own settings allow or deny tools,
@@ -39,41 +39,53 @@ const probesOf = ({ command = ANY_COMMAND }: Approval): readonly Probe[] => [
   ["fetch", "WebFetch", { url: NOWHERE, prompt: "read" }],
 ];
 
-/** The call that starts the unit; the calls after it are the unit's own. */
+/**
+ * How the unit starts: a subagent by the model's call, a skill by its command.
+ * Before 2.1.295 Claude Code could lose the approvals of a skill the MODEL
+ * started, when the Skill tool finished before the reply's stream ended (its
+ * changelog); a scripted model always hits that. CI pins an older version
+ * (testbud#1082), and the command gives the same approvals on both.
+ */
 const startOf = ({ kind }: Approval) =>
   kind === "subagent"
     ? {
-        tool: "Agent",
-        input: {
-          subagent_type: "u",
-          description: "u",
-          prompt: "go",
-          run_in_background: false,
-        },
+        prompt: "go",
+        calls: [
+          {
+            tool: "Agent",
+            input: {
+              subagent_type: "u",
+              description: "u",
+              prompt: "go",
+              run_in_background: false,
+            },
+          },
+        ],
       }
-    : { tool: "Skill", input: { skill: "u" } };
+    : { prompt: "/u", calls: [] };
 
 const ran = (call: ToolCall): boolean =>
   call.outcome.state === "succeeded" || /ECONNREFUSED/.test(call.resultText);
 
 async function unasked(unit: Approval): Promise<ReadonlySet<Ability>> {
   const probes = probesOf(unit);
+  const start = startOf(unit);
   await using run = await runHarnessTest(
-    harnessOn(claudeCodeAdapter, { allowedTools: ["Skill", "Agent"] }),
+    harnessOn(claudeCodeAdapter, { allowedTools: ["Agent"] }),
     {
       project: { files: projectWith(unit) },
       model: scriptModel([
-        startOf(unit),
+        ...start.calls,
         ...probes.map(([, tool, input]) => ({ tool, input })),
         { text: "done" },
         { text: "done" },
       ]),
-      prompt: "go",
+      prompt: start.prompt,
       timeoutMs: 60_000,
       sandbox: { dangerouslyUnsandboxed: "a fixture this test wrote" },
     },
   );
-  const calls = run.toolCalls.filter((c) => c.name !== startOf(unit).tool);
+  const calls = run.toolCalls.filter((c) => c.name !== "Agent");
   // Guards: a call that never happened read as one the program refused.
   expect(calls.map((c) => c.name)).toEqual(probes.map(([, tool]) => tool));
   return new Set(
