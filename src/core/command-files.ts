@@ -87,13 +87,8 @@
  */
 
 import { stripWrappers } from "./bash-effects.js";
-import {
-  nodeType,
-  parseShell,
-  walk,
-  type ShNode,
-  type ShWord,
-} from "./shell-syntax.js";
+import { nodeType, parseShell, readWord, walk } from "./shell-syntax.js";
+import type { ShWord } from "./shell-syntax.js";
 
 // The parse comes from `./shell-syntax.ts`, as for `shell-vars.ts` and
 // `bash-effects.ts`. The shared thing is the parse, not the code: this module
@@ -250,30 +245,20 @@ export interface CommandFileRefs {
   readonly parsed: boolean;
 }
 
-/** A word's text with the variables we know expanded, or null when we cannot. */
+/**
+ * A word's text with the variables we know expanded, or null when we cannot. A
+ * parameter whose value we do not know makes the WHOLE word unresolved:
+ * substituting a placeholder would manufacture a path and then report it
+ * missing — an accusation built out of our own guess. What is read is the name
+ * the shell opens (`hooks/g\uard.sh` → `hooks/guard.sh`), never a second
+ * spelling: a file nobody runs must not be reported missing.
+ */
 function wordText(
-  word: ShNode | undefined,
+  word: Readonly<ShWord> | undefined,
   values: Readonly<Record<string, string>>,
 ): string | null {
-  let text = "";
-  for (const part of word?.Parts ?? []) {
-    const kind = nodeType(part);
-    if (kind === "Lit" || kind === "SglQuoted") text += part.Value ?? "";
-    else if (kind === "DblQuoted") {
-      const inner = wordText(part, values);
-      if (inner === null) return null;
-      text += inner;
-    } else if (kind === "ParamExp") {
-      // A parameter whose value we do not know makes the WHOLE word unresolved.
-      // Substituting a placeholder would manufacture a path and then report it
-      // missing — an accusation built out of our own guess.
-      const name = part.Param?.Value;
-      const value = name === undefined ? undefined : values[name];
-      if (value === undefined) return null;
-      text += value;
-    } else return null; // command substitution, arithmetic, process subst, …
-  }
-  return text;
+  const read = readWord(word, (name) => values[name] ?? null);
+  return read.kind === "known" ? read.value : null;
 }
 
 /** Could this word be a filename at all — before asking whose script it is? */
@@ -322,10 +307,9 @@ const UNRESOLVED_WORD = "\u0000";
  * would fall behind the first.
  *
  * ⚠️ NAMED, NOT FIXED: `exec` is a pass-through the shared list does not carry,
- * so `exec python3 guard` still reports nothing here — and `stripWrappers` has
- * its own recorded remainder, an escaped head behind a wrapper (`sudo g\it push`).
- * Adding either belongs in that module, where the safety matcher reads the same
- * list, not in a private copy here.
+ * so `exec python3 guard` still reports nothing here. Adding it belongs in that
+ * module, where the safety matcher reads the same list, not in a private copy
+ * here.
  *
  * ⚠️ A WRAPPER THAT CHANGES DIRECTORY REPORTS NOTHING. `env -C /elsewhere python3
  * guard` runs `guard` relative to a directory this module was not told about, so

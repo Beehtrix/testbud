@@ -34,6 +34,8 @@ describe("read", () => {
     ]);
     assert.deepEqual(readShell(`bash -c g\\it`).inner, ["git"]);
     assert.deepEqual(readShell(`bash -c "git pu""sh"`).inner, ["git push"]);
+    assert.deepEqual(readShell(`bash -c $'git push'`).inner, ["git push"]);
+    assert.deepEqual(readShell(`bash -c $"git push"`).inner, ["git push"]);
   });
 
   test("eval joins its literal arguments with spaces", () => {
@@ -92,8 +94,6 @@ describe("read: where it runs, and what is not read", () => {
 describe("hidden", () => {
   test.each([
     [`bash -c "$CMD"`, "bash", "dynamic-command-string"],
-    [`bash -c $'git push'`, "bash", "dynamic-command-string"],
-    [`bash -c $"git push"`, "bash", "dynamic-command-string"],
     [`bash -c "git $X"`, "bash", "dynamic-command-string"],
     [`eval "$X"`, "eval", "dynamic-command-string"],
     // Codex on #483 (P1): an unknown first argument may be `-c`, not a script.

@@ -89,6 +89,8 @@ Sixteen Dependabot security pull requests arrived within minutes and filled the 
 
 Added on 2026-12-28: `src/adapters/claude-code/mcp-loading.binary.test.ts` (34 starts of the real `claude`) and `src/adapters/codex/mcp-loading.binary.test.ts` (`codex mcp list` in fourteen repositories), 29 s together on a dev container (Linux), in the same two places as the next one.
 
+Added on 2026-12-28: `src/core/shell-syntax-oracle.test.ts`, 5,000 generated command lines read by one real `bash` process, and `src/core/bash-effects-fuzz.test.ts`, 3,000 generated commands, 0.9 s together on a dev container (Linux). They run in the unit shards.
+
 Added on 2026-12-28: `src/adapters/claude-code/mcp-audit.test.ts` and `src/adapters/codex/mcp-audit.test.ts`, 33 runs of the built `testbud audit`, 5 s together on a dev container (Linux). They run in the unit shards.
 
 Added on 2026-12-28: `src/adapters/claude-code/surface-loading.binary.test.ts`, seven starts of the real `claude`, 4 s on a dev container (Linux), in the same two places as the next one.

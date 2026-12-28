@@ -1,4 +1,6 @@
 import { createRequire } from "node:module";
+
+import { decodeAnsiC, joinBytes } from "./ansi-c-quoting.js";
 // ES module: `require` does not exist; this one keeps the lazy, synchronous load.
 const require = createRequire(import.meta.url);
 
@@ -28,13 +30,19 @@ const require = createRequire(import.meta.url);
  * package is required on the FIRST parse and memoized, so a file gate never
  * pays for it — `src/hook-runtime-graph.test.ts` asserts `sh-syntax` is absent
  * from a non-Bash decision's module graph.
+ *
+ * THE ONE READER OF A WORD, too. The parser hands out a word as raw parts, with
+ * its quotes split off and its backslashes kept; {@link readWord} turns them into
+ * the text bash passes on. The parts are not in the exported types, so a second
+ * reader does not compile (`shell-syntax.test.ts` pins that).
  */
 
 /**
  * A node of the converted shell AST. Every field is optional because one type
  * stands for every node kind; {@link nodeType} says which kind it is. Only the
  * fields a reader in core uses are named; the rest are still present at run
- * time under their PascalCase names.
+ * time under their PascalCase names. A word's text is not among them: it is
+ * read with {@link readWord}.
  */
 export interface ShNode {
   /** The node kind: `File`, `Stmt`, `CallExpr`, `Word`, `Lit`, … */
@@ -54,51 +62,41 @@ export interface ShNode {
   readonly Args?: readonly ShWord[];
   /** Leading `NAME=value` env-assignments prefixing a simple command. */
   readonly Assigns?: readonly ShAssign[];
-  /** `Assign`: the variable name, a `Lit` whose `.Value` is the name string. */
-  readonly Name?: ShNode;
+  /** `Assign`: the variable name. */
+  readonly Name?: ShName;
   /** `DeclClause`: which declaring keyword it is (`export`, `local`, …). */
-  readonly Variant?: ShNode;
+  readonly Variant?: ShName;
   // BinaryCmd (and Redirect)
   readonly Op?: number;
   readonly X?: ShNode;
   readonly Y?: ShNode;
-  // Word / DblQuoted
-  readonly Parts?: readonly ShNode[];
-  // Lit / SglQuoted
-  readonly Value?: string;
   // ParamExp
-  readonly Param?: ShNode;
+  readonly Param?: ShName;
   /** The subscript of `${a[…]}`: a word, `@` for every element. */
   readonly Index?: ShWord;
-  readonly Excl?: boolean;
-  readonly Length?: boolean;
-  readonly Width?: boolean;
-  readonly Slice?: unknown;
-  readonly Repl?: unknown;
-  readonly Names?: unknown;
-  readonly Exp?: unknown;
-  /** `$'…'` on a SglQuoted (ANSI-C), `$"…"` on a DblQuoted. */
-  readonly Dollar?: boolean;
 }
 
-/** A `Word`: the parts that are concatenated into one shell word. */
+/** A name or a number the grammar takes as written: a variable, a keyword, an fd. */
+export interface ShName extends ShNode {
+  readonly Value?: string;
+}
+
+/** A `Word`: one shell word, whose text {@link readWord} reads. */
 export interface ShWord extends ShNode {
-  readonly Parts: readonly ShNode[];
+  readonly Type?: "Word";
 }
 
 /** A `Redirect` on a `Stmt`. */
 export interface ShRedirect extends ShNode {
   readonly Op: number;
   /** The explicit source fd (`2> f` → a Lit "2"); absent when omitted. */
-  readonly N?: ShNode;
+  readonly N?: ShName;
   /** The redirection target word (`> f` → the word `f`). */
   readonly Word?: ShWord;
 }
 
 /** An `Assign` (`NAME=value`), whose `Value` is a word, not a string. */
-export interface ShAssign extends Omit<ShNode, "Value"> {
-  /** The variable name, a `Lit` whose `.Value` is the name string. */
-  readonly Name?: ShNode;
+export interface ShAssign extends ShNode {
   /** The RHS word; absent for a naked `NAME=` (empty value). */
   readonly Value?: ShWord;
 }
@@ -283,4 +281,147 @@ function visit(value: unknown, fn: (node: ShNode) => boolean): void {
   Object.values(value).forEach((field) => {
     visit(field, fn);
   });
+}
+
+// ---------------------------------------------------------------------------
+// Reading a word.
+// ---------------------------------------------------------------------------
+
+/** One word's text, in the two spellings a reader may need. */
+export interface KnownWord {
+  /** What bash passes on, after quote removal: `pu\sh`, `'push'`, `$'\x70ush'` → `push`. */
+  readonly value: string;
+  /**
+   * The same word with its quotes off and its backslashes kept. A Windows path
+   * typed bare (`\\SERVER\share`) is recognisable only here, so a question about
+   * a PATH asks both; a question about what RUNS asks `value` alone.
+   */
+  readonly written: string;
+}
+
+/** One shell word: its text, or that part of it depends on the run. */
+export type ShellWord =
+  | (KnownWord & { readonly kind: "known" })
+  | {
+      readonly kind: "unknown";
+      /** The value up to the first part that varies: `NAME=` of `NAME=$X`. */
+      readonly prefix: string;
+    };
+
+/** What a parameter (`$NAME`, `${NAME}`) stands for, or `null` when it varies. */
+export type Expand = (name: string) => string | null;
+
+/** `$HOME` is spelled `~`, so one path prefix covers both; nothing else is known. */
+const homeAsTilde: Expand = (name) => (name === "HOME" ? "~" : null);
+
+/** What part of a word gives; `complete` is false from the first part that varies. */
+interface PartText extends KnownWord {
+  readonly complete: boolean;
+}
+
+const NO_TEXT: PartText = { value: "", written: "", complete: true };
+const VARIES: PartText = { ...NO_TEXT, complete: false };
+const same = (t: string): PartText => ({ ...NO_TEXT, value: t, written: t });
+
+/**
+ * Read a word the way bash does: quotes removed, backslashes resolved, `$'…'`
+ * decoded. A quoted `'~'` or `'$HOME'` is plain text to bash; the first reads
+ * here like a bare `~`, which errs toward matching a path.
+ *
+ * @param word - the word; none reads as unknown.
+ * @param expand - what a parameter stands for; by default only `$HOME`, as `~`.
+ */
+export function readWord(
+  word: Readonly<ShWord> | undefined,
+  expand: Expand = homeAsTilde,
+): ShellWord {
+  if (word === undefined) return { kind: "unknown", prefix: "" };
+  const read = readParts(word, false, expand);
+  const value = joinBytes(read.value);
+  return read.complete
+    ? { kind: "known", value, written: read.written }
+    : { kind: "unknown", prefix: value };
+}
+
+function readParts(node: unknown, inQuotes: boolean, expand: Expand): PartText {
+  return items(at(node, "Parts")).reduce((acc: PartText, part) => {
+    if (!acc.complete) return acc;
+    const next = readPart(part, inQuotes, expand);
+    return {
+      value: acc.value + next.value,
+      written: acc.written + next.written,
+      complete: next.complete,
+    };
+  }, NO_TEXT);
+}
+
+function readPart(part: unknown, inQuotes: boolean, expand: Expand): PartText {
+  const written = text(at(part, "Value"));
+  switch (at(part, "Type")) {
+    case "Lit":
+      return { ...same(written), value: dropBackslashes(written, inQuotes) };
+    case "SglQuoted":
+      return at(part, "Dollar") === true
+        ? { ...same(written), value: decodeAnsiC(written) }
+        : same(written);
+    case "DblQuoted":
+      return readParts(part, true, expand);
+    case "ParamExp":
+      return parameterText(text(at(at(part, "Param"), "Value")), expand);
+    default:
+      return VARIES; // a substitution, arithmetic, an extended glob, an array
+  }
+}
+
+function parameterText(name: string, expand: Expand): PartText {
+  const value = name === "" ? null : expand(name);
+  return value === null ? VARIES : same(value);
+}
+
+/**
+ * Outside quotes a backslash makes the next character literal and goes away; in
+ * double quotes it does so only before `$`, `` ` ``, `"`, `\\` and a newline. An
+ * escaped newline goes away with it, and a backslash that ends the text stays.
+ */
+function dropBackslashes(raw: string, inQuotes: boolean): string {
+  return raw.replace(inQuotes ? /\\[$`"\\\n]/g : /\\[^]/g, (escaped) =>
+    escaped.slice(1).replace("\n", ""),
+  );
+}
+
+/**
+ * Does bash turn this word into words the parser cannot know?
+ *
+ * Unquoted, a parameter expansion or a command substitution is split on
+ * whitespace after it is expanded: `F=-f; git push $F` hands git `-f`, and
+ * `F="-f origin"` hands it two words. Inside double quotes the value is ONE
+ * word, and it is not split — `"$F"` is how a script passes a path, a message
+ * or a branch as data, so it is not counted (else every `cp "$SRC" "$DST"`
+ * would count). The exception is `"$@"` and `"${a[@]}"`, which expand to one
+ * word per element even when quoted. `$HOME` is read as `~`, and `$((…))`
+ * yields digits, so neither counts.
+ */
+export function splitsWords(word: Readonly<ShWord>): boolean {
+  return items(at(word, "Parts")).some((part) => {
+    switch (at(part, "Type")) {
+      case "CmdSubst":
+        return true;
+      case "ParamExp":
+        return at(at(part, "Param"), "Value") !== "HOME";
+      case "DblQuoted":
+        return items(at(part, "Parts")).some(expandsToMany);
+      default:
+        return false;
+    }
+  });
+}
+
+/** `$@` or `${a[@]}`: one word per element, quoted or not. */
+function expandsToMany(part: unknown): boolean {
+  if (at(part, "Type") !== "ParamExp") return false;
+  const index = items(at(at(part, "Index"), "Parts"));
+  return (
+    at(at(part, "Param"), "Value") === "@" ||
+    (index.length === 1 && at(index[0], "Value") === "@")
+  );
 }
