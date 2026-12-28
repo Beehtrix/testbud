@@ -1,6 +1,6 @@
 # OpenSSF Scorecard: an outside score for how this repository is protected.
-# The result stays in the run's artifact. Set `publish_results: true` and add the
-# README badge once the score is 7 or higher (testbud#1521).
+# Each run publishes its result; the README badge reads it from there. The publisher
+# refuses a job with a `run:` step, an `env:` block or an action it does not list.
 name: Scorecard
 
 on:
@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     # Not measured yet.
     timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write # signs the published result
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -29,8 +32,10 @@ jobs:
         with:
           results_file: scorecard.json
           results_format: json
-          publish_results: false
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          publish_results: true
+          fail_on_publish_error: true
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scorecard
           path: scorecard.json

@@ -25,7 +25,7 @@ export interface SetupPlan {
   lint: boolean;
   /** Test pillar — test the harness (scaffold a starter harness test + CI job). */
   test: boolean;
-  /** Wire CI (the `zernie/testbud@v1` Action; creates a workflow if none). */
+  /** Wire CI (the `zernie/testbud` Action; creates a workflow if none). */
   gha: boolean;
   /**
    * Install testbud's skills + hooks for the agent: the package installed into
@@ -61,7 +61,7 @@ export interface SetupPlan {
  * layer declare testbud in package.json. The CI-only gate (`--ci-only`, the
  * wizard's "gate") writes neither, so it never touches package.json or the
  * lockfile: a declaration without its lockfile entry fails the next `npm ci`
- * (#1162), and the Action runs the latest release when nothing declares one.
+ * (#1162), and the workflow names the version to run when nothing declares one.
  */
 export function writesTestbudImport(
   plan: Readonly<Pick<SetupPlan, "lint" | "test" | "scaffoldSpecs">>,
@@ -955,8 +955,11 @@ export interface SetupDryRunFacts {
   readonly baseline: string | null;
   /** The package step: files it creates, the install it runs. */
   readonly packageStep: PackageStepPreview;
-  /** The settings files that would get testbud's hook rows, after the install. */
-  readonly hookFiles: readonly string[];
+  /** The settings files that would get testbud's hook rows, after the install, and what those hooks run. */
+  readonly hookFiles: readonly Readonly<{
+    file: string;
+    notice: readonly string[];
+  }>[];
 }
 
 /** What the package step of a run would do, observed without doing it. */
@@ -999,7 +1002,11 @@ export function dryRunReport(
   }
 }
 
-/** The setup's planned writes, one line each. */
+/** Lines set off by an empty one, or nothing. */
+const afterGap = (lines: readonly string[]): readonly string[] =>
+  lines.length === 0 ? [] : ["", ...lines];
+
+/** The setup's planned writes, one line each, then what the hooks run. */
 function setupDryRun(
   facts: SetupDryRunFacts,
   preset: string,
@@ -1017,7 +1024,8 @@ function setupDryRun(
       ? "`init` would write nothing: nothing is missing."
       : head,
     ...items.map((l) => `  - ${l}`),
-    ...(tail.length > 0 ? ["", ...tail] : []),
+    ...afterGap(facts.hookFiles.flatMap((h) => h.notice)),
+    ...afterGap(tail),
   ];
 }
 
@@ -1096,8 +1104,8 @@ function localDryRunItems(facts: SetupDryRunFacts): readonly string[] {
   return [
     ...packageStepItems(facts.packageStep),
     ...facts.hookFiles.map(
-      (f) =>
-        `write testbud's hook rows into ${f} (once the install put dist/hook-entry.js on disk)`,
+      ({ file }) =>
+        `write testbud's hook rows into ${file} (once the install put dist/hook-entry.js on disk)`,
     ),
     ...facts.skillHomes.map(
       (h) => `link testbud's shipped skills into ${h} (the missing ones)`,

@@ -28,19 +28,19 @@ Then, for each harness it detects (or you name with `--harness`):
 | the skills | `.claude/skills/<name>`, a relative symlink to `node_modules/testbud/skills/<name>` |
 | the hooks  | three hook rows in `.claude/settings.json`                                          |
 
-| Row             | When                         | What it does                                                                                          |
-| --------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `pre-edit`      | the agent edits a file       | refuses an edit to a compiled instruction file and points at its `.spec.ts`                           |
-| `post-edit`     | after an edit                | recompiles a changed spec, regenerates types, nudges on untagged rule mentions and stale test results |
-| `session-start` | a session starts or compacts | checks the compiled files. Says so if testbud is not installed                                        |
+| Row             | When                         | What it does                                                                                                     |
+| --------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `pre-edit`      | the agent edits a file       | refuses an edit to a compiled instruction file and points at its `.spec.ts`                                      |
+| `post-edit`     | after an edit                | recompiles a changed spec, regenerates types, nudges on untagged rule mentions and stale test results            |
+| `session-start` | a session starts or compacts | runs `lint --summary`, which loads your linter configs and `.spec.ts` files. Says so if testbud is not installed |
 
 #### What the hooks cost per call
 
 Each row starts one Node process. Its own failure prints one line and lets the agent go on (`|| true`), so a broken install never locks you out of a session.
 
 - **`pre-edit`** reads the edited file only when it is markdown, to look for the stamp of a compiled file. That is all it does: about 50 ms, mostly Node starting.
-- **`post-edit`** does nothing more for most code files (about 50 ms). A markdown file adds the reference check and the test reminder, about half a second in a small repository. A `.spec.ts` also runs `compile`, a linter config runs `generate types`.
-- **`session-start`** runs `lint --summary` once per session when `package.json` lists testbud: about a second in a small repository, longer in a large one.
+- **`post-edit`** does nothing more for most code files (about 50 ms). A markdown file adds the reference check and the test reminder, about half a second in a small repository. A `.spec.ts` also runs `compile`, a linter config runs `generate types`; both load your code, outside the sandbox.
+- **`session-start`** runs `lint --summary` once per session, outside the sandbox, when `package.json` lists testbud: about a second in a small repository, longer in a large one.
 
 Only two answers stop the agent: `pre-edit` refuses an edit to a compiled instruction file, and `post-edit` sends a reference problem back to the agent when you set `unmarked-refs` to `error`. Everything else is a note. The times were measured on Linux with Node 22 and grow with the repository.
 
@@ -252,7 +252,7 @@ npx testbud init           # full: spec, skills and hooks, CI, the dependency (t
 npx testbud init --ci-only # only the CI gate: the workflow and .testbudrc.json; package.json untouched
 ```
 
-**Which one?** Use the bare `init` on a new repo. Use **`--ci-only`** when the repo already has its own harness (its own hooks, skills or eval loop) or is not JavaScript or Python: you get the lint gate in CI and nothing that could conflict: `init` writes the workflow and `.testbudrc.json` and leaves `package.json` and the lockfile as they are, so `npm ci` still passes. The workflow pins no version: the Action runs the testbud your `package.json` declares, or the latest release when nothing does. A non-interactive full run prints a one-line pointer to `--ci-only`, so an agent that did not see the wizard still learns the choice exists.
+**Which one?** Use the bare `init` on a new repo. Use **`--ci-only`** when the repo already has its own harness (its own hooks, skills or eval loop) or is not JavaScript or Python: you get the lint gate in CI and nothing that could conflict: `init` writes the workflow and `.testbudrc.json` and leaves `package.json` and the lockfile as they are, so `npm ci` still passes. The workflow names the testbud that wrote it: the Action by its commit, and the exact `version:` when your `package.json` does not declare testbud. When it does, CI installs from your lockfile and runs that copy. A non-interactive full run prints a one-line pointer to `--ci-only`, so an agent that did not see the wizard still learns the choice exists.
 
 **A prompt to hand an agent:**
 
@@ -445,7 +445,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22" # testbud needs Node 22.12 or later
-      - uses: zernie/testbud@v1
+      - uses: zernie/testbud@v1 # `init` writes the release's commit here, and a `version:`
 ```
 
 On a repo with no `package.json`, `init` creates the private `package.json` described in the table above (so the install step has somewhere to land). The workflow's `harness` job, which runs `*.harness.*` files that `import "testbud"`, is written only when a `package.json` existed at that point. A non-JS repo that wants the JS tests in CI adds one and re-runs `init`.

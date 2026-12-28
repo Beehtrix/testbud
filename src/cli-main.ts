@@ -291,11 +291,20 @@ import { editSettings, SettingsFileError } from "./core/settings-edit.js";
 import {
   HOOK_ENTRY_FILE,
   initHookCommands,
+  initHookNotice,
   mergeInitHooksWith,
   ownedInitCommands,
   type RowSite,
 } from "./core/init-hooks.js";
 import { ciInstall, ciInstallYaml, type CiInstall } from "./core/ci-install.js";
+import {
+  actionPin,
+  actionUses,
+  lintStepsYaml,
+  RELEASE_FILE,
+  type ActionPin,
+  type LintCli,
+} from "./core/action-pin.js";
 import {
   atWorkspaceRoot,
   gitignoreWithNodeModules,
@@ -306,6 +315,7 @@ import {
 } from "./core/package-install.js";
 import {
   detectManager,
+  hasCommittableLockfile,
   lockfileToCreate,
   lockfileSnapshot,
   changedLockfiles,
@@ -5646,9 +5656,6 @@ function specReferencedElsewhere(
 // Setup wizard
 // ---------------------------------------------------------------------------
 
-/** Full GitHub Actions workflow that wires the production `zernie/testbud@v1`
- * Action (lint pillar) and, when the test pillar is set up, a deterministic
- * harness job. */
 /** The npm package(s) that provide each harness's CLI binary — the deterministic
  * harness tier spawns the real agent CLI against a mock model (no API key). A repo
  * targeting both harnesses installs both. */
@@ -5660,16 +5667,29 @@ function harnessTestBinaries(harnesses: string[]): string {
   return (pkgs.length > 0 ? pkgs : ["@anthropic-ai/claude-code"]).join(" ");
 }
 
-function testbudWorkflow(
-  plan: SetupPlan,
-  harnesses: string[],
-  { hasPackageJson, ci }: Readonly<{ hasPackageJson: boolean; ci: CiInstall }>,
-): string {
-  const install = ciInstallYaml(ci, "      ");
-  // The lint job — ONLY when the lint pillar is selected (dogfood I4: a
-  // `--test`-only setup must not wire a lint job).
-  const lint = plan.lint
-    ? `
+/** What the workflow is written from, besides the plan. */
+interface WorkflowSite {
+  readonly hasPackageJson: boolean;
+  /** package.json declares testbud, or this run makes it. */
+  readonly declaresTestbud: boolean;
+  readonly ci: CiInstall;
+}
+
+/** The commit and version of the Action this build pins. */
+function ownActionPin(): ActionPin {
+  const file = resolve(import.meta.dirname, RELEASE_FILE);
+  return actionPin({
+    version: getVersion(),
+    releaseJson: readTextOrUndefined(file) ?? null,
+  });
+}
+
+/** The lint job: the references in the instruction files, through the Action. */
+function lintJob({ declaresTestbud, ci }: WorkflowSite): string {
+  const cli: LintCli = declaresTestbud
+    ? { kind: "declared", install: ci }
+    : { kind: "undeclared" };
+  return `
   lint:
     # Lint pillar — verify the references in your instruction files (composite
     # Action over the published CLI). Posts a sticky PR comment + a \`valid\` output.
@@ -5682,12 +5702,21 @@ function testbudWorkflow(
       - uses: actions/setup-node@v4
         with:
           node-version: "lts/*"
-      # No \`version:\` on purpose: the Action runs the testbud your
-      # package.json declares (the latest release when nothing declares it),
-      # so CI and a local \`npx testbud\` cannot drift onto two pins.
-      - uses: zernie/testbud@v1
-`
-    : "";
+${lintStepsYaml(ownActionPin(), cli, "      ")}
+`;
+}
+
+/** Full GitHub Actions workflow that wires the production Action (lint pillar)
+ * and, when the test pillar is set up, a deterministic harness job. */
+function testbudWorkflow(
+  plan: SetupPlan,
+  harnesses: string[],
+  site: WorkflowSite,
+): string {
+  const install = ciInstallYaml(site.ci, "      ", "run");
+  // The lint job — ONLY when the lint pillar is selected (dogfood I4: a
+  // `--test`-only setup must not wire a lint job).
+  const lint = plan.lint ? lintJob(site) : "";
   // The test pillar's harness job runs `*.harness.*` files that
   // `import "testbud"`, so it needs testbud RESOLVABLE — a package.json +
   // install. A repo with no package.json can't run the JS test tier in CI at all
@@ -5698,7 +5727,7 @@ function testbudWorkflow(
   // docs/install.md); it opts into the JS test tier by adding a
   // package.json and re-running `init`.
   const harness =
-    plan.test && hasPackageJson
+    plan.test && site.hasPackageJson
       ? `
   harness:
     # Test pillar — run your *.harness.{ts,mts,mjs} tests against the real agent CLI and
@@ -5828,7 +5857,7 @@ function keptWorkflowNote(content: string, force: boolean): string | null {
       `  which was removed/renamed (now \`testbud ${removed.replacement}\`). That CI\n` +
       "  step is silently broken. Fix it:\n" +
       `    - re-run \`testbud init --force\` to rewrite it in place (testbud ${removed.sub} → ${removed.replacement}), or\n` +
-      "    - switch the run step to `uses: zernie/testbud@v1` (the composite Action)."
+      `    - switch the run step to \`uses: ${actionUses(ownActionPin())}\` (the composite Action).`
     );
   if (!workflowUsesStaleApi(content))
     return `✓ ${WORKFLOW_REL} already exists (up to date)`;
@@ -5838,7 +5867,7 @@ function keptWorkflowNote(content: string, force: boolean): string | null {
     : `⚠ ${WORKFLOW_REL} is STALE — it runs a bare \`npx testbud\`,\n` +
         "  which is a no-op help screen now. CI is silently not validating anything. Fix it:\n" +
         "    - re-run `testbud init --force` to regenerate the workflow, or\n" +
-        "    - replace its run step with `uses: zernie/testbud@v1` + `run: npx testbud test`.";
+        `    - replace its run step with \`uses: ${actionUses(ownActionPin())}\` + \`run: npx testbud test\`.`;
 }
 
 /** Apply `--force`'s rewrite to an existing workflow, or report it kept. Returns the files written. */
@@ -5880,6 +5909,25 @@ function existingWorkflowText(): string | null {
 
 const WORKFLOW_REL = ".github/workflows/testbud.yml";
 
+/** What the workflow is written from here, read from disk after the package step. */
+async function workflowSite(plan: Readonly<SetupPlan>): Promise<WorkflowSite> {
+  const cwd = process.cwd();
+  const { pm, facts, pkg } = await managerHere(cwd);
+  const locked = await hasCommittableLockfile(pm, cwd);
+  // The plan, not only the file: a failed install leaves package.json without
+  // testbud, and the retry it prints then declares it.
+  const addsTestbud = plan.plugin || writesTestbudImport(plan);
+  return {
+    hasPackageJson: existsSync(resolve(cwd, PACKAGE_JSON)),
+    declaresTestbud: pkg !== null && (declaresTestbud(pkg) || addsTestbud),
+    ci: ciInstall(facts, {
+      locked,
+      command: (name, frozenLockFile) =>
+        installDependenciesCommand(name, { frozenLockFile }),
+    }),
+  };
+}
+
 /** Create `.github/workflows/testbud.yml`. Returns the files it wrote (for the
  * commit hint). An existing workflow is never clobbered unless `--force`, but a
  * STALE one (old bare-`npx testbud` API, or a removed subcommand) is reported
@@ -5888,12 +5936,7 @@ async function wireGha(
   plan: SetupPlan,
   harnesses: string[],
 ): Promise<readonly string[]> {
-  const workflow = testbudWorkflow(plan, harnesses, {
-    hasPackageJson: existsSync(resolve(process.cwd(), "package.json")),
-    ci: ciInstall((await managerHere(process.cwd())).facts, (name) =>
-      installDependenciesCommand(name, { frozenLockFile: true }),
-    ),
-  });
+  const workflow = testbudWorkflow(plan, harnesses, await workflowSite(plan));
   const content = existingWorkflowText();
   if (content !== null)
     return wireExistingWorkflow(content, plan.force, workflow);
@@ -5905,9 +5948,7 @@ async function wireGha(
   const path = resolve(process.cwd(), WORKFLOW_REL);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, workflow);
-  console.log(
-    "✓ Created .github/workflows/testbud.yml (uses zernie/testbud@v1)",
-  );
+  console.log(`✓ Created ${WORKFLOW_REL} (uses ${actionUses(ownActionPin())})`);
   return [WORKFLOW_REL];
 }
 
@@ -6888,6 +6929,7 @@ function writeRows(
     console.log(`  ${rows.rel} already holds testbud's hook rows.`);
     return [];
   }
+  printIndented(initHookNotice(rows.protocol, rows.rel));
   mkdirSync(dirname(rows.path), { recursive: true });
   writeFileSync(rows.path, rows.text);
   console.log(`✓ Wrote testbud's hook rows into ${rows.rel} (commit it)`);
@@ -6957,13 +6999,16 @@ async function managerHere(cwd: string): Promise<ManagerHere> {
   return { pm, facts, pkg };
 }
 
+/** Whether a package.json declares testbud, in either dependency field. */
+const declaresTestbud = (pkg: NonNullable<ManagerHere["pkg"]>): boolean =>
+  pkg.devDependencies?.testbud !== undefined ||
+  pkg.dependencies?.testbud !== undefined;
+
 /** The step to run for testbud here, or null when there is nothing to run. */
 function runnableStep(here: ManagerHere, cwd: string): RunnableStep | null {
   if (here.pkg === null || here.pkg.name === TESTBUD_PACKAGE) return null;
   const step = installStep({
-    declared:
-      here.pkg.devDependencies?.testbud !== undefined ||
-      here.pkg.dependencies?.testbud !== undefined,
+    declared: declaresTestbud(here.pkg),
     installed: testbudPackageSite(cwd).kind === "installed",
     spec: testbudDepSpec(),
     workspaceRoot: atWorkspaceRoot(here.facts),
@@ -7629,7 +7674,8 @@ function plannedWorkflowRewrite(
         testbudWorkflow(plan, [...harnesses], {
           hasPackageJson: existsSync(resolve(process.cwd(), "package.json")),
           // Only whether a workflow is written matters here, not its install.
-          ci: { kind: "npm" },
+          declaresTestbud: false,
+          ci: { kind: "npm", command: "npm install", skipScripts: "" },
         }) !== "",
       );
 }
@@ -7726,13 +7772,13 @@ async function plannedPackageStep(
 }
 
 /**
- * The settings files the rows would change. Before the install the package
- * path is not known yet, so every harness with rows is listed.
+ * The settings files the rows would change, and what those hooks do. Before the
+ * install the package path is not known yet, so every harness with rows is listed.
  */
 function plannedHookFiles(
   harnesses: readonly string[],
   packageManager: string,
-): readonly string[] {
+): SetupDryRunFacts["hookFiles"] {
   const packageDir = installedEntryDir(process.cwd());
   const at = {
     packageDir: packageDir ?? "node_modules/testbud",
@@ -7741,7 +7787,7 @@ function plannedHookFiles(
   return harnesses.flatMap((h) => {
     const rows = plannedRows(h, at);
     return rows.kind === "merge" && (packageDir === null || rows.changes)
-      ? [rows.rel]
+      ? [{ file: rows.rel, notice: initHookNotice(rows.protocol, rows.rel) }]
       : [];
   });
 }
