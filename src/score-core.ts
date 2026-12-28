@@ -30,6 +30,7 @@ import {
   chargesInConfig,
   deadToolCharges,
   disallowedToolCharges,
+  hookBlockCharges,
   missingHookCharges,
   overlapCharges,
   type Charge,
@@ -519,7 +520,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
     {
       id: "hook-block",
       caps: true,
-      charges: chargesInConfig(r.hookBlockFindings),
+      charges: hookBlockCharges(r),
       weight: W_MISSING_HOOK,
       label: "hook(s) seeming to block but silently letting the call through",
     },

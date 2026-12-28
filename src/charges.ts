@@ -6,7 +6,7 @@
  * Points belong to the ROW (`deductionCost`), never to one charge: a row stops
  * at `W_CLASS_MAX`, so eighty charges can cost what two do.
  */
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 
 import { groupBy, hasAtLeast, map, pick, unique, values } from "remeda";
 
@@ -34,6 +34,24 @@ export const chargesAt = (
 export const chargesInConfig = (
   findings: readonly InConfigFile<object>[],
 ): readonly Charge[] => findings.map((f): Charge => at({ path: f.configFile }));
+
+/** A file the scan holds by its full path, as the report writes paths. */
+const inRepo = (r: Pick<ScanReport, "dir">, file: string): SurfacePlace => ({
+  path: relative(resolve(r.dir), file),
+});
+
+/** One charge for each hook that cannot block: its config file, and its script when that was read. */
+export const hookBlockCharges = (
+  r: Pick<ScanReport, "hookBlockFindings" | "dir">,
+): readonly Charge[] =>
+  r.hookBlockFindings.map(
+    ({ configFile, scriptPath }): Charge => ({
+      places: [
+        { path: configFile },
+        ...(scriptPath ? [inRepo(r, scriptPath)] : []),
+      ],
+    }),
+  );
 
 /** A pair of alike skills is one charge, in two places. */
 export const overlapCharges = (
@@ -63,7 +81,7 @@ export const missingHookCharges = (
     );
     return hasAtLeast(files, 1)
       ? { places: map(files, (path) => ({ path })) }
-      : at({ path: script }); // a report built by hand, with no inventory
+      : at(inRepo(r, script)); // a report built by hand, with no inventory
   });
 
 /**

@@ -52,6 +52,23 @@ describe("a missing hook script", () => {
   });
 });
 
+describe("a hook that cannot block", () => {
+  const cannotBlock = (scriptPath: string | null): Fragment => ({
+    hookBlockFindings: [{ configFile: "a.json", scriptPath }],
+  });
+
+  it("is one charge, at its config file and the script to edit", () => {
+    // Guards: only the config file named when the mistake is in the script (testbud#1126).
+    expect(placesOf("hook-block", cannotBlock("/x/hooks/gate.mjs"))).toEqual([
+      ["a.json", "hooks/gate.mjs"],
+    ]);
+  });
+
+  it("names the config file alone when the command is written in it", () => {
+    expect(placesOf("hook-block", cannotBlock(null))).toEqual([["a.json"]]);
+  });
+});
+
 describe("a wrong tool name", () => {
   const agent = (path: string, ...tools: readonly string[]): Fragment => ({
     agents: [
