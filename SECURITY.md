@@ -75,10 +75,10 @@ If you're unsure which side of the line something falls on, report it anyway and
 
 ## Disclosure
 
-Coordinated. Once a fix is available, we'll publish an advisory describing the issue and the
-affected versions. If a report is in scope and confirmed, **you'll be credited by name or handle
-in the advisory and the release notes** — tell us which you prefer, or say if you'd rather stay
-anonymous.
+Coordinated. A fix ships in the next release, and the release notes name it. We may also publish
+an advisory with the affected versions, but not for every fix. If you report a confirmed problem that
+is in scope, **you'll be credited by name or handle in the release notes**. Tell us which you prefer,
+or say if you'd rather stay anonymous.
 
 Only the latest published version on npm is supported. If you're pinned to an older one, upgrade
 before reporting — the bug may already be gone.
