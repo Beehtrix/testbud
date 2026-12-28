@@ -26,7 +26,7 @@ const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
   "dead-matcher": "hooks",
   import: "imports",
   "skill-ref": "skill names",
-  "no-description": null,
+  "skill-left-out": null,
   overlap: null,
   "dead-tool": "tools",
   "disallowed-typo": "tools",

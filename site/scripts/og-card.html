@@ -40,7 +40,7 @@
         --muted: #52525b;
         --band: #f4f4f5;
         --border: #e4e4e7;
-        --bad-ink: #b91c1c;
+        --warn-ink: #b45309;
         --good: #15803d;
       }
 
@@ -112,7 +112,7 @@
         margin-right: 12px;
       }
       .run .grade {
-        color: var(--bad-ink);
+        color: var(--warn-ink);
         font-weight: 700;
       }
       .run .fix {
@@ -140,7 +140,7 @@
       <div class="run">
         <div class="command">
           <span><span class="prompt">$</span>npx testbud audit</span>
-          <span class="grade">D 64/100</span>
+          <span class="grade">C 74/100</span>
         </div>
         <div>✗ subagent reviewer asks for "Bassh", not a real tool</div>
         <div class="fix">→ use "Bash"</div>

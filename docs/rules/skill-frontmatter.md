@@ -35,9 +35,26 @@ surface deliberate.
 | `"warn"` (default) | Prints a recommendation, exits 0                                  |
 | `false`            | Skip the check                                                    |
 
-**Default is `warn`, deliberately.** The skill loads regardless, so erroring by
-default would break a working third-party plugin. Set `"error"` in your own repo
-to hold your skills to the explicit-metadata standard.
+**Default is `warn`, deliberately.** Claude Code loads the skill regardless, so
+erroring by default would break a working third-party plugin. Set `"error"` in
+your own repo to hold your skills to the explicit-metadata standard.
+
+### What each agent does
+
+Does the model hear of the skill?
+
+| The skill file has                   | Claude Code | Codex | Copilot | Cursor | OpenCode |
+| ------------------------------------ | ----------- | ----- | ------- | ------ | -------- |
+| no `---` header                      | yes         | no    | no      | no     | no       |
+| no `description`                     | yes         | no    | yes     | no     | no       |
+| `description:` with nothing after it | yes         | no    | no      | no     | no       |
+| `description: ""`                    | yes         | no    | yes     | no     | yes      |
+| a description of spaces only         | yes         | no    | yes     | yes    | yes      |
+| a date there                         | yes         | yes   | yes     | no     | no       |
+| a number or `true` there             | yes         | yes   | no      | no     | no       |
+
+`audit` takes 10 points for each "no", on the agent it audits. It does not audit
+Copilot, Cursor or OpenCode yet. Each answer comes from the real program, on 2026-12-28.
 
 ## Scope
 

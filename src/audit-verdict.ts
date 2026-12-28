@@ -218,13 +218,13 @@ function withFindingRemoved(
       return { ...report, descriptionOverlaps };
     }
     case "skill-frontmatter": {
-      // Flip the matched skill's hasDescription — the only field the noDesc penalty
-      // reads — without dropping the skill (keeps Safety's assessable count intact).
+      // Mark the matched skill as offered again, its header fixed, without
+      // dropping it (keeps Safety's assessable count intact).
       let flipped = false;
       const skills = report.skills.map((s) => {
-        if (!flipped && s.name === rec.surface && !s.hasDescription) {
+        if (!flipped && s.name === rec.surface && s.leftOut !== null) {
           flipped = true;
-          return { ...s, hasDescription: true };
+          return { ...s, leftOut: null, fenceIssue: null };
         }
         return s;
       });

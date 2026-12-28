@@ -64,4 +64,20 @@ export const opencodeDialect: HarnessDialect = {
   // OpenCode reads the minimal cross-tool SKILL.md frontmatter (name +
   // description); the richer keys are not part of its format.
   skillFrontmatterKeys: ["name", "description"],
+  // By hand: CI does not install it. `opencode debug skill` is not the place to
+  // ask, it names skills the model is never sent. A skill with no `name` is left
+  // out too, and testbud does not judge that.
+  experimental_skillLoad: {
+    byGap: {
+      "no-header": "left-out",
+      "no-description": "left-out",
+      "null-description": "left-out",
+      "empty-description": "listed",
+      "blank-description": "listed",
+      "date-description": "left-out",
+      "non-text-description": "left-out",
+    },
+    capturedFrom:
+      "the skill list of a session's first model request, opencode 1.19.6, 2026-12-28",
+  },
 };

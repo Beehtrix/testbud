@@ -330,12 +330,13 @@ Not every harness can reach every level. Pretending otherwise produces adapters 
 
 Where the harnesses land (✅ shipped · 🧪 internal prototype · ⛔ **blocked**, with why):
 
-| Harness         | Lint | MCP servers⁴                         | Integration       | Shell hooks              | Status                                                                          |
-| --------------- | ---- | ------------------------------------ | ----------------- | ------------------------ | ------------------------------------------------------------------------------- |
-| **Claude Code** | ✅   | ✅ tested in CI                      | ✅ Anthropic SSE  | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                          |
-| **Codex**       | ✅¹  | ✅ tested in CI                      | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
-| **OpenCode**    | 🧪   | 🧪 compared by hand                  | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
-| **Cursor**      | no   | 🧪 compared by hand, not its plugins | no                | 🧪                       | 🧪 test adapter, not selectable                                                 |
+| Harness         | Lint | MCP servers⁴                         | Skills left out⁵    | Integration       | Shell hooks              | Status                                                                          |
+| --------------- | ---- | ------------------------------------ | ------------------- | ----------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| **Claude Code** | ✅   | ✅ tested in CI                      | ✅ tested in CI     | ✅ Anthropic SSE  | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                          |
+| **Codex**       | ✅¹  | ✅ tested in CI                      | ✅ tested in CI     | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
+| **OpenCode**    | 🧪   | 🧪 compared by hand                  | 🧪 compared by hand | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
+| **Copilot**     | no   | not checked                          | 🧪 tested nightly   | no                | 🧪                       | 🧪 test adapter, not selectable                                                 |
+| **Cursor**      | no   | 🧪 compared by hand, not its plugins | 🧪 tested nightly   | no                | 🧪                       | 🧪 test adapter, not selectable                                                 |
 
 Every other agent is not built yet: testbud [counts its files as skipped](#agents-testbud-does-not-support-yet). Some can only ever reach Lint, because their model runs on a closed backend that a test cannot replace: Devin, Amp and Amazon Q.
 
@@ -365,6 +366,8 @@ The two test adapters import `testbud/harness/kit` and nothing else, as yours wo
 ³ OpenCode's integration tests are **declared but not yet built**: they need the openai-compat (Chat Completions) SSE renderer, and the `opencode` binary isn't wired here yet. The Codex path proves the same work generalizes.
 
 ⁴ Which files the agent starts its MCP servers from: [the table](rules/mcp-config.md#scope). "Tested in CI" means the real program and testbud give the same answer on every repository of the test tables. "Compared by hand" means they did on 42 public repositories on 2026-12-28, and CI tests testbud's side only.
+
+⁵ Which skills the model never hears of, because the file has no header or no usable description: [the table](rules/skill-frontmatter.md#what-each-agent-does). "Tested nightly" means the newest real program is asked every night, not on a pull request. Cursor's program reports its skills to its server, and that report is what the test reads: the list the server then shows the model cannot be seen from outside.
 
 **The key discriminator is integration tests, not Lint.** Everyone converges on Lint (AGENTS.md is becoming universal). The gate is _mockability_. OpenCode is the case that splits the matrix mid-row: mockable (integration tests are reachable) but with in-process plugin hooks instead of shell processes (`shellHooks:false`, no `hookProtocol`).
 

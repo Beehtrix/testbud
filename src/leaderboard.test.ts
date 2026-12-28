@@ -66,6 +66,7 @@ test("a leaderboard never charges an import seen only on this machine (seenIn: e
         resourceIssues: [],
         allowedTools: [],
         trifecta: null,
+        leftOut: null,
         fenceIssue: null,
       },
     ],
@@ -112,6 +113,7 @@ test("a structurally clean plugin scores 100", () => {
         resourceIssues: [],
         allowedTools: [],
         trifecta: null,
+        leftOut: null,
         fenceIssue: null,
       },
     ],
@@ -122,7 +124,7 @@ test("a structurally clean plugin scores 100", () => {
   assert.equal(issues.length, 0);
 });
 
-test("penalties: missing hook -15, no-desc -10; inherit-all + untested advisory (not scored)", () => {
+test("penalties: missing hook -15, skill left out -10; inherit-all + untested advisory (not scored)", () => {
   assert.equal(
     scoreReport(
       report({
@@ -143,12 +145,14 @@ test("penalties: missing hook -15, no-desc -10; inherit-all + untested advisory 
             resourceIssues: [],
             allowedTools: [],
             trifecta: null,
+            leftOut: { lacks: "no-description" },
             fenceIssue: null,
           },
         ],
       }),
     ).score,
-    90,
+    // −10, and a dead surface caps the score.
+    89,
   );
   // inherit-all (no `tools:` line) is ADVISORY — it does NOT affect the score
   // (omitting the contract is idiomatic, not breakage), but it's still surfaced as
@@ -190,6 +194,7 @@ test("penalties: missing hook -15, no-desc -10; inherit-all + untested advisory 
           resourceIssues: [],
           allowedTools: [],
           trifecta: null,
+          leftOut: null,
           fenceIssue: null,
         },
       ],
@@ -208,15 +213,10 @@ test("penalties: missing hook -15, no-desc -10; inherit-all + untested advisory 
 test("the NEW non-advisory detectors are scored (not ranked A/100 while printing ✗)", () => {
   // Parity: every finding formatScanReport prints with ✗ must deduct, or a broken
   // plugin would rank clean. One of each new detector → all dent the score.
-  const skillFence = scoreReport(
-    report({
-      commands: 1,
-      skillFenceIssues: [{ path: "p", name: "s", finding: {} as never }],
-    }),
-  ).score;
+  const skillFence = scoreReport(reportWith([FINDINGS.fence(1)])).score;
   assert.ok(
     skillFence !== null && skillFence < 100,
-    "an invisible skill must drag the score",
+    "a header read as text must drag the score",
   );
   const hookBlock = scoreReport(
     report({
@@ -447,7 +447,8 @@ test("rankPlugins orders healthy above broken, with grades", () => {
       "---\nname: ok\ndescription: A healthy skill with a usable long description\n---\n#ok\n",
   });
   const broken = mk("broken", {
-    "skills/bad/SKILL.md": "---\nname: bad\n---\n#bad\n", // no description
+    "skills/bad/SKILL.md":
+      "name: bad\ndescription: Its header has no opening line\n---\n#bad\n",
     ".claude-plugin/plugin.json": JSON.stringify({
       name: "broken",
       hooks: {
@@ -661,14 +662,14 @@ test("the leaderboard health == the audit headline over every graded finding", (
 
 test("the leaderboard lists equal-count issues in the order it always has", () => {
   const { issues } = scoreReport(
-    reportWith([FINDINGS["no-description"](1), FINDINGS["hook-event"](1)]),
+    reportWith([FINDINGS["skill-left-out"](1), FINDINGS["hook-event"](1)]),
   );
   // Guards: keying the rows by ring reordering the leaderboard's issue list.
   assert.deepEqual(
     issues.slice(0, 2).map((i) => i.replace(/^1 /, "")),
     [
       "hook on an unknown event (never fire)",
-      "skill with no usable description (can't trigger)",
+      "skill the model is never offered (no header or description)",
     ],
   );
 });

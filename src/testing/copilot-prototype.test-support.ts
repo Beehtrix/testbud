@@ -83,6 +83,21 @@ const dialect: HarnessDialect = {
   ],
   instructionTargets: [AGENTS_MD],
   skillFrontmatterKeys: ["name", "description"],
+  // Held to the real program by `../skill-load.binary.test.ts`. The first line
+  // of the text stands in for a missing description, and for no other gap.
+  experimental_skillLoad: {
+    byGap: {
+      "no-header": "left-out",
+      "no-description": "listed",
+      "null-description": "left-out",
+      "empty-description": "listed",
+      "blank-description": "listed",
+      "date-description": "listed",
+      "non-text-description": "left-out",
+    },
+    capturedFrom:
+      "the skill list of a session's first model request, Copilot CLI 1.0.129, 2026-12-28",
+  },
   experimental_hookMatcherSubjects: {
     events: {
       PreToolUse: { kind: "tool-name" },
@@ -175,4 +190,4 @@ export const copilotPrototype = {
           via: "instruction-file",
         },
   advisories: (): readonly string[] => [],
-} satisfies HarnessAdapter;
+} as const satisfies HarnessAdapter;

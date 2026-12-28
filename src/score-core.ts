@@ -20,6 +20,7 @@
  * See src/scan-files.ts (BROWSER_ROOT) and research/report-view-and-browser-demo.md.
  */
 import { identity, map, sortBy, unique } from "remeda";
+import type { MergedSkill } from "./scan-report.js";
 import type { ScanReport, ScanSkill } from "./scan.js";
 import type { HarnessReading } from "./scan-report.js";
 import { isScoredImport } from "./core/instruction-imports.js";
@@ -86,7 +87,7 @@ export type NotScored =
 // Exported so the category view (audit-score.ts) reuses the SAME weights and the
 // two surfaces can never drift on a per-item cost.
 export const W_MISSING_HOOK = 15; // a hook script that doesn't exist → never runs
-export const W_NO_DESCRIPTION = 10; // a skill with no usable description → can't trigger
+export const W_DEAD_UNIT = 10; // a skill, agent or folder the harness leaves out, or a header it does not read
 export const W_DANGLING_REF = 8; // a referenced intra-plugin file that's missing → broken path
 export const W_OVERLAP = 8; // a description collision → the wrong skill fires
 export const W_NO_CONTRACT = 5; // generic small-footgun weight (disallowedTools typo, invalid model/color)
@@ -283,7 +284,7 @@ export type DeductionId =
   | "hook-event"
   | "import"
   | "skill-ref"
-  | "no-description"
+  | "skill-left-out"
   | "overlap"
   | "dead-tool"
   | "disallowed-typo"
@@ -384,15 +385,24 @@ function truthfulnessRows(r: ScanReport): readonly Deduction[] {
   ];
 }
 
+/**
+ * A skill the model is offered with a description under 20 characters, or none.
+ * It can still fire, so this is shown and never charged. One only a person
+ * starts needs no description.
+ */
+export const hardToPick = (s: MergedSkill): boolean =>
+  s.leftOut === null && !s.hasDescription && !s.userInvoked;
+
 /** The Triggering rows: what stops the right skill from firing. */
 function triggeringRows(r: ScanReport): readonly Deduction[] {
   return [
     {
-      id: "no-description",
-      caps: false,
-      n: r.skills.filter((s) => !s.hasDescription).length,
-      weight: W_NO_DESCRIPTION,
-      label: "skill(s) with no usable description (can't trigger)",
+      // Only what the harness's own program was seen to do: `core/skill-load.ts`.
+      id: "skill-left-out",
+      caps: true,
+      n: r.skills.filter((s) => s.leftOut !== null).length,
+      weight: W_DEAD_UNIT,
+      label: "skill(s) the model is never offered (no header or description)",
     },
     {
       id: "overlap",
@@ -443,7 +453,7 @@ function contractRows(r: ScanReport): readonly Deduction[] {
       id: "frontmatter",
       caps: true,
       n: r.frontmatterIssues.length,
-      weight: W_NO_DESCRIPTION,
+      weight: W_DEAD_UNIT,
       label: "surface(s) missing required frontmatter",
     },
     {
@@ -480,17 +490,19 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       id: "plugin-layout",
       caps: true,
       n: r.pluginLayoutIssues.length,
-      weight: W_NO_DESCRIPTION,
+      weight: W_DEAD_UNIT,
       label:
         "folder(s) inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
     },
     {
+      // The model is still offered these, so they do not cap; one some harness
+      // leaves out is charged once, by the Triggering row.
       id: "fence",
-      caps: true,
-      n: r.skillFenceIssues.length,
-      weight: W_NO_DESCRIPTION,
-      label:
-        "skill(s) that never trigger: the frontmatter has no opening `---` line",
+      caps: false,
+      n: r.skills.filter((s) => s.fenceIssue !== null && s.leftOut === null)
+        .length,
+      weight: W_DEAD_UNIT,
+      label: "skill header(s) ignored: no opening `---` line",
     },
     {
       id: "hook-block",
@@ -550,7 +562,7 @@ const HEADLINE_RANK: Record<DeductionId, number> = {
   "hook-event": 3,
   import: 4,
   "skill-ref": 5,
-  "no-description": 6,
+  "skill-left-out": 6,
   overlap: 7,
   "dead-tool": 8,
   "disallowed-typo": 9,

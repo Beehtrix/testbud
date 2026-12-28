@@ -5,11 +5,10 @@ description: "Why a Claude Code skill is not triggering or not loading: the file
 
 # Claude skill not triggering?
 
-Either Claude Code never sees the skill, or it sees it and picks something else. The first is a file problem (a broken frontmatter fence, a wrong folder, a description cut from the listing), and `npx testbud lint` finds it with no model. The second is a description problem. `lint` flags a missing, short or overlapping description, but whether the skill fires on your prompts only a real model run can measure.
+Either Claude Code never sees the skill, or it sees it and picks something else. The first is a file problem (frontmatter that does not parse, a wrong folder, a description cut from the listing), and `npx testbud lint` finds it with no model. The second is a description problem. `lint` flags a missing, short or overlapping description, but whether the skill fires on your prompts only a real model run can measure.
 
 ## Why is my Claude skill not showing up?
 
-- **No opening `---` fence.** A `SKILL.md` that starts with `name:` loads as body text: no name, no description. [`skill-missing-fence`](../rules/skill-missing-fence.md)
 - **Frontmatter Claude Code drops.** An unclosed quote, a plain value continued on the next line, a value ending in a colon or a tab before a key drops the whole block. [`frontmatter-valid`](../rules/frontmatter-valid.md)
 - **Wrong folder.** Project skills live in `.claude/skills/<name>/SKILL.md`; a plugin's `skills/` sits at its root, beside `.claude-plugin/`, not inside it. [`plugin-dir-layout`](../rules/plugin-dir-layout.md)
 - **Listing over budget.** Claude Code drops skill descriptions past a character budget. testbud measures 6,000 characters (`floor(200,000 × 3 × skillListingBudgetFraction)`, fraction 0.01 by default, raised in `.claude/settings.json`) and counts only the repository's skills, so your real listing is larger. [`context-creep`](../rules/context-creep.md)
@@ -17,7 +16,8 @@ Either Claude Code never sees the skill, or it sees it and picks something else.
 
 ## Why does Claude pick a different skill?
 
-- **No description, or a short one.** Claude Code falls back to the body's first paragraph, often a heading. `audit` scores under 20 characters as unable to trigger. [`skill-frontmatter`](../rules/skill-frontmatter.md)
+- **No opening `---` fence.** A `SKILL.md` that starts with `name:` is read as body text, so its description is ignored and Claude sees the file's first line instead. [`skill-missing-fence`](../rules/skill-missing-fence.md)
+- **No description, or a short one.** Claude Code falls back to the body's first paragraph, often a heading. `audit` points out one under 20 characters and takes no points. [`skill-frontmatter`](../rules/skill-frontmatter.md)
 - **A long one.** Past 500 characters the trigger is buried. [`skill-description-budget`](../rules/skill-description-budget.md)
 - **Two near-identical ones.** The model cannot tell them apart. [`description-overlap`](../rules/description-overlap.md)
 

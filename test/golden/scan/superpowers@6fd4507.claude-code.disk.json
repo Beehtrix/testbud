@@ -258,6 +258,7 @@
         "userInvoked": false,
         "resourceIssues": [],
         "allowedTools": [],
+        "leftOut": null,
         "fenceIssue": null,
         "trifecta": {
           "severity": "advisory",
@@ -307,6 +308,7 @@
         "userInvoked": false,
         "resourceIssues": [],
         "allowedTools": [],
+        "leftOut": null,
         "fenceIssue": null,
         "trifecta": {
           "severity": "advisory",

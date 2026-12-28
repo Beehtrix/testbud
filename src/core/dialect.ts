@@ -26,6 +26,7 @@ import type { SkillListingRules } from "./skill-listing.js";
 import type { FrontmatterLoadRules } from "./frontmatter-read.js";
 import type { HookMatcherSubjects } from "./matcher-facts.js";
 import type { AgentFileRules } from "./agent-files.js";
+import type { SkillLoadRules } from "./skill-load-rules.js";
 import type { McpToolNames } from "./mcp-names.js";
 
 /**
@@ -291,6 +292,15 @@ export interface HarnessDialect {
    * grading an agent (#1123). Absent ⇒ every file there is an agent, as before.
    */
   readonly experimental_agentFiles?: AgentFileRules;
+
+  /**
+   * What the harness does with a skill whose file has no header, or no usable
+   * description: offers it to the model, or leaves it out —
+   * {@link SkillLoadRules}. `audit` caps the grade for a skill that is left
+   * out, so fill it only from the real program. Absent ⇒ no skill is said to be
+   * left out.
+   */
+  readonly experimental_skillLoad?: SkillLoadRules;
 }
 
 /**

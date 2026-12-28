@@ -79,6 +79,21 @@ const dialect: HarnessDialect = {
   ],
   instructionTargets: [AGENTS_MD],
   skillFrontmatterKeys: ["name", "description", "disable-model-invocation"],
+  // Held to the real program by `../skill-load.binary.test.ts`. It refuses a
+  // number and takes a line of spaces, the opposite of what one would guess.
+  experimental_skillLoad: {
+    byGap: {
+      "no-header": "left-out",
+      "no-description": "left-out",
+      "null-description": "left-out",
+      "empty-description": "left-out",
+      "blank-description": "listed",
+      "date-description": "left-out",
+      "non-text-description": "left-out",
+    },
+    capturedFrom:
+      "the skills cursor-agent 2026.12.23-045d656 reports to its server, 2026-12-28",
+  },
   experimental_hookMatcherSubjects: {
     events: MATCHED_EVENTS,
     toolNames: {
@@ -177,4 +192,4 @@ export const cursorPrototype = {
           via: "instruction-file",
         },
   advisories: (): readonly string[] => [],
-} satisfies HarnessAdapter;
+} as const satisfies HarnessAdapter;

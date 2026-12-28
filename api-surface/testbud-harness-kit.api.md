@@ -344,6 +344,7 @@ export interface HarnessDialect {
     readonly experimental_agentFiles?: AgentFileRules;
     readonly experimental_frontmatterLoad?: FrontmatterLoadRules;
     readonly experimental_hookMatcherSubjects?: HookMatcherSubjects;
+    readonly experimental_skillLoad?: SkillLoadRules;
     readonly hookEvents: readonly string[];
     readonly hookEventVocabulary?: HarnessVocabulary;
     readonly instructionBudget?: InstructionBudget;
@@ -1576,6 +1577,9 @@ export type SkillFiringSignal = {
     readonly "~unconstructible": never;
 };
 
+// @beta
+export type SkillGap = "no-header" | "no-description" | "null-description" | "empty-description" | "blank-description" | "date-description" | "non-text-description";
+
 // @public
 export interface SkillListingBudget {
     readonly capturedFrom: string;
@@ -1587,6 +1591,15 @@ export interface SkillListingRules {
     readonly budget?: SkillListingBudget;
     readonly capturedFrom: string;
     readonly entry: (skill: ListedSkill, settings: Readonly<Record<string, unknown>>) => string | null;
+}
+
+// @beta
+export type SkillLoad = "listed" | "left-out";
+
+// @beta
+export interface SkillLoadRules {
+    readonly byGap: Readonly<Partial<Record<SkillGap, SkillLoad>>>;
+    readonly capturedFrom: string;
 }
 
 // @beta
