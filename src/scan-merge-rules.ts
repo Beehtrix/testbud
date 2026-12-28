@@ -113,7 +113,7 @@ export const LIST_RULES: ListRules = {
     files: (i) => [i.path],
     about: (i) => [i.finding.key, i.finding.line],
   },
-  pluginLayoutIssues: { files: (i) => [i.dir], about: () => [] },
+  pluginLayoutIssues: { files: (i) => [i.path], about: () => [] },
   checkedFiles: { files: (f) => [f.path], about: () => [] },
   skippedFiles: {
     files: (f) => [f.path],
