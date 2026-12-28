@@ -22,6 +22,11 @@ unconfined with one line ([where it works](safety.md#where-the-sandbox-works)).
 `runHarnessTest` also needs the harness's CLI (`claude`), but no model
 or key.
 
+**Tests in TypeScript:** Node 22.12 runs them with no extra package. Name the file
+`*.harness.mts`, or `*.harness.ts` when your `package.json` says `"type": "module"`
+([why](install.md#the-starter-test)). For your own `tsc` to check them, add `@types/node`:
+`npm install -D @types/node`.
+
 Most of it runs with **no model and no API key**, milliseconds, on every commit.
 Only an eval needs a real model, and it runs on your own `claude`
 CLI, not metered tokens (unless `ANTHROPIC_API_KEY` is set. See

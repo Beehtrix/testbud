@@ -5690,7 +5690,7 @@ function testbudWorkflow(
     plan.test && hasPackageJson
       ? `
   harness:
-    # Test pillar — run your *.harness.{ts,mjs} tests against the real agent CLI and
+    # Test pillar — run your *.harness.{ts,mts,mjs} tests against the real agent CLI and
     # (an LTS Node runs a .ts harness with no tsx: it strips the types natively)
     # a scripted mock model (deterministic, no API key). Drop this job if you only
     # author runHook unit tests, or keep it for the deterministic tier.

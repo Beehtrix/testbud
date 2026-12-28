@@ -38,6 +38,7 @@ import { explainScore, type ScoreExplanation } from "./score-explainer.js";
 import {
   deductionLine,
   GRADED_RINGS,
+  installedSkillsLine,
   PRINTED_GRADED_RINGS,
   reportDeductions,
   ringDeductions,
@@ -244,17 +245,21 @@ function scanNotes(r: GradedView<ScanReport>): readonly SlotBody[] {
 
 /**
  * Notes that move no grade: the scan's, then each graded ring's advisories,
- * but for the ones the lines under the rings already say.
+ * but for the ones the lines under the rings already say and the one that asks
+ * for nothing (skills graded in their own package).
  */
 function noteBodies(
   r: GradedView<ScanReport>,
   score: AuditReport["score"],
 ): readonly SlotBody[] {
   const saidAbove = [uncheckedHooksFinding(r), unknownFoldersFinding(r)];
+  // Where a skill is graded, not something to fix: `--verbose` says it.
+  const notAFix = installedSkillsLine(r);
   const advisories = score.categories
     .filter((c) => GRADED_RINGS.some((k) => k === c.key))
     .flatMap((c) => c.advisoryFindings ?? [])
     .filter((problem) => !saidAbove.includes(problem))
+    .filter((problem) => !notAFix.includes(problem))
     .map((problem) => asIs({ problem, edit: null, names: [] }));
   return [...scanNotes(r), ...advisories];
 }

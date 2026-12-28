@@ -15,7 +15,7 @@ npx testbud lint                     # the CI check; exit 2 on a finding at erro
 npx testbud test                     # runs every *.harness.* file; exit 0 = all passed, 1 = a failure, no test found, or no sandbox (it prints the fix), 2 = a bad flag
 ```
 
-Between `lint` and `test`, write one `*.harness.ts` test for a hook or skill of the user's (start from the `testbud.harness.ts` that `init` writes).
+Between `lint` and `test`, write one `*.harness.mts` test for a hook or skill of the user's (start from the `testbud.harness.*` file that `init` writes).
 
 If a command exits `2` saying it cannot tell which harness the repository targets (only an `AGENTS.md`, say), run `npx testbud init --harness=<name>` for the harness you are, then go on; to read the grade without writing anything, use `npx testbud audit --json --no-open --harness=<name>`.
 
