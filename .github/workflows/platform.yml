@@ -6,17 +6,17 @@
 # the macOS checks and blocked it until someone made it a draft and ready again (#1554).
 #
 # 🔴 A SKIPPED REQUIRED CHECK COUNTS AS PASSED, and every job here skips on a draft. What keeps a
-# draft's skips from standing in for a real run is the last job, `platform-check`: it is the check
-# the branch ruleset must require, it fails unless the jobs it waits for passed, and on a draft it
-# reports under another name, so the required one is missing. Do NOT `workflow_dispatch` this on a
-# branch to unblock a pull request: its jobs go green, yet the ruleset counts none of them (#1264).
+# draft's skips from standing in for a real run is `alpine`: it waits for the required macOS jobs
+# and fails unless they passed, and on a draft it does not report under its required name. Do NOT
+# `workflow_dispatch` this on a branch to unblock a pull request: its jobs go green, yet the
+# ruleset counts none of them (#1264).
 #
 # 🔴 WHY NOT A LABEL. A `labeled` trigger fires for ANY label, so it only adds runs.
 #
 # There is no merge queue to hang this on: merge queues exist only for organization-owned
 # repositories, and this one belongs to a personal account.
 #
-# The names `platform-check`, `alpine`, `macos-unit`, `macos-harness` and `macos-quickstart` are
+# The names `alpine`, `macos-unit`, `macos-harness` and `macos-quickstart` are
 # load-bearing: the branch ruleset requires them.
 name: platform
 
@@ -54,9 +54,17 @@ jobs:
   # Same test file as ci.yml's `e2e` job — pack the tarball, install it with npm, pnpm and yarn 4
   # at their defaults, check a .py and a .ts reference with the installed bin — inside
   # node:22-alpine. TESTBUD_INSTALL_E2E_STRICT=1 makes a manager that does not launch a failure,
-  # not a skip. Simulated locally in node:22-alpine 2026-09-23: all three cells green, 71 s end to end.
+  # not a skip.
+  #
+  # It also says that the required macOS jobs passed (see the header), so it runs last. They may
+  # skip only when the path filter succeeded AND said 'false' twice. The name on a draft differs
+  # from the required one, so a draft's skip satisfies nothing. `!cancelled()`: a cancelled run
+  # reports `cancelled`, which blocks the merge (measured 2026-12-28, run 52359468753). Guarded by
+  # scripts/check-covers-ci.test.ts.
   alpine:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)
+    name: ${{ github.event.pull_request.draft && 'alpine (not run on a draft)' || 'alpine' }}
+    needs: [platform-changes, macos-unit, macos-harness, macos-quickstart]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -64,6 +72,11 @@ jobs:
     container:
       image: node:22-alpine
     steps:
+      - name: The required macOS jobs passed
+        if: ${{ !((needs.macos-unit.result == 'success' && needs.macos-harness.result == 'success' && needs.macos-quickstart.result == 'success') || (needs.platform-changes.result == 'success' && needs.platform-changes.outputs.mac == 'false' && needs.platform-changes.outputs.mac-docs == 'false')) }}
+        run: |
+          echo "::error::not an Alpine failure: macos-unit ended '${{ needs.macos-unit.result }}', macos-harness '${{ needs.macos-harness.result }}', macos-quickstart '${{ needs.macos-quickstart.result }}'; see those jobs"
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install pnpm 12.5.1 (corepack) and fetch yarn 4
         env:
@@ -379,31 +392,6 @@ jobs:
               - 'README.md'
               - 'docs/for-agents.md'
               - 'docs/guides/is-testbud-safe.md'
-
-  # The one check that says this workflow is done. It waits for every job the ruleset requires and
-  # fails unless each passed, so no skip can stand in for a run. The macOS jobs may skip only when
-  # the path filter succeeded AND said 'false' twice; a filter that failed or gave no answer allows
-  # nothing. The filter itself may fail: the jobs then run anyway.
-  #
-  # On a draft nothing ran, so it reports under another name and the required one stays missing.
-  # `!cancelled()`: a cancelled run reports this job as `cancelled`, which blocks the merge
-  # (measured 2026-12-28, run 52359468753). Guarded by scripts/check-covers-ci.test.ts.
-  platform-check:
-    name: ${{ github.event.pull_request.draft && 'platform-check (draft, nothing ran)' || 'platform-check' }}
-    needs:
-      [alpine, platform-changes, macos-unit, macos-harness, macos-quickstart]
-    if: ${{ !cancelled() && github.event_name != 'schedule' }}
-    runs-on: ubuntu-latest
-    # One step, no checkout.
-    timeout-minutes: 2
-    steps:
-      - name: Every required platform job passed
-        if: ${{ !github.event.pull_request.draft }}
-        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
-        with:
-          jobs: ${{ toJSON(needs) }}
-          allowed-failures: platform-changes
-          allowed-skips: ${{ needs.platform-changes.result == 'success' && needs.platform-changes.outputs.mac == 'false' && needs.platform-changes.outputs.mac-docs == 'false' && 'macos-unit,macos-harness,macos-quickstart' || '' }}
 
   # The sandbox rows our own code can break (#1062, plan §7 rows 8, 9, 10): two processes at
   # once, no network at all, 100 MB of stdout and a SIGKILLed test runner mid-battery, a noexec

@@ -87,16 +87,14 @@ Changed on 2026-12-27 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 Sixteen Dependabot security pull requests arrived within minutes and filled the account's macOS slots. Security updates now come as one pull request, a pull request with only prose or site files starts no macOS job (unless the prose is a page whose commands those jobs run), and the two macOS sandbox rows run only when the sandbox itself changes. The new filter output adds no job. The wait after this change is not measured yet.
 
-Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554): `platform.yml` runs on every push to a ready pull request, not only when one is opened or marked ready. Two jobs say that a workflow is done: `check` in `ci.yml` and `platform-check` in `platform.yml`. Each waits for the required jobs of its workflow and fails unless they passed, because GitHub counts a skipped required check as passed. On a draft they report as `check (draft, nothing ran)` and `platform-check (draft, nothing ran)`.
+Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554): `platform.yml` runs on every push to a ready pull request, not only when one is opened or marked ready. GitHub counts a skipped required check as passed, so two existing jobs now also fail unless the required jobs of their workflow passed: `check` in `ci.yml` and `alpine` in `platform.yml`. No job was added.
 
 |                                       | before |                            after |
 | ------------------------------------- | -----: | -------------------------------: |
 | macOS jobs on a push to a ready PR    |      0 | 6, or 8 when the sandbox changes |
 | macOS jobs on a push of prose or site |      0 |                                0 |
-| extra Linux jobs on any push          |      0 |         1, one step, no checkout |
-| jobs that run on a push to a draft    |      0 |                   2, no checkout |
 
-The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
+The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `alpine` (143 s on 2026-12-28) starts when the required macOS jobs end, so it adds its own time to `platform.yml`. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
 
 Added on 2026-12-28: `src/adapters/claude-code/mcp-loading.binary.test.ts` (34 starts of the real `claude`) and `src/adapters/codex/mcp-loading.binary.test.ts` (`codex mcp list` in fourteen repositories), 29 s together on a dev container (Linux), in the same two places as the next one.
 

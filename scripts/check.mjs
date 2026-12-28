@@ -82,7 +82,7 @@ export const CI_JOBS_NOT_COVERED = [
   {
     job: "alpine",
     cmd: "npm run build && npx vitest run --project e2e src/package-install-scripts.e2e.test.ts",
-    why: "platform.yml: the packaging e2e again inside node:22-alpine (musl) — needs that container",
+    why: "platform.yml: the packaging e2e again inside node:22-alpine (musl), after the macOS jobs, whose results it checks — needs that container",
   },
   {
     job: "macos-unit",
@@ -131,12 +131,6 @@ export const CI_JOBS_NOT_COVERED = [
     job: "platform-changes",
     cmd: "",
     why: "platform.yml: the path filter that decides whether `sandbox-on-change` runs; nothing to run locally",
-  },
-  {
-    job: "platform-check",
-    cmd: "",
-    ciOnly: true,
-    why: "platform.yml: fails unless every required platform job passed; nothing to run locally",
   },
   {
     job: "sandbox-on-change",

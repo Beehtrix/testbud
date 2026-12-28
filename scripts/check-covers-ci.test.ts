@@ -23,6 +23,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 
@@ -93,8 +94,6 @@ interface Job {
   readonly steps?: ReadonlyArray<{
     readonly if?: string;
     readonly run?: string;
-    readonly uses?: string;
-    readonly with?: Readonly<Record<string, string>>;
   }>;
 }
 
@@ -105,75 +104,112 @@ const jobOf = (wf: Workflow | undefined, name: string): Job =>
 const runsOf = (wf: Workflow | undefined, name: string): string[] =>
   (jobOf(wf, name).steps ?? []).flatMap((s) => (s.run ? [s.run] : []));
 
-/** A gate: the one job per workflow that must not go green while a required job did not run. */
+/** What `needs` holds for one job. A filter that gave no answer has no output. */
+interface Need {
+  readonly result: "success" | "failure" | "cancelled" | "skipped";
+  readonly outputs?: Readonly<Record<string, string>>;
+}
+type Needs = Readonly<Record<string, Need>>;
+
+/** A gate: the job that must not go green while a required job did not run. */
 interface Gate {
   readonly job: string;
-  /** The jobs that must have passed. */
-  readonly waitsFor: readonly string[];
-  /** The jobs that may skip, each group with every filter output that must say 'false' first. */
-  readonly maySkip: ReadonlyArray<{
-    readonly jobs: readonly string[];
-    readonly filter: string;
-    readonly outputs: readonly string[];
-  }>;
-  /** The jobs that may fail: a filter whose failure runs everything. */
-  readonly mayFail: readonly string[];
+  readonly filter: string;
+  /** Each job it answers for, with the filter outputs that must ALL say 'false' for it to skip. */
+  readonly jobs: Readonly<Record<string, readonly string[]>>;
 }
 
 const GATES: Readonly<Record<string, Gate>> = {
   "ci.yml": {
     job: "check",
-    waitsFor: [
-      "changes",
-      "check-suite",
-      "check-lint",
-      "test",
-      "e2e",
-      "harness",
-      "container",
-      "site",
-    ],
-    maySkip: [
-      {
-        jobs: ["test", "e2e", "harness", "container"],
-        filter: "changes",
-        outputs: ["root"],
-      },
-      { jobs: ["site"], filter: "changes", outputs: ["site"] },
-    ],
-    mayFail: [],
+    filter: "changes",
+    jobs: {
+      "check-suite": [],
+      "check-lint": [],
+      test: ["root"],
+      e2e: ["root"],
+      harness: ["root"],
+      container: ["root"],
+      site: ["site"],
+    },
   },
   "platform.yml": {
-    job: "platform-check",
-    waitsFor: [
-      "alpine",
-      "platform-changes",
-      "macos-unit",
-      "macos-harness",
-      "macos-quickstart",
-    ],
-    maySkip: [
-      {
-        jobs: ["macos-unit", "macos-harness", "macos-quickstart"],
-        filter: "platform-changes",
-        outputs: ["mac", "mac-docs"],
-      },
-    ],
-    mayFail: ["platform-changes"],
+    job: "alpine",
+    filter: "platform-changes",
+    jobs: {
+      "macos-unit": ["mac", "mac-docs"],
+      "macos-harness": ["mac", "mac-docs"],
+      "macos-quickstart": ["mac", "mac-docs"],
+    },
   },
 };
 
-/** The `allowed-skips` a gate must carry: a group is allowed only on a filter that SAID 'false'. */
-const allowedSkips = (gate: Gate): string =>
-  gate.maySkip
-    .map(({ jobs, filter, outputs }) => {
-      const said = outputs.map(
-        (o) => `needs.${filter}.outputs.${o} == 'false'`,
-      );
-      const when = [`needs.${filter}.result == 'success'`, ...said];
-      return `\${{ ${when.join(" && ")} && '${jobs.join(",")}' || '' }}`;
-    })
-    .join(",");
+/** Whether a gate's `exit 1` step runs: its `if:` with every `needs.…` replaced by its value. */
+function gateFails(
+  wf: Workflow | undefined,
+  gate: Gate,
+  needs: Needs,
+): boolean {
+  const steps = jobOf(wf, gate.job).steps ?? [];
+  return steps
+    .filter((s) => /\bexit 1\b/.test(s.run ?? ""))
+    .some((s) => {
+      const js = (s.if ?? "true")
+        .replace(/^\$\{\{|\}\}$/g, "")
+        .replace(
+          /needs\.([\w-]+)\.(result|outputs\.([\w-]+))/g,
+          (_, job, _f, out) =>
+            // GitHub reads a job that is not in `needs:`, and an output nobody set, as ''.
+            JSON.stringify(
+              (out ? needs[job]?.outputs?.[out] : needs[job]?.result) ?? "",
+            ),
+        );
+      return runInNewContext(js) as boolean;
+    });
+}
+
+/** Every state one gate can meet: the filter's answer, and one job that ended in any way. */
+function gateStates(gate: Gate): Array<{ needs: Needs; mayPass: boolean }> {
+  const outputs = [...new Set(Object.values(gate.jobs).flat())];
+  const answers = outputs.reduce<Array<Record<string, string>>>(
+    (all, o) =>
+      all.flatMap((a) => [
+        { ...a, [o]: "true" },
+        { ...a, [o]: "false" },
+      ]),
+    [{}],
+  );
+  const filters: Need[] = [
+    ...answers.map((a): Need => ({ result: "success", outputs: a })),
+    { result: "success" },
+    { result: "failure" },
+    { result: "cancelled" },
+    { result: "skipped" },
+  ];
+  return filters.flatMap((filter) => {
+    const due = (job: string): boolean =>
+      gate.jobs[job].length === 0 ||
+      filter.result !== "success" ||
+      gate.jobs[job].some((o) => filter.outputs?.[o] !== "false");
+    const base = Object.fromEntries(
+      Object.keys(gate.jobs).map((j): [string, Need] => [
+        j,
+        { result: due(j) ? "success" : "skipped" },
+      ]),
+    );
+    return [
+      { needs: { ...base, [gate.filter]: filter }, mayPass: true },
+      ...Object.keys(gate.jobs)
+        .filter(due)
+        .flatMap((j) =>
+          (["failure", "cancelled", "skipped"] as const).map((result) => ({
+            needs: { ...base, [gate.filter]: filter, [j]: { result } },
+            mayPass: false,
+          })),
+        ),
+    ];
+  });
+}
 
 /**
  * Ways a workflow's gate could go green although a required job did not run, as a pure function so
@@ -182,43 +218,31 @@ const allowedSkips = (gate: Gate): string =>
 function gateHoles(wf: Workflow | undefined, gate: Gate): string[] {
   const { job } = gate;
   const it = jobOf(wf, job);
-  const needs = [it.needs ?? []].flat();
-  const step = it.steps?.find((s) =>
-    s.uses?.startsWith("re-actors/alls-green@"),
+  const waits = new Set([it.needs ?? []].flat());
+  const wrong = gateStates(gate).filter(
+    ({ needs, mayPass }) =>
+      gateFails(
+        wf,
+        gate,
+        Object.fromEntries(Object.entries(needs).filter(([n]) => waits.has(n))),
+      ) === mayPass,
   );
-  const checks: ReadonlyArray<readonly [boolean, string]> = [
-    ...gate.waitsFor.map(
-      (n) => [needs.includes(n), `${job} does not wait for ${n}`] as const,
-    ),
-    [
-      // A draft's run must not carry the name the ruleset requires.
-      it.name ===
-        `\${{ github.event.pull_request.draft && '${job} (draft, nothing ran)' || '${job}' }}`,
-      `${job} reports its required name on a draft`,
-    ],
+  return [
+    ...(it.name ===
+    `\${{ github.event.pull_request.draft && '${job} (not run on a draft)' || '${job}' }}`
+      ? []
+      : [`${job} carries its required name on a draft`]),
     // Without it a failed job leaves the gate skipped, which a ruleset reads as a pass.
-    [
-      it.if?.includes("!cancelled()") ?? false,
-      `${job} is skipped when a job fails`,
-    ],
-    [
-      step?.if === "${{ !github.event.pull_request.draft }}",
-      `${job} does not judge every ready pull request`,
-    ],
-    [
-      step?.with?.["jobs"] === "${{ toJSON(needs) }}",
-      `${job} does not judge the jobs it waits for`,
-    ],
-    [
-      step?.with?.["allowed-skips"] === allowedSkips(gate),
-      `${job} allows a skip the path filter did not ask for`,
-    ],
-    [
-      (step?.with?.["allowed-failures"] ?? "") === gate.mayFail.join(","),
-      `${job} allows a failure`,
-    ],
+    ...(it.if?.includes("!cancelled()")
+      ? []
+      : [`${job} is skipped when a job fails`]),
+    ...(wrong.some((w) => !w.mayPass)
+      ? [`${job} passes while a job did not`]
+      : []),
+    ...(wrong.some((w) => w.mayPass)
+      ? [`${job} blocks a pull request whose jobs passed`]
+      : []),
   ];
-  return checks.flatMap(([ok, hole]) => (ok ? [] : [hole]));
 }
 
 /** The `job:` fields of CI_JOBS_NOT_COVERED, read from the source text. */
@@ -335,48 +359,68 @@ describe("a gate cannot pass while a required job did not run", () => {
     expect(gateHoles(workflows[file], gate)).toEqual([]);
   });
 
-  /** One workflow with one edit to its gate job, or to the step that judges. */
+  /** One workflow with one edit to its gate job. */
   const broken = (
     file: string,
     gate: Gate,
-    edit: Partial<Job>,
-    input: Readonly<Record<string, string>> = {},
-  ): Workflow => {
-    const job = { ...jobOf(workflows[file], gate.job), ...edit };
-    const steps = job.steps?.map((s) => ({
-      ...s,
-      with: { ...s.with, ...input },
-    }));
-    return {
-      ...workflows[file],
-      jobs: { ...workflows[file]?.jobs, [gate.job]: { ...job, steps } },
-    };
-  };
+    edit: (job: Job) => Job,
+  ): Workflow => ({
+    ...workflows[file],
+    jobs: {
+      ...workflows[file]?.jobs,
+      [gate.job]: edit(jobOf(workflows[file], gate.job)),
+    },
+  });
+  /** The same edit to the condition of every step. */
+  const steps = (job: Job, edit: (cond: string) => string): Job => ({
+    ...job,
+    steps: job.steps?.map((s) => (s.if ? { ...s, if: edit(s.if) } : s)),
+  });
 
   describe.each(Object.entries(GATES))("on a broken %s", (file, gate) => {
-    const [first] = gate.waitsFor;
-    it.each<[string, Partial<Job>, Readonly<Record<string, string>>?]>([
+    const passes = `${gate.job} passes while a job did not`;
+    const blocks = `${gate.job} blocks a pull request whose jobs passed`;
+    it.each<[string, string[], (job: Job) => Job]>([
       [
-        `${gate.job} does not wait for ${first}`,
-        { needs: gate.waitsFor.slice(1) },
+        "a draft carries the required name",
+        [`${gate.job} carries its required name on a draft`],
+        (j) => ({ ...j, name: gate.job }),
       ],
-      [`${gate.job} reports its required name on a draft`, { name: gate.job }],
-      [`${gate.job} is skipped when a job fails`, { if: "true" }],
       [
-        `${gate.job} allows a skip the path filter did not ask for`,
-        {},
-        // The complement form: also true when the filter failed and said nothing.
-        {
-          "allowed-skips": allowedSkips(gate).replaceAll(
-            "== 'false'",
-            "!= 'true'",
+        "a failed job skips the gate",
+        [`${gate.job} is skipped when a job fails`],
+        (j) => ({ ...j, if: "true" }),
+      ],
+      ["no step judges the jobs", [passes], (j) => ({ ...j, steps: [] })],
+      [
+        // Also true when the filter failed and said nothing.
+        "a skip is allowed unless the filter said 'true'",
+        [passes],
+        (j) => steps(j, (c) => c.replaceAll("== 'false'", "!= 'true'")),
+      ],
+      [
+        "one passed job is enough",
+        [passes],
+        (j) =>
+          steps(j, (c) =>
+            c.replaceAll("== 'success' && needs", "== 'success' || needs"),
           ),
-        },
       ],
-      [`${gate.job} allows a failure`, {}, { "allowed-failures": "alpine" }],
-      [`${gate.job} does not judge the jobs it waits for`, {}, { jobs: "{}" }],
-    ])("reports: %s", (hole, edit, input) => {
-      expect(gateHoles(broken(file, gate, edit, input), gate)).toEqual([hole]);
+      [
+        "a skip the filter asked for blocks",
+        [blocks],
+        (j) => steps(j, (c) => c.replaceAll("== 'false'", "== 'never'")),
+      ],
+      [
+        "it does not wait for the filter",
+        [blocks],
+        (j) => ({
+          ...j,
+          needs: [j.needs ?? []].flat().filter((n) => n !== gate.filter),
+        }),
+      ],
+    ])("reports: %s", (_what, holes, edit) => {
+      expect(gateHoles(broken(file, gate, edit), gate)).toEqual(holes);
     });
   });
 
