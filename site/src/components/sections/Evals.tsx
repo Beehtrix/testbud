@@ -86,8 +86,8 @@ export function Evals() {
           </p>
           <RunExample run={EVAL} />
           <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
-            <SectionLink href={`${REPO}/docs/evals.md`}>
-              How evals work →
+            <SectionLink href={`${REPO}/docs/evals.md#what-you-can-measure`}>
+              What you can measure →
             </SectionLink>
             <SectionLink
               href={`${REPO}/examples/evals/tdd-skill-works.eval.ts`}
