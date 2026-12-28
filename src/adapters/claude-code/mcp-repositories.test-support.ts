@@ -133,6 +133,14 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     project: { kraken: DOT },
     plugin: { kraken: MANIFEST },
   },
+  "vsync@033ca4e": {
+    ...published("vsync@033ca4e"),
+    project: {
+      context7: DOT,
+      // eslint-disable-next-line local/no-harness-names -- the name of a server in that repository.
+      "codex-cli": DOT,
+    },
+  },
   "shopmon@b10e93c": {
     ...published("shopmon@b10e93c"),
     project: { shadcn: DOT, "agent-browser": DOT },

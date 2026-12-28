@@ -88,7 +88,16 @@
         ]
       }
     ],
-    "skippedFiles": [],
+    "skippedFiles": [
+      {
+        "path": "opencode.json",
+        "reason": "unsupported-tool",
+        "tool": "OpenCode",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -259,7 +268,13 @@
     ],
     "coverage": {
       "checked": 1,
-      "skipped": []
+      "skipped": [
+        {
+          "path": "opencode.json",
+          "reason": "unsupported-tool",
+          "tool": "OpenCode"
+        }
+      ]
     },
     "notLoaded": [
       {

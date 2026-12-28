@@ -54,7 +54,7 @@ export const serversRunning =
 const DOGFOOD = resolve(import.meta.dirname, "..", "..", "test", "dogfood");
 /** Ours, beside a published repository's files. */
 const NOTES = ["LICENSE", "SOURCE"];
-const SERVER_KEYS = ["mcpServers", "mcp_servers"];
+const SERVER_KEYS = ["mcpServers", "mcp_servers", "mcp"];
 
 /** `text` with the servers it holds replaced by those of `servers`. */
 function withServers(path: string, text: string, servers: ServersOf): string {

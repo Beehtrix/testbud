@@ -50,6 +50,8 @@ Only the files that declare MCP servers, unmodified. Which file each harness
 starts each server from is in `src/adapters/*/mcp-repositories.test-support.ts`,
 held to testbud's reading, to the grade of the built `testbud audit`, and to the
 real Claude Code and Codex (which get every server's command replaced). All MIT.
+The OpenCode and Cursor adapters are not released, so there only the reading is
+tested; both were compared with the real program by hand on 2026-12-28.
 
 | Slice (`dir@sha`)            | Upstream                                | Shape                                                              |
 | ---------------------------- | --------------------------------------- | ------------------------------------------------------------------ |
@@ -58,7 +60,7 @@ real Claude Code and Codex (which get every server's command replaced). All MIT.
 | `ida-pro-mcp@127f4da`        | github.com/mrexodia/ida-pro-mcp         | servers in one manifest, a file named by the other                 |
 | `kraken-cli@981418e`         | github.com/krakenfx/kraken-cli          | servers in both manifests, and again in `.mcp.json`                |
 | `deja-vu@b6f4ff5`            | github.com/vshulcz/deja-vu              | the Codex manifest names a file in a sub-folder                    |
-| `vsync@033ca4e`              | github.com/nicepkg/vsync                | no plugin: the same servers in `.mcp.json` and `.codex/config.toml` |
+| `vsync@033ca4e`              | github.com/nicepkg/vsync                | no plugin: the same servers once for each of four harnesses          |
 | `shopmon@b10e93c`            | github.com/FriendsOfShopware/shopmon    | no plugin, `.mcp.json` alone: Codex starts nothing                 |
 
 ## Rule fixtures (real-bug true-positives + calibration guards)

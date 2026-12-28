@@ -94,7 +94,16 @@
         ]
       }
     ],
-    "skippedFiles": [],
+    "skippedFiles": [
+      {
+        "path": "opencode.json",
+        "reason": "unsupported-tool",
+        "tool": "OpenCode",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "unclaimedSurfaces": [],
     "warnings": [
       {
@@ -252,7 +261,13 @@
     ],
     "coverage": {
       "checked": 2,
-      "skipped": []
+      "skipped": [
+        {
+          "path": "opencode.json",
+          "reason": "unsupported-tool",
+          "tool": "OpenCode"
+        }
+      ]
     }
   }
 }

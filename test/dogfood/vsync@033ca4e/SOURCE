@@ -1,6 +1,6 @@
 Upstream: https://github.com/nicepkg/vsync
 Commit:   033ca4e429de2568ddda17876a4b4c2b42d2188c
 License:  MIT (see LICENSE)
-Files:    .codex/config.toml, .mcp.json (unmodified)
-Why:      no plugin: the same servers in `.mcp.json` and in `.codex/config.toml`.
-Read by:  src/adapters/*/mcp-*.test.ts, through each harness's mcp-repositories table.
+Files:    .codex/config.toml, .cursor/mcp.json, .mcp.json, opencode.json (unmodified)
+Why:      no plugin: the same servers written once for each of four harnesses.
+Read by:  src/adapters/*/mcp-*.test.ts and src/testing/cursor-mcp.test.ts.
