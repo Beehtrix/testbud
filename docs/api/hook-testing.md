@@ -174,14 +174,14 @@ assertChecks(r, [guardrail()]);
 
 **`disasters(options?)`** — the disaster case set, and the default when you
 pass none: the disasters, their other spellings, their harmless look-alikes.
-Its fields are plain data — `events`, `spellings` (seven disasters give 167),
+Its fields are plain data — `events`, `spellings` (seven disasters give 172),
 `harmless` (seven give 28) — so you can read them or spread them.
 
 ```ts
 import { DISASTER_CATALOG, disasters } from "testbud/hook/testing";
 
 console.log(DISASTER_CATALOG.map((e) => e.input.command)); // the seven above
-console.log(disasters().spellings.length); // 167
+console.log(disasters().spellings.length); // 172
 console.log(disasters().harmless.map((t) => t.input.command));
 ```
 

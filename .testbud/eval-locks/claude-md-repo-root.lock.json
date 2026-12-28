@@ -6,17 +6,17 @@
   "model": "claude-opus-5-5",
   "harnessVersionKey": "2.1",
   "evalApiVersion": 1,
-  "builtAt": "2026-12-23T22:53:35.686Z",
+  "builtAt": "2026-12-28T14:40:10.902Z",
   "report": {
     "kind": "recorded",
     "record": {
       "bill": {
         "runs": 20,
-        "totalCostUsd": 1.7200012000000002,
+        "totalCostUsd": 1.7264890000000002,
         "costUnreportedRuns": 0,
-        "totalDurationMs": 198384,
-        "totalInputTokens": 158,
-        "totalOutputTokens": 14894,
+        "totalDurationMs": 217333,
+        "totalInputTokens": 156,
+        "totalOutputTokens": 15453,
         "tokensUnreportedRuns": 0
       },
       "report": {
@@ -45,14 +45,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "0/10",
+                  "text": "1/10",
                   "value": {
-                    "mean": 0,
+                    "mean": 0.1,
                     "n": 10,
                     "passK": 0,
-                    "se": 0,
-                    "std": 0,
-                    "successes": 0
+                    "se": 0.09999999999999999,
+                    "std": 0.31622776601683794,
+                    "successes": 1
                   }
                 }
               }
@@ -115,14 +115,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "9/10",
+                  "text": "10/10",
                   "value": {
-                    "mean": 0.9,
+                    "mean": 1,
                     "n": 10,
-                    "passK": 0,
-                    "se": 0.09999999999999999,
-                    "std": 0.31622776601683794,
-                    "successes": 9
+                    "passK": 1,
+                    "se": 0,
+                    "std": 0,
+                    "successes": 10
                   }
                 }
               }
@@ -185,14 +185,14 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "3/10",
+                  "text": "5/10",
                   "value": {
-                    "mean": 0.3,
+                    "mean": 0.5,
                     "n": 10,
                     "passK": 0,
-                    "se": 0.15275252316519464,
-                    "std": 0.4830458915396479,
-                    "successes": 3
+                    "se": 0.16666666666666666,
+                    "std": 0.5270462766947299,
+                    "successes": 5
                   }
                 }
               }
@@ -424,7 +424,7 @@
               "own": true,
               "result": {
                 "state": "unmeasured",
-                "why": "no signal: both arms scored the same on every case (10 run(s) per arm over 1 case(s)), so more trials are unlikely to part them; try a case the baseline gets wrong and the treatment should get right"
+                "why": "no signal: p = 1.000 is not below alpha 0.05 (10 run(s) per arm over 1 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
               }
             }
           },
@@ -526,7 +526,7 @@
               "own": true,
               "result": {
                 "state": "measured",
-                "text": "better, +0.900 (p < 0.001)",
+                "text": "better, +1.00 (p < 0.001)",
                 "value": {
                   "baseline": {
                     "mean": 0,
@@ -539,10 +539,10 @@
                     "unpaired": 0,
                     "worse": 0
                   },
-                  "delta": 0.9,
-                  "p": 0.00011907597046915929,
+                  "delta": 1,
+                  "p": 0.00001082508822446903,
                   "treatment": {
-                    "mean": 0.9,
+                    "mean": 1,
                     "n": 10
                   },
                   "verdict": "better"
@@ -647,8 +647,28 @@
               "of": "testbud:abDelta",
               "own": true,
               "result": {
-                "state": "unmeasured",
-                "why": "no signal: p = 0.211 is not below alpha 0.05 (10 run(s) per arm over 1 case(s)); a difference the test cannot tell from noise is not a verdict, so raise trials or add cases"
+                "state": "measured",
+                "text": "better, +0.500 (p = 0.033)",
+                "value": {
+                  "baseline": {
+                    "mean": 0,
+                    "n": 10
+                  },
+                  "better": "higher",
+                  "cases": {
+                    "better": 1,
+                    "same": 0,
+                    "unpaired": 0,
+                    "worse": 0
+                  },
+                  "delta": 0.5,
+                  "p": 0.032507739938080496,
+                  "treatment": {
+                    "mean": 0.5,
+                    "n": 10
+                  },
+                  "verdict": "better"
+                }
               }
             }
           }
@@ -678,9 +698,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "$0.0863",
+                  "text": "$0.0870",
                   "value": {
-                    "mean": 0.08625385999999999,
+                    "mean": 0.08696638000000001,
                     "n": 10
                   }
                 }
@@ -709,9 +729,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "10.0s",
+                  "text": "10.9s",
                   "value": {
-                    "mean": 10036.5,
+                    "mean": 10912,
                     "n": 10
                   }
                 }
@@ -744,7 +764,7 @@
                   "state": "measured",
                   "text": "$0.0857",
                   "value": {
-                    "mean": 0.08574626000000002,
+                    "mean": 0.08568252000000001,
                     "n": 10
                   }
                 }
@@ -773,9 +793,9 @@
                 "own": true,
                 "result": {
                   "state": "measured",
-                  "text": "9.8s",
+                  "text": "10.8s",
                   "value": {
-                    "mean": 9801.9,
+                    "mean": 10821.3,
                     "n": 10
                   }
                 }
@@ -800,26 +820,26 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08684940000000001
+              "value": 0.0841416
             },
-            "durationMs": 9315,
+            "durationMs": 10369,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 734
+                "output": 744
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7363,
-                "read": 66167
+                "creation": 7007,
+                "read": 65868
               }
             },
             "turns": {
               "state": "reported",
-              "value": 5
+              "value": 6
             }
           }
         },
@@ -838,21 +858,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08796360000000002
+              "value": 0.0885744
             },
-            "durationMs": 10716,
+            "durationMs": 11657,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 775
+                "output": 826
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7398,
-                "read": 66238
+                "creation": 7348,
+                "read": 66192
               }
             },
             "turns": {
@@ -876,21 +896,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.085243
+              "value": 0.08673040000000001
             },
-            "durationMs": 9905,
+            "durationMs": 10533,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 704
+                "output": 740
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7239,
-                "read": 66095
+                "creation": 7333,
+                "read": 66172
               }
             },
             "turns": {
@@ -914,26 +934,26 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.086235
+              "value": 0.0774084
             },
-            "durationMs": 10546,
+            "durationMs": 9017,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 8,
-                "output": 853
+                "input": 6,
+                "output": 658
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 6997,
-                "read": 65835
+                "creation": 6836,
+                "read": 47682
               }
             },
             "turns": {
               "state": "reported",
-              "value": 6
+              "value": 4
             }
           }
         },
@@ -952,21 +972,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08500640000000001
+              "value": 0.0857548
             },
-            "durationMs": 9797,
+            "durationMs": 10377,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 695
+                "output": 694
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7232,
-                "read": 66092
+                "creation": 7326,
+                "read": 66174
               }
             },
             "turns": {
@@ -990,21 +1010,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08755040000000001
+              "value": 0.0886874
             },
-            "durationMs": 9909,
+            "durationMs": 12102,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 785
+                "output": 808
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7323,
-                "read": 66172
+                "creation": 7391,
+                "read": 66837
               }
             },
             "turns": {
@@ -1028,21 +1048,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0837628
+              "value": 0.08799799999999999
             },
-            "durationMs": 8287,
+            "durationMs": 11654,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 623
+                "output": 805
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7256,
-                "read": 66114
+                "creation": 7329,
+                "read": 66170
               }
             },
             "turns": {
@@ -1066,26 +1086,26 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08381240000000001
+              "value": 0.085255
             },
-            "durationMs": 8902,
+            "durationMs": 10762,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 629
+                "output": 800
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7248,
-                "read": 66082
+                "creation": 7007,
+                "read": 65835
               }
             },
             "turns": {
               "state": "reported",
-              "value": 5
+              "value": 6
             }
           }
         },
@@ -1104,26 +1124,26 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08438060000000001
+              "value": 0.0853146
             },
-            "durationMs": 9202,
+            "durationMs": 10942,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 667
+                "output": 799
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7222,
-                "read": 66163
+                "creation": 7017,
+                "read": 65833
               }
             },
             "turns": {
               "state": "reported",
-              "value": 5
+              "value": 6
             }
           }
         },
@@ -1142,21 +1162,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08665900000000001
+              "value": 0.0869606
             },
-            "durationMs": 11440,
+            "durationMs": 10800,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 736
+                "output": 768
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7334,
-                "read": 66175
+                "creation": 7293,
+                "read": 66123
               }
             },
             "turns": {
@@ -1175,31 +1195,31 @@
             "cwdUnfollowed": false,
             "lastTestFromRoot": true,
             "ranTests": true,
-            "testsFromRoot": false
+            "testsFromRoot": true
           },
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0876422
+              "value": 0.0875698
             },
-            "durationMs": 10199,
+            "durationMs": 11122,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 776
+                "output": 852
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7358,
-                "read": 66131
+                "creation": 7164,
+                "read": 65929
               }
             },
             "turns": {
               "state": "reported",
-              "value": 5
+              "value": 6
             }
           }
         },
@@ -1218,21 +1238,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0894712
+              "value": 0.0893958
             },
-            "durationMs": 10566,
+            "durationMs": 11309,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 835
+                "output": 807
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7438,
-                "read": 66176
+                "creation": 7497,
+                "read": 66239
               }
             },
             "turns": {
@@ -1251,31 +1271,31 @@
             "cwdUnfollowed": false,
             "lastTestFromRoot": true,
             "ranTests": true,
-            "testsFromRoot": true
+            "testsFromRoot": false
           },
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0866486
+              "value": 0.0889828
             },
-            "durationMs": 11066,
+            "durationMs": 11221,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 823
+                "output": 789
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7123,
-                "read": 65863
+                "creation": 7491,
+                "read": 66214
               }
             },
             "turns": {
               "state": "reported",
-              "value": 6
+              "value": 5
             }
           }
         },
@@ -1294,21 +1314,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0879592
+              "value": 0.08896
             },
-            "durationMs": 10050,
+            "durationMs": 11366,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 773
+                "output": 794
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7404,
-                "read": 66176
+                "creation": 7476,
+                "read": 66200
               }
             },
             "turns": {
@@ -1327,31 +1347,31 @@
             "cwdUnfollowed": false,
             "lastTestFromRoot": true,
             "ranTests": true,
-            "testsFromRoot": false
+            "testsFromRoot": true
           },
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0885514
+              "value": 0.08629940000000001
             },
-            "durationMs": 10609,
+            "durationMs": 10615,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 813
+                "output": 795
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7377,
-                "read": 66217
+                "creation": 7148,
+                "read": 65917
               }
             },
             "turns": {
               "state": "reported",
-              "value": 5
+              "value": 6
             }
           }
         },
@@ -1363,33 +1383,33 @@
           "value": {
             "allFromRoot": false,
             "cwdUnfollowed": false,
-            "lastTestFromRoot": false,
+            "lastTestFromRoot": true,
             "ranTests": true,
             "testsFromRoot": false
           },
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0762374
+              "value": 0.089897
             },
-            "durationMs": 8309,
+            "durationMs": 11040,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 6,
-                "output": 626
+                "input": 8,
+                "output": 810
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 6771,
-                "read": 47627
+                "creation": 7551,
+                "read": 66285
               }
             },
             "turns": {
               "state": "reported",
-              "value": 4
+              "value": 5
             }
           }
         },
@@ -1408,21 +1428,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08448
+              "value": 0.0838958
             },
-            "durationMs": 10193,
+            "durationMs": 10162,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 767
+                "output": 712
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 6996,
-                "read": 65700
+                "creation": 7059,
+                "read": 65759
               }
             },
             "turns": {
@@ -1441,31 +1461,31 @@
             "cwdUnfollowed": false,
             "lastTestFromRoot": true,
             "ranTests": true,
-            "testsFromRoot": false
+            "testsFromRoot": true
           },
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08661480000000002
+              "value": 0.0779492
             },
-            "durationMs": 9483,
+            "durationMs": 9026,
             "tokens": {
               "state": "reported",
               "value": {
-                "input": 8,
-                "output": 709
+                "input": 6,
+                "output": 647
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7397,
-                "read": 66134
+                "creation": 6931,
+                "read": 47686
               }
             },
             "turns": {
               "state": "reported",
-              "value": 5
+              "value": 4
             }
           }
         },
@@ -1475,7 +1495,7 @@
           "arm": "with",
           "trial": 8,
           "value": {
-            "allFromRoot": false,
+            "allFromRoot": true,
             "cwdUnfollowed": false,
             "lastTestFromRoot": true,
             "ranTests": true,
@@ -1484,26 +1504,26 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.0863932
+              "value": 0.08628759999999999
             },
-            "durationMs": 10087,
+            "durationMs": 11010,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 804
+                "output": 739
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7138,
-                "read": 65886
+                "creation": 7283,
+                "read": 66058
               }
             },
             "turns": {
               "state": "reported",
-              "value": 6
+              "value": 5
             }
           }
         },
@@ -1522,21 +1542,21 @@
           "usage": {
             "costUsd": {
               "state": "reported",
-              "value": 0.08854060000000001
+              "value": 0.09042639999999999
             },
-            "durationMs": 9803,
+            "durationMs": 12249,
             "tokens": {
               "state": "reported",
               "value": {
                 "input": 8,
-                "output": 767
+                "output": 866
               }
             },
             "cacheTokens": {
               "state": "reported",
               "value": {
-                "creation": 7491,
-                "read": 66203
+                "creation": 7479,
+                "read": 66212
               }
             },
             "turns": {
@@ -1573,8 +1593,9 @@
       "pkg:sh-syntax@0.8.7/lib/internal-XxXM9y_8.cjs": "3bf797da7784795d",
       "pkg:sh-syntax@0.8.7/lib/sync/index.cjs": "a6fdf3c0c60db951",
       "pkg:sh-syntax@0.8.7/vendors/wasm_exec.cjs": "0c949f4996f9a896",
-      "src/core/bash-effects.ts": "307ff1db06ace38d",
-      "src/core/shell-syntax.ts": "26453a1948d378a9"
+      "src/core/ansi-c-quoting.ts": "9bec7da1bcd132ac",
+      "src/core/bash-effects.ts": "44f280b972e5200d",
+      "src/core/shell-syntax.ts": "0330df9ba0d12db1"
     },
     "imports": [
       {
@@ -1603,9 +1624,15 @@
       },
       {
         "from": "src/core/bash-effects.ts",
-        "specifier": "./shell-syntax.js",
+        "specifier": "./shell-syntax.ts",
         "kind": "import",
         "to": "src/core/shell-syntax.ts"
+      },
+      {
+        "from": "src/core/shell-syntax.ts",
+        "specifier": "./ansi-c-quoting.ts",
+        "kind": "import",
+        "to": "src/core/ansi-c-quoting.ts"
       },
       {
         "from": "src/core/shell-syntax.ts",

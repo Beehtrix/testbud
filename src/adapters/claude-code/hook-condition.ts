@@ -49,6 +49,7 @@ import type {
 import {
   leafCommands,
   leafCommandsNormalized,
+  leafWords,
 } from "../../core/bash-effects.js";
 
 /** The events Claude Code evaluates `if` on. On any other, a hook with `if` never runs. */
@@ -113,17 +114,20 @@ function hasDynamicContent(command: string): boolean {
  * Every spelling of the command a pattern is tried against: the raw string, plus
  * each leaf command however nested (`&&` chains, pipelines, `$()`, backticks).
  *
- * BOTH leaf extractors are used on purpose. `leafCommands` keeps literal words
- * only; `leafCommandsNormalized` additionally unwraps quotes, so
- * `git commit -m 'skip hooks'` keeps its quoted operand instead of dropping it.
- * More candidates can only make a pattern MATCH, which is the fail-open direction.
+ * BOTH leaf extractors are used on purpose, and both spellings of a word:
+ * `leafWords` keeps the program as typed, `leafCommandsNormalized` resolves a
+ * wrapper and a path in front of it. More candidates can only make a pattern
+ * MATCH, which is the fail-open direction.
  */
-function candidateCommands(command: string): string[] {
-  const out = new Set<string>([command.trim()]);
-  for (const argv of leafCommands(command)) out.add(argv.join(" "));
-  for (const leaf of leafCommandsNormalized(command))
-    out.add(leaf.argv.join(" "));
-  return [...out];
+function candidateCommands(command: string): readonly string[] {
+  const typed = leafWords(command).flatMap((words) => [
+    words.map((w) => w.value).join(" "),
+    words.map((w) => w.written).join(" "),
+  ]);
+  const normalized = leafCommandsNormalized(command).map((l) =>
+    l.argv.join(" "),
+  );
+  return [...new Set([command.trim(), ...typed, ...normalized])];
 }
 
 /**

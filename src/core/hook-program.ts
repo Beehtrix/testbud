@@ -17,7 +17,7 @@
  *    `testbud/hook` at compile (so the hook can't reach `child_process`/`net`), and
  *    `stampHook`/`verifyHookStamp` make the compiled artifact TAMPER-EVIDENT (the
  *    integrity.ts pattern) — a hand-edit that smuggles a capability breaks the stamp.
- *  - MATCHING: `command.runs("git push", { force })` is AST-backed (leafCommands),
+ *  - MATCHING: `command.runs("git push", { force })` is AST-backed (leafWords),
  *    so it catches `cd x && git push -f` that the native `Bash(git:*)` glob (#30519)
  *    and a hand-written `grep` both miss.
  *  - PORTABILITY: one program → each harness's protocol (CC exit-2 here; Codex /
@@ -35,15 +35,18 @@
  */
 import { seal } from "./future.js";
 import {
-  leafCommands,
+  flagAliases,
   leafCommandsNormalized,
+  leafWords,
   readShell,
   classifyBashCommand,
   programFlagAliases,
   type HiddenCommand,
   type BashEffect,
   type NormalizedLeaf,
+  type ShellEffect,
 } from "./bash-effects.js";
+import type { KnownWord } from "./shell-syntax.js";
 import { sha256short, assertNever, type SHA256Hash } from "./hash.js";
 /**
  * `@iarna/toml` is required LAZILY, at the one call site that serializes a Codex
@@ -706,6 +709,30 @@ function prefixVerdict(
   return mightBeUnder(slashed, base, insensitive) ? "undecidable" : "outside";
 }
 
+/**
+ * The spelling of a word that lies under one of `prefixes`, or nothing: what
+ * bash passes on when that matches, else the word as written. For a DENYLIST
+ * only — it matches when EITHER spelling does, so a question that grants
+ * something on a match may not use it.
+ */
+function spellingUnder(
+  word: KnownWord,
+  prefixes: readonly string[],
+  root: string | undefined,
+): readonly string[] {
+  return [word.value, word.written]
+    .filter((path) =>
+      prefixes.some((p) =>
+        matchesPrefix(prefixVerdict(path, p, root), "match"),
+      ),
+    )
+    .slice(0, 1);
+}
+
+/** The words as the program receives them. */
+const valuesOf = (words: readonly KnownWord[]): readonly string[] =>
+  words.map((w) => w.value);
+
 /** A leaf whose head is a shell reading stdin (no script-file argument). */
 function isBareShellLeaf(argv: readonly string[]): boolean {
   return (
@@ -734,30 +761,37 @@ const WRITER_VALUE_OPTS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 /** The non-option operands of a leaf, with each option's separate value skipped. */
-function operandsOf(leaf: NormalizedLeaf): string[] {
+function operandsOf(leaf: NormalizedLeaf): KnownWord[] {
   const valueOpts = WRITER_VALUE_OPTS[leaf.head] ?? new Set<string>();
-  const out: string[] = [];
-  for (let i = 0; i < leaf.args.length; i++) {
-    const a = leaf.args[i];
-    if (a === undefined) continue;
+  const out: KnownWord[] = [];
+  for (let i = 0; i < leaf.words.length; i++) {
+    const word = leaf.words[i];
+    if (word === undefined) continue;
+    const a = word.value;
     if (a === "--") {
-      out.push(...leaf.args.slice(i + 1).filter((x) => x !== undefined));
+      out.push(...leaf.words.slice(i + 1));
       break;
     }
     if (a.length > 1 && a.startsWith("-")) {
       if (valueOpts.has(a)) i++; // this option's value is not an operand
       continue;
     }
-    out.push(a);
+    out.push(word);
   }
   return out;
 }
+
+/** What follows the first `=` of a word (`of=x`, `--chdir=x`), in both spellings. */
+const afterEquals = ({ value, written }: KnownWord): KnownWord => ({
+  value: value.slice(value.indexOf("=") + 1),
+  written: written.slice(written.indexOf("=") + 1),
+});
 
 /**
  * The paths a leaf WRITES, by head. Empty for anything not known to write —
  * including every read-only command, so a read can never be mistaken for a write.
  */
-function writeTargetsOf(leaf: NormalizedLeaf): string[] {
+function writeTargetsOf(leaf: NormalizedLeaf): KnownWord[] {
   const operands = operandsOf(leaf);
   switch (leaf.head) {
     case "sed":
@@ -778,8 +812,8 @@ function writeTargetsOf(leaf: NormalizedLeaf): string[] {
       return operands;
     case "dd":
       // `dd if=src of=dest` — only the output file is written.
-      return leaf.args.flatMap((a) =>
-        a.startsWith("of=") ? [a.slice(3)] : [],
+      return leaf.words.flatMap((w) =>
+        w.value.startsWith("of=") ? [afterEquals(w)] : [],
       );
     default:
       return [];
@@ -802,9 +836,10 @@ const underChdir = (target: string, chdir: string | null): string =>
 
 /** What one parse of a command line yields — computed once per {@link parseShellCommand}. */
 interface ParsedCommand {
-  readonly leaves: ReturnType<typeof leafCommands>;
+  readonly leaves: ReturnType<typeof leafWords>;
   readonly normalized: ReturnType<typeof leafCommandsNormalized>;
-  readonly allWriteTargets: readonly string[];
+  /** Each write target in both spellings, for {@link spellingUnder}. */
+  readonly allWriteTargets: readonly KnownWord[];
   /** The nested command strings read (`bash -c '…'`, `eval '…'`), testbud#460. */
   readonly inner: readonly string[];
   /** Where a command was handed on and could not be read, testbud#460. */
@@ -815,15 +850,36 @@ interface ParsedCommand {
   readonly unknownSubcommandLeaves: ReturnType<typeof leafCommandsNormalized>;
 }
 
+/** The paths one effect writes, each in both spellings. */
+function targetsOfEffect(e: Readonly<ShellEffect>): readonly KnownWord[] {
+  // 🔴 A REDIRECTION IS NOT JOINED ONTO A LEAF'S CHDIR, AND THAT IS THE
+  // SHELL'S RULE, NOT A SHORTCUT. `env -C dir cmd > out.txt` opens `out.txt`
+  // in the SHELL's directory — the redirection happens before `env` ever runs
+  // and `-C` only moves the process `env` execs. Joining here would report a
+  // file the command never writes.
+  if (e.kind === "redirect") {
+    const { target: value, written, writes } = e.redirect;
+    return writes && value !== null
+      ? [{ value, written: written ?? value }]
+      : [];
+  }
+  // The wrapped program's own operands DO resolve against it — see
+  // `NormalizedLeaf.chdir` for why the value was being read and discarded.
+  return writeTargetsOf(e.leaf).map((t) => ({
+    value: underChdir(t.value, e.leaf.chdir),
+    written: underChdir(t.written, e.leaf.chdirWritten),
+  }));
+}
+
 function parseCommand(raw: string): ParsedCommand {
   // 🔴 THROUGH THE PLAIN NESTED FORMS (testbud#460). `bash -c "git push -f"` is
   // one leaf, `bash`, to the grammar; `readShell` parses the literal string
   // again, so every word below judges the inner command as if typed. What it
   // cannot read is in `hidden`, and `decideProgram` asks on it.
   const reading = readShell(raw);
-  const leaves = [raw, ...reading.inner].flatMap((c) => leafCommands(c));
-  // The operation-normalized leaves carry the redirections (and quote-unwrapped,
-  // wrapper-resolved argv) that `writesTo` needs; `leafCommands` cannot see them.
+  const leaves = [raw, ...reading.inner].flatMap((c) => leafWords(c));
+  // The operation-normalized leaves carry the redirections (and the
+  // wrapper-resolved argv) that `writesTo` needs; `leafWords` cannot see them.
   const effects = reading.effects;
   const normalized = effects.flatMap((e) =>
     e.kind === "leaf" ? [e.leaf] : [],
@@ -831,25 +887,10 @@ function parseCommand(raw: string): ParsedCommand {
   // In source order. A redirection is its own effect, not a field of a leaf:
   // bash attaches it to a statement, which may be a group, a loop or nothing at
   // all (`> f`) — see `shellEffects` (testbud#470).
-  const allWriteTargets = effects.flatMap((e) => {
-    // 🔴 A REDIRECTION IS NOT JOINED ONTO A LEAF'S CHDIR, AND THAT IS THE
-    // SHELL'S RULE, NOT A SHORTCUT. `env -C dir cmd > out.txt` opens `out.txt`
-    // in the SHELL's directory — the redirection happens before `env` ever runs
-    // and `-C` only moves the process `env` execs. Joining here would report a
-    // file the command never writes.
-    if (e.kind === "redirect") {
-      return e.redirect.writes && e.redirect.target !== null
-        ? [e.redirect.target]
-        : [];
-    }
-    // The wrapped program's own operands DO resolve against it — see
-    // `NormalizedLeaf.chdir` for why the value was being read and discarded.
-    return writeTargetsOf(e.leaf).map((t) => underChdir(t, e.leaf.chdir));
-  });
   return {
     leaves,
     normalized,
-    allWriteTargets,
+    allWriteTargets: effects.flatMap(targetsOfEffect),
     inner: reading.inner,
     hidden: reading.hidden,
     unknownWordLeaves: effects.flatMap((e) =>
@@ -883,6 +924,22 @@ function unreadFlagLeaves(
         mayMeanAskedFlag(leaf, flagTokens, force === true),
     ),
   ].map((leaf) => ({ runner: leaf.head, reason: "dynamic-argument" }));
+}
+
+/**
+ * Does a leaf carry a flag a pattern names? As the word itself, or by name in
+ * either form its command's manual gives. A short cluster (`-rf`) is its
+ * letters only where each is a short flag of that command's own row: `-rf` is
+ * `-r` and `-f` to `rm`, while `-delete` is one word to `find`.
+ */
+function carriesFlag(leaf: NormalizedLeaf, token: string): boolean {
+  if (leaf.argv.includes(token)) return true;
+  const name = token.replace(/^-+/, "");
+  const shorts = Object.values(flagAliases(leaf.head, leaf.args));
+  const letters = token.startsWith("--") ? [] : Array.from(name);
+  const cluster =
+    letters.length > 1 && letters.every((c) => shorts.includes(c));
+  return cluster ? letters.every((c) => leaf.hasFlag(c)) : leaf.hasFlag(name);
 }
 
 /**
@@ -970,9 +1027,7 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
     prefixes: readonly string[],
   ): readonly string[] => [
     ...new Set(
-      parse().allWriteTargets.filter((t) =>
-        prefixes.some((p) => matchesPrefix(prefixVerdict(t, p, root), "match")),
-      ),
+      parse().allWriteTargets.flatMap((t) => spellingUnder(t, prefixes, root)),
     ),
   ];
   const view: ShellCommand = {
@@ -993,22 +1048,16 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
       // blocked 8. The seeds were 7/7 — the number was true and measured on the
       // only forms anyone had written down.
       //
-      // The quoting case is the sharpest: `getLiteral` (bash-effects) returns
-      // null for a quoted word, and `leafCommands` FILTERS nulls, so
-      // `git push "--force" origin main` arrives as [git, push, origin, main] —
-      // a NON-force push. The force check was answering correctly about an argv
-      // that had already lost the flag.
+      // Quoting and backslashes are gone before either half is read: both take
+      // each word from `readWord` (shell-syntax), as bash passes it on.
       //
       // Force is asked of the NORMALIZED leaf via `hasFlag`, not by re-scanning
       // strings: short clusters are already split (`-rf`→r,f), and `{ force }`
       // names both `-f` and `--force`, so they are one question. The raw half stays because it is what an exact-literal match
       // is for; neither half alone is enough, which is exactly what the comment
       // on `touches` says about its own union.
-      const rawHit = leaves.some(
-        (argv) =>
-          runsSeq(argv, tokens) && (opts?.force ? hasForce(argv) : true),
-      );
-      if (rawHit) return true;
+      const typed = leaves.map(valuesOf).filter((v) => runsSeq(v, tokens));
+      if (typed.some((v) => !opts?.force || hasForce(v))) return true;
       // A FLAG named in the pattern is asked of `hasFlag`, not matched as a
       // literal token. The normalized leaf records a flag in BOTH short and
       // long form where that command's manual makes them one flag, so
@@ -1025,7 +1074,7 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
       const hit = normalized.some(
         (leaf) =>
           runsSeq(leaf.argv, plainTokens) &&
-          flagTokens.every((t) => leaf.hasFlag(t.replace(/^-+/, ""))) &&
+          flagTokens.every((t) => carriesFlag(leaf, t)) &&
           (opts?.force ? leaf.hasFlag("force", "f") : true),
       );
       // 🔴 A FLAG QUESTION OVER A WORD THE PARSER CANNOT READ. `F=-f; git push
@@ -1036,7 +1085,7 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
       // question about flags, only a leaf that already IS the program asked
       // about — `cp $SRC dst` and `git log $RANGE` are not second-guessed by a
       // force-push gate — and a quoted `"$F"` is one word of data, not counted
-      // (`splitsWords` in bash-effects says why).
+      // (`splitsWords` in shell-syntax says why).
       const asksFlags = opts?.force === true || flagTokens.length > 0;
       if (!hit && asksFlags)
         unreadFlags = [
@@ -1055,47 +1104,30 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
     // Both of these are DENYLIST matchers, so both break an undecidable verdict
     // toward "match" — see the block above `PrefixVerdict` for the measurement
     // that made the opposite default a security hole.
-    // 🔴 READS THE NORMALIZED ARGV, NOT THE RAW ONE, AND THAT IS THE FIX FOR A
-    // REAL BYPASS. `leafCommands` keeps a word exactly as written, quotes and
-    // all, so a token arrived as `"papers/x.tex"` — with the quote characters —
-    // and matched no prefix at all. MEASURED end-to-end on a shipped guard:
-    // `sed -i s/a/b/ drafts/papers/x/paper.tex` exited 2 (blocked) while
-    // `sed -i s/a/b/ "drafts/papers/x/paper.tex"` exited 0. Quoting a path
-    // is not an exotic evasion — it is what anyone writes for a path with a
-    // space in it, so every denylist built on `touches` was one quote from open.
-    // `writesTo` was already correct precisely because it reads `normalized`;
-    // this is the same class as the other siblings this PR keeps finding, so
-    // both denylists now read the SAME argv.
+    // 🔴 BOTH READ EACH WORD IN BOTH SPELLINGS ({@link KnownWord}), and match on
+    // EITHER: `pro\tected/a` is a file under `protected/` once bash has read the
+    // word, and `\\SERVER\share\secrets` is a Windows path only before it has.
     touches: tracked((prefixes: readonly string[]) => {
       const { leaves, normalized } = parse();
       return (
         // 🔴 THE UNION IS THE FIX, AND EACH HALF COVERS THE OTHER'S BLIND SPOT.
-        // Raw argv keeps a word exactly as written, so a QUOTED path arrives as
-        // `"papers/x.tex"` and matches nothing — measured end-to-end on a shipped
-        // guard: unquoted exited 2, quoted exited 0. Normalized argv unwraps the
-        // quotes, but `stripWrappers` also CONSUMES wrapper options, so
+        // The raw argv does not read `$HOME`. The normalized one does, but
+        // `stripWrappers` also CONSUMES wrapper options, so
         // `env -C secrets cat key` loses `secrets` entirely and a denylist on it
-        // fails open. Reading only one of the two trades one bypass for the other;
-        // that is exactly what the previous commit did, and it earned a P1.
+        // fails open. Reading only one of the two trades one miss for the other.
         // A denylist over-matching costs an argument. Missing costs the write.
         [
-          ...leaves.map((argv) => argv.slice(1)),
-          ...normalized.map((l) => l.args),
+          ...leaves.map((words) => words.slice(1)),
+          ...normalized.map((l) => l.words),
         ]
           .flat()
           // `--chdir=secrets` is ONE token, so the path is invisible to a whole-token
           // comparison. Only the tail of an `--opt=value` word can be a path, so the
           // extra candidate is added rather than replacing the token.
-          .flatMap((tok) =>
-            /^-{1,2}[^=]+=/.test(tok)
-              ? [tok, tok.slice(tok.indexOf("=") + 1)]
-              : [tok],
+          .flatMap((w) =>
+            /^-{1,2}[^=]+=/.test(w.value) ? [w, afterEquals(w)] : [w],
           )
-          .some((tok) =>
-            prefixes.some((p) =>
-              matchesPrefix(prefixVerdict(tok, p, root), "match"),
-            ),
-          )
+          .some((w) => spellingUnder(w, prefixes, root).length > 0)
       );
     }),
     // DERIVED, not a second implementation of the same rule. The boolean stays
@@ -1114,7 +1146,7 @@ function inspectShellCommand(raw: string, root?: string): InspectedCommand {
     pipesToShell: tracked(() => {
       const { leaves, normalized } = parse();
       return (
-        leaves.some(isBareShellLeaf) ||
+        leaves.map(valuesOf).some(isBareShellLeaf) ||
         normalized.some((leaf) => isBareShellLeaf(leaf.argv))
       );
     }),
