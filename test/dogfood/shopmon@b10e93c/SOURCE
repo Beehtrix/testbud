@@ -1,0 +1,6 @@
+Upstream: https://github.com/FriendsOfShopware/shopmon
+Commit:   b10e93c633c2fa119e89e45383967f0757891ed9
+License:  MIT (see LICENSE)
+Files:    .mcp.json (unmodified)
+Why:      no plugin and `.mcp.json` alone, which Codex does not read.
+Read by:  src/adapters/*/mcp-*.test.ts, through each harness's mcp-repositories table.

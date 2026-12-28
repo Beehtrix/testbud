@@ -1,5 +1,8 @@
 /** Where Claude Code starts MCP servers from, repository by repository (2.1.358). */
-import type { McpRepository } from "../../testing/mcp-repositories.test-support.js";
+import {
+  published,
+  type McpRepository,
+} from "../../testing/mcp-repositories.test-support.js";
 
 const MANIFEST = ".claude-plugin/plugin.json";
 const DOT = ".mcp.json";
@@ -108,5 +111,30 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     }),
     project: { d: DOT },
     plugin: { d: DOT },
+  },
+  // Real repositories, at the commit after the @.
+  "octagon-mcp-server@4b0db52": {
+    ...published("octagon-mcp-server@4b0db52"),
+    project: {},
+    plugin: { "octagon-mcp": ".claude-plugin/mcp.json" },
+  },
+  "ida-pro-mcp@127f4da": {
+    ...published("ida-pro-mcp@127f4da"),
+    project: {},
+    plugin: { idalib: MANIFEST },
+  },
+  "gds-agent@bef2f3b": {
+    ...published("gds-agent@bef2f3b"),
+    project: {},
+    plugin: { "neo4j-gds": "mcp.json" },
+  },
+  "kraken-cli@981418e": {
+    ...published("kraken-cli@981418e"),
+    project: { kraken: DOT },
+    plugin: { kraken: MANIFEST },
+  },
+  "shopmon@b10e93c": {
+    ...published("shopmon@b10e93c"),
+    project: { shadcn: DOT, "agent-browser": DOT },
   },
 };

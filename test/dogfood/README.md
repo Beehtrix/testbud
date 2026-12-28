@@ -44,6 +44,23 @@ These carry their own `*.COVERAGE.md`. They double as **FP-guards**: every
 high-precision rule (including the five newest) must stay at **zero** on them, or
 `scan-vendor.test.ts` fails (the don't-cry-wolf regression).
 
+## MCP server slices
+
+Only the files that declare MCP servers, unmodified. Which file each harness
+starts each server from is in `src/adapters/*/mcp-repositories.test-support.ts`,
+held to testbud's reading, to the grade of the built `testbud audit`, and to the
+real Claude Code and Codex (which get every server's command replaced). All MIT.
+
+| Slice (`dir@sha`)            | Upstream                                | Shape                                                              |
+| ---------------------------- | --------------------------------------- | ------------------------------------------------------------------ |
+| `octagon-mcp-server@4b0db52` | github.com/OctagonAI/octagon-mcp-server | the Claude Code manifest names a file in its own folder            |
+| `gds-agent@bef2f3b`          | github.com/neo4j-contrib/gds-agent      | the Claude Code manifest names a root `mcp.json`                   |
+| `ida-pro-mcp@127f4da`        | github.com/mrexodia/ida-pro-mcp         | servers in one manifest, a file named by the other                 |
+| `kraken-cli@981418e`         | github.com/krakenfx/kraken-cli          | servers in both manifests, and again in `.mcp.json`                |
+| `deja-vu@b6f4ff5`            | github.com/vshulcz/deja-vu              | the Codex manifest names a file in a sub-folder                    |
+| `vsync@033ca4e`              | github.com/nicepkg/vsync                | no plugin: the same servers in `.mcp.json` and `.codex/config.toml` |
+| `shopmon@b10e93c`            | github.com/FriendsOfShopware/shopmon    | no plugin, `.mcp.json` alone: Codex starts nothing                 |
+
 ## Rule fixtures (real-bug true-positives + calibration guards)
 
 Kept **because** they pin a detector against reality — either a real defect it

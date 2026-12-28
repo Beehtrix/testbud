@@ -1,5 +1,8 @@
 /** Where Codex starts MCP servers from, repository by repository (0.153.0, 0.180.0). */
-import type { McpRepository } from "../../testing/mcp-repositories.test-support.js";
+import {
+  published,
+  type McpRepository,
+} from "../../testing/mcp-repositories.test-support.js";
 import { tomlSettingsCodec } from "../../core/settings-codec.js";
 
 const MANIFEST = ".codex-plugin/plugin.json";
@@ -89,5 +92,31 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     }),
     project: {},
     plugin: { d: DOT },
+  },
+  // Real repositories, at the commit after the @.
+  "ida-pro-mcp@127f4da": {
+    ...published("ida-pro-mcp@127f4da"),
+    project: {},
+    plugin: { idalib: ".codex-plugin/mcp.json" },
+  },
+  "kraken-cli@981418e": {
+    ...published("kraken-cli@981418e"),
+    project: {},
+    plugin: { kraken: MANIFEST },
+  },
+  "deja-vu@b6f4ff5": {
+    ...published("deja-vu@b6f4ff5"),
+    project: {},
+    plugin: { deja: "codex-plugin/.mcp.json" },
+  },
+  "vsync@033ca4e": {
+    ...published("vsync@033ca4e"),
+    project: { context7: SETTINGS, "codex-cli": SETTINGS },
+    notLoaded: [DOT],
+  },
+  "shopmon@b10e93c": {
+    ...published("shopmon@b10e93c"),
+    project: {},
+    notLoaded: [DOT],
   },
 };

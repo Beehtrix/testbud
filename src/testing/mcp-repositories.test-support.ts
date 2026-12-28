@@ -5,15 +5,19 @@
  * grade the built command gives (a `mcp-audit.test.ts`).
  */
 import { execFile } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
 import * as Schema from "effect/Schema";
-import { isEmpty, mapToObj } from "remeda";
+import { isEmpty, isPlainObject, mapToObj, mapValues } from "remeda";
 import { expect, it } from "vitest";
 
 import type { PluginLayout } from "../core/layout.js";
 import { mapView } from "../core/map-view.js";
+import {
+  jsonSettingsCodec,
+  tomlSettingsCodec,
+} from "../core/settings-codec.js";
 import { cleanupTmpDir, humanCliEnv, makeTmpDir } from "../core/test-utils.js";
 import { declaredMcpServers } from "../mcp-sources.js";
 
@@ -28,6 +32,8 @@ export type ServersOf = (
 
 export interface McpRepository {
   readonly files: (servers: ServersOf) => Readonly<Record<string, string>>;
+  /** A real repository's files, as they were published. */
+  readonly asPublished?: Readonly<Record<string, string>>;
   readonly project: StartedFrom;
   /** Absent: the repository is no plugin. */
   readonly plugin?: StartedFrom;
@@ -44,6 +50,49 @@ export const serversRunning =
       name,
       { command: "sh", args: ["-c", script(from, name)] },
     ]);
+
+const DOGFOOD = resolve(import.meta.dirname, "..", "..", "test", "dogfood");
+/** Ours, beside a published repository's files. */
+const NOTES = ["LICENSE", "SOURCE"];
+const SERVER_KEYS = ["mcpServers", "mcp_servers"];
+
+/** `text` with the servers it holds replaced by those of `servers`. */
+function withServers(path: string, text: string, servers: ServersOf): string {
+  const codec = path.endsWith(".toml") ? tomlSettingsCodec : jsonSettingsCodec;
+  const held = codec.parse(text);
+  const key = SERVER_KEYS.find((k) => isPlainObject(held[k]));
+  if (key === undefined) return text;
+  const names = Object.keys(held[key] ?? {});
+  return codec.render({ ...held, [key]: servers(path, ...names) });
+}
+
+/**
+ * The files of a real repository kept in `test/dogfood/<slice>`. testbud reads
+ * them as published. The real program gets them with every server's command
+ * replaced: nothing of a stranger's runs.
+ */
+export function published(
+  slice: string,
+): Required<Pick<McpRepository, "files" | "asPublished">> {
+  const root = join(DOGFOOD, slice);
+  const paths = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(root, join(entry.parentPath, entry.name)))
+    .filter((path) => !NOTES.includes(path));
+  const asPublished = mapToObj(paths, (path) => [
+    path,
+    readFileSync(join(root, path), "utf8"),
+  ]);
+  return {
+    asPublished,
+    files: (servers) =>
+      mapValues(asPublished, (text, path) => withServers(path, text, servers)),
+  };
+}
+
+/** What testbud is given: servers that do nothing, or the published files. */
+const readable = ({ files, asPublished }: McpRepository) =>
+  asPublished ?? files(serversRunning(() => "true"));
 
 /** Writes the repository's files below `dir`. */
 export function layDown(
@@ -62,8 +111,7 @@ export function readsAsTabled(
   repositories: Readonly<Record<string, McpRepository>>,
 ): void {
   it.each(Object.entries(repositories))("%s", (_, repository) => {
-    const files = repository.files(serversRunning(() => "true"));
-    const got = declaredMcpServers(mapView(files, "/r"), layout);
+    const got = declaredMcpServers(mapView(readable(repository), "/r"), layout);
     // Guards: a server somebody has, called undeclared; or the file it does not
     // start from, named in a finding.
     expect(got.declaredIn).toEqual({
@@ -115,7 +163,7 @@ export function gradedAsTabled(
     test.onTestFinished(() => {
       cleanupTmpDir(dir);
     });
-    layDown(dir, row.files(serversRunning(() => "true")));
+    layDown(dir, readable(row));
     const starts = { ...row.project, ...row.plugin };
     const mayStart = !isEmpty(starts) || row.unread !== undefined;
     // Guards: an A earned by a file the harness never opens.

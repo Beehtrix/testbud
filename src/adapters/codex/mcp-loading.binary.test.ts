@@ -36,8 +36,18 @@ afterAll(() => {
   cleanupTmpDir(tmp);
 });
 
-/** The repository inside a marketplace that offers it as the plugin `p`. */
+const Named = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));
+
+/** The name the plugin gives itself: Codex installs it under no other. */
+const nameIn = (manifest: string | undefined): string =>
+  manifest === undefined
+    ? "no-plugin"
+    : Schema.decodeUnknownSync(Named)(manifest).name;
+
+/** The repository inside a marketplace that offers it as a plugin. */
 function laid(name: string, { files }: McpRepository) {
+  const written = files(serversRunning((from) => from));
+  const plugin = nameIn(written[".codex-plugin/plugin.json"]);
   const at = join(tmp, name.replaceAll(/\W+/g, "-"));
   const [market, empty] = ["market", "empty"].map((d) => join(at, d));
   const repo = join(market, "plugins/p");
@@ -46,7 +56,7 @@ function laid(name: string, { files }: McpRepository) {
       name: "m",
       plugins: [
         {
-          name: "p",
+          name: plugin,
           source: { source: "local", path: "./plugins/p" },
           policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" },
           category: "Productivity",
@@ -54,9 +64,9 @@ function laid(name: string, { files }: McpRepository) {
       ],
     }),
   });
-  layDown(repo, files(serversRunning((from) => from)));
+  layDown(repo, written);
   mkdirSync(empty);
-  return { at, market, repo, empty };
+  return { at, market, repo, empty, plugin };
 }
 
 type Laid = ReturnType<typeof laid>;
@@ -90,7 +100,7 @@ function listedIn(at: Laid, as: "project" | "plugin"): StartedFrom {
   const codex = codexIn(at, as);
   if (as === "plugin") {
     codex(at.market, ["plugin", "marketplace", "add", at.market]);
-    codex(at.market, ["plugin", "add", "p@m"]);
+    codex(at.market, ["plugin", "add", `${at.plugin}@m`]);
   }
   const cwd = as === "project" ? at.repo : at.empty;
   const servers = Schema.decodeUnknownSync(Listed)(
