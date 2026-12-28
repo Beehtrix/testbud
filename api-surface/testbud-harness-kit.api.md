@@ -344,6 +344,7 @@ export interface HarnessDialect {
     readonly experimental_agentFiles?: AgentFileRules;
     readonly experimental_frontmatterLoad?: FrontmatterLoadRules;
     readonly experimental_hookMatcherSubjects?: HookMatcherSubjects;
+    readonly experimental_skillLoad?: SkillLoadRules;
     readonly hookEvents: readonly string[];
     readonly hookEventVocabulary?: HarnessVocabulary;
     readonly instructionBudget?: InstructionBudget;
@@ -1587,6 +1588,16 @@ export interface SkillListingRules {
     readonly budget?: SkillListingBudget;
     readonly capturedFrom: string;
     readonly entry: (skill: ListedSkill, settings: Readonly<Record<string, unknown>>) => string | null;
+}
+
+// @beta
+export type SkillLoad = "listed" | "left-out";
+
+// @beta
+export interface SkillLoadRules {
+    readonly capturedFrom: string;
+    readonly withoutDescription: SkillLoad;
+    readonly withoutHeader: SkillLoad;
 }
 
 // @beta

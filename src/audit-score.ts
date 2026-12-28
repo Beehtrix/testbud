@@ -55,6 +55,7 @@ import {
   notScoredOf,
   type NotScored,
   type Grade,
+  hardToPick,
   pluralizeLabel,
   UNSCORED_TRIFECTA_LABEL,
   PRINTED_RINGS,
@@ -332,6 +333,16 @@ function truthfulness(r: ScanReport): CategoryScore {
 const NO_SKILL_TO_TRIGGER =
   "skill triggering not scored: no skills where the harness loads them";
 
+/** Skills with little for the model to pick them by: shown, never charged. */
+function hardToPickLine(r: ScanReport): readonly string[] {
+  const n = r.skills.filter(hardToPick).length;
+  return n === 0
+    ? []
+    : [
+        `${String(n)} ${pluralizeLabel(n, "skill(s) with no description or one under 20 characters: little to pick it by (advisory)")}`,
+      ];
+}
+
 function triggering(r: ScanReport): CategoryScore {
   // 🔴 NO SKILL READ IS NOT A PERFECT SCORE. Every input below is drawn from
   // `r.skills`, so with an empty list the rows sum zero penalties and the ring
@@ -345,6 +356,7 @@ function triggering(r: ScanReport): CategoryScore {
   const noSkill = r.skills.length === 0;
   const ring = gradedRing("Triggering", rows, {
     findings: rowLines(rows),
+    advisory: hardToPickLine(r),
     notApplicable: noSkill,
   });
   return ring.score === null

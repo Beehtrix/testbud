@@ -49,3 +49,8 @@ export const lists = (names: readonly string[]): Loaded => ({
   kind: "lists",
   names: names.map((name) => name.split(":").at(-1) ?? name),
 });
+
+/** The names of the skills the agent offers the model in a repository of `files`. */
+export type SkillOffer = (
+  repo: AgentSession & { readonly files: Readonly<Record<string, string>> },
+) => Promise<readonly string[]>;

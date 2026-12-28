@@ -13,7 +13,7 @@ Lint, unit and integration say whether a skill is **well-formed, loads and works
 
 Reads the skill files. Nothing runs.
 
-- [`skill-missing-fence`](../rules/skill-missing-fence.md) — `SKILL.md` opens with a `---` fence; without it the frontmatter loads as body and the skill never fires.
+- [`skill-missing-fence`](../rules/skill-missing-fence.md) — `SKILL.md` opens with a `---` fence; without it the header is read as body text: Claude Code ignores its fields, Codex and OpenCode leave the skill out.
 - [`frontmatter-valid`](../rules/frontmatter-valid.md) — the `---` block parses as YAML.
 - [`skill-frontmatter`](../rules/skill-frontmatter.md) — an explicit `name` and `description`.
 - [`description-overlap`](../rules/description-overlap.md) — no two model-invocable skills have near-identical descriptions, so the wrong one does not fire.
@@ -24,7 +24,7 @@ Reads the skill files. Nothing runs.
 - Off by default: [`require-skill-spec`](../rules/require-skill-spec.md) (a `.spec.ts` behind each skill), and the experimental [`skill-resource-resolves`](../rules/skill-resource-resolves.md) and [`instruction-reference-resolves`](../rules/instruction-reference-resolves.md) (paths the skill names exist; never graded).
 
 Lint can say a description is _usable_ (present, and 20 characters or
-longer; `audit` scores a shorter one as unable to trigger). It cannot say it _fires_:
+longer; `audit` shows a shorter one and takes no points). It cannot say it _fires_:
 the model decides that at run time, so it takes [an eval](#does-it-fire).
 
 ## 2. Unit: the skill's scripts

@@ -115,6 +115,8 @@ export const CLEAN_REPORT: Fragment = {
     {
       name: "clean",
       hasDescription: true,
+      leftOut: null,
+      fenceIssue: null,
       allowedTools: [],
       userInvoked: true,
     },
@@ -188,6 +190,8 @@ const skills = (
     name: `s-${String(i)}`,
     path: `skills/s-${String(i)}`,
     hasDescription: true,
+    leftOut: null,
+    fenceIssue: null,
     allowedTools: [],
     userInvoked: true,
     ...over,
@@ -223,7 +227,11 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
         message: `a names b${String(i)}`,
       })),
     }),
-    "no-description": (n) => ({ skills: skills(n, { hasDescription: false }) }),
+    "skill-left-out": (n) => ({
+      skills: skills(n, {
+        leftOut: { lacks: "description", harnesses: [FIXTURE_HARNESS] },
+      }),
+    }),
     overlap: (n) => ({
       descriptionOverlaps: times(n, (i) => ({ a: `a${String(i)}`, b: "b" })),
     }),
@@ -241,7 +249,7 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
     "frontmatter-value": blanks("frontmatterValueIssues"),
     "mcp-server": blanks("mcpIssues"),
     "mcp-hook": blanks("mcpHookIssues"),
-    fence: blanks("skillFenceIssues"),
+    fence: (n) => ({ skills: skills(n, { fenceIssue: {} }) }),
     "plugin-layout": (n) => ({
       pluginLayoutIssues: times(n, (i) => ({
         dir: `d${String(i)}`,

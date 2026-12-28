@@ -95,6 +95,7 @@ function makeReport(over: Partial<HarnessScan> = {}): ScanReport {
     userInvoked: true,
     resourceIssues: [],
     trifecta: null,
+    leftOut: null,
     fenceIssue: null,
   };
   // One command: a surface, so it is not the empty machine.
@@ -161,13 +162,15 @@ describe("auditScore", () => {
     expect(cat(s, "Structure")?.score).toBe(100);
   });
 
-  it("buckets a description overlap + no-description into Triggering; overall summed", () => {
+  it("buckets a description overlap + a skill left out into Triggering; overall summed", () => {
     const s = auditScore(
       makeReport({
         skills: [
           {
             name: "a",
             hasDescription: false,
+            leftOut: { lacks: "description" },
+            fenceIssue: null,
             allowedTools: [],
             userInvoked: false,
           },
@@ -177,7 +180,7 @@ describe("auditScore", () => {
         ] as unknown as ScanReport["descriptionOverlaps"],
       }),
     );
-    // -10 (no-desc) -8 (overlap) = 82, in the ring AND the headline overall.
+    // -10 (left out) -8 (overlap) = 82, in the ring AND the headline overall.
     expect(cat(s, "Triggering")?.score).toBe(82);
     expect(cat(s, "Triggering")?.findings.length).toBe(2);
     expect(s.overall).toBe(82);
@@ -225,7 +228,7 @@ describe("auditScore", () => {
       }),
     );
     const clean = auditScore(makeReport());
-    // −10 (W_NO_DESCRIPTION) shows on Structure and the ring sums to 90. A
+    // −10 (W_DEAD_UNIT) shows on Structure and the ring sums to 90. A
     // functional dir misplaced inside `.claude-plugin/` is INVISIBLE to the
     // harness, i.e. a dead surface: the ring keeps its number and is marked,
     // and the headline is capped below the healthy band.
@@ -607,6 +610,8 @@ describe("auditScore", () => {
       name: `skill-${String(i)}`,
       path: `skills/skill-${String(i)}/SKILL.md`,
       hasDescription: true,
+      leftOut: null,
+      fenceIssue: null,
       allowedTools: [],
       userInvoked: false,
       resourceIssues: [],
@@ -656,6 +661,8 @@ describe("auditScore", () => {
           {
             name: "u",
             hasDescription: true,
+            leftOut: null,
+            fenceIssue: null,
             allowedTools: [],
             userInvoked: true,
             trifecta: null,
@@ -673,6 +680,8 @@ describe("auditScore", () => {
           {
             name: "m",
             hasDescription: true,
+            leftOut: null,
+            fenceIssue: null,
             allowedTools: [],
             userInvoked: false,
             trifecta: null,
@@ -960,6 +969,7 @@ describe("Safety ring and installed skills (#752)", () => {
     userInvoked: false,
     resourceIssues: [],
     trifecta: null,
+    leftOut: null,
     fenceIssue: null,
     harnesses: [FIXTURE_HARNESS],
     ...(installedFrom === undefined ? {} : { installedFrom }),
@@ -994,7 +1004,7 @@ describe("Safety ring and installed skills (#752)", () => {
 describe("graded rings add up to the headline", () => {
   const hero = reportWith([
     FINDINGS["dead-tool"](1),
-    FINDINGS["no-description"](1),
+    FINDINGS["skill-left-out"](1),
     FINDINGS["trifecta-unit"](1),
   ]);
 
@@ -1181,7 +1191,7 @@ describe("the grade line", () => {
   it("names each ring's charge in category order", () => {
     const r = reportWith([
       FINDINGS["dead-tool"](1),
-      FINDINGS["no-description"](1),
+      FINDINGS["skill-left-out"](1),
       FINDINGS["trifecta-unit"](1),
     ]);
     // Guards: the grade line explains its arithmetic in every state the score can be in.

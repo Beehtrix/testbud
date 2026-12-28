@@ -24,6 +24,7 @@
  */
 
 import type { Held } from "./core/held.js";
+import { LACK_TEXT, type SkillLack } from "./core/skill-load.js";
 import type { ScanReport } from "./scan.js";
 import type { DeductionId } from "./score-core.js";
 
@@ -34,7 +35,7 @@ import type { DeductionId } from "./score-core.js";
  */
 export type BehavioralSymptom =
   | "wrong-skill-fires" // the selector can't disambiguate near-identical descriptions
-  | "skill-never-fires" // no usable trigger surface (no/weak/foreign description)
+  | "skill-never-fires" // the harness never offers it to the model
   | "agent-underperforms" // a declared tool is silently dropped (never-available / typo / unresolved MCP)
   | "hook-never-runs" // a hook is registered on a bad event or points at a missing script
   | "subagent-never-dispatches"; // frontmatter missing a required field → won't register
@@ -94,20 +95,31 @@ function overlapExplanations(report: ScanReport): ScoreExplanation[] {
   }));
 }
 
-// 2. Skill with no usable description → nothing for the selector to match on.
-function skillExplanations(report: ScanReport): ScoreExplanation[] {
-  return report.skills
-    .filter((s) => !s.hasDescription)
-    .map((s) => ({
-      surface: s.name,
-      symptom: "skill-never-fires",
-      cause: `"${s.name}" has no usable description`,
-      detector: "skill-frontmatter",
-      deduction: "no-description",
-      fix: `Add a "description:" to "${s.name}". The selector matches on it; without one the skill has no trigger surface.`,
-      confidence: "likely",
-      harnesses: s.harnesses,
-    }));
+/** The edit that ends each lack. */
+const LACK_FIX: { readonly [K in SkillLack]: string } = {
+  "opening-line": "Put a `---` line above its header and one below it",
+  header: "Add a `---` header with a `description:` that says when to use it",
+  description: "Add a `description:` that says when to use it",
+};
+
+// 2. Skill its harness leaves out → the model is never offered it.
+function skillExplanations(report: ScanReport): readonly ScoreExplanation[] {
+  return report.skills.flatMap((s) =>
+    s.leftOut === null
+      ? []
+      : [
+          {
+            surface: s.name,
+            symptom: "skill-never-fires" as const,
+            cause: `the model is never offered "${s.name}": ${LACK_TEXT[s.leftOut.lacks]}`,
+            detector: "skill-frontmatter",
+            deduction: "skill-left-out" as const,
+            fix: LACK_FIX[s.leftOut.lacks],
+            confidence: "likely" as const,
+            harnesses: s.leftOut.harnesses,
+          },
+        ],
+  );
 }
 
 // 3. Subagent tool-contract dead entries → the tool is silently dropped.

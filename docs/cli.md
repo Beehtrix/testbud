@@ -1139,8 +1139,8 @@ plugins on disk (a
 `audit` expands into its members), and `audit` switches to a **ranked health
 leaderboard**: a deterministic structural-health score (0 to 100 plus A to F) per plugin,
 worst issues first. It uses the same penalties as the `audit` grade, for
-example a missing hook script −15 (won't run), a skill with no usable description
-−10 (can't trigger), while an agent with no `tools:` contract (it inherits
+example a missing hook script −15 (won't run), a skill the agent never
+offers the model −10, while an agent with no `tools:` contract (it inherits
 everything) and an untested surface are advisory: listed, at a cost of 0. Scoring deliberately ignores the loader's
 free-text warnings (they include doc-mention false positives), so the ranking
 stays defensible. A **command-only** plugin (`commands/*.md`), a **hooks-only** one

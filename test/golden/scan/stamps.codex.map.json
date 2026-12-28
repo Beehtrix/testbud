@@ -149,6 +149,7 @@
         "userInvoked": false,
         "resourceIssues": [],
         "allowedTools": [],
+        "leftOut": null,
         "fenceIssue": null,
         "trifecta": null,
         "harnesses": [
@@ -163,6 +164,7 @@
         "userInvoked": false,
         "resourceIssues": [],
         "allowedTools": [],
+        "leftOut": null,
         "fenceIssue": null,
         "trifecta": null,
         "harnesses": [

@@ -455,7 +455,8 @@ export const RULES = [
     surface: ["skill"],
     defaultSeverity: "warn",
     cure: "edit",
-    summary: "A SKILL.md opens with a --- fence (else it loads as inert body).",
+    summary:
+      "A SKILL.md opens with a --- line (else its header is read as text).",
     detector: "skillMissingFence",
     upstreamPrevention: "skill() compiler always emits the fence",
   }),

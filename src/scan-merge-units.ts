@@ -78,6 +78,18 @@ function agreed<T>(values: readonly T[]): T | undefined {
   return others.length === 0 ? first : undefined;
 }
 
+/** A skill some harness leaves out, held by the ones that do. */
+function mergedLeftOut(
+  files: RealFiles,
+  group: Group<ScanSkill>,
+): MergedSkill["leftOut"] {
+  // The lack is read from the file, so the readings that have one agree.
+  const [leftOut = null] = inside(files, group, (skill) =>
+    skill.leftOut === null ? [] : [skill.leftOut],
+  );
+  return leftOut;
+}
+
 function mergedSkill(files: RealFiles, group: Group<ScanSkill>): MergedSkill {
   const read = map(group, (g) => g.item);
   return {
@@ -89,6 +101,7 @@ function mergedSkill(files: RealFiles, group: Group<ScanSkill>): MergedSkill {
     resourceIssues: inside(files, group, (s) => s.resourceIssues),
     allowedTools: inside(files, group, (s) => s.allowedTools),
     trifecta: worstTrifecta(files, read),
+    leftOut: mergedLeftOut(files, group),
     fenceIssue: read.find((s) => s.fenceIssue !== null)?.fenceIssue ?? null,
   };
 }

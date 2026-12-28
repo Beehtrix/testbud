@@ -15,6 +15,7 @@ import type { NonEmpty } from "./core/harness-evidence.js";
 import type { Held } from "./core/held.js";
 import type { DeadReference } from "./core/instruction-references.js";
 import type { DocumentedCommands } from "./core/rule.js";
+import type { SkillLeftOut } from "./core/skill-load.js";
 import type { ScanCounts } from "./scan-counts.js";
 import type { HarnessScan, ScanAgent, ScanSkill } from "./scan.js";
 
@@ -41,7 +42,9 @@ export type HarnessReading = Pick<
 
 /** A skill several harnesses may load; each of its problems names its own. */
 export type MergedSkill = Held<
-  Omit<ScanSkill, "resourceIssues" | "allowedTools"> & {
+  Omit<ScanSkill, "resourceIssues" | "allowedTools" | "leftOut"> & {
+    /** What the file lacks, and the harnesses that leave the skill out for it. */
+    readonly leftOut: Held<SkillLeftOut> | null;
     readonly resourceIssues: HeldList<ScanSkill["resourceIssues"]>;
     readonly allowedTools: HeldList<ScanSkill["allowedTools"]>;
   }

@@ -93,9 +93,9 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
     one: "name may be a skill typo",
     many: "names may be skill typos",
   },
-  "no-description": {
-    one: "skill lacks a usable description",
-    many: "skills lack a usable description",
+  "skill-left-out": {
+    one: "skill is hidden from the model",
+    many: "skills are hidden from the model",
   },
   overlap: {
     one: "pair of skills look alike",
@@ -130,8 +130,8 @@ export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
     many: "MCP hooks are incomplete",
   },
   fence: {
-    one: "skill cannot load (bad header)",
-    many: "skills cannot load (bad header)",
+    one: "skill header is ignored",
+    many: "skill headers are ignored",
   },
   "plugin-layout": {
     one: "folder is in the wrong place",

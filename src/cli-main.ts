@@ -9048,7 +9048,7 @@ function checkRuleModule(
 /**
  * Apply the `skill-missing-fence` rule: a SKILL.md that opens with
  * frontmatter-looking keys (`name:`/`description:`) but no `---` fence loads as
- * pure body — no name, no description, no trigger (the skill is invisible).
+ * pure body, so none of those fields apply.
  * Reuses `scanPlugin`'s `skillFenceIssues` (one detector, no drift). Warning by
  * default; "error" gates CI.
  */

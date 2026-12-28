@@ -64,4 +64,9 @@ export const opencodeDialect: HarnessDialect = {
   // OpenCode reads the minimal cross-tool SKILL.md frontmatter (name +
   // description); the richer keys are not part of its format.
   skillFrontmatterKeys: ["name", "description"],
+  experimental_skillLoad: {
+    withoutHeader: "left-out",
+    withoutDescription: "listed",
+    capturedFrom: "opencode debug skill, opencode 1.19.6, 2026-12-28",
+  },
 };

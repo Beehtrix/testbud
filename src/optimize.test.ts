@@ -28,6 +28,7 @@ function skill(over: Partial<ScanSkill> = {}): ScanSkill {
     resourceIssues: [],
     allowedTools: [],
     trifecta: null,
+    leftOut: null,
     fenceIssue: null,
     ...over,
   };
@@ -140,8 +141,8 @@ test("likely dead-ends are ordered before possible proxies", () => {
           message: "near-identical descriptions",
         },
       ],
-      // … and a `likely` no-description skill
-      skills: [skill({ name: "z", hasDescription: false })],
+      // … and a `likely` skill left out
+      skills: [skill({ name: "z", leftOut: { lacks: "description" } })],
     }),
   );
   assert.equal(plan.recommendations.length, 2);
@@ -149,17 +150,17 @@ test("likely dead-ends are ordered before possible proxies", () => {
   assert.equal(plan.recommendations[1].confidence, "possible");
 });
 
-test("the score tracks structural penalties (missing descriptions drop the grade)", () => {
+test("the score tracks structural penalties (skills left out drop the grade)", () => {
   const plan = optimize(
     report({
       skills: [
-        skill({ name: "x", hasDescription: false }),
-        skill({ name: "y", hasDescription: false }),
-        skill({ name: "z", hasDescription: false }),
+        skill({ name: "x", leftOut: { lacks: "description" } }),
+        skill({ name: "y", leftOut: { lacks: "description" } }),
+        skill({ name: "z", leftOut: { lacks: "description" } }),
       ],
     }),
   );
-  assert.equal(plan.score, 70); // -10 each for three no-description skills
+  assert.equal(plan.score, 70); // -10 each for three skills left out
   assert.equal(plan.grade, "C");
   assert.match(formatOptimize(plan), /3 deterministic fix/);
 });

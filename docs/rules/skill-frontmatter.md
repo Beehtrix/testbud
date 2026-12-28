@@ -35,8 +35,9 @@ surface deliberate.
 | `"warn"` (default) | Prints a recommendation, exits 0                                  |
 | `false`            | Skip the check                                                    |
 
-**Default is `warn`, deliberately.** The skill loads regardless, so erroring by
-default would break a working third-party plugin. Set `"error"` in your own repo
+**Default is `warn`, deliberately.** Claude Code loads the skill regardless, so
+erroring by default would break a working third-party plugin. Codex leaves out a
+skill with no description, and `audit` takes 10 points for one there. Set `"error"` in your own repo
 to hold your skills to the explicit-metadata standard.
 
 ## Scope

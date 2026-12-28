@@ -72,6 +72,13 @@ export const codexDialect: HarnessDialect = {
   // rejects is read as dropped: the answer that never claims a field is read
   // when it may not be.
   experimental_frontmatterLoad: { kind: "strict" },
+  // Held to the real program by `skill-load.binary.test.ts`.
+  experimental_skillLoad: {
+    withoutHeader: "left-out",
+    withoutDescription: "left-out",
+    capturedFrom:
+      "codex debug prompt-input, codex-cli 0.153.0 and 0.180.0, 2026-12-28",
+  },
   // What each event's matcher selects (#1124). `SessionStart` matches the
   // start source, the compaction events the trigger. Codex has no `Setup` event. Left out, so not judged: the
   // subagent events (an agent type) and the events that ignore the matcher.
