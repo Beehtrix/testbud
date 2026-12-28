@@ -75,6 +75,7 @@ testbud has no server, no account and no telemetry. The full tables, with every 
 `npx` downloads a package from npm and runs it, with your permissions. That is as safe as the package, and the same is true of `npm install`. For testbud you can check:
 
 - **Where it came from.** Each release is built on GitHub Actions and signed with [npm provenance](https://docs.npmjs.com/generating-provenance-statements), so npm shows the commit it was built from.
+- **How the project is run.** testbud answers the [OpenSSF Best Practices questionnaire](https://www.bestpractices.dev/projects/18916) in public. The answers are our own, and each one says why.
 - **What installing runs.** Nothing: neither testbud nor its dependencies have an install script.
 - **Which version you get.** `npx testbud@latest` asks npm for the newest one. To pin it, name a version, or let `init` add it to your `package.json` and lockfile.
 
