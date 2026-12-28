@@ -669,6 +669,8 @@ import { decideBase } from "./core/changed-base.js";
 import { parseAuditFormat, parseCompareRequest } from "./core/audit-flags.js";
 import { auditCopy, copyBaseTree, placeInRepo } from "./host/base-tree.io.js";
 import { folderInstructionFiles } from "./host/folder-instructions.io.js";
+import { hiddenInstructionFiles } from "./host/hidden-instructions.io.js";
+import { folderNamePatterns } from "./core/folder-instructions.js";
 import {
   copiesNote,
   coveragePerFile,
@@ -3991,10 +3993,11 @@ async function lintChecks(
   // (no hash header) stays a no-op, and require-instructions-spec is filename-
   // scoped to CLAUDE/AGENTS so agents are never falsely flagged as spec-less.
   const files = findInstructionFiles(restArgs, excludes, agentDirs(harnesses));
+  const hidden = findHiddenInstructionFiles(root, restArgs, excludes);
 
   // 1. Verify hashes and structure
   if (!silent) {
-    if (files.length > 0) {
+    if (files.length + hidden.length > 0) {
       console.log("Verifying compiled files...\n");
     } else {
       console.log("No compiled instruction files found.\n");
@@ -4035,7 +4038,10 @@ async function lintChecks(
   // configurable: a compiled file edited after compile is FATAL, like a parse
   // error — the run cannot trust what the file says it was compiled from.
   if (!silent) console.log("\nIntegrity check:\n");
-  checkIntegrityForFiles(root, files, { silent, frame });
+  checkIntegrityForFiles(root, unique([...files, ...hidden]), {
+    silent,
+    frame,
+  });
   // Compiled skills and agents, read off the one scan — the file walk above
   // skips dot folders, so a `.claude/skills` or `.claude/agents` file was
   // never checked. A file the walk already checked is not reported twice.
@@ -5182,6 +5188,7 @@ function gatherInstructionFiles(
   // reads any repo with no .testbudrc.json), and the configured `exclude` is
   // unioned ON TOP for the dirs the heuristic cannot guess (#192).
   try {
+    // TODO(#1620): a second search beside `findInstructionFiles`.
     const nested = globSync(["**/CLAUDE.md", "**/AGENTS.md"], {
       cwd: root,
       ignore: excludes.globIgnore,
@@ -8240,7 +8247,7 @@ function plannedProjectConfig(
 
 function checkIntegrityForFiles(
   root: string,
-  files: string[],
+  files: readonly string[],
   out: Readonly<{ silent: boolean; frame: Frame }>,
 ): void {
   const { silent, frame } = out;
@@ -9606,14 +9613,47 @@ const agentDirs = (
   ),
 ];
 
+/**
+ * Globs for every instruction file name a registered harness declares. Every
+ * harness, not the repository's own: `compile` writes any target, and a stamp
+ * is checked whoever reads the file.
+ *
+ * TODO(#1620): the adapter discovers its instruction files itself.
+ */
+const instructionPatterns = (): readonly string[] =>
+  unique(
+    ADAPTERS.flatMap(({ layout }) => [
+      `**/${layout.instructionFile}`,
+      ...folderNamePatterns(layout),
+    ]),
+  );
+
+/**
+ * The instruction files in hidden folders the run covers, relative to `root`:
+ * for the hand-edit check alone (`src/host/hidden-instructions.io.ts`).
+ */
+function findHiddenInstructionFiles(
+  root: string,
+  restArgs: readonly string[],
+  excludes: ExcludeSet,
+): readonly string[] {
+  const dirs = (restArgs.length === 0 ? ["."] : restArgs)
+    .map((arg) => resolve(root, arg))
+    .filter((abs) => existsSync(abs) && lstatSync(abs).isDirectory());
+  return dirs
+    .flatMap((dir) =>
+      hiddenInstructionFiles(dir, instructionPatterns(), excludes.globIgnore),
+    )
+    .map((abs) => relative(root, abs));
+}
+
 function findInstructionFiles(
   restArgs: string[],
   excludes: ExcludeSet,
   subagentDirs: readonly string[] = [],
 ): string[] {
   const patterns = [
-    "**/CLAUDE.md",
-    "**/AGENTS.md",
+    ...instructionPatterns(),
     "**/SKILL.md",
     // Every harness's subagent dir, so a COMPILED `agents/<name>.md` (a
     // testbud-hashed file) is integrity-checked (dogfood E2).
