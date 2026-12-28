@@ -186,3 +186,12 @@ The `check` job was stopped at the same limit on 7d99e578. It built `dist/` twic
 It was stopped at 480 s again on 03a0b669. That pull request changed `package.json`, so its first run had no cached `node_modules`: `npm ci` took 74 s, against 4 s with a cache on a76452b8. `lint` took 234 s, inside its range on `main` (188 to 235 s over three runs that day). A push after such a run finds the cache.
 
 **ESLint in a job of its own since 2026-12-28** ([#1572](https://github.com/zernie/testbud/issues/1572)). A changed lockfile stopped `check` at the limit three more times in two days, with nothing failed: 488 s on #1564, 486 s on `main` right after it, 496 s on #1578 (`lint` 228 s of it). `check-lint` now runs ESLint beside `check-suite`, which runs the rest, and `check` is the summary of the two, so the branch ruleset is unchanged. It cuts the wait, not the bill, and this repo's minutes are free.
+
+Measured with cached `node_modules`, one run each:
+
+| commit   | `check` before | `check-lint` | `check-suite` | wait for `check` after |
+| -------- | -------------: | -----------: | ------------: | ---------------------: |
+| 9b4bdf3a |          416 s |              |               |                        |
+| 690a9e30 |                |        163 s |         288 s |                  299 s |
+
+A cold `npm ci` adds about 60 s to each part, which leaves the longer one near 350 s of its 480. That is an estimate: no pull request has changed the lockfile since the split.

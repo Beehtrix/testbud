@@ -417,7 +417,7 @@ jobs:
     needs: [check-suite, check-lint]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
-    # Not measured yet: one step, no checkout.
+    # Measured 2 s: one step, no checkout.
     timeout-minutes: 2
     steps:
       - name: Both parts passed
@@ -432,6 +432,7 @@ jobs:
   check-lint:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    # Measured 163 s with cached `node_modules`.
     # TODO(#1137): 5 once every job runs under 3.5 min.
     timeout-minutes: 8
     steps:
@@ -466,7 +467,7 @@ jobs:
     # the draft would be cheaper rather than free — a half-applied gate that looks
     # applied.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # measured 2m36s.
+    # Measured 288 s with cached `node_modules`.
     # TODO(#1137): 5 once every job runs under 3.5 min.
     timeout-minutes: 8
     # pull-requests: write lets the dogfooded action post its sticky PR comment.
