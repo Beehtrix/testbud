@@ -15,7 +15,7 @@ import { Footer } from "@/components/Footer";
  *                Wide screens add, on the right, the real terminal output the
  *                command prints on a small broken setup; a phone goes straight on.
  *   Tests      — `#tests`: a deterministic hook test and its real failure.
- *   Evals      — `#evals`: one skill measured with and without it on a real
+ *   Evals      — `#evals`: a skill and two CLAUDE.md rules, each with and without it on a real
  *                model, the committed result, on the page's one blue band (blue = a real model runs here).
  *   Lint       — `#lint`: a rule your linter disabled, and a CLAUDE.md that grows.
  *   DemoAudit  — `#try`, last before Start: grade a public repo in the browser with the same
