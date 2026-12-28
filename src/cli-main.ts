@@ -291,6 +291,7 @@ import { editSettings, SettingsFileError } from "./core/settings-edit.js";
 import {
   HOOK_ENTRY_FILE,
   initHookCommands,
+  initHookNotice,
   mergeInitHooksWith,
   ownedInitCommands,
   type RowSite,
@@ -6928,6 +6929,7 @@ function writeRows(
     console.log(`  ${rows.rel} already holds testbud's hook rows.`);
     return [];
   }
+  printIndented(initHookNotice(rows.protocol, rows.rel));
   mkdirSync(dirname(rows.path), { recursive: true });
   writeFileSync(rows.path, rows.text);
   console.log(`✓ Wrote testbud's hook rows into ${rows.rel} (commit it)`);
@@ -7770,13 +7772,13 @@ async function plannedPackageStep(
 }
 
 /**
- * The settings files the rows would change. Before the install the package
- * path is not known yet, so every harness with rows is listed.
+ * The settings files the rows would change, and what those hooks do. Before the
+ * install the package path is not known yet, so every harness with rows is listed.
  */
 function plannedHookFiles(
   harnesses: readonly string[],
   packageManager: string,
-): readonly string[] {
+): SetupDryRunFacts["hookFiles"] {
   const packageDir = installedEntryDir(process.cwd());
   const at = {
     packageDir: packageDir ?? "node_modules/testbud",
@@ -7785,7 +7787,7 @@ function plannedHookFiles(
   return harnesses.flatMap((h) => {
     const rows = plannedRows(h, at);
     return rows.kind === "merge" && (packageDir === null || rows.changes)
-      ? [rows.rel]
+      ? [{ file: rows.rel, notice: initHookNotice(rows.protocol, rows.rel) }]
       : [];
   });
 }

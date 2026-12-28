@@ -13,10 +13,11 @@
  */
 import { afterEach, describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ADAPTERS } from "./adapter-registry.js";
 import { decideHook, parseHookOutput } from "./run-hook.js";
+import { initHookNotice } from "./core/init-hooks.js";
 import { RULES } from "./rules/index.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 
@@ -160,6 +161,28 @@ describe("every row `init` writes names a kind the entry runs (#751)", () => {
     // Guards: a row whose kind the entry skips (one stderr line) never runs.
     expect(r.code).toBe(0);
     expect(r.stderr).toBe("");
+  });
+});
+
+describe("what `init` says the hooks load is what they load", () => {
+  const written = ADAPTERS.flatMap((a) =>
+    a.hookProtocol?.initHooks === undefined
+      ? []
+      : [[a.name, a.hookProtocol] as const],
+  );
+
+  test.each(written)("%s, on an edited spec", (name, protocol) => {
+    const dir = project({ "package.json": '{"type":"module"}' });
+    const ran = join(dir, "spec-ran");
+    writeFileSync(
+      join(dir, "CLAUDE.md.spec.ts"),
+      `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(ran)}, "");\n`,
+    );
+    entry([name, "post-edit"], edit(dir, "CLAUDE.md.spec.ts"));
+    const says = initHookNotice(protocol, "settings").join("\n");
+    // Guards: `init` calling hooks that run the repo's code harmless, or the reverse.
+    expect(says.includes(".spec.ts")).toBe(existsSync(ran));
+    expect(says.includes("none of your code")).toBe(!existsSync(ran));
   });
 });
 
