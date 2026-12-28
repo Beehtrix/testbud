@@ -51,6 +51,8 @@ export interface CountedLists {
   readonly outputStyles: readonly string[] | "not-supported";
   readonly surfaces: readonly SurfaceCoverage[];
   readonly imports: readonly CheckedImport[];
+  /** The files the harness reads MCP servers from. */
+  readonly mcp: readonly string[];
   /** What qualifies the coverage counts; empty when the reading omits it. */
   readonly notes: CoverageNotes;
 }

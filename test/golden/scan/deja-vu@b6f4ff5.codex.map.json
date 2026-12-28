@@ -1,0 +1,253 @@
+{
+  "scan": {
+    "dir": "/__testbud_repo__",
+    "harnesses": [
+      {
+        "name": "codex",
+        "read": {
+          "skills": 0,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": "not-supported",
+          "hooks": 0,
+          "mcp": true
+        },
+        "safetyUnits": 0,
+        "instructions": null,
+        "instructionWeight": {
+          "unit": "bytes",
+          "limit": 32768,
+          "onExceed": "truncates",
+          "files": [],
+          "committedTotal": 0,
+          "effectiveTotal": 0,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "instructions": 0,
+          "outputStyle": {
+            "kind": "not-supported"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 0,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 8000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": "not-supported",
+    "instructionImportsChecked": 0,
+    "untested": 0,
+    "untestedHarness": 0,
+    "unevaluated": 0,
+    "evaluable": 0,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
+    },
+    "hooks": [],
+    "hookInventory": [],
+    "declaredHooks": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": "codex-plugin/.mcp.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "skippedFiles": [],
+    "unclaimedSurfaces": [],
+    "warnings": [
+      {
+        "message": "plugin declares MCP server(s) (codex-plugin/.mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "agents": [],
+    "skills": [],
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
+    "mcp": true,
+    "lsp": false,
+    "ownTestSignal": false,
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
+  },
+  "audit": {
+    "meta": {
+      "schemaVersion": 8,
+      "tool": "testbud",
+      "kind": "audit",
+      "testbudVersion": "0.0.0-scan-golden",
+      "harnesses": [
+        {
+          "name": "codex",
+          "read": {
+            "skills": 0,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": "not-supported",
+            "hooks": 0,
+            "mcp": true
+          }
+        }
+      ],
+      "dir": "/__testbud_repo__"
+    },
+    "score": {
+      "overall": 100,
+      "grade": "A",
+      "categories": [
+        {
+          "key": "Truthfulness",
+          "score": 100,
+          "weight": 1,
+          "findings": []
+        },
+        {
+          "key": "Triggering",
+          "score": null,
+          "weight": 1,
+          "findings": [
+            "skill triggering not scored: no skills where the harness loads them"
+          ]
+        },
+        {
+          "key": "Structure",
+          "score": 100,
+          "weight": 1,
+          "findings": []
+        },
+        {
+          "key": "Safety",
+          "score": null,
+          "weight": 1,
+          "findings": [
+            "no tool-bearing surface to assess"
+          ]
+        },
+        {
+          "key": "Tested",
+          "score": 100,
+          "weight": 1,
+          "advisory": true,
+          "findings": []
+        },
+        {
+          "key": "Evaluated",
+          "score": null,
+          "weight": 1,
+          "advisory": true,
+          "findings": [
+            "no surface a real model could be measured on"
+          ]
+        }
+      ],
+      "empty": false,
+      "instructionsOnly": false
+    },
+    "verdict": {
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
+      "lead": null,
+      "grade": "A",
+      "pointsToNextGrade": null,
+      "fixesToNextGrade": null,
+      "perRecommendation": []
+    },
+    "recommendations": [],
+    "inventory": {
+      "skills": 0,
+      "agents": 0,
+      "hooks": 0,
+      "commands": 0,
+      "outputStyles": "not-supported",
+      "mcp": true,
+      "untested": 0,
+      "untestedHarness": 0,
+      "unevaluated": 0,
+      "coverageEvidence": {
+        "executed": 0,
+        "colocated": 0,
+        "configured": 0
+      }
+    },
+    "contextCost": [
+      {
+        "harness": "codex",
+        "alwaysLoaded": {
+          "unit": "bytes",
+          "total": 0,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 0,
+              "files": []
+            },
+            {
+              "part": "output-style",
+              "kind": "not-supported"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
+      }
+    ],
+    "coverage": {
+      "checked": 1,
+      "skipped": []
+    }
+  }
+}

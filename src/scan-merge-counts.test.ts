@@ -21,6 +21,7 @@ const NOTHING: CountedLists = {
   outputStyles: "not-supported",
   surfaces: [],
   imports: [],
+  mcp: [],
   notes: {},
 };
 

@@ -1,0 +1,264 @@
+{
+  "scan": {
+    "dir": "/__testbud_repo__",
+    "harnesses": [
+      {
+        "name": "claude-code",
+        "read": {
+          "skills": 0,
+          "agents": 0,
+          "commands": 0,
+          "outputStyles": 0,
+          "hooks": 0,
+          "mcp": true
+        },
+        "safetyUnits": 0,
+        "instructions": null,
+        "instructionWeight": {
+          "unit": "chars",
+          "limit": 40000,
+          "onExceed": "warns",
+          "files": [],
+          "committedTotal": 0,
+          "effectiveTotal": 0,
+          "overBy": null,
+          "unreadImports": [],
+          "unweighedPatterns": [],
+          "redirects": []
+        },
+        "alwaysLoaded": {
+          "unit": "chars",
+          "instructions": 0,
+          "outputStyle": {
+            "kind": "none"
+          },
+          "skillListing": {
+            "kind": "none"
+          },
+          "total": 0,
+          "skillListingLimit": {
+            "kind": "limit",
+            "limit": 6000
+          }
+        }
+      }
+    ],
+    "commands": 0,
+    "outputStyles": 0,
+    "instructionImportsChecked": 0,
+    "untested": 0,
+    "untestedHarness": 0,
+    "unevaluated": 0,
+    "evaluable": 0,
+    "coverageEvidence": {
+      "executed": 0,
+      "colocated": 0,
+      "configured": 0
+    },
+    "hooks": [],
+    "hookInventory": [],
+    "declaredHooks": [],
+    "handWrittenHooks": [],
+    "staleHooks": [],
+    "hookEventIssues": [],
+    "hookBlockFindings": [],
+    "hookMatcherFindings": [],
+    "mcpIssues": [],
+    "mcpHookIssues": [],
+    "pluginLayoutIssues": [],
+    "frontmatterIssues": [],
+    "frontmatterValueIssues": [],
+    "malformedFrontmatter": [],
+    "skillMetaIssues": [],
+    "skillFenceIssues": [],
+    "descriptionOverlaps": [],
+    "descriptionBudgetIssues": [],
+    "trifectaFindings": [],
+    "delegationRisks": [],
+    "skillRefIssues": [],
+    "instructionImportIssues": [],
+    "vocabularyNotes": [],
+    "deprecatedKeyFiles": [],
+    "notLoadedAgents": [],
+    "checkedFiles": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": ".claude-plugin/mcp.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "skippedFiles": [],
+    "unclaimedSurfaces": [],
+    "warnings": [
+      {
+        "message": "plugin declares MCP server(s) (.claude-plugin/mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "message": "agents/octagon-research-orchestrator.md: not loaded, gone before it could be read",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
+    "agents": [],
+    "skills": [],
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
+    "mcp": true,
+    "lsp": false,
+    "ownTestSignal": false,
+    "deadReferences": [],
+    "documentedCommands": {
+      "commands": [],
+      "project": {}
+    }
+  },
+  "audit": {
+    "meta": {
+      "schemaVersion": 8,
+      "tool": "testbud",
+      "kind": "audit",
+      "testbudVersion": "0.0.0-scan-golden",
+      "harnesses": [
+        {
+          "name": "claude-code",
+          "read": {
+            "skills": 0,
+            "agents": 0,
+            "commands": 0,
+            "outputStyles": 0,
+            "hooks": 0,
+            "mcp": true
+          }
+        }
+      ],
+      "dir": "/__testbud_repo__"
+    },
+    "score": {
+      "overall": 100,
+      "grade": "A",
+      "categories": [
+        {
+          "key": "Truthfulness",
+          "score": 100,
+          "weight": 1,
+          "findings": []
+        },
+        {
+          "key": "Triggering",
+          "score": null,
+          "weight": 1,
+          "findings": [
+            "skill triggering not scored: no skills where the harness loads them"
+          ]
+        },
+        {
+          "key": "Structure",
+          "score": 100,
+          "weight": 1,
+          "findings": []
+        },
+        {
+          "key": "Safety",
+          "score": null,
+          "weight": 1,
+          "findings": [
+            "no tool-bearing surface to assess"
+          ]
+        },
+        {
+          "key": "Tested",
+          "score": 100,
+          "weight": 1,
+          "advisory": true,
+          "findings": []
+        },
+        {
+          "key": "Evaluated",
+          "score": null,
+          "weight": 1,
+          "advisory": true,
+          "findings": [
+            "no surface a real model could be measured on"
+          ]
+        }
+      ],
+      "empty": false,
+      "instructionsOnly": false
+    },
+    "verdict": {
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
+      "lead": null,
+      "grade": "A",
+      "pointsToNextGrade": null,
+      "fixesToNextGrade": null,
+      "perRecommendation": []
+    },
+    "recommendations": [],
+    "inventory": {
+      "skills": 0,
+      "agents": 0,
+      "hooks": 0,
+      "commands": 0,
+      "mcp": true,
+      "untested": 0,
+      "untestedHarness": 0,
+      "unevaluated": 0,
+      "coverageEvidence": {
+        "executed": 0,
+        "colocated": 0,
+        "configured": 0
+      }
+    },
+    "contextCost": [
+      {
+        "harness": "claude-code",
+        "alwaysLoaded": {
+          "unit": "chars",
+          "total": 0,
+          "parts": [
+            {
+              "part": "instructions",
+              "kind": "counted",
+              "total": 0,
+              "files": []
+            },
+            {
+              "part": "output-style",
+              "kind": "none"
+            },
+            {
+              "part": "skill-listing",
+              "kind": "none"
+            }
+          ]
+        }
+      }
+    ],
+    "coverage": {
+      "checked": 2,
+      "skipped": []
+    }
+  }
+}

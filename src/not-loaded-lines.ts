@@ -14,14 +14,18 @@ const NAMED = 3;
 
 const nameOf = ({ entry }: Said): string => labelOf({ key: entry.path, entry });
 
+/** What a line calls one entry of a kind. */
+const wordOf = (surface: Said["surface"]): string =>
+  surface === "mcp" ? "MCP config" : surface;
+
 /** `agent agents/a.md`, or `5 agents (agents/a.md, … and 2 more)`. */
 function which(group: readonly [Said, ...Said[]]): string {
   const [{ surface }, ...others] = group;
   const names = take(map(group, nameOf), NAMED).join(", ");
-  if (others.length === 0) return `${surface} ${names}`;
+  if (others.length === 0) return `${wordOf(surface)} ${names}`;
   const more = group.length - NAMED;
   const rest = more > 0 ? ` and ${String(more)} more` : "";
-  return `${String(group.length)} ${surface}s (${names}${rest})`;
+  return `${String(group.length)} ${wordOf(surface)}s (${names}${rest})`;
 }
 
 /** The entries by kind and reason. */

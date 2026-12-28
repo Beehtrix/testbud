@@ -64,6 +64,8 @@ export async function verifyLiveMcpTools(
 export interface McpMarkFileErrors {
   readonly file: string;
   readonly errors: readonly McpRefError[];
+  /** The config files that declare servers. */
+  readonly declaring: readonly string[];
 }
 
 /** Servers one harness has, and how long one may take to answer. */
@@ -135,7 +137,7 @@ export async function verifyLiveMcpMarks(
       const runs = await inOrder(sets, (servers) =>
         marksOf(view, file, { servers, timeoutMs: read.timeoutMs ?? 10000 }),
       );
-      return { file, errors: unconfirmed(runs) };
+      return { file, errors: unconfirmed(runs), declaring: declared.files };
     },
   );
   return checked.filter(({ errors }) => errors.length > 0);
@@ -170,7 +172,8 @@ export function formatMcpMarksReport(
     "Live MCP mark check:",
     ...files.flatMap((f) =>
       f.errors.map(
-        (e) => `  ✗ ${f.file}:${String(e.line)} ${mcpRefMessage(e)}`,
+        (e) =>
+          `  ✗ ${f.file}:${String(e.line)} ${mcpRefMessage(e, f.declaring)}`,
       ),
     ),
   ].join("\n");

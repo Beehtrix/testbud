@@ -1,0 +1,6 @@
+Upstream: https://github.com/krakenfx/kraken-cli
+Commit:   981418e32c40f523628d0f359af729194fe936c7
+License:  MIT (see LICENSE)
+Files:    .claude-plugin/plugin.json, .codex-plugin/plugin.json, .mcp.json (unmodified)
+Why:      both manifests hold the servers, next to a `.mcp.json` with the same name.
+Read by:  src/adapters/*/mcp-*.test.ts, through each harness's mcp-repositories table.

@@ -158,8 +158,8 @@ test("the loader detects Codex MCP servers from the TOML [mcp_servers] table", (
       "expected an MCP warning from the TOML [mcp_servers] table",
     );
     assert.ok(
-      loaded.warnings.some((w) => w.includes("mcp_servers")),
-      "warning should name the Codex manifest key",
+      loaded.warnings.some((w) => w.includes(".codex/config.toml")),
+      "warning should name the file that declares them",
     );
   } finally {
     cleanupTmpDir(dir);

@@ -33,6 +33,7 @@ describe("declaredMcp", () => {
     expect(declaredMcp(mapView(files, "/r"), LAYOUTS)).toEqual({
       kind: "declared",
       servers: new Set(["s0", "s1", "s2"]),
+      files: LAYOUTS.map(fileOf),
     });
   });
 
@@ -64,6 +65,7 @@ describe("declaredMcp", () => {
     expect(declaredMcp(mapView({}, "/r"), LAYOUTS)).toEqual({
       kind: "declared",
       servers: new Set(),
+      files: [],
     });
   });
 });

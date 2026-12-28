@@ -50,17 +50,28 @@ of the servers themselves; testbud does not follow it, and reports nothing.
 
 ## Scope
 
-Reads every file the harness declares servers in. A name declared in two files
-is judged once, in the file that wins it:
+Reads the files the harness starts servers from. They differ between a session in
+the repository and one with the repository installed as a plugin:
 
-| Harness     | Files, the first one wins                                               |
-| ----------- | ----------------------------------------------------------------------- |
-| Claude Code | `.claude-plugin/plugin.json`, then `.mcp.json` (`mcpServers`)           |
-| Codex       | `.codex/config.toml` (`[mcp_servers]`), then `.mcp.json` (`mcpServers`) |
+| Harness     | In the repository                                               | Installed as a plugin                                                                                   |
+| ----------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Claude Code | `.mcp.json` (`mcpServers`)                                      | what `mcpServers` in `.claude-plugin/plugin.json` holds or names (`"./servers.json"`), then `.mcp.json` |
+| Codex       | `.codex/config.toml` (`[mcp_servers]`)                          | what `mcpServers` in `.codex-plugin/plugin.json` holds or names; `.mcp.json` when it says nothing       |
+| OpenCode    | `opencode.json` and its `.jsonc` and `.opencode/` forms (`mcp`) | OpenCode has no plugin manifest                                                                         |
+
+A name declared in two files is judged once, in the first file that has it, the
+plugin's before the repository's. A plugin's file may hold the servers without the
+`mcpServers` key.
+
+A root `mcp.json` beside an [Agent Plugins](https://agent-plugins.org)
+`plugin.json` is read last. Claude Code does not read it, but other clients do.
 
 In a settings file, such as `.codex/config.toml`, an entry with neither a
 `command` nor a `url` is not reported: `enabled = false` alone changes a server
 from the user's own settings, which testbud does not read.
+
+A file that is there but does not parse is reported too, and no server is then
+called undeclared.
 
 ## Why
 

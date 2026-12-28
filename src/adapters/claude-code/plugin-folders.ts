@@ -21,6 +21,7 @@ import type {
   RepositoryInput,
   SessionLoad,
 } from "../../entries/harness/kit.js";
+import { pluginMcp } from "./mcp-servers.js";
 import { claudeCodeSkillDepth, type Split } from "./skill-depth.js";
 import {
   hasManifest,
@@ -171,7 +172,13 @@ function splitOf(surface: Surface, input: LoadInput): Split {
     : inNoPlugin(reached, surface, input);
 }
 
-const NONE: SessionLoad = { hooks: [], skills: [], agents: [], commands: [] };
+const NONE: SessionLoad = {
+  hooks: [],
+  skills: [],
+  agents: [],
+  commands: [],
+  mcp: [],
+};
 
 /** The skills, agents and commands asked about, in both sessions. */
 function surfacesIn(input: LoadInput): LoadAnswer {
@@ -208,18 +215,32 @@ function hooksIn(input: LoadInput): LoadAnswer {
   return { project, notLoaded: [...notLoaded, ...left] };
 }
 
+/** The MCP servers: `project`'s own file, and a plugin's when it is one. */
+const mcpIn = (input: LoadInput): Pick<LoadAnswer, "project" | "plugin"> => ({
+  project: { ...NONE, mcp: input.listed.project.mcp },
+  ...(isPlugin(input, listedByMarketplaces(input).plugins)
+    ? { plugin: { ...NONE, mcp: pluginMcp(input) } }
+    : {}),
+});
+
 /** What Claude Code loads in a repository, for `experimental_load`. */
 export const claudeCodeLoad: Load = (input) => {
   const surfaces = surfacesIn(input);
   const hooks: LoadAnswer = input.kinds.includes("hook")
     ? hooksIn(input)
     : { project: NONE, notLoaded: [] };
+  const mcp = input.kinds.includes("mcp") ? mcpIn(input) : { project: NONE };
   const plugin = {
     ...(surfaces.plugin ?? NONE),
     hooks: hooks.plugin?.hooks ?? [],
+    mcp: mcp.plugin?.mcp ?? [],
   };
   return {
-    project: { ...surfaces.project, hooks: hooks.project.hooks },
+    project: {
+      ...surfaces.project,
+      hooks: hooks.project.hooks,
+      mcp: mcp.project.mcp,
+    },
     ...(Object.values(plugin).some((held) => held.length > 0)
       ? { plugin }
       : {}),

@@ -17,6 +17,8 @@ import { join, resolve } from "node:path";
 import { ADAPTERS } from "./adapter-registry.js";
 import { cleanupTmpDir, humanCliEnv, makeTmpDir } from "./core/test-utils.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
+import { layDown } from "./testing/mcp-repositories.test-support.js";
+import { declaring } from "./testing/two-sources.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
@@ -42,36 +44,36 @@ describe("lint starts no MCP server (#949)", () => {
   // A server that leaves a file behind the moment it is started: if the file
   // exists after `lint`, lint executed it.
   const marker = (): string => join(dir, "SPAWNED");
-  beforeEach(() => {
-    writeFileSync(
-      join(dir, ".mcp.json"),
-      JSON.stringify({
-        mcpServers: {
-          gh: {
-            command: process.execPath,
-            args: [
-              "-e",
-              `require("node:fs").writeFileSync(${JSON.stringify(marker())}, "x")`,
-            ],
-          },
-        },
-      }),
-    );
+  const servers = (): object => ({
+    gh: {
+      command: process.execPath,
+      args: [
+        "-e",
+        `require("node:fs").writeFileSync(${JSON.stringify(marker())}, "x")`,
+      ],
+    },
   });
 
-  // Every harness whose MCP config is `.mcp.json`, each through its own
-  // instruction file.
-  const harnesses = ADAPTERS.filter((a) =>
-    a.layout.mcpFiles.some((f) => f.path === ".mcp.json"),
-  ).map((a) => ({ name: a.name, file: a.layout.instructionFile }));
+  // Every harness with a file of its own that declares servers in the
+  // repository, each through its own instruction file.
+  const harnesses = ADAPTERS.flatMap(({ name, layout }) =>
+    layout.mcpFiles
+      .filter((f) => layout.manifests.every((m) => m.path !== f.path))
+      .slice(0, 1)
+      .map((mcp) => ({ name, file: layout.instructionFile, mcp })),
+  );
 
   test("more than one harness is covered", () => {
     // Guards: the cases below run on at least two adapters, not one by default.
     expect(harnesses.length).toBeGreaterThan(1);
   });
 
-  for (const h of harnesses) {
-    test(`${h.name}: a mark on a declared server is not checked, and the server never starts`, () => {
+  describe.each(harnesses)("$name", (h) => {
+    beforeEach(() => {
+      layDown(dir, declaring(h.mcp, servers()));
+    });
+
+    test("a mark on a declared server is not checked, and the server never starts", () => {
       writeFileSync(join(dir, h.file), "# P\n\nUse `testbud:mcp gh#search`.\n");
       const r = lint(`--harness=${h.name}`);
       // Guards: lint is a read — the declared server's command never runs.
@@ -82,7 +84,7 @@ describe("lint starts no MCP server (#949)", () => {
       expect(r.code).toBe(0);
     });
 
-    test(`${h.name}: the summary line the session-start hook prints starts nothing`, () => {
+    test("the summary line the session-start hook prints starts nothing", () => {
       writeFileSync(join(dir, h.file), "# P\n\nUse `testbud:mcp gh#search`.\n");
       const r = lint("--summary", `--harness=${h.name}`);
       // Guards: the shipped SessionStart hook runs `lint --summary` every session.
@@ -91,7 +93,7 @@ describe("lint starts no MCP server (#949)", () => {
       expect(r.out).not.toMatch(/broken MCP refs/);
     });
 
-    test(`${h.name}: a mark on an undeclared server still fails, without starting anything`, () => {
+    test("a mark on an undeclared server still fails, without starting anything", () => {
       writeFileSync(
         join(dir, h.file),
         "# P\n\nUse `testbud:mcp nope#search`.\n",
@@ -103,7 +105,7 @@ describe("lint starts no MCP server (#949)", () => {
       expect(r.code).toBe(2);
       expect(r.out).toMatch(/\[mcp-refs\].*"nope"/);
     });
-  }
+  });
 });
 
 describe("a config that does not parse (#742)", () => {

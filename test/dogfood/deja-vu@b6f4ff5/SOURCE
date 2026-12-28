@@ -1,0 +1,6 @@
+Upstream: https://github.com/vshulcz/deja-vu
+Commit:   b6f4ff51773fe5763fc39d5f48e1d95aa4830668
+License:  MIT (see LICENSE)
+Files:    .codex-plugin/plugin.json, codex-plugin/.mcp.json, mcp.json (unmodified)
+Why:      the Codex manifest names `./codex-plugin/.mcp.json`, a file in a sub-folder.
+Read by:  src/adapters/*/mcp-*.test.ts, through each harness's mcp-repositories table.
