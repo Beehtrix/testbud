@@ -86,11 +86,11 @@ function skill(name: string, extra = ""): string {
   return `---\nname: ${name}\ndescription: A skill that does ${name} things for tests\n${extra}---\n\n# ${name}\n`;
 }
 
-const { experimental_sources: _theirs, ...withoutSources } = claudeCodeLayout;
+const { experimental_load: _theirs, ...withoutLoad } = claudeCodeLayout;
 
 /** A harness with its own folders, manifest and plugin-root token. */
 const ownFolders: PluginLayout = {
-  ...withoutSources,
+  ...withoutLoad,
   surfaces: {
     skill: [{ dir: "mysurf/skill", scope: "plugin" }],
     agent: [{ dir: "mysurf/agent", scope: "plugin" }],

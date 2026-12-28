@@ -7,11 +7,20 @@
  * else. A list of paths cannot say that, so core used to conclude it from the
  * list, and concluded wrong.
  *
- * Hooks are the first kind it answers.
- * TODO(#725): skills, agents, commands and MCP servers are still read through
- * the layout's lists and `experimental_sources`.
+ * TODO(#957): MCP servers are still read through the layout's list.
  */
-import type { RepositoryInput, SurfaceEntry } from "./surface-source.js";
+import type {
+  RepositoryInput,
+  SurfaceEntry,
+  SurfaceRecords,
+} from "./surface-source.js";
+
+/**
+ * A kind of file a harness loads. A minor release may add one.
+ *
+ * @beta
+ */
+export type LoadKind = keyof SurfaceRecords | "hook";
 
 /**
  * One file that registers hooks, and what it registers, as written.
@@ -32,6 +41,9 @@ export interface HookConfig {
 export interface SessionLoad {
   /** Every file whose hooks run, together, each file once. */
   readonly hooks: readonly HookConfig[];
+  readonly skills: readonly SurfaceEntry[];
+  readonly agents: readonly SurfaceEntry[];
+  readonly commands: readonly SurfaceEntry[];
 }
 
 /**
@@ -40,7 +52,7 @@ export interface SessionLoad {
  * @beta
  */
 export interface NotLoadedFile {
-  readonly surface: "hook";
+  readonly surface: LoadKind;
   readonly entry: SurfaceEntry;
   /** Why the harness leaves it, as one clause. */
   readonly why: string;
@@ -66,13 +78,22 @@ export interface LoadAnswer {
  * @beta
  */
 export interface LoadInput extends RepositoryInput {
-  /** The default answer: what the layout's files and the manifest register. */
+  /**
+   * The kinds asked about: a run that needs only the hooks asks for no skills.
+   * The other fields of `listed` are empty, and of your answer not read.
+   */
+  readonly kinds: readonly LoadKind[];
+  /**
+   * The default answer: what the layout's files, its folders and the manifest
+   * list. An entry you return in no session and not in `notLoaded` is dropped
+   * without a word.
+   */
   readonly listed: LoadAnswer;
 }
 
 /**
- * What the harness loads in a repository. Synchronous, and called on every
- * read of the hooks. One that throws stops the run: a guess in its place would
+ * What the harness loads in a repository. Synchronous, and called more than
+ * once in a run. One that throws stops the run: a guess in its place would
  * be a grade for something that may never run.
  *
  * @beta

@@ -145,7 +145,7 @@ export const CI_JOBS_NOT_COVERED = [
   },
   {
     job: "loading-nightly",
-    cmd: "npx vitest run --project unit src/loading-oracle.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts",
+    cmd: "npx vitest run --project unit src/loading-oracle.binary.test.ts src/adapters/claude-code/hook-loading.binary.test.ts src/adapters/claude-code/surface-loading.binary.test.ts",
     ciOnly: true,
     why: "platform.yml, nightly: testbud's loading rules against the newest agents — the unit project runs the same file on the installed ones",
   },

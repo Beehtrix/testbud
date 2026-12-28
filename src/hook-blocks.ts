@@ -21,7 +21,7 @@ import type { PluginLayout } from "./core/layout.js";
 import type { HookConfig, LoadAnswer, NotLoadedFile } from "./core/load.js";
 import { jsonSettingsCodec } from "./core/settings-codec.js";
 import type { SurfaceRepo } from "./core/surface-source.js";
-import { pluginBy } from "./plugin-by.js";
+import { answerOf, NOTHING } from "./load-answer.js";
 import { join, relative } from "./posix-path.js";
 import { repoOf, textAt } from "./surface-repo.js";
 
@@ -155,8 +155,8 @@ function listedIn(view: FileView, layout: PluginLayout): LoadAnswer {
     })),
   ]);
   return {
-    project: { hooks: project },
-    ...(plugin.length > 0 ? { plugin: { hooks: plugin } } : {}),
+    project: { ...NOTHING, hooks: project },
+    ...(plugin.length > 0 ? { plugin: { ...NOTHING, hooks: plugin } } : {}),
     notLoaded: [],
   };
 }
@@ -170,22 +170,13 @@ const hookRepoOf = (view: FileView): SurfaceRepo => ({
   read: (path) => textAt(view, path),
 });
 
-/** What the adapter says loads, or the default answer where it says nothing. */
+/** What the adapter says of the hooks. */
 function answerFor(
   view: FileView,
   { layout, roots = [] }: HookReader,
 ): LoadAnswer {
-  const listed = listedIn(view, layout);
-  const load = layout.experimental_load;
-  if (load === undefined) return listed;
-  const by = pluginBy(view, layout);
-  return load({
-    repo: hookRepoOf(view),
-    layout,
-    roots,
-    ...(by === undefined ? {} : { pluginBy: by }),
-    listed,
-  });
+  const at = { view, layout, roots, repo: hookRepoOf(view) };
+  return answerOf(at, ["hook"], listedIn(view, layout));
 }
 
 const blocksOf = (

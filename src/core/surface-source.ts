@@ -200,7 +200,15 @@ export interface ParseInput<R extends SurfaceRecord> {
  * @beta
  */
 export interface SurfaceSource<R extends SurfaceRecord> {
-  /** Every entry of this kind. Absent: `listed`. */
+  /**
+   * Every entry of this kind. Absent: `listed`.
+   *
+   * `PluginLayout.experimental_load` answers the same question for every kind
+   * in one function: prefer it. A layout with both has this one's answer handed
+   * to it as `listed`.
+   *
+   * TODO(#725): goes once no reader is left on the folder lists.
+   */
   readonly discover?: (input: DiscoverInput) => readonly FoundSurface[];
   /** One entry's record. Absent: `asMarkdown()`. */
   readonly parse?: (input: ParseInput<R>) => R;

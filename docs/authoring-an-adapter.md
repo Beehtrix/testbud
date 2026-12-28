@@ -240,8 +240,8 @@ precedence first**. testbud reverses a list itself when it needs to.
 Hooks belong to one of two sessions, and neither hides the other's. A person who
 installed the plugin runs the manifest's `hooks` and the `plugin` hook files. A
 person who works in the repository runs the `project` hook files and the
-committed settings. When a hook file loads only in some repositories, say so with
-[`experimental_load`](#optional-hooks-that-load-only-sometimes).
+committed settings. When a hook file or a folder loads only in some repositories,
+say so with [`experimental_load`](#optional-files-that-load-only-sometimes).
 
 A folder and a hook file have a `scope`:
 
@@ -402,11 +402,8 @@ now reads these skills like any other, and the report names each one
   the repository. Both functions are synchronous.
 - **Say what you skip.** A `not-loaded` entry is shown in the report with your
   reason, and it is not graded.
-- **A folder may load only sometimes.** If your harness reads a root `agents/` only
-  in a plugin, `surfaces` cannot say so: return those entries as `not-loaded` when
-  the repository is no plugin. `pluginBy` names a file that says it is one (a
-  marketplace above it, or a neutral `plugin.json`), and `roots` holds `.` when
-  the owner asked for the root to be read anyway.
+- **A folder may load only sometimes.** `surfaces` cannot say so: see
+  [the next section](#optional-files-that-load-only-sometimes).
 - **Do not throw.** If `discover` throws, only the listed entries are read. If
   `parse` throws, that entry is not loaded. The report says so in both cases, and
   the conformance kit tries both functions on an empty repository and on broken
@@ -416,41 +413,64 @@ now reads these skills like any other, and the report names each one
 
 The name starts with `experimental_`, so it may still change in any release.
 
-### Optional: hooks that load only sometimes
+### Optional: files that load only sometimes
 
-A list of paths says the same thing in every repository. If your harness runs a
-root `hooks/hooks.json` only in a plugin, add `experimental_load` to the layout,
-a function that gets the repository and says which hooks load:
+A list of paths says the same thing in every repository. If your harness reads a
+root `skills/`, `agents/` or `hooks/hooks.json` only in a plugin, add
+`experimental_load` to the layout. It is one function for skills, agents, commands
+and hooks. It gets the repository and says what loads:
 
 <!-- testbud:check -->
 
 ```ts
-import type { Load } from "testbud/harness/kit";
+import type { Load, SessionLoad } from "testbud/harness/kit";
 
-export const load: Load = ({ repo, roots, listed }) => {
-  const isPlugin = repo.read("plugin.json") !== null || roots.includes(".");
+const WHY = "this harness reads it only in a plugin";
+
+const namesIn = ({ skills, agents, commands, hooks }: SessionLoad) => [
+  ...skills.map((entry) => ({ surface: "skill" as const, entry, why: WHY })),
+  ...agents.map((entry) => ({ surface: "agent" as const, entry, why: WHY })),
+  ...commands.map((entry) => ({
+    surface: "command" as const,
+    entry,
+    why: WHY,
+  })),
+  ...hooks.map(({ file }) => ({
+    surface: "hook" as const,
+    entry: { path: file },
+    why: WHY,
+  })),
+];
+
+export const load: Load = ({ repo, roots, pluginBy, listed }) => {
+  const isPlugin =
+    repo.read("plugin.json") !== null ||
+    pluginBy !== undefined ||
+    roots.includes(".");
   if (isPlugin || listed.plugin === undefined) return listed;
-  const why = "this harness reads it only in a plugin";
   return {
     project: listed.project,
-    notLoaded: listed.plugin.hooks.map(({ file }) => ({
-      surface: "hook",
-      entry: { path: file },
-      why,
-    })),
+    notLoaded: [...listed.notLoaded, ...namesIn(listed.plugin)],
   };
 };
 ```
 
-- **`listed` is the default answer**: the hooks of your listed files and manifest,
-  in the two sessions above. Without the function it is the whole answer.
-- **Return `plugin` only when the repository is one.** Its hooks and the project's
-  are both checked.
-- **Name what you leave.** Each `notLoaded` file is shown in the report with your
-  reason, and none of its hooks is counted.
-- **Do not throw.** A function that throws stops the run.
+The answer has two sessions, because two people have two: `project` is someone who
+works in the repository, `plugin` is someone who installed it.
 
-Hooks are the only kind it answers so far.
+- **`listed` is the default answer**: the files of your listed folders and what the
+  manifest names, in the two sessions. Without the function it is the whole answer.
+- **Return `plugin` only when the repository is one.** What either session has is
+  checked.
+- **Name what you leave.** Each `notLoaded` file is shown in the report with your
+  reason, and is not graded. An entry you put nowhere is dropped without a word.
+- **`kinds` says what is asked.** A run that needs only the hooks asks for nothing
+  else, and the other lists are empty. You can skip their work.
+- **Who says it is a plugin.** `pluginBy` names a file outside your own manifests
+  that does (a marketplace above it, or a neutral `plugin.json`), and `roots` holds
+  `.` when the owner asked for the root to be read anyway.
+- **Do not throw.** A function that throws stops the run. The conformance kit tries
+  it on an empty repository and on broken files.
 
 ### Optional: integration tests
 

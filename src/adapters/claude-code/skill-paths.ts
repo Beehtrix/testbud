@@ -49,18 +49,21 @@ function pathsIn(value: unknown, root: string): readonly string[] {
 const folder = (path: string): string =>
   path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 
-const skillsKey = ({ layout }: RepositoryInput): string =>
-  layout.manifestSurfaces?.skill?.key ?? "skills";
+type Kind = "skill" | "agent" | "command";
 
-/** The folders the manifest of the plugin at `root` names. */
+const keyFor = ({ layout }: RepositoryInput, kind: Kind): string =>
+  layout.manifestSurfaces?.[kind]?.key ?? `${kind}s`;
+
+/** The files and folders the manifest of the plugin at `root` names for `kind`. */
 export const listedByManifest = (
   input: RepositoryInput,
   root: string,
+  kind: Kind = "skill",
 ): readonly string[] =>
   input.layout.manifests.flatMap(({ path, codec }) => {
     const at = posix.join(root, path);
     const manifest = recordAt(input, at, (text) => codec.parse(text));
-    return pathsIn(manifest[skillsKey(input)], root);
+    return pathsIn(manifest[keyFor(input, kind)], root);
   });
 
 /** Whether `folder` has a plugin manifest. */
@@ -91,7 +94,7 @@ export function listedByMarketplaces(
   const named = entries.flatMap((entry) =>
     pathsIn(entry["source"], "").map((plugin) => ({
       plugin,
-      skills: pathsIn(entry[skillsKey(input)], plugin),
+      skills: pathsIn(entry[keyFor(input, "skill")], plugin),
     })),
   );
   return {
