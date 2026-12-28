@@ -18,6 +18,9 @@ name: Pages (landing + API docs)
 on:
   push:
     branches: [main]
+  # Once a day, so the statuses and stars on /fixed stay current without a push.
+  schedule:
+    - cron: "43 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -66,6 +69,15 @@ jobs:
       #    those imports without this step.
       - name: Build engine (root dist/)
         run: npm run build
+
+      # Merged or open, and stars, for the fixes on /fixed. A failed read keeps the committed
+      # statuses, which carry their own date on the page, so it must not stop the deploy.
+      - name: Refresh fix statuses
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run refresh:fixes --workspace @testbud/site
 
       # 1) Landing → the Pages ROOT (Vite base "./" → works at / or a subpath).
       #    site/ is an npm workspace, so its deps come from the root `npm ci`

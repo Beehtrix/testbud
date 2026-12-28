@@ -17,7 +17,7 @@ const SETUP_PROMPT =
 /** `#start`: the hero's command again, the agent sentence, and the FAQ. */
 export function Start() {
   return (
-    <Section id="start" title="Run it in your repo.">
+    <Section id="start" tint title="Run it in your repo.">
       <div className="max-w-[760px]">
         <CommandBlock command="npx testbud audit" />
         <p className="mb-2 mt-6 text-[15px] text-muted-foreground">

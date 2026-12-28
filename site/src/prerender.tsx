@@ -5,6 +5,7 @@ import { App } from "@/App";
 import { CheckPage } from "@/checks/CheckPage";
 import { allChecks } from "@/checks/checks";
 import { ComparisonPage } from "@/comparison/ComparisonPage";
+import { FixedPage } from "@/fixed/FixedPage";
 
 /**
  * The React pages whose markup the build writes into their HTML, each the element its entry
@@ -13,6 +14,7 @@ import { ComparisonPage } from "@/comparison/ComparisonPage";
 const PAGES: ReadonlyMap<PageDir, ReactElement> = new Map([
   ["", <App />],
   ["comparison", <ComparisonPage />],
+  ["fixed", <FixedPage />],
   ...allChecks.map(
     ({ slug }) => [`checks/${slug}`, <CheckPage slug={slug} />] as const,
   ),

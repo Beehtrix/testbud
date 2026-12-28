@@ -1,6 +1,6 @@
 ---
 name: landing-site
-description: The purpose, UX flow, and modern-minimalist design bar for the testbud.dev landing site (site/). Use whenever designing, editing, adding to, or reviewing any site/ component, hero, section, or marketing copy, and for any mock-up, sketch or prototype of testbud.dev made anywhere (a scratch HTML file, an artifact) — read it BEFORE drawing, and hold every change against it. Not for docs/ or the app itself.
+description: The purpose, UX flow, and modern-minimalist design bar for the testbud.dev landing site (site/). Use whenever designing, editing, adding to, or reviewing any site/ component, hero, section, or marketing copy, and for any mock-up, sketch or prototype of testbud.dev made anywhere (a scratch HTML file, an artifact) — read it BEFORE drawing, and hold every change against it. Also when adding a fix sent to another project to the /fixed page. Not for docs/ or the app itself.
 ---
 
 # Landing site — purpose, UX, and design bar
@@ -253,6 +253,26 @@ INVARIANTS to preserve, not future direction.
   baked report the demo showed; `?repo=<slug>` reads the demo's grade cache, else
   grades live in the browser. Never swap a baked report in for a typed repo: it can
   be older than the live grade.
+
+## Fixes sent to other projects (`/fixed/` and the home-page block)
+
+What a person writes and what a script writes live in two files:
+
+| File in `site/src/fixed/` | Holds                                              | Written by                 |
+| ------------------------- | -------------------------------------------------- | -------------------------- |
+| `entries.ts`              | the project, what the fix does, how it was checked | you                        |
+| `status.json`             | merged, open or closed, the date, stars            | `scripts/refresh-fixes.ts` |
+
+- **To add a fix:** add one row to `ENTRIES` in `entries.ts`, then run
+  `npm run refresh:fixes --workspace @testbud/site` and commit both files. A row without a status
+  fails the build. Never edit `status.json` by hand.
+- **Updates are automatic.** `pages.yml` runs the script before every deploy and once a day. If GitHub
+  cannot be read, the page keeps the last committed statuses and the date they were read.
+- **Order:** merged, then open, then closed; inside a group by stars, then the newest first.
+- **The home page shows merged fixes only**, at most four; `/fixed/` lists all of them.
+- **Wording:** say what the fix does, never that a project is broken. "Found with testbud" only where a
+  saved `audit` run shows that exact problem. A fix for a security hole or a guard that does not
+  block is added after it is merged, never while it is open.
 
 ## Repo structure for shared UI (SHIPPED — the invariant to keep)
 

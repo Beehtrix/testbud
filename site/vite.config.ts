@@ -39,6 +39,7 @@ const pageDirs: PageDir[] = [
   "",
   ...pagesUnder("checks"),
   ...page("comparison"),
+  ...page("fixed"),
   ...page("report"),
   ...page("guides"),
   ...pagesUnder("guides"),

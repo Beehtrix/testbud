@@ -3,11 +3,12 @@ import { DemoAudit } from "@/components/sections/DemoAudit";
 import { Lint } from "@/components/sections/Lint";
 import { Tests } from "@/components/sections/Tests";
 import { Evals } from "@/components/sections/Evals";
+import { Fixed } from "@/components/sections/Fixed";
 import { Start } from "@/components/sections/Start";
 import { Footer } from "@/components/Footer";
 
 /**
- * The landing page, top to bottom: six sections in one pattern (the `Section`
+ * The landing page, top to bottom: seven sections in one pattern (the `Section`
  * component), each section headed by its command (test, eval, lint, audit), on
  * bands of white or cream.
  *
@@ -18,9 +19,10 @@ import { Footer } from "@/components/Footer";
  *   Evals      — `#evals`: a skill and two CLAUDE.md rules, each with and without it on a real
  *                model, the committed result.
  *   Lint       — `#lint`: a rule your linter disabled, and a CLAUDE.md that grows.
- *   DemoAudit  — `#try`, last before Start: grade a public repo in the browser with the same
+ *   DemoAudit  — `#try`: grade a public repo in the browser with the same
  *                engine; the input shows from the start, the featured repos are
  *                baked real reports, and one line points at `testbud lint` in CI.
+ *   Fixed      — `#fixed`: setup fixes other projects merged, and the link to all of them.
  *   Start      — `#start`: the hero's command again, one sentence for your
  *                agent, and the questions people ask before running it.
  *
@@ -37,6 +39,7 @@ export function App() {
         <Evals />
         <Lint />
         <DemoAudit />
+        <Fixed />
         <Start />
       </main>
       <Footer />
