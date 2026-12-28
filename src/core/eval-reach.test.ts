@@ -410,3 +410,31 @@ test("targets that read another module, or change something, stay in what is has
   const effect = loneReach("(globalThis.x = 1, { a: { harness: agent() } })");
   expect(effect.text).toContain("globalThis.x");
 });
+
+/** What a file that must hash whole reads as without its hooks; `b` scores by `weight`. */
+const wholeHookless = (hook: string): string => {
+  const found = reach(`import { defineEval } from "testbud/eval";
+let weight = 1;
+const mark = () => { weight = 5; };
+console.log("a statement, so the file hashes whole");
+export default {
+  a: defineEval({ cases: [1]${hook} }),
+  b: defineEval({ cases: [1], score: () => weight }),
+};
+`);
+  expect(found.kind).toBe("whole");
+  return found.hookless;
+};
+
+test.each([
+  ["runs code as the file loads", ", assert: (weight = 2, () => {})"],
+  ["changes a shared variable when called", ", skipIf: () => { weight = 3; }"],
+  ["names a function that does", ", assert: mark"],
+])("in a file that hashes whole, a hook that %s stays", (_what, hook) => {
+  // Guards (P0): `b` would replay scores its own code no longer gives.
+  expect(wholeHookless(hook)).toContain(hook);
+});
+
+test("in a file that hashes whole, any other hook is left out", () => {
+  expect(wholeHookless(", assert: (r) => r.n > 0")).toBe(wholeHookless(""));
+});
