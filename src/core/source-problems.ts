@@ -16,7 +16,13 @@ import type {
 
 type Kind = keyof SurfaceRecords;
 
-const LOAD_KINDS: readonly LoadKind[] = ["hook", "skill", "agent", "command"];
+const LOAD_KINDS: readonly LoadKind[] = [
+  "hook",
+  "skill",
+  "agent",
+  "command",
+  "mcp",
+];
 
 /** One file of each format an adapter is likely to look for. */
 const NAMES = [SESSION_SKILL_FILE, "x.md", "x.json", "x.yaml", "x.toml"];
@@ -92,6 +98,7 @@ const NOTHING: SessionLoad = {
   skills: [],
   agents: [],
   commands: [],
+  mcp: [],
 };
 
 /** One file of each kind, in both sessions. */
@@ -101,6 +108,7 @@ const LISTED: LoadAnswer = {
     skills: [{ path: `x/${SESSION_SKILL_FILE}` }],
     agents: [{ path: "x.md" }],
     commands: [{ path: "x.md" }],
+    mcp: [{ file: "x.json", servers: {} }],
   },
   plugin: NOTHING,
   notLoaded: [],

@@ -1,6 +1,6 @@
 /**
  * Asking an adapter what loads (`PluginLayout.experimental_load`): the one
- * place that does, for hooks, skills, agents and commands alike.
+ * place that does, for every kind.
  */
 import { isDefined, pickBy } from "remeda";
 
@@ -24,6 +24,7 @@ export const NOTHING: SessionLoad = {
   skills: [],
   agents: [],
   commands: [],
+  mcp: [],
 };
 
 /** What the adapter says loads, or the default answer where it says nothing. */

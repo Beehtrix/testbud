@@ -74,7 +74,7 @@ describe("an adapter's own answer", () => {
       }),
     );
     expect(new Set(asked.flat())).toEqual(
-      new Set(["hook", "skill", "agent", "command"]),
+      new Set(["hook", "skill", "agent", "command", "mcp"]),
     );
     expect(asked.every((kinds) => kinds.length === 1)).toBe(true);
   });

@@ -6,8 +6,6 @@
  * a root `hooks/hooks.json` runs in a plugin and is an ordinary file anywhere
  * else. A list of paths cannot say that, so core used to conclude it from the
  * list, and concluded wrong.
- *
- * TODO(#957): MCP servers are still read through the layout's list.
  */
 import type {
   RepositoryInput,
@@ -20,7 +18,22 @@ import type {
  *
  * @beta
  */
-export type LoadKind = keyof SurfaceRecords | "hook";
+export type LoadKind = keyof SurfaceRecords | "hook" | "mcp";
+
+/**
+ * One file that declares MCP servers, and what it declares, as written.
+ *
+ * @beta
+ */
+export interface McpConfig {
+  /** Relative to the repository, with `/` between folders. */
+  readonly file: string;
+  /**
+   * A value by server name. Anything else says that the servers are somewhere
+   * this answer does not follow, and then none is called undeclared.
+   */
+  readonly servers: unknown;
+}
 
 /**
  * One file that registers hooks, and what it registers, as written.
@@ -44,6 +57,8 @@ export interface SessionLoad {
   readonly skills: readonly SurfaceEntry[];
   readonly agents: readonly SurfaceEntry[];
   readonly commands: readonly SurfaceEntry[];
+  /** Strongest first: of a server two files declare, the first file's starts. */
+  readonly mcp: readonly McpConfig[];
 }
 
 /**

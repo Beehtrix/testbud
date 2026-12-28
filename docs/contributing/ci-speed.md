@@ -87,6 +87,8 @@ Changed on 2026-12-27 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 Sixteen Dependabot security pull requests arrived within minutes and filled the account's macOS slots. Security updates now come as one pull request, a pull request with only prose or site files starts no macOS job (unless the prose is a page whose commands those jobs run), and the two macOS sandbox rows run only when the sandbox itself changes. The new filter output adds no job. The wait after this change is not measured yet.
 
+Added on 2026-12-28: `src/adapters/claude-code/mcp-loading.binary.test.ts` (22 starts of the real `claude`) and `src/adapters/codex/mcp-loading.binary.test.ts` (`codex mcp list` in seven repositories), 18 s together on a dev container (Linux), in the same two places as the next one.
+
 Added on 2026-12-28: `src/adapters/claude-code/surface-loading.binary.test.ts`, seven starts of the real `claude`, 4 s on a dev container (Linux), in the same two places as the next one.
 
 Added on 2026-12-27: `src/adapters/claude-code/hook-loading.binary.test.ts`, which starts the real `claude` nine times to see which hook files run and takes 4.4 s on a dev container (Linux). It runs beside the test below, in the unit shards and in `loading-nightly`.

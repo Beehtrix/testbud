@@ -403,12 +403,17 @@ export async function verifyMcpContractTools(
   return errors;
 }
 
-/** Human-readable message for an MCP reference error (with "did you mean"). */
-export function mcpRefMessage(e: McpRefError): string {
+/**
+ * Human-readable message for an MCP reference error (with "did you mean");
+ * `declaring` holds the files that do declare servers.
+ */
+export function mcpRefMessage(
+  e: McpRefError,
+  declaring: readonly string[],
+): string {
   switch (e.reason) {
     case "server-undeclared":
-      // TODO(#957): name the files the layout reads servers from.
-      return `MCP server "${e.server}" is not declared in .mcp.json`;
+      return `MCP server "${e.server}" is not declared in ${declaring.join(" or ")}`;
     case "server-unreachable":
       return `MCP server "${e.server}" failed to start`;
     case "tool-missing":

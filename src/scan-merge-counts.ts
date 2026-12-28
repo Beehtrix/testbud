@@ -119,6 +119,7 @@ export const mergeCounted = (files: RealFiles, lists: Lists): CountedLists => ({
     each(lists, (c) => c.surfaces),
     identityOf(files, SURFACE),
   ).map((g) => coverageOf(files, g)),
+  mcp: pathsOf(files, lists, (c) => c.mcp),
   imports: mergeList(
     files,
     each(lists, (c) => c.imports),

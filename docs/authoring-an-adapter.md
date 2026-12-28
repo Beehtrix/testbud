@@ -123,6 +123,7 @@ const layout: PluginLayout = {
   // Expanded to the plugin's root in hook commands. `[]`: no such variable.
   pluginRootTokens: ["${MY_PLUGIN_ROOT}"],
   // The files that declare MCP servers, and the keys that lead to them.
+  // `[]`: your harness has no MCP servers.
   mcpFiles: [
     { path: ".mcp.json", codec: settingsCodecs.json, key: ["mcpServers"] },
   ],
@@ -416,9 +417,9 @@ The name starts with `experimental_`, so it may still change in any release.
 ### Optional: files that load only sometimes
 
 A list of paths says the same thing in every repository. If your harness reads a
-root `skills/`, `agents/` or `hooks/hooks.json` only in a plugin, add
-`experimental_load` to the layout. It is one function for skills, agents, commands
-and hooks. It gets the repository and says what loads:
+root `skills/`, `hooks/hooks.json` or `.mcp.json` only in a plugin, add
+`experimental_load` to the layout. It is one function for skills, agents, commands,
+hooks and MCP servers. It gets the repository and says what loads:
 
 <!-- testbud:check -->
 
@@ -427,7 +428,7 @@ import type { Load, SessionLoad } from "testbud/harness/kit";
 
 const WHY = "this harness reads it only in a plugin";
 
-const namesIn = ({ skills, agents, commands, hooks }: SessionLoad) => [
+const namesIn = ({ skills, agents, commands, hooks, mcp }: SessionLoad) => [
   ...skills.map((entry) => ({ surface: "skill" as const, entry, why: WHY })),
   ...agents.map((entry) => ({ surface: "agent" as const, entry, why: WHY })),
   ...commands.map((entry) => ({
@@ -437,6 +438,11 @@ const namesIn = ({ skills, agents, commands, hooks }: SessionLoad) => [
   })),
   ...hooks.map(({ file }) => ({
     surface: "hook" as const,
+    entry: { path: file },
+    why: WHY,
+  })),
+  ...mcp.map(({ file }) => ({
+    surface: "mcp" as const,
     entry: { path: file },
     why: WHY,
   })),
@@ -462,6 +468,10 @@ works in the repository, `plugin` is someone who installed it.
   manifest names, in the two sessions. Without the function it is the whole answer.
 - **Return `plugin` only when the repository is one.** What either session has is
   checked.
+- **`mcp` is ordered.** Of a server two files declare, the first file's starts.
+  `servers` is the object as written, one value by server name. Give anything else
+  when the servers are in a place you did not follow: then testbud calls no server
+  undeclared.
 - **Name what you leave.** Each `notLoaded` file is shown in the report with your
   reason, and is not graded. An entry you put nowhere is dropped without a word.
 - **`kinds` says what is asked.** A run that needs only the hooks asks for nothing

@@ -20,10 +20,9 @@ import type { ConfigFile, FolderScope, HookFile } from "./core/layout-files.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { HookConfig, LoadAnswer, NotLoadedFile } from "./core/load.js";
 import { jsonSettingsCodec } from "./core/settings-codec.js";
-import type { SurfaceRepo } from "./core/surface-source.js";
 import { answerOf, NOTHING } from "./load-answer.js";
 import { join, relative } from "./posix-path.js";
-import { repoOf, textAt } from "./surface-repo.js";
+import { rawRepoOf, textAt } from "./surface-repo.js";
 
 /** One harness to read a repository's hooks for. */
 export interface HookReader {
@@ -161,21 +160,12 @@ function listedIn(view: FileView, layout: PluginLayout): LoadAnswer {
   };
 }
 
-/**
- * The repository an adapter reads its hooks from. A settings file may be a link
- * out of the repository, and the harness follows it, so a text is read as it is.
- */
-const hookRepoOf = (view: FileView): SurfaceRepo => ({
-  files: (dir) => repoOf({ view }).files(dir),
-  read: (path) => textAt(view, path),
-});
-
 /** What the adapter says of the hooks. */
 function answerFor(
   view: FileView,
   { layout, roots = [] }: HookReader,
 ): LoadAnswer {
-  const at = { view, layout, roots, repo: hookRepoOf(view) };
+  const at = { view, layout, roots, repo: rawRepoOf(view) };
   return answerOf(at, ["hook"], listedIn(view, layout));
 }
 

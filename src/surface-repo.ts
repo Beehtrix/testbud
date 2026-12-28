@@ -31,6 +31,16 @@ export const textAt = (view: FileView, path: string): string | null => {
   return read.kind === "text" ? read.text : null;
 };
 
+/**
+ * The repository an adapter reads hooks and MCP servers from. A settings file
+ * may be a link out of the repository, and the harness follows it, so a text is
+ * read as it is.
+ */
+export const rawRepoOf = (view: FileView): SurfaceRepo => ({
+  files: (dir) => repoOf({ view }).files(dir),
+  read: (path) => textAt(view, path),
+});
+
 export function repoOf({
   view,
   excludes,

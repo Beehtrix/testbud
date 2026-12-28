@@ -12,11 +12,11 @@ import type { RepositoryInput } from "../../entries/harness/kit.js";
 
 type Json = Readonly<Record<string, unknown>>;
 
-const isRecord = (v: unknown): v is Json =>
+export const isRecord = (v: unknown): v is Json =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What `parse` makes of the file at `path`; an empty record when it makes nothing. */
-function recordAt(
+export function recordAt(
   { repo }: RepositoryInput,
   path: string,
   parse: (text: string) => unknown,
