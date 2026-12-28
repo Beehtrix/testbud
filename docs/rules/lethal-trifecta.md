@@ -443,7 +443,7 @@ the active adapter's `subagents` capability.
 
 A skill whose real path is inside an installed package (`node_modules/<pkg>`,
 the links `testbud init` makes) is left to that package: it is not checked here
-and not counted in the Safety ring, and both `lint` and `audit` name it on one
+and not counted in the Safety ring. `lint` and `audit --verbose` name it on one
 line (`6 skills installed from packages, graded there: testbud`). Only the
 repository root's `node_modules` with a `package.json` counts: a workspace
 package linked into `node_modules` resolves to your own folder, and a committed

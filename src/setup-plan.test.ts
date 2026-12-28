@@ -942,8 +942,8 @@ test("fullSetupFollowUps: names each missing piece, then the flag", () => {
 });
 
 test("starterHarnessName: TypeScript whenever something can run it, else JavaScript", () => {
-  assert.equal(starterHarnessName(true, undefined), "testbud.harness.ts");
-  assert.equal(starterHarnessName(true, "{}"), "testbud.harness.ts");
+  assert.equal(starterHarnessName(true, undefined), "testbud.harness.mts");
+  assert.equal(starterHarnessName(true, "{}"), "testbud.harness.mts");
   assert.equal(
     starterHarnessName(true, '{"type":"module"}'),
     "testbud.harness.ts",

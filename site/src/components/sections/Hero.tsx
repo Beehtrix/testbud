@@ -164,9 +164,9 @@ export function Hero() {
             Test your CLAUDE.md, skills and hooks.
           </h1>
           <p className="mb-10 max-w-[460px] text-base leading-[1.6] text-foreground/70 sm:text-lg">
-            Like ESLint and Jest, for your Claude Code setup. Every import, tool
-            and skill checked against your repo before it breaks a session, with
-            a grade out of 100.
+            A linter and test runner for your Claude Code setup. Every import,
+            tool and skill checked against your repo before it breaks a session,
+            with a grade out of 100.
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-5">
             <CommandBlock command="npx testbud audit" />

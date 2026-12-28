@@ -137,16 +137,19 @@ each with the command that fixes it.
 
 ### The starter test
 
-`init` writes a starter test, `testbud.harness.ts`. A `.ts` harness gets type errors as you edit
-it: a misspelled option or a wrong argument is red in your editor, not a failure
-after the run. `init` writes `testbud.harness.ts` whenever this machine can run
-it (`tsx` is installed, or Node strips the types itself), and
-`testbud.harness.mjs` only where neither works, and says so. A package whose
-`package.json` says `"type": "commonjs"` gets
-`testbud.harness.mts` instead: Node reads a `.ts` file there as CommonJS and the
-starter's `import` would fail, while `.mts` always runs as ESM. All of them run
-under `npx testbud test`. The generated CI workflow uses an LTS Node, so a
-TypeScript harness runs there with no extra install.
+`init` writes a starter test in TypeScript, so a misspelled option or a wrong argument is red in
+your editor, not a failure after the run. Its name depends on your `package.json`:
+
+| Your repository                                     | The starter           |
+| --------------------------------------------------- | --------------------- |
+| `package.json` says `"type": "module"`              | `testbud.harness.ts`  |
+| anything else                                       | `testbud.harness.mts` |
+| this machine cannot run TypeScript (`init` says so) | `testbud.harness.mjs` |
+
+Without `"type": "module"`, Node warns about a `.ts` test on every run, or refuses its `import`
+when the type is `commonjs`. It runs `.mts` as an ES module in any package. All three run under
+`npx testbud test`, and the generated CI workflow uses an LTS Node, which needs no extra install
+for TypeScript.
 
 ## Package managers and repository layouts
 

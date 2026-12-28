@@ -14,15 +14,14 @@
  * unless somebody actively disagrees, and an empty config means "I agree with all
  * of it".
  *
- * ## Why `.ts`, and `.mts` only in an explicit CommonJS package
+ * ## Why `.ts` only in an explicit ES module package, and `.mts` elsewhere
  *
- * Measured on Node 22.22: a `.ts` file using `import` runs in a package with
- * `type: module` AND in one with no `type` at all — Node detects module syntax
- * when the package does not say. It does NOT run where the package says
- * `"type": "commonjs"` (measured on Node 22.23: `SyntaxError: Cannot use import
- * statement outside a module`), because an explicit type switches detection off.
- * `.mts` is ESM whatever the package says, so that one case gets `.mts`
- * (`esmTypeScriptExt`); everywhere else the plain `.ts` a reader expects.
+ * Measured on Node 22.23, a `.ts` file using `import`: with `"type": "module"` it
+ * runs; with no `type` it runs, after four lines of `MODULE_TYPELESS_PACKAGE_JSON`
+ * warning on every run (#760); with `"type": "commonjs"` it does not run
+ * (`SyntaxError: Cannot use import statement outside a module`). `.mts` is ESM
+ * whatever the package says, and silent. A repo with no `package.json` gets `.mts`
+ * too: `init` creates one with no `type` right after it writes the starter.
  *
  * ## Why `.mjs` and not `.js` for the non-TypeScript default
  *
@@ -43,8 +42,7 @@
  * browser) each gather the signals their own way and cannot drift on the decision.
  */
 
-/** Extensions the generator is willing to emit. `.mts`/`.cts` are accepted by the
- * detector but never written — see the module header. */
+/** Extensions `testExtension` may ask for. */
 const EMITTABLE = new Set(["ts", "mts", "cts", "js", "mjs", "cjs"]);
 
 export interface TestExtSignals {
@@ -94,14 +92,14 @@ function packageRecord(
 }
 
 /**
- * The TypeScript extension that runs as ESM in this package: `.mts` where the
- * package.json says `"type": "commonjs"` (Node then reads a `.ts` file as
- * CommonJS and every `import` throws), else `.ts`. See the module header.
+ * The TypeScript extension that runs as ESM in this package without a warning:
+ * `.ts` where the package.json says `"type": "module"`, else `.mts`. See the
+ * module header.
  */
 export function esmTypeScriptExt(
   packageJson: string | undefined,
 ): "ts" | "mts" {
-  return packageRecord(packageJson)?.["type"] === "commonjs" ? "mts" : "ts";
+  return packageRecord(packageJson)?.["type"] === "module" ? "ts" : "mts";
 }
 
 /** Does the project declare a `typescript` dependency in any of the dep maps. */

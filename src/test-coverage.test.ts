@@ -1723,11 +1723,11 @@ test("fires: no tsx and no native type stripping ⇒ suggest `.mjs`, and the run
       caps,
     ),
   );
-  // …and the SAME repo with tsx present keeps its `.ts` suggestion — the fix is a
+  // …and the SAME repo with tsx present keeps its `.mts` suggestion — the fix is a
   // capability check, not a blanket downgrade of TypeScript projects.
   assert.equal(
     testFileExt({ hasTsconfig: true, canRunTypeScript: true }),
-    "ts",
+    "mts",
   );
   cleanupTmpDir(dir);
 });
@@ -1814,7 +1814,7 @@ test("fires end-to-end: on Node 20 with no tsx, the REPORT itself suggests `.mjs
   });
   // Same fixture, capability SIMULATED back on → the TypeScript suggestion returns.
   // Simulated, not ambient: on CI's Node 20 the real capability is absent and
-  // `.mjs` is correct there, so asserting `.ts` against the host tested the
+  // `.mjs` is correct there, so asserting `.mts` against the host tested the
   // runner rather than the gate.
   asNodeWithStripTypes(() => {
     assert.equal(
@@ -1823,7 +1823,7 @@ test("fires end-to-end: on Node 20 with no tsx, the REPORT itself suggests `.mjs
         basePath: dir,
         canRunTypeScript: canRunTypeScript(detectNodeCaps(dir)),
       }).testExt,
-      "ts",
+      "mts",
     );
   });
   cleanupTmpDir(dir);
@@ -1865,7 +1865,7 @@ const unmeasuredCaps = ({ layout }: HarnessAdapter): void => {
           layout: layout,
           basePath: dir,
         }).testExt,
-        "ts",
+        "mts",
       );
     });
     cleanupTmpDir(dir);
