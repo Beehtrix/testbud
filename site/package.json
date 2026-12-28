@@ -15,6 +15,7 @@
     "test:browser": "vitest run --config vitest.config.ts",
     "test:e2e": "playwright test",
     "gen:parity": "node scripts/gen-parity-expected.mjs",
+    "refresh:fixes": "tsx scripts/refresh-fixes.ts",
     "gen:og": "node scripts/gen-og.mjs",
     "check:aliases": "tsx scripts/check-engine-aliases.ts",
     "check:docpaths": "tsx scripts/check-doc-paths.ts",

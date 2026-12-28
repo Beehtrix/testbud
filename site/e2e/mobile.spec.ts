@@ -44,15 +44,8 @@ async function expectPreBlocksWrap(page: Page): Promise<void> {
   ).toEqual([]);
 }
 
-test("the landing page never bleeds past a 390px viewport", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await expectNoPageOverflow(page);
-  await expectPreBlocksWrap(page);
-
-  // Expand every disclosure on the page (the FAQ) — each reveals content that
-  // can clip on a phone.
+/** Open every disclosure: a closed one hides its content from every measurement. */
+async function openDisclosures(page: Page): Promise<void> {
   const summaries = await page.locator("details summary").all();
   // Guards: the loop below once matched zero elements (a selector for a deleted
   // section) and passed while checking nothing.
@@ -66,6 +59,18 @@ test("the landing page never bleeds past a 390px viewport", async ({
     )
       await summary.click();
   }
+}
+
+test("the landing page never bleeds past a 390px viewport", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expectNoPageOverflow(page);
+  await expectPreBlocksWrap(page);
+
+  // Expand every disclosure on the page (the code, the FAQ) — each reveals content that
+  // can clip on a phone.
+  await openDisclosures(page);
   await expectNoPageOverflow(page);
   await expectPreBlocksWrap(page);
 
@@ -96,6 +101,7 @@ test("the full report page never bleeds past a 390px viewport", async ({
 // on a phone. A comment is prose we write, so we keep it short enough to fit.
 test("a code comment fits on one line at 390px", async ({ page }) => {
   await page.goto("/");
+  await openDisclosures(page);
   const visibleCommentLines = () =>
     page.evaluate(() =>
       [...document.querySelectorAll("pre > div")]

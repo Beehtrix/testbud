@@ -1,8 +1,8 @@
 import { plainOf, spansOf } from "@/demo/screen";
 
 /**
- * What `npx testbud audit` prints by default, whole: the title and grade, the
- * ring rows, the alerts and "Fix first". The text is the CLI's own
+ * What `npx testbud audit` prints by default: the title and grade, the
+ * ring rows and "Fix first" (the landing page cuts the notes between them, `glanceOf`). The text is the CLI's own
  * (`@/demo/screen`); this file only colours it, and hangs a line that still wraps under its own text.
  */
 

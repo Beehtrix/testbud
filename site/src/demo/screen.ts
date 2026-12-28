@@ -45,3 +45,15 @@ export function plainOf(text: string): string {
     .map((s) => s.text)
     .join("");
 }
+
+/**
+ * The screen at a glance: the title, the grade, the rings and "Fix first".
+ * The CLI indents the notes between the rings and the fixes, so those are the
+ * paragraphs left out. Lines are cut, never edited; the full report has them all.
+ */
+export function glanceOf(screen: string): string {
+  const [head, rings, ...rest] = screen.split("\n\n");
+  const fixes = rest.findIndex((p) => !plainOf(p).startsWith(" "));
+  if (head === undefined || rings === undefined || fixes === -1) return screen;
+  return [head, rings, ...rest.slice(fixes)].join("\n\n");
+}

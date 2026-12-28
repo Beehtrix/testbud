@@ -101,6 +101,7 @@ export function Footer({ base = "./" }: { base?: string }) {
                 text: "Is testbud safe?",
               },
               { href: `${base}comparison/`, text: "Compare" },
+              { href: `${base}fixed/`, text: "Fixes in open source" },
               {
                 href: "https://arxiv.org/abs/2611.04367",
                 text: "Study: how often Claude Code breaks a rule",

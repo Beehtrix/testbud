@@ -30,6 +30,7 @@ It does that by running the thing under test on both sides of an A/B and reading
 
 ## Contents
 
+- [What you can measure](#what-you-can-measure)
 - [The unit: an A/B on the same real task](#the-unit-an-ab-on-the-same-real-task)
 - [The metric triple: bill, target, blast radius](#the-metric-triple-bill-target-blast-radius)
 - [Why you can afford to run it](#why-you-can-afford-to-run-it)
@@ -46,6 +47,28 @@ It does that by running the thing under test on both sides of an A/B and reading
 - [Coming from promptfoo](#coming-from-promptfoo)
 - [Runnable examples](#runnable-examples)
 - [See also](#see-also)
+
+## What you can measure
+
+Any part of your setup that could change what the agent does. Each row links to
+an eval you can copy:
+
+| Part of your setup | Question                                         | Example                                                                   |
+| ------------------ | ------------------------------------------------ | ------------------------------------------------------------------------- |
+| Skill              | Does the agent work differently with it?         | [The TDD skill](../examples/evals/tdd-skill-works.eval.ts)                |
+| Skill description  | Does the skill fire when it should?              | [`triggerRate`](#does-a-skill-fire-start-with-triggerrate)                |
+| Several skills     | Does one skill take another skill's prompts?     | [Skill collisions](../examples/harness/skill-selection-collision.eval.ts) |
+| `CLAUDE.md` rule   | Does the agent follow it?                        | [Stay in one package](../examples/evals/stay-in-folder.eval.ts)           |
+| Hook               | Does it hold better than the same rule in prose? | [A rule or a hook?](eval-measurements.md#recipe-a-rule-or-a-hook)         |
+| Subagent           | What did it do, and what did it return?          | [Scoring a subagent](../examples/harness/subagent.eval.ts)                |
+| Model              | Is a cheaper one still good enough?              | [The cheaper-model floor](#is-a-cheaper-model-good-enough-the-floor)      |
+| Anything above     | What does it cost, and does the work still pass? | [Cost of a skill](../examples/harness/skill-cost.eval.ts)                 |
+
+Your question isn't here? You can score any fact in a run: its answer, its tool
+calls, the files it wrote, or your own tests run afterwards.
+[What is possible and what is not](eval-measurements.md#what-is-possible-and-what-is-not)
+has the full list. Codex runs fewer of these:
+[what works on Codex](harnesses.md#what-works-on-codex).
 
 ## The unit: an A/B on the same real task
 

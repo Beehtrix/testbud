@@ -30,8 +30,17 @@ const FROM =
     ? argv[at + 1]
     : here("../../.testbud/eval-locks");
 
-/** The lock the site renders, the view it becomes, and how to re-measure it. */
-const LOCKS = [
+/** One lock the site renders, the view it becomes, and how to re-measure it. */
+interface SiteLock {
+  readonly lock: string;
+  /** The lock's path, for one eval of a file that holds several. */
+  readonly file?: string;
+  readonly field: string;
+  readonly out: string;
+  readonly remeasure: string;
+}
+
+const LOCKS: readonly SiteLock[] = [
   {
     lock: "tdd-skill-works",
     field: "testFirst",
@@ -39,16 +48,33 @@ const LOCKS = [
     remeasure:
       "node dist/cli.js eval examples/evals/tdd-skill-works.eval.ts --update",
   },
-] as const;
+  {
+    lock: "examples/evals/stay-in-folder.eval.ts::rule-changes-the-fix",
+    file: "examples/evals/stay-in-folder.eval.ts/rule-changes-the-fix.lock.json",
+    field: "stayedInFolder",
+    out: "rule-stay-in-folder.json",
+    remeasure:
+      "node dist/cli.js eval examples/evals/stay-in-folder.eval.ts::rule-changes-the-fix --update",
+  },
+  {
+    lock: "claude-md-repo-root",
+    field: "testsFromRoot",
+    out: "rule-repo-root.json",
+    remeasure:
+      "node dist/cli.js eval examples/evals/repo-root.eval.ts --update",
+  },
+];
 
 mkdirSync(FIXTURES, { recursive: true });
 let stale = 0;
-for (const { lock, field, out, remeasure } of LOCKS) {
+for (const { lock, file, field, out, remeasure } of LOCKS) {
   const to = `${FIXTURES}/${out}`;
   try {
-    const view = abLockView(FROM, lock, field);
+    const view = abLockView(FROM, lock, field, file);
     writeFileSync(to, `${JSON.stringify(view, null, 2)}\n`);
-    console.log(`[gen-eval-fixture] ${FROM}/${lock}.lock.json → ${to}`);
+    console.log(
+      `[gen-eval-fixture] ${FROM}/${file ?? `${lock}.lock.json`} → ${to}`,
+    );
   } catch (e) {
     if (!existsSync(to)) throw e;
     stale += 1;

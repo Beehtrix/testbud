@@ -1,0 +1,15 @@
+{
+  "without": {
+    "passed": 0,
+    "runs": 10
+  },
+  "with": {
+    "passed": 10,
+    "runs": 10
+  },
+  "deltaLine": "  deltas   stayedInFolder better, +1.00 (p < 0.001)",
+  "usage": {
+    "runs": 20,
+    "billLine": "20 run(s) · $2.0249 · 177s"
+  }
+}

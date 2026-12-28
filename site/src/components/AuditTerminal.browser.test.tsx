@@ -1,13 +1,13 @@
 /**
- * The landing terminal shows what `npx testbud audit` prints by default, whole.
+ * The landing terminal shows what `npx testbud audit` prints by default, minus its notes (`glanceOf`).
  * That the text IS the CLI's print is held elsewhere: `bake-demos.ts --check`
  * for the examples, `browser-parity.browser.test.ts` for a typed repo. Here:
- * the component shows every line of it unedited.
+ * the component shows every line it is given unedited, and the notes are cut without touching the rest.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { FEATURED } from "@/demo/featured";
-import { cliPaint, plainOf, spansOf } from "@/demo/screen";
+import { cliPaint, glanceOf, plainOf, spansOf } from "@/demo/screen";
 import { AuditLines, hangOf, plainText } from "./AuditTerminal";
 
 afterEach(cleanup);
@@ -32,6 +32,34 @@ describe("the landing terminal shows the CLI's default screen", () => {
       );
     });
   }
+});
+
+describe("the landing page shows the screen at a glance", () => {
+  for (const f of FEATURED) {
+    it(f.slug, () => {
+      const all = plainOf(f.screen).split("\n");
+      const shown = plainOf(glanceOf(f.screen)).split("\n");
+      // Guards: a line edited, added or moved while the notes are cut out.
+      let from = 0;
+      for (const line of shown) {
+        const at = all.indexOf(line, from);
+        expect(at, line).toBeGreaterThanOrEqual(0);
+        from = at + 1;
+      }
+      // Guards: the notes left in, or the grade, the rings or the fixes cut out with them.
+      expect(shown.length).toBeLessThan(all.length);
+      expect(shown.slice(0, 7)).toEqual(all.slice(0, 7));
+      expect(shown.at(-1)).toBe(all.at(-1));
+      const verdict = (l: string) => l === "Fix first" || l.startsWith("✓");
+      expect(shown.filter(verdict)).toEqual(all.filter(verdict));
+      expect(shown.filter(verdict)).toHaveLength(1);
+    });
+  }
+
+  it("keeps a screen it cannot split", () => {
+    // Guards: an unknown layout shown as an empty terminal.
+    expect(glanceOf("one line")).toBe("one line");
+  });
 });
 
 describe("a colour round-trips", () => {

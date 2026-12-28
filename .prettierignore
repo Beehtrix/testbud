@@ -26,6 +26,7 @@ site/blob-report/
 # site locally would otherwise redden `fmt:check` on files nobody commits.
 site/checks/
 site/comparison/
+site/fixed/
 site/guides/
 # `testbud audit` writes its report here (gitignored by .testbud/.gitignore, which
 # Prettier does not read): running audit in this repo would otherwise redden `fmt:check`.
