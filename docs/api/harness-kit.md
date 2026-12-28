@@ -195,10 +195,10 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 
 For a harness whose skills, agents or commands are not one markdown file each, such as several skills in one JSON file. [Skills that are not one markdown file each](../authoring-an-adapter.md#optional-skills-that-are-not-one-markdown-file-each) has a worked example.
 
-- `Load`: which skills, agents, commands and hooks load in one repository (`PluginLayout.experimental_load`), for a harness where that depends on the repository. [Files that load only sometimes](../authoring-an-adapter.md#optional-files-that-load-only-sometimes) has a worked example.
+- `Load`: which skills, agents, commands, hooks and MCP servers load in one repository (`PluginLayout.experimental_load`), for a harness where that depends on the repository. [Files that load only sometimes](../authoring-an-adapter.md#optional-files-that-load-only-sometimes) has a worked example.
 - `LoadInput`: what it is given: the repository, the layout, the extra folders, the kinds asked about (`LoadKind`) and the default answer.
 - `LoadAnswer`: what it returns: what a session in the repository has, what one with it installed as a plugin has, and the files neither loads.
-- `SessionLoad`, `HookConfig`, `NotLoadedFile`: everything one session has, one file that registers hooks, and one file left out with the reason.
+- `SessionLoad`, `HookConfig`, `McpConfig`, `NotLoadedFile`: everything one session has, one file that registers hooks, one file that declares MCP servers, and one file left out with the reason.
 - `RepositoryInput`: the repository part of `LoadInput` and `DiscoverInput`.
 - `SurfaceSources`: the kinds the adapter finds or reads itself (`PluginLayout.experimental_sources`), one `SurfaceSource` per kind.
 - `SurfaceSource`: `discover` names the entries, `parse` turns one into a record. Both are optional and get testbud's default answer to add to.
