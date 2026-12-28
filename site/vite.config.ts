@@ -7,6 +7,7 @@ import { readGuideDates } from "./guide-dates";
 import { aliases } from "./vite.aliases";
 import { llmsTxtPlugin } from "./vite.llms-txt";
 import { prerenderPlugin } from "./vite.prerender";
+import { securityTxtPlugin } from "./vite.security-txt";
 import { sitemapPlugin } from "./vite.sitemap";
 import type { PageDir } from "./site-pages";
 import { ENGINE_VERSION } from "./vite.engine-version";
@@ -67,6 +68,8 @@ export default defineConfig({
     prerenderPlugin(pageDirs),
     // sitemap.xml + robots.txt, from the same page list the build takes as inputs.
     sitemapPlugin(pageDirs, readGuideDates()),
+    // Where to report a vulnerability, at the address security tools look for.
+    securityTxtPlugin(),
   ],
   resolve: { alias: aliases },
   // The engine version namespaces the persistent grade-cache (site/src/demo/gradeCache.ts).

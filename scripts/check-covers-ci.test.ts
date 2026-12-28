@@ -78,6 +78,57 @@ function triggerViolations(wfs: Record<string, Workflow>): string[] {
   return out;
 }
 
+/** The two jobs `check` stands for (testbud#1572). Together they are `npm run check` minus the unit suite. */
+const CHECK_PARTS = ["check-suite", "check-lint"] as const;
+
+interface Job {
+  readonly needs?: string | readonly string[];
+  readonly if?: string;
+  readonly steps?: ReadonlyArray<{
+    readonly if?: string;
+    readonly run?: string;
+  }>;
+}
+
+const jobOf = (wf: Workflow | undefined, name: string): Job =>
+  (wf?.jobs?.[name] ?? {}) as Job;
+
+/** The shell commands of one job. */
+const runsOf = (wf: Workflow | undefined, name: string): string[] =>
+  (jobOf(wf, name).steps ?? []).flatMap((s) => (s.run ? [s.run] : []));
+
+/**
+ * Ways the required `check` could go green although a part did not pass, as a
+ * pure function so each one is run against a broken copy of the workflow too.
+ */
+function checkSummaryHoles(wf: Workflow | undefined): string[] {
+  const check = jobOf(wf, "check");
+  const needs = [check.needs ?? []].flat();
+  const failing = (check.steps ?? []).filter((s) =>
+    /\bexit 1\b/.test(s.run ?? ""),
+  );
+  const conditions = failing.map((s) => s.if ?? "");
+  return [
+    ...CHECK_PARTS.filter((p) => !needs.includes(p)).map(
+      (p) => `check does not wait for ${p}`,
+    ),
+    ...CHECK_PARTS.filter(
+      (p) =>
+        !conditions.some((c) => c.includes(`needs.${p}.result != 'success'`)),
+    ).map((p) => `check does not fail when ${p} did not pass`),
+    ...(conditions.some((c) => c.includes("&&"))
+      ? ["check fails only when both parts fail"]
+      : []),
+    // Without it a failed part leaves `check` skipped, which a ruleset reads as a pass.
+    ...(check.if?.includes("!cancelled()")
+      ? []
+      : ["check is skipped when a part fails"]),
+    ...(runsOf(wf, "check-lint").includes("npm run lint")
+      ? []
+      : ["check-lint does not run ESLint"]),
+  ];
+}
+
 /** The `job:` fields of CI_JOBS_NOT_COVERED, read from the source text. */
 function declaredNotCovered(src: string): string[] {
   const block = /export const CI_JOBS_NOT_COVERED = \[([\s\S]*?)\n\];/.exec(
@@ -102,8 +153,8 @@ describe("check.mjs accounts for every CI job", () => {
     expect(jobs).toContain("alpine"); // platform.yml's job — the name the ruleset requires
   });
 
-  it("every job in every workflow is either `check` or declared not-covered", () => {
-    const accounted = new Set(["check", ...notCovered]);
+  it("every job in every workflow is either part of `check` or declared not-covered", () => {
+    const accounted = new Set(["check", ...CHECK_PARTS, ...notCovered]);
     expect(jobs.filter((j) => !accounted.has(j))).toEqual([]);
   });
 
@@ -176,16 +227,62 @@ describe("the unit suite is in the local gate, and only once in CI", () => {
     expect(lines.some((l) => /^\s+test\s/.test(l))).toBe(true);
   });
 
-  it("CI's check job passes --skip-unit (its `test` job runs the suite)", () => {
-    const check = workflows["ci.yml"]?.jobs?.check as
-      | { readonly steps?: ReadonlyArray<{ readonly run?: string }> }
-      | undefined;
-    const runs = (check?.steps ?? [])
-      .map((s) => s.run ?? "")
-      .filter((r) => r.includes("npm run check"));
+  it("CI's check-suite job passes --skip-unit (its `test` job runs the suite)", () => {
+    const runs = runsOf(workflows["ci.yml"], "check-suite").filter((r) =>
+      r.includes("npm run check"),
+    );
     expect(runs.length).toBeGreaterThan(0);
     // Guards: CI never runs the whole unit suite a second time inside `check`.
     for (const r of runs) expect(r).toContain("--skip-unit");
+  });
+});
+
+// testbud#1572: ESLint runs in a job of its own, so the required `check` is a summary.
+describe("the required `check` cannot pass without both of its parts", () => {
+  /** ci.yml with one edit to its `check` job. */
+  const withCheck = (edit: Partial<Job>): Workflow => ({
+    ...workflows["ci.yml"],
+    jobs: {
+      ...workflows["ci.yml"]?.jobs,
+      check: { ...jobOf(workflows["ci.yml"], "check"), ...edit },
+    },
+  });
+
+  it("holds on the real workflow", () => {
+    expect(checkSummaryHoles(workflows["ci.yml"])).toEqual([]);
+  });
+
+  it.each<[string, Partial<Job>]>([
+    ["check does not wait for check-lint", { needs: ["check-suite"] }],
+    [
+      "check does not fail when check-lint did not pass",
+      {
+        steps: [
+          { if: "${{ needs.check-suite.result != 'success' }}", run: "exit 1" },
+        ],
+      },
+    ],
+    [
+      "check fails only when both parts fail",
+      {
+        steps: [
+          {
+            if: "${{ needs.check-suite.result != 'success' && needs.check-lint.result != 'success' }}",
+            run: "exit 1",
+          },
+        ],
+      },
+    ],
+    ["check is skipped when a part fails", { if: "true" }],
+  ])("reports: %s", (hole, edit) => {
+    expect(checkSummaryHoles(withCheck(edit))).toEqual([hole]);
+  });
+
+  it("the suite leaves out ESLint in CI only, and says so", () => {
+    // Guards: a local `npm run check` still lints.
+    expect(listed().some((l) => /^lint\s/.test(l))).toBe(true);
+    expect(listed("--skip-lint").some((l) => /^lint\s/.test(l))).toBe(false);
+    expect(checkSource).toContain("ESLint NOT run (--skip-lint)");
   });
 });
 
