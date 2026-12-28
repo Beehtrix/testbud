@@ -1,0 +1,25 @@
+name: gate-probe
+on:
+  push:
+    branches: [claude/mac-tests-every-push]
+permissions: {}
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: sleep 150
+  probe-not-cancelled:
+    needs: slow
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: test "${{ needs.slow.result }}" = success
+  probe-always:
+    needs: slow
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: test "${{ needs.slow.result }}" = success
