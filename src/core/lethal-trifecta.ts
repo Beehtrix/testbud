@@ -56,6 +56,7 @@ import {
   type TrifectaLeg,
   type TrifectaLegs,
 } from "./trifecta-fix.js";
+import { grantsWholeTool, restriction } from "./whole-grant.js";
 
 export type { TrifectaLeg, TrifectaLegs } from "./trifecta-fix.js";
 
@@ -222,15 +223,6 @@ const EXFIL_MCP_TOOLS = [
 /** Strips a `Tool(restriction)` suffix and returns the base tool name. */
 function baseTool(raw: string): string {
   return raw.split("(")[0].trim();
-}
-
-/** The restriction inside `Tool(...)`, or null when the grant is unrestricted. */
-function restriction(raw: string): string | null {
-  const open = raw.indexOf("(");
-  if (open === -1) return null;
-  const close = raw.lastIndexOf(")");
-  if (close <= open) return null;
-  return raw.slice(open + 1, close).trim();
 }
 
 /**
@@ -854,12 +846,6 @@ function deniedNames(disallowed: readonly string[]): ReadonlySet<string> {
   return new Set(
     disallowed.filter((raw) => restriction(raw) === null).map(baseTool),
   );
-}
-
-/** A grant of the whole tool: `Bash`, `Bash(*)`, never `Bash(git:*)` or `Bash(:*)`. */
-function grantsWholeTool(raw: string): boolean {
-  const r = restriction(raw);
-  return r === null || r === "*";
 }
 
 /**

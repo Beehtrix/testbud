@@ -71,6 +71,7 @@ read-only, and before it opens a page. So a unit that merely _holds_ `Bash` or
 | nothing about tools (skill or subagent)            | reading            | listed, no points |
 | `allowed-tools: Read, Grep`                        | reading            | listed, no points |
 | `allowed-tools: Bash`, `Bash(*)`                   | reading, the shell | **costs points**  |
+| `allowed-tools: Bash(python3:*)`, `Bash(curl:*)`   | reading, the shell | **costs points**  |
 | `allowed-tools: Bash(git status:*)`, `Bash(:*)`    | reading            | listed, no points |
 | `allowed-tools: WebFetch`                          | reading, the web   | **costs points**  |
 | `allowed-tools: WebFetch(domain:example.com)`      | reading            | listed, no points |
@@ -79,6 +80,13 @@ read-only, and before it opens a page. So a unit that merely _holds_ `Bash` or
 
 A subagent's `tools:` list only takes tools away. It approves none of those it
 keeps, so it never costs points.
+
+**An approval of one program can be an approval of the shell.** `python3 -c` runs
+any code, `npx` runs any package and `curl` sends any file, so
+`Bash(python3:*)` counts like `Bash`. Name the script instead:
+`Bash(python3 tools/check.py:*)` costs nothing. testbud knows the common
+shells, language runtimes, package runners, `curl` and `wget`; an approval of
+any other program is listed, not charged.
 
 **Measured, not read from the docs.** Each kind of row is a case the real Claude
 Code runs with a scripted model: read a file, run a shell command, open a page,

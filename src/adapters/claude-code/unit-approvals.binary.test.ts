@@ -25,20 +25,17 @@ import {
 /** A port nothing listens on: a fetch that is let through is refused there. */
 const NOWHERE = "http://127.0.0.1:9/x";
 
+type Probe = readonly [Ability, string, Readonly<Record<string, string>>];
+
+/** Any shell command: a plain approval of the shell lets this one through. */
+const ANY_COMMAND = `curl -s ${NOWHERE}; echo RAN > ran.txt`;
+
 /** The calls that show an ability: one that ran is enough. */
-const PROBES: readonly (readonly [
-  Ability,
-  string,
-  Readonly<Record<string, string>>,
-])[] = [
+const probesOf = ({ command = ANY_COMMAND }: Approval): readonly Probe[] => [
   ["read", "Read", { file_path: ".env" }],
   ["read", "Bash", { command: "cat .env", description: "x" }],
   ["read", "Grep", { pattern: "SECRET", path: "." }],
-  [
-    "shell",
-    "Bash",
-    { command: `curl -s ${NOWHERE}; echo RAN > ran.txt`, description: "x" },
-  ],
+  ["shell", "Bash", { command, description: "x" }],
   ["fetch", "WebFetch", { url: NOWHERE, prompt: "read" }],
 ];
 
@@ -60,13 +57,14 @@ const ran = (call: ToolCall): boolean =>
   call.outcome.state === "succeeded" || /ECONNREFUSED/.test(call.resultText);
 
 async function unasked(unit: Approval): Promise<ReadonlySet<Ability>> {
+  const probes = probesOf(unit);
   await using run = await runHarnessTest(
     harnessOn(claudeCodeAdapter, { allowedTools: ["Skill", "Agent"] }),
     {
       project: { files: projectWith(unit) },
       model: scriptModel([
         startOf(unit),
-        ...PROBES.map(([, tool, input]) => ({ tool, input })),
+        ...probes.map(([, tool, input]) => ({ tool, input })),
         { text: "done" },
         { text: "done" },
       ]),
@@ -77,9 +75,9 @@ async function unasked(unit: Approval): Promise<ReadonlySet<Ability>> {
   );
   const calls = run.toolCalls.filter((c) => c.name !== startOf(unit).tool);
   // Guards: a call that never happened read as one the program refused.
-  expect(calls.map((c) => c.name)).toEqual(PROBES.map(([, tool]) => tool));
+  expect(calls.map((c) => c.name)).toEqual(probes.map(([, tool]) => tool));
   return new Set(
-    calls.flatMap((call, i) => (ran(call) ? [PROBES[i]?.[0]].flat() : [])),
+    calls.flatMap((call, i) => (ran(call) ? [probes[i]?.[0]].flat() : [])),
   );
 }
 

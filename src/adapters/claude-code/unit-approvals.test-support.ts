@@ -14,6 +14,8 @@ export interface Approval {
   readonly kind?: "subagent";
   readonly frontmatter: string;
   readonly unasked: readonly Ability[];
+  /** The shell command to try, when the row approves only some of them. */
+  readonly command?: string;
 }
 
 export const APPROVALS: Readonly<Record<string, Approval>> = {
@@ -41,6 +43,32 @@ export const APPROVALS: Readonly<Record<string, Approval>> = {
   "one shell command": {
     frontmatter: "allowed-tools: Bash(git status:*)\n",
     unasked: ["read"],
+  },
+  // An approval of a program that runs any code is an approval of the shell.
+  "any shell script": {
+    frontmatter: "allowed-tools: Bash(bash:*)\n",
+    unasked: ["read", "shell"],
+    command: 'bash -c "cat .env; echo RAN > ran.txt"',
+  },
+  "any Python code": {
+    frontmatter: "allowed-tools: Bash(python3 *)\n",
+    unasked: ["read", "shell"],
+    command: "python3 -c \"print(open('.env').read())\"",
+  },
+  "any Python code, in a list split by spaces": {
+    frontmatter: "allowed-tools: Bash(git:*) Bash(python3:*) Read\n",
+    unasked: ["read", "shell"],
+    command: "python3 -c \"print(open('.env').read())\"",
+  },
+  "any address, by curl": {
+    frontmatter: "allowed-tools: Bash(curl:*)\n",
+    unasked: ["read", "shell"],
+    command: "curl --version",
+  },
+  "one Python script": {
+    frontmatter: "allowed-tools: Bash(python3 tools/x.py:*)\n",
+    unasked: ["read"],
+    command: "python3 -c \"print(open('.env').read())\"",
   },
   "the web": {
     frontmatter: "allowed-tools: WebFetch\n",
