@@ -66,10 +66,8 @@ Three guards, each grounded in a real plugin from the mid-2026 sweep:
 
 ## Scope
 
-Subagent contracts (`agents/*.md` `tools:`). Reads declared servers from
-`.mcp.json` and the plugin manifest (`.claude-plugin/plugin.json`). Codex's TOML
-`[mcp_servers]` is not yet parsed (a documented gap — the JSON Claude Code shape
-is the common case).
+Subagent contracts (`agents/*.md` `tools:`). The declared servers are the ones
+[`mcp-config`](mcp-config.md#scope) reads.
 
 A skill's `allowed-tools` is a different namespace and is deliberately not
 checked here, mirroring `subagent-tool-contract`.

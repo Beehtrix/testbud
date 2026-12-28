@@ -2,6 +2,7 @@
  * What DISCOVER and PARSE hand to every check: the entries
  * one harness loads with their records, and the ones it leaves with the reason.
  */
+import type { LoadKind } from "./load.js";
 import type {
   FoundSurface,
   SurfaceEntry,
@@ -36,7 +37,7 @@ export type ListedFile = Omit<ReadSurface, "record" | "surface">;
 export type NotLoadedSurface = Omit<
   Extract<FoundSurface, { kind: "not-loaded" }>,
   "kind"
-> & { readonly surface: Kind | "hook" };
+> & { readonly surface: LoadKind };
 
 /** Every surface of one harness, and the entries it does not load. */
 export type ReadSurfaces = {

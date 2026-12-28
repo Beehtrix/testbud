@@ -134,10 +134,16 @@ test("an AGENTS.md-only repo is shared-only: a cross-tool file never decides", (
   assert.deepEqual(ev.kind === "shared-only" && ev.paths, ["AGENTS.md"]);
 });
 
-test("a file nobody owns decides nothing, however many read it", () => {
-  const ev = evidence(".mcp.json");
-  assert.equal(ev.kind, "shared-only");
-  assert.ok(ev.kind === "shared-only" && ev.candidates.length > 1);
+test("files nobody owns decide nothing, with one reader or several", () => {
+  // Guards: other tools read `.mcp.json` too, so its one registered reader is
+  // a candidate and not the answer.
+  const one = evidence(".mcp.json");
+  assert.deepEqual(one.kind === "shared-only" && one.candidates, [mdReader]);
+  const several = evidence(".mcp.json", "AGENTS.md");
+  assert.deepEqual(several.kind === "shared-only" && several.candidates, [
+    mdReader,
+    agentsReader,
+  ]);
 });
 
 test("CLAUDE.md + AGENTS.md, and a marketplace + AGENTS.md, are the CLAUDE.md harness alone", () => {

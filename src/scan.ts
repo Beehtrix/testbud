@@ -73,6 +73,7 @@ import { groupFindings } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
 import type { PluginLayout } from "./core/layout.js";
+import type { NotLoadedFile } from "./core/load.js";
 import { executableSourceDirs } from "./core/surface-discovery.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
@@ -1404,9 +1405,9 @@ export function scanPlugin(
   // identity with what compile would write.
   const { loaded: hookFiles, notLoaded } = hookBlocksOf(view, own);
   const isExcluded = excludedBy(opts.excludes);
-  const hooksLeft = notLoaded.filter(
-    ({ entry }) => !isExcluded(join(view.root, entry.path)),
-  );
+  const isInScope = ({ entry }: NotLoadedFile): boolean =>
+    !isExcluded(join(view.root, entry.path));
+  const hooksLeft = notLoaded.filter(isInScope);
   const inEachHooksFile = <T extends object>(
     judge: (hooks: unknown) => readonly T[],
   ): readonly InConfigFile<T>[] =>
@@ -1448,6 +1449,7 @@ export function scanPlugin(
     harnesses: [own],
   });
   const mcp = declaredMcpServers(view, lay);
+  const mcpLeft = mcp.notLoaded.filter(isInScope);
   const declaredServers = declaredForUndeclaredChecks(mcp);
   // The stamp is judged here, where the hash and the disk are: the spec a stamp
   // names is checked for existence from the root compile ran in, never run.
@@ -1516,6 +1518,7 @@ export function scanPlugin(
     outputStyles: outputStylesOf([lay], coverage),
     surfaces: surfacesOf(coverage),
     imports,
+    mcp: mcp.declaring,
     notes: notesOf(reading, coverage),
   };
   const checked = checkedFilesIn({
@@ -1595,7 +1598,7 @@ export function scanPlugin(
     ),
     ...(notLoadedAgents.length > 0 ? { notLoadedAgents } : {}),
     ...pickBy(
-      { notLoadedSurfaces: [...read.notLoaded, ...hooksLeft] },
+      { notLoadedSurfaces: [...read.notLoaded, ...hooksLeft, ...mcpLeft] },
       (l) => l.length > 0,
     ),
     frontmatterIssues: remap(frontmatterIssuesFor(read.agent)),

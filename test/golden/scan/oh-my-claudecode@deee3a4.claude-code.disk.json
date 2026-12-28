@@ -390,7 +390,7 @@
         ]
       },
       {
-        "message": "plugin declares MCP server(s) (mcpServers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "message": "plugin declares MCP server(s) (.mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
         "harnesses": [
           "claude-code"
         ]

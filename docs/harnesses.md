@@ -330,11 +330,12 @@ Not every harness can reach every level. Pretending otherwise produces adapters 
 
 Where the harnesses land (✅ shipped · 🧪 internal prototype · ⛔ **blocked**, with why):
 
-| Harness         | Lint | Integration       | Shell hooks              | Status                                                                          |
-| --------------- | ---- | ----------------- | ------------------------ | ------------------------------------------------------------------------------- |
-| **Claude Code** | ✅   | ✅ Anthropic SSE  | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                          |
-| **Codex**       | ✅¹  | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
-| **OpenCode**    | 🧪   | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
+| Harness         | Lint | MCP servers⁴                         | Integration       | Shell hooks              | Status                                                                          |
+| --------------- | ---- | ------------------------------------ | ----------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| **Claude Code** | ✅   | ✅ tested in CI                      | ✅ Anthropic SSE  | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                          |
+| **Codex**       | ✅¹  | ✅ tested in CI                      | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
+| **OpenCode**    | 🧪   | 🧪 compared by hand                  | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
+| **Cursor**      | no   | 🧪 compared by hand, not its plugins | no                | 🧪                       | 🧪 test adapter, not selectable                                                 |
 
 Every other agent is not built yet: testbud [counts its files as skipped](#agents-testbud-does-not-support-yet). Some can only ever reach Lint, because their model runs on a closed backend that a test cannot replace: Devin, Amp and Amazon Q.
 
@@ -362,6 +363,8 @@ The two test adapters import `testbud/harness/kit` and nothing else, as yours wo
 ² **Codex is registered and WIP** ([what the probes cover](#what-the-codex-probes-cover)): registered in the CLI's adapter registry (the CLI picks it for a repo with a `.codex/config.toml`; an `AGENTS.md` alone is shared and does not decide; see [How the CLI picks a harness](#how-the-cli-picks-a-harness)) and exported as `testbud/harness/codex`. **An integration test runs text turns and scripted shell calls through the public API** (see the table above) — `runHarnessTest(codex(), spec)` drives real `codex exec` against the OpenAI Responses mock (`src/adapters/codex/mock-model.ts`), keylessly. The request shape and SSE were captured from live traffic, not guessed. **Trigger-rate IS usable** through the public API: `defineEval({ ...triggerRate({ plugin: ".agents", skill, prompts }) })` run with `testbud eval --harness=codex` — but the number is **experimental** (`CODEX_TRIGGER_RATE_EXPERIMENTAL`, carried on every run): Codex has no skill-selection event, so firing is inferred from a `SKILL.md` read, which is wrong in both directions (a cached skill is not re-read → false negative; an exploratory read is not a fire → false positive). Treat it as directional, not a measurement. `paid_runEval(def, { adapter: codexAdapter })` runs an eval on Codex.
 
 ³ OpenCode's integration tests are **declared but not yet built**: they need the openai-compat (Chat Completions) SSE renderer, and the `opencode` binary isn't wired here yet. The Codex path proves the same work generalizes.
+
+⁴ Which files the agent starts its MCP servers from: [the table](rules/mcp-config.md#scope). "Tested in CI" means the real program and testbud give the same answer on every repository of the test tables. "Compared by hand" means they did on 42 public repositories on 2026-12-28, and CI tests testbud's side only.
 
 **The key discriminator is integration tests, not Lint.** Everyone converges on Lint (AGENTS.md is becoming universal). The gate is _mockability_. OpenCode is the case that splits the matrix mid-row: mockable (integration tests are reachable) but with in-process plugin hooks instead of shell processes (`shellHooks:false`, no `hookProtocol`).
 

@@ -30,6 +30,7 @@ const CLEAN_SCAN: HarnessScan = {
     outputStyles: "not-supported",
     surfaces: [],
     imports: [],
+    mcp: [],
     notes: {},
   },
   instructions: null,

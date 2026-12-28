@@ -10,7 +10,7 @@
           "commands": 0,
           "outputStyles": "not-supported",
           "hooks": 0,
-          "mcp": true
+          "mcp": false
         },
         "safetyUnits": 0,
         "instructions": null,
@@ -80,14 +80,7 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [
-      {
-        "path": ".mcp.json",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
+    "checkedFiles": [],
     "skippedFiles": [],
     "unclaimedSurfaces": [
       {
@@ -125,12 +118,6 @@
     ],
     "warnings": [
       {
-        "message": "plugin declares MCP server(s) (mcp_servers / .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
-        "harnesses": [
-          "codex"
-        ]
-      },
-      {
         "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
         "harnesses": [
           "codex"
@@ -144,7 +131,19 @@
       "bounded": 0,
       "unrestricted": 0
     },
-    "mcp": true,
+    "notLoadedSurfaces": [
+      {
+        "surface": "mcp",
+        "entry": {
+          "path": ".mcp.json"
+        },
+        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
     "deadReferences": [],
@@ -168,39 +167,39 @@
             "commands": 0,
             "outputStyles": "not-supported",
             "hooks": 0,
-            "mcp": true
+            "mcp": false
           }
         }
       ],
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": 100,
-      "grade": "A",
+      "overall": null,
+      "grade": null,
+      "instructionsOnly": false,
       "categories": [
         {
           "key": "Truthfulness",
-          "score": 100,
+          "score": null,
           "weight": 1,
-          "findings": []
+          "findings": [
+            "no loadable plugin surface"
+          ]
         },
         {
           "key": "Triggering",
           "score": null,
           "weight": 1,
           "findings": [
-            "skill triggering not scored: no skills where the harness loads them"
+            "no loadable plugin surface"
           ]
         },
         {
           "key": "Structure",
-          "score": 100,
+          "score": null,
           "weight": 1,
           "findings": [
-            "2 surface dirs none of this repo's harnesses read: agents (2), skills (2). Another tool may load them, so this doesn't change your grade"
-          ],
-          "advisoryFindings": [
-            "2 surface dirs none of this repo's harnesses read: agents (2), skills (2). Another tool may load them, so this doesn't change your grade"
+            "no loadable plugin surface"
           ]
         },
         {
@@ -208,35 +207,37 @@
           "score": null,
           "weight": 1,
           "findings": [
-            "no tool-bearing surface to assess"
+            "no loadable plugin surface"
           ]
         },
         {
           "key": "Tested",
-          "score": 100,
+          "score": null,
           "weight": 1,
-          "advisory": true,
-          "findings": []
+          "findings": [
+            "no loadable plugin surface"
+          ]
         },
         {
           "key": "Evaluated",
           "score": null,
           "weight": 1,
-          "advisory": true,
           "findings": [
-            "no surface a real model could be measured on"
+            "no loadable plugin surface"
           ]
         }
       ],
-      "empty": false,
-      "instructionsOnly": false
+      "empty": true,
+      "notScored": {
+        "kind": "no-surface"
+      }
     },
     "verdict": {
-      "sentence": "A: clean. Nothing blocking, nothing flagged.",
-      "headline": "Clean.",
-      "detail": "Nothing blocking, nothing flagged.",
+      "sentence": "No loadable harness surface, so nothing to grade yet.",
+      "headline": "No loadable harness surface, so nothing to grade yet.",
+      "detail": null,
       "lead": null,
-      "grade": "A",
+      "grade": null,
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []
@@ -248,7 +249,7 @@
       "hooks": 0,
       "commands": 0,
       "outputStyles": "not-supported",
-      "mcp": true,
+      "mcp": false,
       "untested": 0,
       "untestedHarness": 0,
       "unevaluated": 0,
@@ -310,7 +311,7 @@
       }
     ],
     "coverage": {
-      "checked": 1,
+      "checked": 0,
       "skipped": [
         {
           "path": "agents/code-reviewer.md",
@@ -329,6 +330,16 @@
           "reason": "unread-folder"
         }
       ]
-    }
+    },
+    "notLoaded": [
+      {
+        "path": ".mcp.json",
+        "surface": "mcp",
+        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ]
   }
 }

@@ -12,11 +12,11 @@ import type { RepositoryInput } from "../../entries/harness/kit.js";
 
 type Json = Readonly<Record<string, unknown>>;
 
-const isRecord = (v: unknown): v is Json =>
+export const isRecord = (v: unknown): v is Json =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** What `parse` makes of the file at `path`; an empty record when it makes nothing. */
-function recordAt(
+export function recordAt(
   { repo }: RepositoryInput,
   path: string,
   parse: (text: string) => unknown,
@@ -31,10 +31,14 @@ function recordAt(
   }
 }
 
+/** Whether a normalized path stays inside its root; `..servers.json` does. */
+export const staysInside = (path: string): boolean =>
+  path.split("/")[0] !== "..";
+
 /** Whether Claude Code takes a listed path: it starts with `./` and stays inside its root. */
 const isTaken = (listed: string): boolean =>
   (listed === "." || listed.startsWith("./")) &&
-  posix.normalize(listed).split("/")[0] !== "..";
+  staysInside(posix.normalize(listed));
 
 /** The path or paths `value` lists, below `root`, without those Claude Code refuses. */
 function pathsIn(value: unknown, root: string): readonly string[] {
