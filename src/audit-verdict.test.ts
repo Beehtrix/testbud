@@ -14,12 +14,12 @@ import { auditScore } from "./audit-score.js";
 import { optimize } from "./optimize.js";
 import type { HarnessScan, ScanReport } from "./scan.js";
 import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
-import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
 import {
-  pluralizeLabel,
-  SESSION_TRIFECTA_LABEL,
-  TRIFECTA_LABEL,
-} from "./score-core.js";
+  FINDINGS,
+  reportWith,
+  SHOWN_TRIFECTA,
+} from "./score-fixtures.test-support.js";
+import { pluralizeLabel, TRIFECTA_LABEL } from "./score-core.js";
 import type { Recommendation } from "./optimize.js";
 
 /** A clean, loaded report; override fields per test. */
@@ -223,7 +223,7 @@ describe("computeVerdict", () => {
   });
 
   it("leads with the dominant finding when the fix list can't close the gap", () => {
-    // A hard lethal-trifecta contract is a −10 graded penalty with NO recommendation
+    // A trifecta that runs unasked is a −10 graded penalty with NO recommendation
     // (it's not in explainScore). Two units → 100 − 20 = 80 (B); nothing in the fix
     // list can reach A, so fixesToNextGrade is null and the verdict is issue-forward.
     const trifectaFindings = [
@@ -231,13 +231,13 @@ describe("computeVerdict", () => {
         path: "agents/exfil-bot.md",
         kind: "subagent",
         name: "exfil-bot",
-        finding: { severity: "hard" },
+        finding: { severity: "advisory", unasked: true },
       },
       {
         path: "agents/exfil-bot-2.md",
         kind: "subagent",
         name: "exfil-bot-2",
-        finding: { severity: "hard" },
+        finding: { severity: "advisory", unasked: true },
       },
     ] as unknown as ScanReport["trifectaFindings"];
 
@@ -249,9 +249,8 @@ describe("computeVerdict", () => {
     expect(v.pointsToNextGrade).toBe(10);
     expect(v.fixesToNextGrade).toBeNull();
     expect(v.perRecommendation).toEqual([]);
-    // #622: the count reads as the Safety ring prints it, out of the surface.
     expect(
-      v.sentence.startsWith(`B: 2 of 2 ${pluralizeLabel(2, TRIFECTA_LABEL)}`),
+      v.sentence.startsWith(`B: 2 ${pluralizeLabel(2, TRIFECTA_LABEL)}`),
     ).toBe(true);
     // Guards: "fixing everything testbud can fix" said with nothing on the fix
     // list, beside findings that each say they have no fix; the gap is named.
@@ -292,75 +291,26 @@ describe("computeVerdict", () => {
 });
 
 /**
- * #622: the verdict names the session-inheriting count, so the Safety ring
- * shows the same count, folded into the header of the group that names those
- * units rather than added as a second finding about one cause.
+ * Units that hold the trifecta only where the session lets them cost nothing,
+ * so they are never the reason the verdict gives for a grade.
  */
-describe("the verdict and the Safety ring name one count", () => {
-  it("puts the verdict's unit count in the Safety group header", () => {
-    const report = reportWith([
-      FINDINGS["trifecta-session"](6),
-      FINDINGS["trifecta-unit"](2),
-    ]);
-    const v = verdictFor(report);
-    const count = /^[A-F]: (\d+(?: of \d+)? skills? or subagents?) /.exec(
-      v.sentence,
-    )?.[1];
-    expect(v.sentence).toContain(pluralizeLabel(6, SESSION_TRIFECTA_LABEL));
-    const safety = auditScore(report).categories.find(
-      (c) => c.key === "Safety",
+describe("the verdict beside units that are shown and not charged", () => {
+  it("counts the charged units only", () => {
+    const v = verdictFor(
+      reportWith([SHOWN_TRIFECTA(6), FINDINGS["trifecta-unit"](2)]),
     );
-    const headers = (safety?.groups ?? []).map((g) => g.problem);
-    // Guards: the verdict and the Safety ring naming different counts for one finding (#622).
-    expect(count).toBeDefined();
-    expect(headers.some((h) => h.includes(`(${count ?? "-"},`))).toBe(true);
-    // …and the count is not a Safety finding of its own.
-    expect(
-      safety?.findings.filter((f) =>
-        f.includes(pluralizeLabel(6, SESSION_TRIFECTA_LABEL)),
-      ),
-    ).toHaveLength(0);
+    // Guards: the headline blaming the grade on units that cost no points.
+    expect(v.sentence).toContain(`2 ${pluralizeLabel(2, TRIFECTA_LABEL)}`);
   });
-});
 
-/**
- * #1053: when the inheriting units fall into more than one Safety group, the
- * count names more units than any one group lists, so it is not folded into a
- * group header: the ring prints it once, on its own line.
- */
-describe("a count split across Safety groups", () => {
-  it("never sits beside fewer names than it counts", () => {
-    const base = reportWith([
-      FINDINGS["trifecta-session"](6),
-      FINDINGS["trifecta-unit"](2),
-    ]);
-    const split = base.trifectaFindings.map((f, i) =>
-      f.finding.cause === "session" && i % 2 === 0
-        ? {
-            ...f,
-            finding: {
-              ...f.finding,
-              problem: "other cause",
-              edit: "other edit",
-            },
-          }
-        : f,
-    );
-    const report = { ...base, trifectaFindings: split };
-    const safety = auditScore(report).categories.find(
-      (c) => c.key === "Safety",
-    );
-    const headers = (safety?.groups ?? []).map((g) => g.problem);
-    // Guards: "6 units" in the header of a group that names 3 (#1053).
-    expect(headers.some((h) => h.includes("counted as one finding"))).toBe(
-      false,
-    );
-    // Guards: the count the verdict names still reaches the ring, once.
-    expect(
-      safety?.findings.filter((f) =>
-        f.includes(pluralizeLabel(6, SESSION_TRIFECTA_LABEL)),
-      ),
-    ).toHaveLength(1);
+  it("says nothing about them on a clean A", () => {
+    const report = reportWith([SHOWN_TRIFECTA(6)]);
+    const v = verdictFor(report);
+    // Guards: a repository with the harness's defaults losing points for them.
+    expect(auditScore(report).overall).toBe(100);
+    expect(v.lead).toBeNull();
+    // Guards: "nothing flagged" printed over a ring that lists six units.
+    expect(v.sentence).not.toBe(verdictFor(makeReport()).sentence);
   });
 });
 
@@ -372,11 +322,11 @@ describe("a count split across Safety groups", () => {
 describe("the verdict's headline and detail", () => {
   it("a blocking finding: its count and short label, the rest below", () => {
     const report = reportWith([
-      FINDINGS["trifecta-session"](6),
+      SHOWN_TRIFECTA(1),
       FINDINGS["trifecta-unit"](2),
     ]);
     const v = verdictFor(report);
-    const count = /^[A-F]: (\d+(?: of \d+)?) /.exec(v.sentence)?.[1];
+    const count = /^[A-F]: (\d+) /.exec(v.sentence)?.[1];
     // Guards: a headline that still carries the clause after the first, or the grade letter.
     expect(v.headline).toMatch(/^\d/);
     expect(v.headline).not.toMatch(/[;:]/);
@@ -410,20 +360,20 @@ function ringHolding(score: ReturnType<typeof auditScore>, line: string) {
 }
 
 describe("the headline and the first item under it name one finding", () => {
-  it("the costlier trifecta row opens the Safety ring (the davila7 shape)", () => {
+  it("the charged trifecta row opens the Safety ring, before the uncharged units", () => {
     const report = reportWith([
-      FINDINGS["trifecta-session"](6),
+      SHOWN_TRIFECTA(6),
       FINDINGS["trifecta-unit"](2),
     ]);
     const v = verdictFor(report);
     const safety = auditScore(report).categories.find(
       (c) => c.key === "Safety",
     );
-    // Guards: the headline naming the session row while the ring opens on the
-    // unit row, so the report's first item and its headline disagree.
+    // Guards: the ring opening on a line the verdict does not name, so the
+    // report's first item and its headline disagree.
     expect(v.lead).not.toBeNull();
     expect(safety?.findings[0]).toBe(v.lead);
-    expect(v.lead).toContain("6 skills or subagents");
+    expect(v.lead).toContain("2 skills");
   });
 
   const GOLDEN = join(import.meta.dirname, "../test/golden/scan");

@@ -21,7 +21,7 @@
     "dir": "superpowers"
   },
   "score": {
-    "overall": 90,
+    "overall": 100,
     "grade": "A",
     "categories": [
       {
@@ -49,14 +49,17 @@
       },
       {
         "key": "Safety",
-        "score": 90,
+        "score": 100,
         "weight": 1,
         "findings": [
-          "systematic-debugging, test-driven-development: no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake"
+          "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
         ],
-        "groups": [
+        "advisoryFindings": [
+          "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
+        ],
+        "advisoryGroups": [
           {
-            "problem": "no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding)",
+            "problem": "no `disallowed-tools:` line, so every session tool is inherited",
             "edit": "add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
             "harnesses": ["claude-code"],
             "names": ["systematic-debugging", "test-driven-development"]
@@ -86,10 +89,10 @@
     "instructionsOnly": false
   },
   "verdict": {
-    "sentence": "A: nothing blocks the grade, but 2 skills or subagents whose tools from the session still let them read private data, take in outside content and send data out are flagged and worth fixing.",
-    "headline": "2 skills or subagents that keep enough session tools to leak data",
-    "detail": "The tools the session hands them, minus any they deny, let them read private data, take in outside content and send data out, so a prompt injection could leak your secrets (the \"lethal trifecta\"). Nothing blocks the grade, but they are worth fixing.",
-    "lead": "systematic-debugging, test-driven-development: no `disallowed-tools:` line, so every session tool is inherited (2 skills or subagents, counted as one finding) → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+    "sentence": "A: nothing blocks the grade.",
+    "headline": "Nothing blocks the grade.",
+    "detail": null,
+    "lead": null,
     "grade": "A",
     "pointsToNextGrade": null,
     "fixesToNextGrade": null,

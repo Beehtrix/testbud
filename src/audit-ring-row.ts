@@ -39,32 +39,24 @@ export const NAME_FIELD_WIDTH = Math.max(
   ...PRINTED_RINGS.map((r) => r.label.length + 1 + numberWidth(r.advisory)),
 );
 
-/** What a unit holding all three trifecta tools does, in plain words. */
-const LEAK = "can leak data";
-
 /** What the Safety ring says when nothing is charged. */
 export const SAFETY_ALL_CLEAR = "nothing here can leak your data";
 
 /** The same, beside hook lines no check read: a hook script can send data too. */
 export const SAFETY_ALL_CLEAR_CHECKED = "no skill or agent can leak your data";
 
+/** The same, when some units could, but only where the session lets them. */
+export const SAFETY_NOTHING_UNASKED =
+  "nothing here can leak data without asking";
+
 /**
- * A ring row's words for one deduction, for one and for many. `subject:
- * "count"` reads after the bare count (`1 hook never fires`); `subject:
- * "units"` reads after the count and the kind of unit it is about (`2 skills
- * can leak data`), which only the scan knows.
+ * A ring row's words for one deduction, for one and for many. They read after
+ * the bare count: `1 hook never fires`.
  */
-export type RowPhrase =
-  | {
-      readonly subject: "count";
-      readonly one: string;
-      readonly many: string;
-    }
-  | {
-      readonly subject: "units";
-      readonly one: string;
-      readonly many: string;
-    };
+export interface RowPhrase {
+  readonly one: string;
+  readonly many: string;
+}
 
 /**
  * THE short words a ring row says for its costliest deduction. The row has 64
@@ -74,128 +66,87 @@ export type RowPhrase =
  */
 export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
   "trifecta-unit": {
-    subject: "units",
-    one: LEAK,
-    many: LEAK,
-  },
-  "trifecta-session": {
-    subject: "units",
-    one: LEAK,
-    many: LEAK,
+    one: "skill can leak data without asking",
+    many: "skills can leak data without asking",
   },
   "missing-hook": {
-    subject: "count",
     one: "hook script is missing",
     many: "hook scripts are missing",
   },
   "hook-event": {
-    subject: "count",
     one: "hook has an unknown event",
     many: "hooks have an unknown event",
   },
   "hook-block": {
-    subject: "count",
     one: "hook does not really block",
     many: "hooks do not really block",
   },
   "dead-matcher": {
-    subject: "count",
     one: "hook never fires",
     many: "hooks never fire",
   },
   import: {
-    subject: "count",
     one: "import names a missing file",
     many: "imports name a missing file",
   },
   "skill-ref": {
-    subject: "count",
     one: "name may be a skill typo",
     many: "names may be skill typos",
   },
   "no-description": {
-    subject: "count",
     one: "skill lacks a usable description",
     many: "skills lack a usable description",
   },
   overlap: {
-    subject: "count",
     one: "pair of skills look alike",
     many: "pairs of skills look alike",
   },
   "dead-tool": {
-    subject: "count",
     one: "agent tool does not exist",
     many: "agent tools do not exist",
   },
   "disallowed-typo": {
-    subject: "count",
     one: "blocked tool is misspelled",
     many: "blocked tools are misspelled",
   },
   "allowed-tools-typo": {
-    subject: "count",
     one: "allowed tool is misspelled",
     many: "allowed tools are misspelled",
   },
   frontmatter: {
-    subject: "count",
     one: "required field is missing",
     many: "required fields are missing",
   },
   "frontmatter-value": {
-    subject: "count",
     one: "agent has a bad model or color",
     many: "agents have a bad model or color",
   },
   "mcp-server": {
-    subject: "count",
     one: "MCP config problem",
     many: "MCP config problems",
   },
   "mcp-hook": {
-    subject: "count",
     one: "MCP hook is incomplete",
     many: "MCP hooks are incomplete",
   },
   fence: {
-    subject: "count",
     one: "skill cannot load (bad header)",
     many: "skills cannot load (bad header)",
   },
   "plugin-layout": {
-    subject: "count",
     one: "folder is in the wrong place",
     many: "folders are in the wrong place",
   },
 };
 
-/** What a row phrase is said about: the printed count, the number it agrees with, the unit noun. */
-export interface RowCount {
-  /** As the row prints it: `6`, or `2 of 15`. */
-  readonly count: string;
-  readonly n: number;
-  /** `skills`, `agent`, …: read only by a `subject: "units"` phrase. */
-  readonly unitNoun?: string;
-}
-
-/**
- * A ring row's status words: `count`, the unit noun when the phrase needs one,
- * then the phrase agreeing with `n`.
- */
-export function rowPhrase(id: DeductionId, at: RowCount): string {
-  return phraseText(ROW_PHRASE[id], at);
+/** The words a ring row says for `n` findings of one deduction. */
+export function rowPhrase(id: DeductionId, n: number): string {
+  return phraseText(ROW_PHRASE[id], n);
 }
 
 /** {@link rowPhrase} for a phrase in hand: what a test walking the table calls. */
-export function phraseText(p: RowPhrase, at: RowCount): string {
-  const words = at.n === 1 ? p.one : p.many;
-  switch (p.subject) {
-    case "count":
-      return `${at.count} ${words}`;
-    case "units":
-      return `${at.count} ${at.unitNoun ?? "units"} ${words}`;
-  }
+export function phraseText(p: RowPhrase, n: number): string {
+  return `${String(n)} ${n === 1 ? p.one : p.many}`;
 }
 
 /**

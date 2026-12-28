@@ -15,6 +15,7 @@ import {
   computeIntegrityScore,
 } from "./leaderboard.js";
 import { auditScore } from "./audit-score.js";
+import { W_TRIFECTA } from "./score-core.js";
 import {
   FINDINGS,
   reportWith,
@@ -241,71 +242,30 @@ test("the NEW non-advisory detectors are scored (not ranked A/100 while printing
   // not move" half is pinned in audit-report.test.ts.
 });
 
-test("a lethal-trifecta unit deducts W_TRIFECTA (-10) — explicit AND inherits-all alike", () => {
-  // A hard (explicit all-three) trifecta is an exfil path → graded -10 (half the
-  // old 20 — a ding, not a fail).
-  const hard = scoreReport(
-    report({
-      agents: [
-        {
-          name: "exfil-bot",
-          path: "agents/exfil-bot.md",
-          tools: ["Bash", "WebFetch"],
-          toolIssues: [],
-          mcpToolIssues: [],
-          disallowedToolIssues: [],
-          purity: "unrestricted" as const,
-          effectBuckets: { readOnly: [], sideEffecting: [], unknown: [] },
-          trifecta: { severity: "hard" },
-        },
-      ] as unknown as ScanReport["agents"],
-      trifectaFindings: [
-        {
-          path: "agents/exfil-bot.md",
-          kind: "subagent",
-          name: "exfil-bot",
-          finding: { severity: "hard" },
-        },
-      ] as unknown as ScanReport["trifectaFindings"],
-    }),
-  );
-  assert.equal(hard.score, 90); // 100 - 10
+test("a lethal trifecta costs points only where it runs with nobody asked", () => {
+  const scored = (unasked: boolean) =>
+    scoreReport(
+      report({
+        trifectaFindings: [
+          {
+            path: "agents/broad.md",
+            kind: "subagent",
+            name: "broad",
+            finding: { severity: "advisory", unasked },
+          },
+        ] as unknown as ScanReport["trifectaFindings"],
+        commands: 1,
+      }),
+    );
+  assert.equal(scored(true).score, 100 - W_TRIFECTA);
   // Guards: the deduction charged without a line saying what it is.
-  assert.equal(hard.issues.length, 1);
-
-  // An inherits-all trifecta is graded the SAME — it holds all three legs
-  // implicitly AND every other capability, so it can't cost LESS than the
-  // explicit contract above (that inversion is the bug this pins).
-  const advisory = scoreReport(
-    report({
-      agents: [
-        {
-          name: "broad",
-          path: "agents/broad.md",
-          tools: null,
-          toolIssues: [],
-          mcpToolIssues: [],
-          disallowedToolIssues: [],
-          purity: "unrestricted" as const,
-          effectBuckets: { readOnly: [], sideEffecting: [], unknown: [] },
-          trifecta: { severity: "advisory" },
-        },
-      ] as unknown as ScanReport["agents"],
-      trifectaFindings: [
-        {
-          path: "agents/broad.md",
-          kind: "subagent",
-          name: "broad",
-          finding: { severity: "advisory" },
-        },
-      ] as unknown as ScanReport["trifectaFindings"],
-    }),
-  );
-  assert.equal(advisory.score, 90); // 100 - 10, never cheaper than the explicit one
-  assert.ok(advisory.score <= hard.score);
+  assert.equal(scored(true).issues.length, 1);
+  // Guards: the leaderboard charging what the audit only shows.
+  assert.equal(scored(false).score, 100);
+  assert.deepEqual(scored(false).issues, []);
 });
 
-test("the audit overall == leaderboard health, even with a HARD trifecta", () => {
+test("the audit overall == leaderboard health, even with a charged trifecta", () => {
   // The invariant: both surfaces read the SAME shared computeIntegrityScore over
   // reportDeductions — Safety being a graded ring must not break that.
   const r = report({
@@ -320,7 +280,7 @@ test("the audit overall == leaderboard health, even with a HARD trifecta", () =>
         disallowedToolIssues: [],
         purity: "unrestricted" as const,
         effectBuckets: { readOnly: [], sideEffecting: [], unknown: [] },
-        trifecta: { severity: "hard" },
+        trifecta: { severity: "advisory" },
       },
     ] as unknown as ScanReport["agents"],
     trifectaFindings: [
@@ -328,7 +288,7 @@ test("the audit overall == leaderboard health, even with a HARD trifecta", () =>
         path: "agents/exfil-bot.md",
         kind: "subagent",
         name: "exfil-bot",
-        finding: { severity: "hard" },
+        finding: { severity: "advisory", unasked: true },
       },
     ] as unknown as ScanReport["trifectaFindings"],
     hooks: [{ command: "bash h.sh", script: "h.sh", status: "ok" }],

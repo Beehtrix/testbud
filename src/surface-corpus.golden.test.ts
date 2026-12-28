@@ -63,6 +63,10 @@ const ADDED_SINCE = ["declaredHooks"];
 const isEmptyNewList = (value: unknown, key: string): boolean =>
   ADDED_SINCE.includes(key) && isDeepEqual(value, []);
 
+/** A field added since the file was written: what a grade charges, not what was read. */
+const withoutNewFields = (key: string, value: unknown): unknown =>
+  key === "unasked" ? undefined : value;
+
 /** One report and one coverage answer over a repository on disk. */
 function said(dir: string, repo: CorpusRepo, readers: Readers): Said {
   const { roots = [], exclude = [] } = repo;
@@ -86,7 +90,10 @@ function said(dir: string, repo: CorpusRepo, readers: Readers): Said {
 
 /** JSON with the machine's own folder taken out. */
 const textOf = (value: unknown, dir: string): string =>
-  JSON.stringify(value).replaceAll(realpathSync(dir), "<TMP>");
+  JSON.stringify(value, withoutNewFields).replaceAll(
+    realpathSync(dir),
+    "<TMP>",
+  );
 
 const inRepo = (paths: Readonly<Record<string, string>> = {}) =>
   mapKeys(paths, (path) => join("repo", path));

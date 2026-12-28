@@ -4,7 +4,6 @@ import { CheckCircle2, ChevronRight, Copy, Check, Info } from "lucide-react";
 import type {
   AuditReport,
   AuditedHarness,
-  CategoryScore,
   ContextCostReport,
   Recommendation,
   RuleResult,
@@ -14,14 +13,19 @@ import type {
 import { Badge } from "./components/ui/badge";
 import { Band } from "./components/Band";
 import { Hero } from "./components/Hero";
-import { CategoryRings, FlaggedList } from "./components/Categories";
+import {
+  CategoryRings,
+  FlaggedList,
+  orderedFindings,
+} from "./components/Categories";
 import { Adoptability } from "./components/Adoptability";
 import { Adopt } from "./components/Adopt";
 import { RuleInventory } from "./components/RuleInventory";
 import { Observations } from "./components/Observations";
 import { AlwaysLoaded } from "./components/AlwaysLoaded";
 import { Setups } from "./components/Setups";
-import { band, ringBand, type Band as Tone, TEXT } from "./lib/band";
+import { ringBand, type Band as Tone, TEXT } from "./lib/band";
+import { printedGroups, type PrintedGroup } from "./lib/printed";
 import { cn } from "./lib/utils";
 
 /** The audit checks that have a dedicated explainer page at testbud.dev/checks/<slug>/.
@@ -87,28 +91,46 @@ function basename(dir: string): string {
   return parts[parts.length - 1] || dir;
 }
 
-/**
- * The Safety findings to surface as red "Review — no auto-fix" cards — the HARD
- * lethal-trifecta findings only. Two kinds are deliberately excluded so a report
- * that isn't actually failing on safety never shows a red defect card:
- *   - a `null` score → the "no tool-bearing surface to assess" n/a note (an
- *     instructions-only repo), NOT a trifecta finding;
- *   - an `(advisory)`-suffixed finding → the inherits-all note, which the scorer
- *     appends WITHOUT reducing the score (a broad-by-default A/100 repo), so it must
- *     not read as a hard defect.
- * The scorer flattens hard + advisory findings into one string array (no per-finding
- * severity in the wire shape), so the stable `(advisory)` suffix is the only signal.
- * One home so the summary + full paths can't diverge.
- */
-function safetyReviewFindings(
-  categories: readonly CategoryScore[],
-): readonly string[] {
-  const safety = categories.find((c) => c.key === "Safety");
-  if (!safety || safety.advisory || safety.score === null) return [];
-  const shown = new Set(safety.advisoryFindings ?? []);
-  return safety.findings.filter(
-    (f) => !f.endsWith("(advisory)") && !shown.has(f),
+/** A finding that costs points and has no auto-fix, with the ring it is in. */
+interface ReviewItem {
+  readonly text: string;
+  readonly ring: string;
+  readonly tone: Tone;
+  /** The page that explains it, when its ring has one check only. */
+  readonly explainer: string | null;
+}
+
+/** One printed ring's charged findings as review items. */
+function chargedItems(g: PrintedGroup): readonly ReviewItem[] {
+  if (g.advisory) return [];
+  return g.members.flatMap((c) =>
+    orderedFindings(c)
+      .filter((f) => !f.advisory)
+      .map((f) => ({
+        text: f.text,
+        ring: g.label,
+        tone: ringBand(c),
+        explainer: c.key === "Safety" ? "lethal-trifecta" : null,
+      })),
   );
+}
+
+/**
+ * The charged findings no fix card covers, the headline's own first. Safety
+ * findings never have a card (a data leak is a design call, not a typo). A
+ * finding of another ring may be on one, under other words, so those are listed
+ * only when the report has no card at all: then each of them has none.
+ */
+function reviewItems({
+  score,
+  verdict,
+  recommendations,
+}: AuditReport): readonly ReviewItem[] {
+  const all = printedGroups(score.categories)
+    .flatMap(chargedItems)
+    .filter((i) => recommendations.length === 0 || i.explainer !== null);
+  const isLead = (i: ReviewItem) => i.text === verdict.lead;
+  return [...all.filter(isLead), ...all.filter((i) => !isLead(i))];
 }
 
 /**
@@ -240,21 +262,18 @@ function TodoItem({
 }
 
 /**
- * "Do these first": the ranked fixes (biggest score gain first), then the Safety
- * findings that have no auto-fix — a lethal-trifecta exfil path is a design
- * call, not a typo, so it is never ranked as a +N-pts fix. Safety items take the
- * Safety category's own band, so the list and the ring agree.
+ * "Do these first": the ranked fixes (biggest score gain first), then the
+ * charged findings that have no auto-fix ({@link reviewItems}). Each takes its
+ * own ring's band, so the list and the ring agree.
  */
 function TodoList({
   fixes,
   reviews,
-  safetyTone,
   read,
 }: {
   read: readonly AuditedHarness[];
   fixes: readonly { r: Recommendation; points: number }[];
-  reviews: readonly string[];
-  safetyTone: Tone;
+  reviews: readonly ReviewItem[];
 }) {
   return (
     <ol>
@@ -286,20 +305,22 @@ function TodoList({
         <TodoItem
           key={`review-${i}`}
           n={fixes.length + i + 1}
-          tone={safetyTone}
-          keyLine={<span>Safety</span>}
+          tone={f.tone}
+          keyLine={<span>{f.ring}</span>}
         >
           <p className="max-w-[64ch] text-[17px] leading-relaxed [text-wrap:pretty]">
-            {f}
+            {f.text}
           </p>
           <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[15px] text-muted-foreground">
             <span>Your call — no deterministic fix</span>
-            <CheckLink
-              slug="lethal-trifecta"
-              className="text-foreground decoration-solid"
-            >
-              What&apos;s this?
-            </CheckLink>
+            {f.explainer !== null && (
+              <CheckLink
+                slug={f.explainer}
+                className="text-foreground decoration-solid"
+              >
+                What&apos;s this?
+              </CheckLink>
+            )}
           </p>
         </TodoItem>
       ))}
@@ -489,10 +510,8 @@ function categoriesSection(data: AuditReport, reviewed: ReadonlySet<string>) {
 function todoSection(
   data: AuditReport,
   fixes: readonly RankedFix[],
-  reviews: readonly string[],
+  reviews: readonly ReviewItem[],
 ) {
-  const safety = data.score.categories.find((c) => c.key === "Safety");
-  const safetyTone = safety ? ringBand(safety) : band(null);
   const empty = fixes.length === 0 && reviews.length === 0;
   const eyebrow = [
     fixes.length > 0 &&
@@ -511,12 +530,7 @@ function todoSection(
       {empty ? (
         <FixesEmptyState clean={structureIsClean(data.score)} />
       ) : (
-        <TodoList
-          read={data.meta.harnesses}
-          fixes={fixes}
-          reviews={reviews}
-          safetyTone={safetyTone}
-        />
+        <TodoList read={data.meta.harnesses} fixes={fixes} reviews={reviews} />
       )}
     </Band>
   );
@@ -731,8 +745,8 @@ function FullReport({
   showFooter: boolean;
 }) {
   const { score, verdict, meta } = data;
-  const reviews = safetyReviewFindings(score.categories);
-  const reviewed: ReadonlySet<string> = new Set(reviews);
+  const reviews = reviewItems(data);
+  const reviewed: ReadonlySet<string> = new Set(reviews.map((r) => r.text));
   const sections: Section[] = [
     { key: "categories", render: categoriesSection(data, reviewed) },
     { key: "todo", render: todoSection(data, rankedFixes, reviews) },

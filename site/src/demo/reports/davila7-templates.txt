@@ -1,11 +1,13 @@
-claude-code-templates                                  [33mC  76/100[39m
+claude-code-templates                                  [33mB  89/100[39m
   [90m15 agents · 3 commands · MCP[39m
 [90m────────────────────────────────────────────────────────────────[39m
 
   Integrity    [33m90[39m  [33m⚠[39m 1 folder is in the wrong place
-  Safety       [33m86[39m  [33m⚠[39m 8 of 15 agents can leak data
+  Safety      [32m100[39m  [32m✓[39m nothing here can leak data without asking
   Tests & evals –  [90m○ 0/15 tested · evals not run[39m
 
+  ℹ 8 agents could leak data if the session allows
+  [90m  not graded · names: run with --verbose[39m
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
     verify them: /adopt-spec
   ⚠ always-loaded instructions 72,620 chars, 32,620 over the 40,000 limit
@@ -19,14 +21,15 @@ Fix first
   1. 1 folder inside `.claude-plugin/` the harness never loads
      (only `plugin.json` belongs there)
 
-  2. 1 agent can leak secrets: it can read private data, take in
-     outside content (WebFetch, WebSearch) and send data out
-     [32m→[39m remove Bash from its `tools:`
-[90m     blog-writer                                 lethal-trifecta[39m
+  2. subagent cli-ui-designer asks for "MultiEdit", a tool that
+     no longer exists
+     [32m→[39m use "Edit"
 
-  3. 6 agents inherit every tool because they have no `tools:`
-     line
-     [32m→[39m list only the tools they need
-[90m     agent-expert, catalog-generator, +4 more    lethal-trifecta[39m
+  3. Agent is a real tool, but the platform removes it only when
+     the subagent is at the depth limit; in a fork the tool
+     stays listed but returns an error instead of spawning.
+     testbud cannot see that condition from the file, so this is
+     a note, not a defect.
+[90m     .claude/agents/component-improver.md, .claude/agents/component-researcher.md[39m
 
-[90m  +5 more · full report: .testbud/report/testbud-report.html · or run with --verbose[39m
+[90m  +2 more · full report: .testbud/report/testbud-report.html · or run with --verbose[39m

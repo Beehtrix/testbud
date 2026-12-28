@@ -399,7 +399,7 @@ describe("exclude e2e — `audit` and a vendored skill inside the surface dir", 
     // The GRADE moves with it, which is the half a user feels: the vendored
     // skill's pre-approved `Bash` (a trifecta finding of its own, charged per
     // unit) is no longer charged to this repo.
-    assert.match(r.out, /Harness health: A \(90\/100\)/);
+    assert.match(r.out, /Harness health: A \(100\/100\)/);
   });
 
   it("control: with `exclude: []` the vendored skill IS read and graded", () => {
@@ -413,7 +413,7 @@ describe("exclude e2e — `audit` and a vendored skill inside the surface dir", 
         "without the exclude the same fixture reads both — else this proves nothing",
       );
       assert.match(r.out, /^ {2}✓ vendored$/m);
-      assert.match(r.out, /Harness health: B \(80\/100\)/);
+      assert.match(r.out, /Harness health: A \(90\/100\)/);
     } finally {
       rmSync(d, { recursive: true, force: true });
     }

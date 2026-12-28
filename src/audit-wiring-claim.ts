@@ -20,7 +20,6 @@ import {
  */
 const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
   "trifecta-unit": null,
-  "trifecta-session": null,
   "missing-hook": "hooks",
   "hook-event": "hooks",
   "hook-block": null,

@@ -1564,8 +1564,9 @@ test("scanPlugin flags a HARD lethal trifecta on a subagent with all three legs"
   assert.equal(flat.kind, "subagent");
   // …and it prints in the human report under the trifecta section.
   assert.ok(formatScanReport(shown(r)).includes(TRIFECTA_SECTION));
-  // A group is three lines: ✗ problem, → edit, then the units.
-  assert.match(formatScanReport(shown(r)), /^ {2}✗ .*\n {4}→ .*\n {4}exfil$/m);
+  // A group is three lines: the problem, → edit, then the units. It is ⚠, not
+  // ✗: a `tools:` list approves nothing, so each call still asks.
+  assert.match(formatScanReport(shown(r)), /^ {2}⚠ .*\n {4}→ .*\n {4}exfil$/m);
   assert.equal(flat.finding.fix.kind, "remove-a-tool");
   cleanupTmpDir(dir);
 });
@@ -1598,6 +1599,19 @@ test("scanPlugin reports an inherits-all subagent trifecta as ADVISORY", () => {
 // list with a reduction it does not produce. `disallowed-tools:` WAS measured — 9
 // runs — and does remove the tool, in subagents as well.
 // ---------------------------------------------------------------------------
+
+test("a skill that runs all three legs unasked is marked ✗", () => {
+  const dir = makePluginDir("scan-trifecta-unasked");
+  write(
+    dir,
+    "skills/shell/SKILL.md",
+    "---\nname: shell\ndescription: A model-invocable skill that approves the whole shell\nallowed-tools: Bash\n---\n# shell\n",
+  );
+  const text = formatScanReport(shown(scanOne(diskView(dir), CC)));
+  // Guards: the one finding that costs points printed like those that do not.
+  assert.match(text, /^ {2}✗ .*\n {4}→ .*\n {4}shell$/m);
+  cleanupTmpDir(dir);
+});
 
 test("a skill with NO disallowed-tools fence holds all three legs; user-invoked excluded", () => {
   const dir = makePluginDir("scan-trifecta-skill");
@@ -2287,7 +2301,7 @@ test("a Codex repo is not scored against a fence its harness has no key for", ()
   cleanupTmpDir(dir);
 });
 
-test("…while the same skill under Claude Code is still reported and still scored", () => {
+test("…while the same skill under Claude Code is still reported, at no cost", () => {
   // The QUIET half: the gate must not have deleted the headline Safety detector.
   const dir = makePluginDir("scan-cc-fence");
   write(
@@ -2298,10 +2312,8 @@ test("…while the same skill under Claude Code is still reported and still scor
   const r = scanOne(diskView(dir), CC);
   assert.equal(r.skills[0]?.trifecta?.fence, "none");
   assert.equal(r.trifectaFindings.filter((f) => f.kind === "skill").length, 1);
-  assert.ok(
-    (safetyScore(r) ?? 100) < 100,
-    "an unfenced Claude Code skill still costs Safety",
-  );
+  // Guards: points for the harness's own default (#392).
+  assert.equal(safetyScore(r), 100);
   cleanupTmpDir(dir);
 });
 

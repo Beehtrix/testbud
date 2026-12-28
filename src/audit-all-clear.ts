@@ -3,6 +3,7 @@
  * line that reads "nothing broken" must not cover what no check read (#1244).
  * The lines under the rings live here too: they say what was not checked.
  */
+import { unitNoun } from "./audit-fix-brief.js";
 import type { FixSlot } from "./audit-fix-first.js";
 import type { FixScan } from "./audit-fix-source.js";
 import type { Paint } from "./term-render.js";
@@ -65,9 +66,21 @@ function uncheckedHookLines(scan: FixScan, paint: Paint): readonly string[] {
       ];
 }
 
+/** The units that hold the trifecta only where the session lets them: no fix, no charge. */
+function sessionTrifectaLines(scan: FixScan, paint: Paint): readonly string[] {
+  const units = scan.trifectaFindings.filter((t) => !t.finding.unasked);
+  const agents = units.filter((t) => t.kind === "subagent").length;
+  return units.length === 0
+    ? []
+    : [
+        `ℹ ${String(units.length)} ${unitNoun(units.length, agents)} could leak data if the session allows`,
+        paint("muted", "  not graded · names: run with --verbose"),
+      ];
+}
+
 /**
- * The lines under the rings: the hook lines no ring speaks for, then the severe
- * alerts one line each and the rest counted on one line naming `--verbose`.
+ * The lines under the rings: the hook lines no ring speaks for, the units that
+ * are exposed only where the session lets them, then the severe alerts one line each and the rest counted on one line naming `--verbose`.
  */
 export function underRingLines(
   scan: FixScan,
@@ -87,6 +100,7 @@ export function underRingLines(
         ];
   const lines = [
     ...uncheckedHookLines(scan, paint),
+    ...sessionTrifectaLines(scan, paint),
     ...own.map((a) => a.line),
     ...skippedLines(scan),
     ...pointer,

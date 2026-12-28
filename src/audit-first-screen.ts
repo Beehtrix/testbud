@@ -32,10 +32,8 @@ import {
 import { fixFirst, fixSlots } from "./audit-fix-first.js";
 import { slotLines, WIDTH } from "./audit-fix-lines.js";
 import type { FixScan, RuleIds } from "./audit-fix-source.js";
-import { unitNoun } from "./audit-fix-brief.js";
 import {
   byCost,
-  deductionCount,
   GRADED_RINGS,
   notScoredLine,
   pluralizeLabel,
@@ -134,10 +132,16 @@ function allClear(p: GradedPrinted, ctx: RowContext): string {
     case "Integrity":
       return wiringResolved(ctx.scan);
     case "Safety":
-      return uncheckedHooks(ctx.scan) === null
-        ? row.SAFETY_ALL_CLEAR
-        : row.SAFETY_ALL_CLEAR_CHECKED;
+      return safetyClear(ctx.scan);
   }
+}
+
+/** What an uncharged Safety ring may claim, given what the scan still saw. */
+function safetyClear(scan: GradedView<ScanReport>): string {
+  if (trifectaExposure(scan).unscored > 0) return row.SAFETY_NOTHING_UNASKED;
+  return uncheckedHooks(scan) === null
+    ? row.SAFETY_ALL_CLEAR
+    : row.SAFETY_ALL_CLEAR_CHECKED;
 }
 
 /** What a ring row needs beyond the ring: the scan, the inventory, the paint. */
@@ -145,42 +149,6 @@ interface RowContext {
   readonly scan: GradedView<ScanReport>;
   readonly inventory: AuditReport["inventory"];
   readonly paint: Paint;
-}
-
-/**
- * Both trifecta rows as the ring row says them: every unit that can leak data,
- * out of the units that could. The rows split one detector's findings by cause
- * (their own tool list, or the session's tools) only to charge them apart; the
- * row's words are true of both, so it counts both, never the costlier half.
- */
-function leakPhrase(top: Deduction, ctx: RowContext): string {
-  const t = trifectaExposure(ctx.scan);
-  const n = t.exposed + t.inherited;
-  const said = row.rowPhrase(top.id, {
-    count: `${String(n)} of ${String(t.assessable)}`,
-    n,
-    unitNoun: inventoryNoun(t.assessable, ctx.inventory),
-  });
-  // The units are one harness's, so with several the row says whose.
-  return ctx.scan.harnesses.length === 1 ? said : `${said} (${t.harness})`;
-}
-
-/** The noun for `n` of the units a trifecta row counts against: agents, skills, or both. */
-function inventoryNoun(n: number, inv: AuditReport["inventory"]): string {
-  if (inv.skills === 0) return unitNoun(n, n);
-  if (inv.agents === 0) return unitNoun(n, 0);
-  return "skills and agents";
-}
-
-/** The costliest charged row, said with who it is about: agents or skills, not units. */
-function topPhrase(top: Deduction, ctx: RowContext): string {
-  switch (top.id) {
-    case "trifecta-unit":
-    case "trifecta-session":
-      return leakPhrase(top, ctx);
-    default:
-      return row.rowPhrase(top.id, { count: deductionCount(top), n: top.n });
-  }
 }
 
 /** The charged status: the costliest row, said plainly, or the all-clear. */
@@ -193,7 +161,7 @@ function chargedStatus(
   if (top === undefined) return `${paint("good", "✓")} ${allClear(p, ctx)}`;
   const ok = (printedBandScore(p) ?? 0) >= 70;
   const glyph = paint(ok ? "warn" : "bad", ok ? "⚠" : "✗");
-  return `${glyph} ${topPhrase(top, ctx)}`;
+  return `${glyph} ${row.rowPhrase(top.id, top.n)}`;
 }
 
 /** A graded ring's status phrase: n/a, clean, or its costliest problem. */

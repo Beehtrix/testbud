@@ -31,7 +31,11 @@ import { diskView } from "./host/disk-view.io.js";
 import { ruleResolver } from "./overrides.js";
 import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { auditAlertList, type AuditAlert, type ScanReport } from "./scan.js";
-import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
+import {
+  FINDINGS,
+  reportWith,
+  SHOWN_TRIFECTA,
+} from "./score-fixtures.test-support.js";
 import { PRINTED_COVERAGE, PRINTED_RINGS } from "./score-core.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
@@ -163,7 +167,7 @@ it("alerts: a severe one keeps its line, the rest are one counted pointer", () =
 it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out", () => {
   const r = reportWith([
     FINDINGS["trifecta-unit"](2),
-    FINDINGS["trifecta-session"](1),
+    SHOWN_TRIFECTA(1),
     FINDINGS["dead-tool"](1),
   ]);
   const out = screenOf(r);
@@ -178,9 +182,9 @@ it("speaks plainly: no ring or Note prefix, counts by kind, zero counts left out
   // Guards: "units" instead of the kind the finding is about.
   for (const l of items) expect(l).not.toMatch(/\bunits?\b/);
   expect(out).toContain("2 skills can leak secrets");
-  // Guards: the Safety row counting "units" rather than skills, and counting
-  // only the costlier trifecta row: both rows' units can leak data.
-  expect(out).toContain("3 of 3 skills can leak data");
+  // Guards: the Safety row counting the skill that leaks only where the
+  // session lets it.
+  expect(out).toContain("⚠ 2 skills can leak data without asking");
   // Guards: a zero count in the inventory line.
   expect(out).not.toMatch(/\b0 (agents|commands)\b/);
 });
