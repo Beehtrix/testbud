@@ -223,7 +223,11 @@ describe("auditScore", () => {
     const s = auditScore(
       makeReport({
         pluginLayoutIssues: [
-          { dir: "skills", message: "skills/ is inside .claude-plugin/" },
+          {
+            dir: "skills",
+            path: "manifest/skills",
+            message: "skills/ is inside .claude-plugin/",
+          },
         ],
       }),
     );
@@ -811,7 +815,12 @@ describe("confident-breakage cap", () => {
           {
             name: "broken",
             tools: ["Read", "AskUserQuestion"],
-            toolIssues: ["AskUserQuestion is never available to a subagent"],
+            toolIssues: [
+              {
+                tool: "AskUserQuestion",
+                message: "AskUserQuestion is never available to a subagent",
+              },
+            ],
             mcpToolIssues: [],
             disallowedToolIssues: [],
           } as unknown as ScanReport["agents"][number],

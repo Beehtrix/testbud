@@ -25,6 +25,7 @@
 
 import type { Held } from "./core/held.js";
 import { LACK_TEXT, type SkillLack } from "./core/skill-load.js";
+import { missingHooks } from "./scan-core.js";
 import type { ScanReport } from "./scan.js";
 import type { DeductionId } from "./score-core.js";
 
@@ -187,18 +188,16 @@ function hookEventExplanations(
 function missingHookExplanations(
   report: ScanReport,
 ): readonly ScoreExplanation[] {
-  return report.hooks
-    .filter((h) => h.status === "missing")
-    .map((h) => ({
-      surface: h.script,
-      symptom: "hook-never-runs",
-      cause: `hook script "${h.script}" does not exist on disk`,
-      detector: "hook-script-exists",
-      deduction: "missing-hook",
-      fix: `Create "${h.script}" or fix its path. The hook references a script that isn't on disk, so it silently never runs.`,
-      confidence: "likely",
-      harnesses: h.harnesses,
-    }));
+  return missingHooks(report.hooks).map((h) => ({
+    surface: h.script,
+    symptom: "hook-never-runs",
+    cause: `hook script "${h.script}" does not exist on disk`,
+    detector: "hook-script-exists",
+    deduction: "missing-hook",
+    fix: `Create "${h.script}" or fix its path. The hook references a script that isn't on disk, so it silently never runs.`,
+    confidence: "likely",
+    harnesses: h.harnesses,
+  }));
 }
 
 // 6. Subagent frontmatter missing a required field → it won't register at all.

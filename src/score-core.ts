@@ -24,7 +24,16 @@ import type { MergedSkill } from "./scan-report.js";
 import type { ScanReport, ScanSkill } from "./scan.js";
 import type { HarnessReading } from "./scan-report.js";
 import { isScoredImport } from "./core/instruction-imports.js";
-import { allowedToolTypos } from "./core/skill-allowed-tools.js";
+import {
+  allowedToolCharges,
+  chargesAt,
+  chargesInConfig,
+  deadToolCharges,
+  disallowedToolCharges,
+  missingHookCharges,
+  overlapCharges,
+  type Charge,
+} from "./charges.js";
 
 /**
  * Agents that inherit every tool WITHOUT saying so. An agent compiled from a
@@ -147,7 +156,11 @@ export function importDeduction(r: ScanReport): Deduction {
     id: "import",
     caps: false,
     detector: "unresolvedImports",
-    n: r.instructionImportIssues.filter(isScoredImport).length,
+    charges: chargesAt(
+      r.instructionImportIssues
+        .filter(isScoredImport)
+        .map(({ from }) => ({ path: from })),
+    ),
     weight: W_DANGLING_REF,
     label:
       "instruction import(s) naming a file that is not there (missing, or wrong letter case)",
@@ -298,17 +311,18 @@ export type DeductionId =
   | "hook-block"
   | "dead-matcher";
 
-/** One deduction: a count, its per-item weight, and the label if non-zero. */
+/** One deduction: what it charges for, its per-item weight, and its label. */
 export interface Deduction {
   readonly id: DeductionId;
-  readonly n: number;
+  /** What it charges for; how many there are is the count in the label. */
+  readonly charges: readonly Charge[];
   readonly weight: number;
   readonly label: string;
   /**
-   * TOTAL penalty for this deduction, overriding the default `n × weight`. Only
+   * TOTAL penalty for this deduction, overriding the default `charges × weight`. Only
    * used where the cost is not linear in the count — today that's the trifecta
    * exposure penalty, which is capped against the share of the surface affected
-   * (see {@link trifectaExposure}). `n` still drives the human-readable label.
+   * (see {@link trifectaExposure}). `charges` still drives the human-readable label.
    */
   readonly points?: number;
   /** A shorter `label` for a one-line headline; `explain` then says the rest. */
@@ -357,7 +371,7 @@ export function skillRefDeduction(r: ScanReport): Deduction {
   return {
     id: "skill-ref",
     caps: false,
-    n: r.skillRefIssues?.length ?? 0,
+    charges: chargesAt(r.skillRefIssues ?? []),
     weight: W_DANGLING_REF,
     // Worded as a possibility: the detector is a near-miss match on any
     // backticked kebab token, and on a 51-repo scan the hits opened were an
@@ -368,7 +382,6 @@ export function skillRefDeduction(r: ScanReport): Deduction {
 }
 
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
-const distinct = (xs: readonly string[]): number => new Set(xs).size;
 
 /** The Truthfulness rows: references that resolve to nothing. */
 function truthfulnessRows(r: ScanReport): readonly Deduction[] {
@@ -378,7 +391,7 @@ function truthfulnessRows(r: ScanReport): readonly Deduction[] {
     {
       id: "missing-hook",
       caps: true,
-      n: r.hooks.filter((h) => h.status === "missing").length,
+      charges: missingHookCharges(r),
       weight: W_MISSING_HOOK,
       label: "hook script(s) missing (never run)",
     },
@@ -400,14 +413,14 @@ function triggeringRows(r: ScanReport): readonly Deduction[] {
       // Only what the harness's own program was seen to do: `core/skill-load.ts`.
       id: "skill-left-out",
       caps: true,
-      n: r.skills.filter((s) => s.leftOut !== null).length,
+      charges: chargesAt(r.skills.filter((s) => s.leftOut !== null)),
       weight: W_DEAD_UNIT,
       label: "skill(s) the model is never offered (no header or description)",
     },
     {
       id: "overlap",
       caps: false,
-      n: r.descriptionOverlaps.length,
+      charges: overlapCharges(r.descriptionOverlaps),
       weight: W_OVERLAP,
       label: "near-identical skill description(s) (wrong one fires)",
     },
@@ -418,11 +431,9 @@ function triggeringRows(r: ScanReport): readonly Deduction[] {
 function contractRows(r: ScanReport): readonly Deduction[] {
   return [
     {
-      // Counted by ROOT CAUSE, not by listing (#1100): one wrong name copied
-      // into 80 agents is one mistake, fixed once.
       id: "dead-tool",
       caps: true,
-      n: distinct(r.agents.flatMap((a) => a.toolIssues.map((i) => i.tool))),
+      charges: deadToolCharges(r.agents),
       weight: W_DANGLING_REF,
       label: "unavailable agent tool name(s) (typo / never-available)",
     },
@@ -430,14 +441,14 @@ function contractRows(r: ScanReport): readonly Deduction[] {
     {
       id: "hook-event",
       caps: true,
-      n: r.hookEventIssues.length,
+      charges: chargesInConfig(r.hookEventIssues),
       weight: W_MISSING_HOOK,
       label: "hook(s) on an unknown event (never fire)",
     },
     {
       id: "mcp-server",
       caps: true,
-      n: r.mcpIssues.length,
+      charges: chargesInConfig(r.mcpIssues),
       weight: W_DANGLING_REF,
       label:
         "MCP config problem(s): a server with no command/url, or a file that does not parse",
@@ -445,14 +456,14 @@ function contractRows(r: ScanReport): readonly Deduction[] {
     {
       id: "mcp-hook",
       caps: true,
-      n: r.mcpHookIssues.length,
+      charges: chargesInConfig(r.mcpHookIssues),
       weight: W_DANGLING_REF,
       label: "mcp_tool hook(s) incomplete / undeclared server",
     },
     {
       id: "frontmatter",
       caps: true,
-      n: r.frontmatterIssues.length,
+      charges: chargesAt(r.frontmatterIssues),
       weight: W_DEAD_UNIT,
       label: "surface(s) missing required frontmatter",
     },
@@ -461,21 +472,21 @@ function contractRows(r: ScanReport): readonly Deduction[] {
       // dead surface: the unit still runs, so they never cap.
       id: "frontmatter-value",
       caps: false,
-      n: r.frontmatterValueIssues.length,
+      charges: chargesAt(r.frontmatterValueIssues),
       weight: W_NO_CONTRACT,
       label: "agent(s) with an invalid model/color (silent fallback)",
     },
     {
       id: "disallowed-typo",
       caps: false,
-      n: sum(r.agents.map((a) => a.disallowedToolIssues.length)),
+      charges: disallowedToolCharges(r.agents),
       weight: W_NO_CONTRACT,
       label: "disallowedTools typo(s) that block nothing",
     },
     {
       id: "allowed-tools-typo",
       caps: false,
-      n: sum(r.skills.map((s) => allowedToolTypos(s.allowedTools).length)),
+      charges: allowedToolCharges(r.skills),
       weight: W_NO_CONTRACT,
       label: "skill allowed-tools typo(s), approving nothing",
     },
@@ -489,7 +500,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       // A `skills/` dir inside `.claude-plugin/` is invisible to the harness.
       id: "plugin-layout",
       caps: true,
-      n: r.pluginLayoutIssues.length,
+      charges: chargesAt(r.pluginLayoutIssues),
       weight: W_DEAD_UNIT,
       label:
         "folder(s) inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
@@ -499,15 +510,16 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       // leaves out is charged once, by the Triggering row.
       id: "fence",
       caps: false,
-      n: r.skills.filter((s) => s.fenceIssue !== null && s.leftOut === null)
-        .length,
+      charges: chargesAt(
+        r.skills.filter((s) => s.fenceIssue !== null && s.leftOut === null),
+      ),
       weight: W_DEAD_UNIT,
       label: "skill header(s) ignored: no opening `---` line",
     },
     {
       id: "hook-block",
       caps: true,
-      n: r.hookBlockFindings.length,
+      charges: chargesInConfig(r.hookBlockFindings),
       weight: W_MISSING_HOOK,
       label: "hook(s) seeming to block but silently letting the call through",
     },
@@ -515,7 +527,7 @@ function layoutRows(r: ScanReport): readonly Deduction[] {
       id: "dead-matcher",
       caps: true,
       detector: "hookMatcherIssues",
-      n: r.hookMatcherFindings.length,
+      charges: chargesAt(r.hookMatcherFindings.map((m) => m.at)),
       weight: W_MISSING_HOOK,
       label:
         "hook matcher(s) not firing as written (dead, or too narrow for real MCP names)",
@@ -593,7 +605,7 @@ export function reportDeductions(r: ScanReport): Deduction[] {
 
 /** The rows that CAP the headline: a {@link Deduction.caps} row with a finding. */
 export function confidentBreakages(r: ScanReport): readonly Deduction[] {
-  return reportDeductions(r).filter((d) => d.caps && d.n > 0);
+  return reportDeductions(r).filter((d) => d.caps && d.charges.length > 0);
 }
 
 /**
@@ -693,7 +705,9 @@ export function headlineDerivation(r: ScanReport): string | null {
           summed: h.cap.summed,
           at: h.cap.at,
           deadIn: PRINTED_GRADED_RINGS.filter((p) =>
-            p.keys.some((k) => rings[k].some((d) => d.caps && d.n > 0)),
+            p.keys.some((k) =>
+              rings[k].some((d) => d.caps && d.charges.length > 0),
+            ),
           ).map((p) => p.label),
         }
       : undefined,
@@ -702,14 +716,14 @@ export function headlineDerivation(r: ScanReport): string | null {
 
 /**
  * What a deduction costs the grade: its own `points` when it has them, else
- * `n × weight`, and either way at most {@link W_CLASS_MAX}. The cap is applied
+ * `charges × weight`, and either way at most {@link W_CLASS_MAX}. The cap is applied
  * to the result, not to one way of computing it, so no row, present or future,
  * can cost more than one class may. THE one cost; the score and the ranking
  * both read it.
  */
 export function deductionCost(d: Deduction): number {
-  if (d.n <= 0) return 0;
-  return Math.min(d.points ?? d.n * d.weight, W_CLASS_MAX);
+  if (d.charges.length === 0) return 0;
+  return Math.min(d.points ?? d.charges.length * d.weight, W_CLASS_MAX);
 }
 
 /**
@@ -726,7 +740,7 @@ export function byCost(a: Deduction, b: Deduction): number {
  * count, and the label with its `(s)` resolved against it.
  */
 export function deductionLine(d: Deduction): string {
-  return `${String(d.n)} ${pluralizeLabel(d.n, d.label)}`;
+  return `${String(d.charges.length)} ${pluralizeLabel(d.charges.length, d.label)}`;
 }
 
 /** Resolve the terse "thing(s)" plural placeholder against a count:
@@ -818,13 +832,22 @@ function isWorse(a: TrifectaExposure, b: TrifectaExposure): boolean {
   return (byCharge || byUnits || (a.harness < b.harness ? 1 : -1)) > 0;
 }
 
+/** The units one harness loads whose own file lets all three legs run unasked. */
+const unaskedUnder = (
+  { trifectaFindings }: ScanReport,
+  harness: string,
+): ScanReport["trifectaFindings"] =>
+  trifectaFindings.filter(
+    (t) => t.finding.unasked && t.harnesses.includes(harness),
+  );
+
 /** What the units one harness loads can leak, as that harness runs them. */
 function exposureUnder(
   r: ScanReport,
   { name, safetyUnits }: HarnessReading,
 ): TrifectaExposure {
   const found = r.trifectaFindings.filter((t) => t.harnesses.includes(name));
-  const exposed = found.filter((t) => t.finding.unasked).length;
+  const exposed = unaskedUnder(r, name).length;
   // The assessable surface mirrors the Safety ring's own n/a rule: subagents plus
   // model-invocable skills (a user-invoked skill can't be hijacked by attacker
   // content, so it is neither exposed nor assessable). Never below the finding
@@ -840,14 +863,17 @@ function exposureUnder(
   };
 }
 
-/** The Safety row: the units whose own file lets the three legs run unasked. */
+/**
+ * The Safety row: the units whose own file lets the three legs run unasked,
+ * under the one harness {@link trifectaExposure} charges.
+ */
 function trifectaDeduction(r: ScanReport): Deduction {
   const trifecta = trifectaExposure(r);
   return {
     id: "trifecta-unit",
     caps: false,
     detector: "lethalTrifectaIssues",
-    n: trifecta.exposed,
+    charges: chargesAt(unaskedUnder(r, trifecta.harness)),
     weight: W_TRIFECTA,
     points: trifecta.penalty,
     ...TRIFECTA_TEXT,
@@ -952,7 +978,7 @@ export function scoreReport(r: ScanReport): {
 
   const issues: string[] = [];
   for (const d of reportDeductions(r)) {
-    if (d.n === 0) continue;
+    if (d.charges.length === 0) continue;
     issues.push(deductionLine(d));
   }
   // Sort issues by cost (worst first) so the report leads with what matters.

@@ -233,7 +233,11 @@ export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
       }),
     }),
     overlap: (n) => ({
-      descriptionOverlaps: times(n, (i) => ({ a: `a${String(i)}`, b: "b" })),
+      descriptionOverlaps: times(n, (i) => ({
+        a: `a${String(i)}`,
+        b: "b",
+        paths: [`skills/a${String(i)}`, "skills/b"],
+      })),
     }),
     "dead-tool": agentWith("toolIssues"),
     "disallowed-typo": agentWith("disallowedToolIssues"),

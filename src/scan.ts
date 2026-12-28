@@ -205,6 +205,7 @@ import {
   scanAgents,
   scanSkills,
   skillRefSources,
+  missingHooks,
   scanHookScripts,
   type HookInventory,
   type HookLine,
@@ -675,7 +676,7 @@ export interface HarnessScan {
    * dir (`.claude-plugin/`) where the harness can't see them. Shared by `scan`
    * and the `plugin-dir-layout` lint rule (one detector, no drift).
    */
-  readonly pluginLayoutIssues: readonly PluginLayoutFinding[];
+  readonly pluginLayoutIssues: readonly (PluginLayoutFinding & SurfacePlace)[];
   /**
    * Surface directories found by SHAPE in the bounded root set that NO harness
    * of the run reads, reported instead of silently graded around (#240).
@@ -1647,7 +1648,7 @@ export function scanPlugin(
         // file's own folder (`.codex/hooks.json`) may hold no scripts.
         executableSourceDirs(lay),
         { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
-      ),
+      ).map((i) => ({ ...i, path: `${manifestDir}/${i.dir}` })),
     ),
     delegationRisks: collectDelegationTrifecta(agents, dialect),
     hookBlockFindings:
@@ -2636,7 +2637,7 @@ function noIssuesLine(r: ScanReport): string {
  */
 function brokenCount(r: FilteredScan<ScanReport>): number {
   return (
-    r.hooks.filter((h) => h.status === "missing").length +
+    missingHooks(r.hooks).length +
     r.skills.filter((s) => s.leftOut !== null || s.fenceIssue !== null).length +
     r.agents.reduce(
       (n, a) => n + a.toolIssues.length + a.disallowedToolIssues.length,

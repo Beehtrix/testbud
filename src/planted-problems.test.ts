@@ -18,7 +18,11 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import type { IssueRef } from "./harness-suite.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
-import { reportDeductions, type DeductionId } from "./score-core.js";
+import {
+  reportDeductions,
+  type Deduction,
+  type DeductionId,
+} from "./score-core.js";
 import {
   agentSuite,
   sharedAgentSuite,
@@ -49,27 +53,49 @@ function planted(adapter: HarnessAdapter, plant: Plant): string {
   return dir;
 }
 
-/** The rows the audit charges for the repository, read as `adapter`'s agent. */
+/** The charged rows of the repository, read as `adapter`'s agent. */
+const charged = (adapter: HarnessAdapter, plant: Plant): readonly Deduction[] =>
+  reportDeductions(
+    scanUnder(planted(adapter, plant), [readBy(adapter)]),
+  ).filter(({ charges }) => charges.length > 0);
+
 const chargedFor = (
   adapter: HarnessAdapter,
   plant: Plant,
-): readonly DeductionId[] =>
-  reportDeductions(scanUnder(planted(adapter, plant), [readBy(adapter)]))
-    .filter(({ n }) => n > 0)
-    .map(({ id }) => id);
+): readonly DeductionId[] => charged(adapter, plant).map(({ id }) => id);
+
+/** Every place the charged rows name. */
+const placesNamed = (
+  adapter: HarnessAdapter,
+  plant: Plant,
+): readonly string[] =>
+  charged(adapter, plant).flatMap(({ charges }) =>
+    charges.flatMap(({ places }) => places.map(({ path }) => path)),
+  );
+
+/** `place` is one of `files`, or a folder that holds one. */
+const holdsOne = (files: readonly string[]) => (place: string) =>
+  files.some((file) => file === place || file.startsWith(`${place}/`));
 
 const NOTHING: Plant = () => ({});
 
 /** What the audit answers one agent for one row's plant. */
 type Answer = (row: DeductionId) => (adapter: HarnessAdapter) => void;
 
-/** Charged once, on the row `as` names: the plant's own unless said otherwise. */
+/** Charged once, on the row `as` names, for the planted file: the plant's own row unless said otherwise. */
 const charges =
   (title: string, as?: DeductionId): Answer =>
   (row) =>
   (adapter) => {
     it(title, () => {
       expect(chargedFor(adapter, PLANTS[row])).toEqual([as ?? row]);
+    });
+    // Guards: points lost over a file the plant did not touch, or over none.
+    it("and names the planted file", () => {
+      const files = keys(PLANTS[row](adapter));
+      const named = placesNamed(adapter, PLANTS[row]);
+      expect(named).not.toEqual([]);
+      expect(named.filter((place) => !holdsOne(files)(place))).toEqual([]);
     });
   };
 

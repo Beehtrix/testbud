@@ -13,6 +13,7 @@ import {
   W_DANGLING_REF,
   computeIntegrityScore,
   deductionCost,
+  reportDeductions,
   headline,
   ringDeductions,
   trifectaExposure,
@@ -130,7 +131,7 @@ describe("the class cap on a row's own points", () => {
     expect(
       deductionCost({
         id: "trifecta-unit",
-        n: 1,
+        charges: [{ places: [{ path: "skills/a" }] }],
         weight: 0,
         points: W_CLASS_MAX + 40,
         label: "x",
@@ -220,5 +221,25 @@ describe("the trifecta of a repository several harnesses read", () => {
       expect(charged([mild]).penalty).toBeLessThan(charged([worst]).penalty);
       for (const order of ordersOf([mild, worst, clean]))
         expect(charged(order)).toEqual(charged([worst]));
+    });
+
+  for (const h of REGISTERED.filter(fences))
+    it(`names the files of the harness it charges, and no other's, under ${h.layout.name}'s rules`, () => {
+      // Guards: a file named under a harness whose points were not taken.
+      const mild = madeUp(h, "mild");
+      const worst = madeUp(h, "worst");
+      dir = repoOnDisk({
+        files: {
+          ...skillsOf(mild, { exposed: 1, clean: 5 }),
+          ...skillsOf(worst, { exposed: 2, clean: 1 }),
+        },
+      });
+      const named = (harnesses: NonEmpty<HarnessToScan>) =>
+        reportDeductions(scanUnder(dir, harnesses))
+          .filter((d) => d.id === "trifecta-unit")
+          .flatMap((d) => d.charges);
+      expect(named([worst])).toHaveLength(2);
+      for (const order of ordersOf([mild, worst]))
+        expect(named(order)).toEqual(named([worst]));
     });
 });

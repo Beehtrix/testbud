@@ -196,7 +196,7 @@ import {
   staleHookMessage,
   measureOnDemand,
 } from "./scan.js";
-import { TRIFECTA_DETECTORS } from "./scan-core.js";
+import { TRIFECTA_DETECTORS, missingHooks } from "./scan-core.js";
 import type { MarketplaceInfo } from "./marketplace.js";
 import { planAudit } from "./audit-plan.js";
 import { isListed } from "./audit-target.js";
@@ -9359,8 +9359,7 @@ function checkHookScriptExists(ctx: BundleCheck): {
     "hook-script-exists",
     "Hook-script existence check",
     (scan) => [
-      ...scan.hooks
-        .filter((h) => h.status === "missing")
+      ...missingHooks(scan.hooks)
         // `script` is absolute (the root variable resolved) — printed as-is it
         // was a machine path (#281); `scanned` makes it the bundle's own.
         .map(

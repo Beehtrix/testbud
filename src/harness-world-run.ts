@@ -47,7 +47,7 @@ import {
 } from "./core/world-refusal.js";
 import { diskHookScan, projectHooks } from "./hook-inventory.js";
 import { looseSkillsRefusal } from "./loose-skills.js";
-import { scanHookScripts } from "./scan-core.js";
+import { missingHooks, scanHookScripts } from "./scan-core.js";
 
 /**
  * One extension as the run loads it.
@@ -180,9 +180,7 @@ function preflightHooks(
     inventory,
     diskHookScan(dir, adapter.layout, reading),
   );
-  const missing = hooks
-    .filter((h) => h.status === "missing")
-    .map((h) => h.script);
+  const missing = missingHooks(hooks).map((h) => h.script);
   if (missing.length > 0) refuse({ kind: "hook-file-missing", paths: missing });
   return declared;
 }

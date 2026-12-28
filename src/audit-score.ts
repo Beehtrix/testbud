@@ -276,7 +276,7 @@ export interface AuditScoreOptions {
 /** The rows a ring charged, as finding lines, the largest count first. */
 function rowLines(rows: readonly Deduction[]): string[] {
   return rows
-    .filter((d) => d.n > 0)
+    .filter((d) => d.charges.length > 0)
     .sort(byCost)
     .map(deductionLine);
 }
@@ -299,7 +299,7 @@ function gradedRing(
 ): CategoryScore {
   const advisory = o.advisory ?? [];
   const { score, penalty } = computeIntegrityScore(rows);
-  const dead = rows.some((d) => d.caps && d.n > 0);
+  const dead = rows.some((d) => d.caps && d.charges.length > 0);
   return {
     key,
     score: o.notApplicable && penalty === 0 ? null : score,
@@ -315,7 +315,7 @@ function truthfulness(r: ScanReport): CategoryScore {
   // Shown, never charged, until the detector's precision is measured.
   const refs = skillRefDeduction(r);
   const advisoryRefs =
-    !SKILL_REFS_GRADED && refs.n > 0
+    !SKILL_REFS_GRADED && refs.charges.length > 0
       ? [`${deductionLine(refs)} (experimental: precision not measured)`]
       : [];
   return gradedRing("Truthfulness", rows, {

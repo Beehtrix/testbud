@@ -1154,6 +1154,23 @@ export function scanHookScripts(
   };
 }
 
+/** The scripts a compiled hook line needs and the disk lacks: that hook never runs. */
+export const missingHooks = <H extends Pick<ScanHook, "status">>(
+  hooks: readonly H[],
+): readonly H[] => hooks.filter((h) => h.status === "missing");
+
+/** Every compiled hook line that needs `script`, a path on disk. */
+export const registrationsNeeding = (
+  script: string,
+  inventory: HookInventory,
+  root: string,
+): HookInventory =>
+  inventory.filter(
+    ({ line, harness }) =>
+      line.kind === "compiled" &&
+      line.files.some((file) => hookFilePath(file, root, harness) === script),
+  );
+
 /** True when `absPath` lies inside a `node_modules` directory. */
 export function isDependencyPath(absPath: string): boolean {
   return absPath.split(/[\\/]/).includes("node_modules");

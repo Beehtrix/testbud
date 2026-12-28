@@ -312,7 +312,7 @@ function overallOf(report: GradedView<ScanReport>): number {
 function dominantDeduction(report: ScanReport): Deduction | null {
   return (
     reportDeductions(report)
-      .filter((d) => d.n > 0)
+      .filter((d) => d.charges.length > 0)
       .sort(byCost)[0] ?? null
   );
 }
@@ -447,7 +447,7 @@ function sentenceOf(c: VerdictCase): string {
     case "a-fixes":
       return `A: nothing blocks the grade, and ${numberWord(c.n)} deterministic ${fixNoun(c.n)} would harden it further.`;
     case "a-flagged":
-      return `A: nothing blocks the grade, but ${deductionLine(c.dom)} ${c.dom.n === 1 ? "is" : "are"} flagged and worth fixing.`;
+      return `A: nothing blocks the grade, but ${deductionLine(c.dom)} ${c.dom.charges.length === 1 ? "is" : "are"} flagged and worth fixing.`;
     case "a":
       return "A: nothing blocks the grade.";
     case "reach":
@@ -465,7 +465,7 @@ function headlineOf(d: Deduction): {
   readonly explain: string | null;
 } {
   return {
-    headline: `${String(d.n)} ${pluralizeLabel(d.n, d.short ?? d.label)}`,
+    headline: `${String(d.charges.length)} ${pluralizeLabel(d.charges.length, d.short ?? d.label)}`,
     explain: d.short === undefined ? null : (d.explain ?? null),
   };
 }

@@ -102,7 +102,7 @@ const chargedIds = (r: ScanReport): ReadonlySet<string> => {
   const rings = ringDeductions(r);
   return new Set(
     GRADED_RINGS.flatMap((k) =>
-      rings[k].filter((d) => d.n > 0).map((d) => d.id),
+      rings[k].filter((d) => d.charges.length > 0).map((d) => d.id),
     ),
   );
 };

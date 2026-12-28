@@ -161,7 +161,7 @@ function chargedStatus(
   if (top === undefined) return `${paint("good", "✓")} ${allClear(p, ctx)}`;
   const ok = (printedBandScore(p) ?? 0) >= 70;
   const glyph = paint(ok ? "warn" : "bad", ok ? "⚠" : "✗");
-  return `${glyph} ${row.rowPhrase(top.id, top.n)}`;
+  return `${glyph} ${row.rowPhrase(top.id, top.charges.length)}`;
 }
 
 /** A graded ring's status phrase: n/a, clean, or its costliest problem. */
@@ -173,7 +173,7 @@ function gradedStatus(p: GradedPrinted, ctx: RowContext): string {
   const rings = ringDeductions(ctx.scan);
   const charged = sort(
     GRADED_RINGS.filter((k) => p.members.some((c) => c.key === k)).flatMap(
-      (k) => rings[k].filter((d) => d.n > 0),
+      (k) => rings[k].filter((d) => d.charges.length > 0),
     ),
     byCost,
   );
