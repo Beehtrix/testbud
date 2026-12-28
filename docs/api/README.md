@@ -67,7 +67,8 @@ alone on success) silently deletes it and reports a healthy react hook as dead.
 **`filesWritten` is `undefined` until something records it.** Writes are captured
 by diffing the work dir, which only a confined run does. `undefined` means
 "nobody looked"; `[]` means "looked, wrote nothing" — `check.writes` cannot tell
-on the former, and `assertChecks` throws instead of passing vacuously.
+on the former, and `assertChecks` throws instead of passing vacuously. Files
+changed in the folders the `writable` option added are in `writesElsewhere`.
 
 ## The `Trace` model
 

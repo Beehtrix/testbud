@@ -172,7 +172,8 @@ What a hook or script run did beyond its decision is a check too:
 **`check.writes` reads both kinds of run, and refuses what one cannot answer.**
 A hook or script run records `filesWritten`, the full list, so it takes
 `only` ("nothing but these"), `none` and `include`, each a list of exact paths
-or RegExps. An agent run can only look a path up in its work dir, so it takes
+or RegExps. A run given `writable` folders also records `writesElsewhere`, what
+changed in each, which the same three read by absolute path. An agent run can only look a path up in its work dir, so it takes
 `include` / `none` with exact paths: `only`, or a RegExp, against a `Trace` is a
 TypeScript error, and a JavaScript caller gets `CannotTellError` naming why —
 never a pass that inspected nothing.
@@ -377,12 +378,13 @@ not see the call.
 
 ### Types: hook delivery
 
-| Type              | What it describes                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| `HookDelivery`    | Whether a hook's text reached the model, and by which channel. More may be added, so keep a `default`. |
-| `DeliveryChannel` | A channel a hook's text can travel by. More may be added, so keep a `default`.                         |
-| `StrandedOutput`  | Hook output that went nowhere the model reads.                                                         |
-| `BlockMechanism`  | How a hook blocked: exit code, decision field, halt. More may be added, so keep a `default`.           |
+| Type              | What it describes                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `HookDelivery`    | Whether a hook's text reached the model, and by which channel. More may be added, so keep a `default`.                  |
+| `DeliveryChannel` | A channel a hook's text can travel by. More may be added, so keep a `default`.                                          |
+| `StrandedOutput`  | Hook output that went nowhere the model reads.                                                                          |
+| `BlockMechanism`  | How a hook blocked: exit code, decision field, halt. More may be added, so keep a `default`.                            |
+| `FolderWrites`    | What a run changed in one `writable` folder, or why it was not listed. May gain a kind, so give a `switch` a `default`. |
 
 ### Types: checks
 

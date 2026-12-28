@@ -388,7 +388,7 @@ assertChecks(r, [check.writes({ include: [/^dist\//], only: [/^dist\//] })]);
 
 | Side effect          | Seen by the test?                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------------- |
-| writes a file        | ✅ `check.writes`                                                                               |
+| writes a file        | ✅ `check.writes`, in the start folder and in every `writable` folder                           |
 | calls the network    | ✅ `check.egress`, with `recordEgress: true`; the call is blocked                               |
 | runs another command | ❌ **not yet**, for example `git push` ([#1423](https://github.com/zernie/testbud/issues/1423)) |
 

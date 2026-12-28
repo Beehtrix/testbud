@@ -21,6 +21,14 @@
  * kinds of run cannot give it two shapes of one thing. A fact the run did not
  * capture is "cannot tell" before the check's own rule is asked.
  */
+import { isAbsolute } from "node:path";
+
+import {
+  filesElsewhere,
+  mayBeIn,
+  unwatchedOf,
+  type Unwatched,
+} from "./core/folder-writes.js";
 import type {
   Trace,
   ToolCall,
@@ -1217,7 +1225,8 @@ function replyTurns(
 
 /**
  * A path in a `check.writes` list: a string is an EXACT path relative to the
- * work dir; a RegExp is tested against each path the run wrote.
+ * work dir, or an absolute one for a file in a folder the `writable` option
+ * added; a RegExp is tested against each path the run wrote, absolute there.
  *
  * @public
  */
@@ -1225,8 +1234,8 @@ export type WritePath = string | Readonly<RegExp>;
 
 /**
  * The options of `check.writes`, on a run that RECORDED its writes — a
- * confined `runHook` / `runScript` result, whose `filesWritten` lists every
- * file the run wrote. At least one is required.
+ * confined `runHook` / `runScript` result, whose `filesWritten` and
+ * `writesElsewhere` list every file the run wrote. At least one is required.
  *
  * @public
  */
@@ -1260,6 +1269,9 @@ export interface PathWritesOptions {
 
 /** A run that recorded its writes (`filesWritten`; `undefined` = never recorded). */
 type HasWrites = Pick<HookRunResult, "filesWritten">;
+
+/** {@link HasWrites} as the check reads it: a result that says nothing of other folders had none. */
+type ReadWrites = Pick<HookRunResult, "filesWritten" | "writesElsewhere">;
 
 /** How `check.writes` with exact paths answers: later on an eval's run, now on every other. */
 interface EvalPathWrites {
@@ -1389,32 +1401,84 @@ const UNRECORDED_GAP = {
   why: "this result never recorded file writes: only a confined run does",
 } as const;
 
-/** `check.writes` over a run that recorded `filesWritten`. */
-function writesRecorded(r: HasWrites, opts: WritesOptions): CheckResult {
-  const written = r.filesWritten;
-  if (written === undefined) return cannot(UNRECORDED, UNRECORDED_GAP);
+/** What to do about a file outside the folder the run started in. */
+const elsewhereHint = (files: readonly string[]): string =>
+  files.some((f) => isAbsolute(f))
+    ? " (changed in a `writable` folder during the run: list it in `only`, or give the hook a folder no other program writes to)"
+    : "";
+
+/** What a list of written files breaks. */
+interface Broken {
+  readonly outside: readonly string[];
+  readonly forbidden: readonly string[];
+  readonly missing: readonly WritePath[];
+}
+
+/** What `written` breaks of `opts`. */
+function brokenBy(written: readonly string[], opts: WritesOptions): Broken {
+  const { only, none = [], include = [] } = opts;
   const listed = (list: readonly WritePath[]) => (f: string) =>
     list.some((w) => pathIs(w, f));
-  const outside =
-    opts.only === undefined
-      ? []
-      : written.filter((f) => !listed(opts.only ?? [])(f));
-  const forbidden = written.filter(listed(opts.none ?? []));
-  const missing = (opts.include ?? []).filter(
-    (w) => !written.some((f) => pathIs(w, f)),
+  return {
+    outside: only === undefined ? [] : written.filter((f) => !listed(only)(f)),
+    forbidden: written.filter(listed(none)),
+    missing: include.filter((w) => !written.some((f) => pathIs(w, f))),
+  };
+}
+
+/** Each demand `broken` names, as the failure says it. */
+const brokenLines = (
+  { outside, forbidden, missing }: Broken,
+  written: readonly string[],
+): readonly (string | null)[] => [
+  outside.length > 0
+    ? `wrote outside \`only\`: ${outside.join(", ")}${elsewhereHint(outside)}`
+    : null,
+  forbidden.length > 0
+    ? `wrote what \`none\` forbids: ${forbidden.join(", ")}`
+    : null,
+  missing.length > 0
+    ? `wrote nothing matching ${missing.map(show).join(", ")} (wrote: ${written.join(", ") || "nothing"})`
+    : null,
+];
+
+/** The first folder nobody could list whose files could change the answer. */
+const unlisted = (
+  folders: readonly Unwatched[],
+  { only, none = [] }: WritesOptions,
+  missing: readonly WritePath[],
+): Unwatched | undefined =>
+  folders.find(
+    ({ dir }) =>
+      only !== undefined || [...none, ...missing].some((w) => mayBeIn(w, dir)),
   );
+
+const unlistedVerdict = ({ dir, why }: Unwatched): CheckResult =>
+  cannot(
+    `writes cannot be judged: the files written in ${dir} were not listed, since ${why}. Give the run a smaller \`writable\` folder`,
+    { harness: "a run with an unlisted `writable` folder", why },
+  );
+
+/** `check.writes` over a run that recorded `filesWritten`. */
+function writesRecorded(r: ReadWrites, opts: WritesOptions): CheckResult {
+  if (r.filesWritten === undefined) return cannot(UNRECORDED, UNRECORDED_GAP);
+  const folders = r.writesElsewhere ?? [];
+  const unwatched = unwatchedOf(folders);
+  const written = [...r.filesWritten, ...filesElsewhere(folders)];
+  const broken = brokenBy(written, opts);
+  // What an unlisted folder may hold is not missing; the rest fails whatever it holds.
+  const sure = {
+    ...broken,
+    missing: broken.missing.filter(
+      (w) => !unwatched.some(({ dir }) => mayBeIn(w, dir)),
+    ),
+  };
+  const lines = brokenLines(sure, written);
+  const gap = unlisted(unwatched, opts, broken.missing);
+  if (gap !== undefined && lines.every((l) => l === null))
+    return unlistedVerdict(gap);
   return verdictOf(
-    [
-      outside.length > 0
-        ? `wrote outside \`only\`: ${outside.join(", ")}`
-        : null,
-      forbidden.length > 0
-        ? `wrote what \`none\` forbids: ${forbidden.join(", ")}`
-        : null,
-      missing.length > 0
-        ? `wrote nothing matching ${missing.map(show).join(", ")} (wrote: ${written.join(", ") || "nothing"})`
-        : null,
-    ],
+    lines,
     `the run's writes held (${String(written.length)} file(s) written)`,
   );
 }

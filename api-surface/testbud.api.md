@@ -400,6 +400,20 @@ export interface FilesProject {
 }
 
 // @public
+export type FolderWrites = {
+    readonly kind: "watched";
+    readonly dir: string;
+    readonly files: readonly string[];
+} | {
+    readonly kind: "unwatched";
+    readonly dir: string;
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
+
+// @public
 export interface Harness {
     // (undocumented)
     readonly "~unconstructible": never;
@@ -823,6 +837,7 @@ export interface ScriptRunResult {
     // (undocumented)
     readonly stdout: string;
     readonly termination?: Termination;
+    readonly writesElsewhere?: readonly FolderWrites[];
 }
 
 // @beta
