@@ -43,6 +43,32 @@ describe("testbud charges a unit for what Claude Code runs unasked", () => {
   });
 });
 
+/** The Safety state of one skill that approves these tools in advance. */
+function skillApproving(tools: readonly string[]) {
+  const frontmatter = `allowed-tools: ${tools.join(", ")}\n`;
+  const dir = repoOnDisk({ files: projectWith({ frontmatter, unasked: [] }) });
+  const report = scanOne(diskView(dir), claudeCodeAdapter);
+  cleanupTmpDir(dir);
+  const [found] = report.trifectaFindings;
+  return {
+    penalty: trifectaExposure(report).penalty,
+    fix: found?.finding.fix,
+  };
+}
+
+describe("a charged skill is told to drop what it is charged for", () => {
+  const narrow = ["Read", "Bash(git status:*)", "WebSearch"];
+  it.each(["Bash", "WebFetch"])("%s among narrow approvals", (wide) => {
+    // Guards: harmless approvals (`Bash(git status:*)`) named as the mistake.
+    expect(skillApproving([...narrow, wide])).toMatchObject({
+      fix: { kind: "drop-pre-approval", tools: [wide] },
+    });
+    // Guards: a fix that leaves the skill charged.
+    expect(skillApproving([...narrow, wide]).penalty).toBeGreaterThan(0);
+    expect(skillApproving(narrow).penalty).toBe(0);
+  });
+});
+
 const ROOT = resolve(import.meta.dirname, "../../..");
 const Groups = Schema.optional(
   Schema.Array(Schema.Struct({ names: Schema.Array(Schema.String) })),

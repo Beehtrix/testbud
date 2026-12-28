@@ -133,7 +133,7 @@ export interface TrifectaFinding {
   readonly cause: TrifectaCause;
   /**
    * The unit's own file lets all three legs run with nobody asked. THE one
-   * thing that costs points ({@link runsUnasked}): every other finding is true
+   * thing that costs points ({@link unaskedSenders}): every other finding is true
    * but adds nothing to what the session already allows, so it is only shown.
    */
   readonly unasked: boolean;
@@ -744,7 +744,7 @@ export function lethalTrifectaIssues(
 //     tool. Reported at its file.
 //
 // None of the three decides points. `unasked` does: only a skill whose file lets
-// the three legs run with nobody asked costs any, see `runsUnasked`.
+// the three legs run with nobody asked costs any, see `unaskedSenders`.
 //
 // Severity does NOT differ: every skill finding is `"advisory"`. An ineffective
 // fence has capability ≤ no fence, so it must never read louder than one — the
@@ -863,11 +863,15 @@ function grantsWholeTool(raw: string): boolean {
 }
 
 /**
- * Whether a skill's own file lets all three legs run with nobody asked:
- * `allowed-tools:` approves a whole built-in that both takes content in and
- * sends data out. Reading inside the project never asks, and it stays possible
- * while any reader is left, so it needs no check: with every reader denied the
- * leg is closed and there is no finding. The shell brings all three legs.
+ * The approvals that let all three legs of a skill run with nobody asked, empty
+ * when its own file does not: `allowed-tools:` must approve a whole built-in
+ * that takes content in and one that sends data out. Reading inside the project
+ * never asks, and it stays possible while any reader is left, so it needs no
+ * check: with every reader denied the leg is closed and there is no finding. The
+ * shell brings all three legs.
+ *
+ * Only the approvals that send data out are returned: dropping them ends the
+ * charge, and a narrow one beside them (`Bash(git status:*)`) is not a mistake.
  *
  * What the harness asks about is held to the real Claude Code by
  * `src/adapters/claude-code/unit-approvals.binary.test.ts`. A subagent never
@@ -875,19 +879,29 @@ function grantsWholeTool(raw: string): boolean {
  *
  * An MCP tool never counts here: what its server reaches is guessed from a name.
  */
-function runsUnasked(
-  allowed: readonly string[],
-  disallowed: readonly string[],
-): boolean {
-  const denied = deniedNames(disallowed);
-  const whole = allowed
-    .filter(grantsWholeTool)
-    .map(baseTool)
-    .filter((t) => !denied.has(t));
-  const shell = whole.some((t) => LEG_BASH_DUAL.has(t));
-  const takesIn = whole.some((t) => UNTRUSTED_BUILTINS.has(t));
-  const sendsOut = whole.some((t) => EXFIL_BUILTINS.has(t));
-  return shell || (takesIn && sendsOut);
+function unaskedSenders(allowed: readonly string[]): readonly string[] {
+  const whole = allowed.filter(grantsWholeTool);
+  const has = (names: ReadonlySet<string>) =>
+    whole.some((raw) => names.has(baseTool(raw)));
+  if (!has(LEG_BASH_DUAL) && !has(UNTRUSTED_BUILTINS)) return [];
+  return whole.filter(
+    (raw) =>
+      LEG_BASH_DUAL.has(baseTool(raw)) || EXFIL_BUILTINS.has(baseTool(raw)),
+  );
+}
+
+/** The part of a finding a skill's own approvals decide: who pays, what to drop. */
+function approvalPart(approved: readonly string[]) {
+  const senders = unaskedSenders(approved);
+  const unasked = senders.length > 0;
+  return {
+    cause: "unit" as const,
+    unasked,
+    fix: {
+      kind: "drop-pre-approval" as const,
+      tools: unasked ? senders : approved,
+    },
+  };
 }
 
 /**
@@ -908,9 +922,7 @@ function unfencedFinding(
       severity: "advisory",
       legs,
       fence: "none",
-      cause: "unit",
-      unasked: runsUnasked(added, []),
-      fix: { kind: "drop-pre-approval", tools: added },
+      ...approvalPart(added),
     });
   }
   return finding({
@@ -947,14 +959,13 @@ function ineffectiveFenceFinding(
   const surviving = survivingApprovals(declared, dialect, ctx);
   // What runs unasked is the finding, so it is what the text names: the fence
   // beside it closes nothing, but dropping the approval is what ends the charge.
-  if (runsUnasked(surviving, declared)) {
+  const approval = approvalPart(surviving);
+  if (approval.unasked) {
     return finding({
       severity: "advisory",
       legs,
       fence: "ineffective",
-      cause: "unit",
-      unasked: true,
-      fix: { kind: "drop-pre-approval", tools: surviving },
+      ...approval,
     });
   }
   return finding({
