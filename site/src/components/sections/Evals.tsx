@@ -1,4 +1,4 @@
-import { RunExample, type Run } from "@/components/RunExample";
+import { CodeFold, RunExample, type Run } from "@/components/RunExample";
 import { Section, SectionLink } from "@/components/Section";
 import skillEval from "@/snippets/skill.eval.ts?raw";
 import repoRoot from "./__fixtures__/rule-repo-root.json";
@@ -65,36 +65,29 @@ export function Evals() {
       title="measures whether your setup works."
       lead="Run the same tasks on a real model with and without a skill, a CLAUDE.md rule or a hook, and count how often Claude does the right thing."
     >
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 min-[1000px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] min-[1000px]:gap-16">
-        <div className="min-w-0">
-          <Result kind="TDD skill" name="Write the test first" result={lock} />
-          <Result
-            kind="CLAUDE.md rule"
-            name="Stay in the package"
-            result={stayInFolder}
-          />
-          <Result
-            kind="CLAUDE.md rule"
-            name="Run tests from the root"
-            result={repoRoot}
-          />
-        </div>
-        <div className="min-w-0">
-          <p className="mb-3 text-sm text-muted-foreground">
-            Example: the TDD skill from superpowers, {lock.usage.runs} runs
-          </p>
+      <div className="grid grid-cols-[minmax(0,1fr)] min-[1000px]:grid-cols-3 min-[1000px]:gap-12">
+        <Result kind="TDD skill" name="Write the test first" result={lock} />
+        <Result
+          kind="CLAUDE.md rule"
+          name="Stay in the package"
+          result={stayInFolder}
+        />
+        <Result
+          kind="CLAUDE.md rule"
+          name="Run tests from the root"
+          result={repoRoot}
+        />
+      </div>
+      <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
+        <CodeFold label="Show the TDD eval">
           <RunExample run={EVAL} />
-          <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3">
-            <SectionLink href={`${REPO}/docs/evals.md#what-you-can-measure`}>
-              What you can measure →
-            </SectionLink>
-            <SectionLink
-              href={`${REPO}/examples/evals/tdd-skill-works.eval.ts`}
-            >
-              The full eval →
-            </SectionLink>
-          </div>
-        </div>
+        </CodeFold>
+        <SectionLink href={`${REPO}/docs/evals.md#what-you-can-measure`}>
+          What you can measure →
+        </SectionLink>
+        <SectionLink href={`${REPO}/examples/evals/tdd-skill-works.eval.ts`}>
+          The full eval →
+        </SectionLink>
       </div>
     </Section>
   );

@@ -96,8 +96,10 @@ real iteration to reach; don't silently undo one.
   action competing with the command (the owner rejected it on sight). Every
   section is the one `Section` component (`site/src/components/Section.tsx`): a
   full-width white or cream band, a hairline between two of one colour, the 1180px
-  column with `px-6`, `py-16` on a phone and `py-24` wide, ONE H2 at one size, a
-  lead of at most two lines. No section gets a coloured fill: the owner
+  column with `px-6`, `py-14` on a phone and `py-20` wide, ONE H2 at one size, a
+  lead of at most two lines. Each section shows its result, and the
+  code behind it opens on a tap (`CodeFold`): with every file open the page ran
+  9.8 phone screens. No section gets a coloured fill: the owner
   rejected Evals in pale blue (it looked cheap) and in black (scary). Evals
   leads with an outcome, a skill measured with and without it: the owner rejected
   a saturated band (louder than its own numbers) and a trigger rate as the
@@ -241,7 +243,8 @@ INVARIANTS to preserve, not future direction.
 - **A real progress bar / streaming state** while the audit runs — fetching files,
   running each ring — never a dead spinner. It should feel like work is happening.
 - **Print, never restyle.** The result is what `npx testbud audit` prints by default,
-  whole and in the CLI's colours. An example's screen is baked from the CLI beside its
+  in the CLI's colours, minus the notes between the rings and "Fix first" (`glanceOf`:
+  lines are cut, never edited). An example's screen is baked from the CLI beside its
   report (`npm run bake:demos -w site`), and a typed repo's comes from the same
   `formatFirstScreen`; `bake-demos.ts --check` and `browser-parity.browser.test.ts`
   hold both to the CLI's own output.

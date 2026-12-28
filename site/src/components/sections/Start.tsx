@@ -25,7 +25,7 @@ export function Start() {
         </p>
         <CommandBlock kind="prompt" command={SETUP_PROMPT} />
         <div className="mt-9 text-[15px]">
-          <details className="mb-2.5" open>
+          <details className="mb-2.5">
             <summary className="font-semibold">
               Does anything leave my machine?
             </summary>

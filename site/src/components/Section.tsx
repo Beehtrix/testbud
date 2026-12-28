@@ -35,7 +35,7 @@ export function Section({
         divided && "border-t border-border",
       )}
     >
-      <div className="mx-auto w-full max-w-[1180px] px-6 py-16 sm:py-24">
+      <div className="mx-auto w-full max-w-[1180px] px-6 py-14 sm:py-20">
         <h2 className="section-title">
           {verb === undefined ? null : (
             <span className="mr-[0.4em] font-mono font-normal text-muted-foreground">

@@ -163,11 +163,9 @@ export function Lint() {
             A rule your linter has disabled
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Your CLAUDE.md says &quot;route output through logger.ts&quot;, and
-            ESLint&apos;s no-console rule enforces it. Switch that rule off and
-            nothing enforces the instruction anymore. testbud fails until the
-            rule is back on. Name the rule in a comment in CLAUDE.md, or in a
-            typed spec.
+            Your CLAUDE.md says &quot;route output through logger.ts&quot;, but
+            someone switched off the ESLint rule behind it. testbud fails until
+            the rule is back on.
           </p>
           <RuleTabs />
         </div>
@@ -176,12 +174,9 @@ export function Lint() {
             A CLAUDE.md that keeps growing
           </h3>
           <p className="mb-5 mt-1.5 text-muted-foreground">
-            Claude Code sends all of it with every request. You pay for each
-            line every time, and a long file buries the rules that matter. Once
-            it is over Claude Code&apos;s limit,{" "}
-            <code className="font-mono text-[15px]">init</code> records its
-            size, and <code className="font-mono text-[15px]">lint</code> fails
-            when it grows past that.
+            Claude Code sends the whole file with every request. Once it is over
+            the limit, <code className="font-mono text-[15px]">lint</code> fails
+            each time it grows past its recorded size.
           </p>
           <Term>
             {CREEP_OUTPUT.split("\n").map((line, n) => (
