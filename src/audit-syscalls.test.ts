@@ -31,8 +31,7 @@ beforeAll(() => {
   // Its skills where each harness looks for a project's own.
   for (const { name, layout } of ADAPTERS) {
     const home = projectHome(layout, "skill");
-    if (home === undefined)
-      throw new Error(`${name} has no skills directory`);
+    if (home === null) throw new Error(`${name} has no skills directory`);
     cpSync(join(plugin, "skills"), join(dir, "repo", home), {
       recursive: true,
     });
