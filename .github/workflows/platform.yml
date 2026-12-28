@@ -456,8 +456,8 @@ jobs:
   # pull request runs the same file on the pinned versions, so an agent that changes what it
   # loads is seen here first, and no pull request turns red over somebody else's release.
   # No key and no model call: the test points the agents at an address nothing listens on, or at
-  # a server it starts itself. Cursor runs here only: its download is 174 MB from a host that is no
-  # package registry, too much to hold a pull request to.
+  # a server it starts itself. Copilot and Cursor run here only: testbud has no adapter for them, so
+  # a pull request can break what it says of them only by editing that, which plain tests hold.
   loading-nightly:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -466,7 +466,7 @@ jobs:
     timeout-minutes: 5
     env:
       # A missing agent fails the test instead of skipping it.
-      TESTBUD_REQUIRE_BINARIES: claude,codex,cursor-agent
+      TESTBUD_REQUIRE_BINARIES: claude,codex,copilot,cursor-agent
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -476,9 +476,10 @@ jobs:
       - run: npm ci
       - name: Install the newest agents
         run: |
-          npm i -g @anthropic-ai/claude-code@latest @openai/codex@latest
+          npm i -g @anthropic-ai/claude-code@latest @openai/codex@latest @github/copilot@latest
           claude --version
           codex --version
+          copilot --version
       # Cursor's own installer: the newest release, its checksum verified.
       - name: Install the newest Cursor CLI
         timeout-minutes: 2

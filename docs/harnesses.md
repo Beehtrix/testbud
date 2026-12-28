@@ -335,6 +335,7 @@ Where the harnesses land (✅ shipped · 🧪 internal prototype · ⛔ **blocke
 | **Claude Code** | ✅   | ✅ tested in CI                      | ✅ tested in CI     | ✅ Anthropic SSE  | ✅ exit 2 / decision     | ✅ **shipped** — the reference adapter                                          |
 | **Codex**       | ✅¹  | ✅ tested in CI                      | ✅ tested in CI     | ✅ Responses SSE  | ✅ veto (exit 2)         | **WIP** (`testbud/harness/codex`) — see [what works](#what-works-on-codex)²     |
 | **OpenCode**    | 🧪   | 🧪 compared by hand                  | 🧪 compared by hand | 🚧 openai-compat³ | ⛔ **code-module hooks** | 🧪 prototype (`src/adapters/opencode/`), not selectable yet. `shellHooks:false` |
+| **Copilot**     | no   | not checked                          | 🧪 tested nightly   | no                | 🧪                       | 🧪 test adapter, not selectable                                                 |
 | **Cursor**      | no   | 🧪 compared by hand, not its plugins | 🧪 tested nightly   | no                | 🧪                       | 🧪 test adapter, not selectable                                                 |
 
 Every other agent is not built yet: testbud [counts its files as skipped](#agents-testbud-does-not-support-yet). Some can only ever reach Lint, because their model runs on a closed backend that a test cannot replace: Devin, Amp and Amazon Q.

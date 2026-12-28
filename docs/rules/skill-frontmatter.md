@@ -43,16 +43,18 @@ your own repo to hold your skills to the explicit-metadata standard.
 
 Does the model hear of the skill?
 
-| The skill file has               | Claude Code | Codex | OpenCode | Cursor |
-| -------------------------------- | ----------- | ----- | -------- | ------ |
-| no `---` header                  | yes         | no    | no       | no     |
-| no description                   | yes         | no    | no       | no     |
-| `description: ""`                | yes         | no    | yes      | no     |
-| a description of spaces only     | yes         | no    | yes      | yes    |
-| a number, a date or `true` there | yes         | yes   | no       | no     |
+| The skill file has                   | Claude Code | Codex | Copilot | Cursor | OpenCode |
+| ------------------------------------ | ----------- | ----- | ------- | ------ | -------- |
+| no `---` header                      | yes         | no    | no      | no     | no       |
+| no `description`                     | yes         | no    | yes     | no     | no       |
+| `description:` with nothing after it | yes         | no    | no      | no     | no       |
+| `description: ""`                    | yes         | no    | yes     | no     | yes      |
+| a description of spaces only         | yes         | no    | yes     | yes    | yes      |
+| a date there                         | yes         | yes   | yes     | no     | no       |
+| a number or `true` there             | yes         | yes   | no      | no     | no       |
 
 `audit` takes 10 points for each "no", on the agent it audits. It does not audit
-OpenCode or Cursor yet. Each answer comes from the real program, on 2026-12-28.
+Copilot, Cursor or OpenCode yet. Each answer comes from the real program, on 2026-12-28.
 
 ## Scope
 

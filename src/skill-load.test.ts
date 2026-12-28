@@ -12,8 +12,10 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import type { SkillLoadRules } from "./core/skill-load-rules.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
-import { sharedSuite, suite } from "./testing/harnesses.test-support.js";
-import { cursorPrototype } from "./testing/cursor-prototype.test-support.js";
+import {
+  agentSuite,
+  sharedAgentSuite,
+} from "./testing/harnesses.test-support.js";
 import {
   madeUp,
   REGISTERED,
@@ -74,7 +76,24 @@ const charges =
     });
   };
 
-suite("a skill that lacks a header or a description", {
+/** The same for an agent with no `audit` yet: what its prototype would be charged for. */
+const wouldCharge =
+  (charged: readonly CaseName[]) =>
+  (prototype: HarnessAdapter): void => {
+    it(`${prototype.name} would be charged for these files and no other`, () => {
+      const agent = { ...prototype, roots: [] };
+      const { file } = skillAt(agent, "s");
+      const grades = mapValues(
+        FILES,
+        ({ text }) =>
+          auditScore(scanUnder(written({ files: { [file]: text } }), [agent]))
+            .overall,
+      );
+      expect(keys(pickBy(grades, (grade) => grade !== 100))).toEqual(charged);
+    });
+  };
+
+agentSuite("a skill that lacks a header or a description", {
   // The skill is offered, and every field its header sets is ignored.
   "claude-code": charges({ "no-opening": 90, "no-lines": 90 }),
   // Never offered: a confident breakage, so the grade stops at 89.
@@ -87,42 +106,38 @@ suite("a skill that lacks a header or a description", {
     "empty-description": 89,
     "blank-description": 89,
   }),
+  copilot: wouldCharge([
+    "no-opening",
+    "no-lines",
+    "no-header",
+    "null-description",
+    "number-description",
+    "boolean-description",
+  ]),
+  cursor: wouldCharge([
+    "no-opening",
+    "no-lines",
+    "no-header",
+    "no-description",
+    "null-description",
+    "empty-description",
+    "number-description",
+    "date-description",
+    "boolean-description",
+  ]),
 });
 
-// Cursor has no `audit` yet: this is the grade its prototype would give.
-describe("a skill that lacks a header or a description [cursor prototype]", () => {
-  it("is charged for what Cursor refuses, and not for a line of spaces", () => {
-    const cursor = { ...cursorPrototype, roots: [] };
-    const { file } = skillAt(cursor, "s");
-    const grades = mapValues(
-      FILES,
-      ({ text }) =>
-        auditScore(scanUnder(written({ files: { [file]: text } }), [cursor]))
-          .overall,
-    );
-    expect(keys(pickBy(grades, (grade) => grade !== 100))).toEqual([
-      "no-opening",
-      "no-lines",
-      "no-header",
-      "no-description",
-      "null-description",
-      "empty-description",
-      "number-description",
-      "date-description",
-      "boolean-description",
-    ]);
-  });
-});
-
-sharedSuite("what becomes of a skill with a gap", ({ dialect }) => {
+sharedAgentSuite("what becomes of a skill with a gap", ({ dialect }) => {
   // Guards: a check that says nothing on one harness, and nobody is told.
   it("is measured for every gap", () => {
     const load: unknown = expect.stringMatching(/^(?:listed|left-out)$/);
     expect(dialect.experimental_skillLoad?.byGap).toEqual({
       "no-header": load,
       "no-description": load,
+      "null-description": load,
       "empty-description": load,
       "blank-description": load,
+      "date-description": load,
       "non-text-description": load,
     });
   });

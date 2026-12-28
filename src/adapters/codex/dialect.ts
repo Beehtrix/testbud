@@ -77,8 +77,10 @@ export const codexDialect: HarnessDialect = {
     byGap: {
       "no-header": "left-out",
       "no-description": "left-out",
+      "null-description": "left-out",
       "empty-description": "left-out",
       "blank-description": "left-out",
+      "date-description": "listed",
       "non-text-description": "listed",
     },
     capturedFrom:

@@ -22,8 +22,10 @@ const rulesOf = (byGap: SkillLoadRules["byGap"]): SkillLoadRules => ({
 const all = (load: SkillLoad): Record<SkillGap, SkillLoad> => ({
   "no-header": load,
   "no-description": load,
+  "null-description": load,
   "empty-description": load,
   "blank-description": load,
+  "date-description": load,
   "non-text-description": load,
 });
 const LISTS_NONE = rulesOf(all("left-out"));

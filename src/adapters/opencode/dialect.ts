@@ -71,8 +71,10 @@ export const opencodeDialect: HarnessDialect = {
     byGap: {
       "no-header": "left-out",
       "no-description": "left-out",
+      "null-description": "left-out",
       "empty-description": "listed",
       "blank-description": "listed",
+      "date-description": "left-out",
       "non-text-description": "left-out",
     },
     capturedFrom:

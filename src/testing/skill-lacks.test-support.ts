@@ -31,7 +31,10 @@ export const SKILL_FILES = {
   "no-lines": { text: `${FIELDS}\n\nDo the work.`, lacks: "opening-line" },
   "no-header": { text: "# A page\n\nDo the work.", lacks: "no-header" },
   "no-description": { text: under("license: MIT"), lacks: "no-description" },
-  "null-description": { text: under("description:"), lacks: "no-description" },
+  "null-description": {
+    text: under("description:"),
+    lacks: "null-description",
+  },
   "empty-description": {
     text: under('description: ""'),
     lacks: "empty-description",
@@ -46,7 +49,7 @@ export const SKILL_FILES = {
   },
   "date-description": {
     text: under("description: 2026-01-01"),
-    lacks: "non-text-description",
+    lacks: "date-description",
   },
   "boolean-description": {
     text: under("description: true"),

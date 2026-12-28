@@ -101,8 +101,10 @@ const LACK_FIX: { readonly [K in SkillLack]: string } = {
   "no-header":
     "Add a `---` header with a `description:` that says when to use it",
   "no-description": "Add a `description:` that says when to use it",
+  "null-description": "Say after its `description:` when to use it",
   "empty-description": "Say in its `description:` when to use it",
   "blank-description": "Say in its `description:` when to use it",
+  "date-description": "Say in its `description:` when to use it, not a date",
   "non-text-description":
     "Say in its `description:` when to use it, in words or in quotes",
 };

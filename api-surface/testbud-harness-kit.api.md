@@ -1578,7 +1578,7 @@ export type SkillFiringSignal = {
 };
 
 // @beta
-export type SkillGap = "no-header" | "no-description" | "blank-description" | "non-text-description";
+export type SkillGap = "no-header" | "no-description" | "null-description" | "empty-description" | "blank-description" | "date-description" | "non-text-description";
 
 // @public
 export interface SkillListingBudget {

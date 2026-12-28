@@ -386,7 +386,7 @@ const harnessFences = [
           literals: HARNESS_LITERALS,
           // A harness suite's cells are keyed by harness name, typed against
           // the registry (src/testing/harnesses.test-support.ts).
-          cellKeysOf: ["suite"],
+          cellKeysOf: ["suite", "agentSuite"],
         },
       ],
     },

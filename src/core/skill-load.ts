@@ -7,8 +7,9 @@
  * The answers differ per harness, measured on the real programs: Claude Code
  * lists every one of them (the first line of the text stands in for the
  * description). Codex leaves out a description of spaces and lists a number,
- * Cursor does the opposite, and OpenCode leaves out a missing description and
- * lists an empty one. So each gap is asked about apart.
+ * Cursor does the opposite, OpenCode leaves out a missing description and lists
+ * an empty one, and Copilot fills in a missing one from the text but refuses a
+ * bare `description:`. So each gap is asked about apart.
  *
  * WHAT IT DOES NOT JUDGE, so that a listed skill is never called missing: a
  * header that does not parse, one that opens in an unusual way (`---` with
@@ -49,26 +50,30 @@ function headerLack({ text, fenceIssue }: SkillText): SkillLack | null {
   return start === "" || HEADER_MAY_FOLLOW.test(start) ? null : "no-header";
 }
 
-const isList = (value: unknown): boolean =>
-  typeof value === "object" && !(value instanceof Date);
-
 function textGap(text: string): SkillGap | null {
   if (text === "") return "empty-description";
   return text.trim() === "" ? "blank-description" : null;
 }
 
-/** The gap of a `description` as YAML reads it; its `null` is none. */
+/** The gap of a value that is no text; a list or a map is not judged. */
+function otherGap(value: unknown): SkillGap | null {
+  if (value === null) return "null-description";
+  if (value instanceof Date) return "date-description";
+  return typeof value === "object" ? null : "non-text-description";
+}
+
+/** The gap of a `description` as YAML reads it. */
 function descriptionGap(value: unknown): SkillGap | null {
-  if (value === undefined || value === null) return "no-description";
-  if (typeof value === "string") return textGap(value);
-  return isList(value) ? null : "non-text-description";
+  if (value === undefined) return "no-description";
+  return typeof value === "string" ? textGap(value) : otherGap(value);
 }
 
 function descriptionLack({ entry, text, record }: SkillText): SkillLack | null {
   // The record holds only text; the file may say a date. An entry of a shared
   // file has no header of its own to ask.
   const header = entry.id === undefined ? readFrontmatter(text).data : null;
-  return descriptionGap(header?.["description"] ?? record.description);
+  const said = header?.["description"];
+  return descriptionGap(said === undefined ? record.description : said);
 }
 
 /** What the skill's own file lacks, whichever harness reads it. */
@@ -92,8 +97,10 @@ export const LACK_TEXT: { readonly [K in SkillLack]: string } = {
   "opening-line": "its header has no opening `---` line",
   "no-header": "it has no `---` header",
   "no-description": "its header has no description",
+  "null-description": "nothing follows its `description:`",
   "empty-description": "its description is empty",
   "blank-description": "its description is blank",
+  "date-description": "its description is a date",
   "non-text-description": "its description is not text",
 };
 

@@ -326,8 +326,10 @@ export const claudeCodeDialect: HarnessDialect = {
     byGap: {
       "no-header": "listed",
       "no-description": "listed",
+      "null-description": "listed",
       "empty-description": "listed",
       "blank-description": "listed",
+      "date-description": "listed",
       "non-text-description": "listed",
     },
     capturedFrom:

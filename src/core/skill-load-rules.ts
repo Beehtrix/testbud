@@ -15,18 +15,22 @@ export type SkillLoad = "listed" | "left-out";
  * differently.
  *
  * - `no-header`: no `---` header.
- * - `no-description`: a header with no `description`, or nothing after it.
+ * - `no-description`: a header with no `description`.
+ * - `null-description`: `description:` with nothing after it.
  * - `empty-description`: `""`.
  * - `blank-description`: one of spaces only.
- * - `non-text-description`: a number, a date, `true`.
+ * - `date-description`: a bare date, which YAML may read as text or not.
+ * - `non-text-description`: a number, `true`.
  *
  * @beta
  */
 export type SkillGap =
   | "no-header"
   | "no-description"
+  | "null-description"
   | "empty-description"
   | "blank-description"
+  | "date-description"
   | "non-text-description";
 
 /**

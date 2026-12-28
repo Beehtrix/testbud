@@ -85,8 +85,10 @@ const dialect: HarnessDialect = {
     byGap: {
       "no-header": "left-out",
       "no-description": "left-out",
+      "null-description": "left-out",
       "empty-description": "left-out",
       "blank-description": "listed",
+      "date-description": "left-out",
       "non-text-description": "left-out",
     },
     capturedFrom:
@@ -190,4 +192,4 @@ export const cursorPrototype = {
           via: "instruction-file",
         },
   advisories: (): readonly string[] => [],
-} satisfies HarnessAdapter;
+} as const satisfies HarnessAdapter;
