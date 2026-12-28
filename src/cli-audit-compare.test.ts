@@ -83,14 +83,15 @@ function write(rel: string, text: string): void {
   writeFileSync(join(repo, rel), text);
 }
 
+/** With no description: no opening `---` either, which costs points everywhere. */
 const skill = (name: string, description?: string): string =>
   description === undefined
-    ? `---\nname: ${name}\n---\n\nDo the thing.\n`
+    ? `name: ${name}\n---\n\nDo the thing.\n`
     : `---\nname: ${name}\ndescription: ${description}\n---\n\nDo the thing.\n`;
 
 /**
  * The PR base: a harness whose `.testbudrc.json` excludes a vendored skill that
- * has no description (it would cost points if counted), and a hook whose
+ * has no opening `---` (it would cost points if counted), and a hook whose
  * script is generated and git-ignored, so it exists only in the checkout (the
  * shape of testbud' own `dist/cli.js`). Returns the base commit.
  */

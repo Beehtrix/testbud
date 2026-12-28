@@ -4,14 +4,15 @@
  * ask: it leaves out every skill with no description of its own, and the model
  * is offered those too (2.1.187 and 2.1.358, 2026-12-28).
  */
-import { runHarnessTest } from "../../entries/index.js";
+import { runHarnessTestWith } from "../../harness-test.js";
+import { worldHost } from "../../host/world-host.io.js";
 import type { SkillOffer } from "../../testing/loaded-session.test-support.js";
 import { claudeCode } from "./harness.js";
 
 const NAME = /^- ([\w-]+):/;
 
 export const claudeOffers: SkillOffer = async ({ files }) => {
-  await using run = await runHarnessTest(claudeCode(), {
+  await using run = await runHarnessTestWith(worldHost, claudeCode(), {
     project: { files },
     prompt: "hi",
     model: [{ text: "done" }],
