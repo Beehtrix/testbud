@@ -64,7 +64,7 @@ plugin's before the repository's. A plugin's file may hold the servers without t
 `mcpServers` key.
 
 A root `mcp.json` beside an [Agent Plugins](https://agent-plugins.org)
-`plugin.json` is read last. Claude Code does not read it; other clients do.
+`plugin.json` is read last. Claude Code does not read it, but other clients do.
 
 In a settings file, such as `.codex/config.toml`, an entry with neither a
 `command` nor a `url` is not reported: `enabled = false` alone changes a server

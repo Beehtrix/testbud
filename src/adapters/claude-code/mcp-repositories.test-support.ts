@@ -89,6 +89,14 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     project: { d: DOT },
     plugin: { d: DOT },
   },
+  "a plugin whose manifest names a file that starts with two dots": {
+    files: (s) => ({
+      ...manifest("./..servers.json"),
+      "..servers.json": keyed(s("..servers.json", "o")),
+    }),
+    project: {},
+    plugin: { o: "..servers.json" },
+  },
   "a plugin by its marketplace alone": {
     files: (s) => ({
       ".claude-plugin/marketplace.json": text({

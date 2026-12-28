@@ -11,7 +11,7 @@
 import { posix } from "node:path";
 
 import type { LoadInput, McpConfig } from "../../entries/harness/kit.js";
-import { isRecord, recordAt } from "./skill-paths.js";
+import { isRecord, recordAt, staysInside } from "./skill-paths.js";
 
 const KEY = "mcpServers";
 
@@ -37,7 +37,7 @@ function itemOf(
     return [{ file, servers: item }];
   const named = posix.normalize(item);
   // Claude Code leaves a path out of the plugin and loads the rest.
-  if (named.startsWith("..")) return [];
+  if (!staysInside(named)) return [];
   // Not there, or broken: a build may still write it, so what it holds is unknown.
   const servers = serversAt(input, named);
   return [

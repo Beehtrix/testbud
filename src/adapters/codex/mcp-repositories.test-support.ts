@@ -43,6 +43,12 @@ export const MCP_REPOSITORIES: Readonly<Record<string, McpRepository>> = {
     project: {},
     plugin: { d: DOT },
   },
+  "a plugin whose file starts with a byte-order mark": {
+    files: (s) => ({ ...manifest(), [DOT]: `\uFEFF${keyed(s(DOT, "d"))}` }),
+    project: {},
+    plugin: {},
+    unread: [DOT],
+  },
   "a plugin whose manifest holds servers": {
     files: (s) => ({
       ...manifest(s(MANIFEST, "m")),
