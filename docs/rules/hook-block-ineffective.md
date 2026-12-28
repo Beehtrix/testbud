@@ -94,8 +94,10 @@ lint rule — one detector, two callers, no drift.
 ## Scope
 
 Hook commands in `.claude/settings.json`, `.claude-plugin/plugin.json`, and
-`hooks/hooks.json`. Both script-file hooks (content read from disk) and inline
-commands (content read from the `command` field directly) are inspected.
+`hooks/hooks.json`. testbud reads the text of the command itself, and the files of
+a hook it compiled. It does **not** open a script a hand-written command runs: the
+same mistake is caught inline and missed inside `sh my-guard.sh`. To check a
+script, [run it in a test](../harness-testing.md).
 
 ## The durable fix
 

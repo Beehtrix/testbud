@@ -117,7 +117,7 @@ Real problems in public Claude Code plugins. Every file was valid markdown.
 <details>
 <summary><strong>Does anything leave my machine?</strong></summary>
 
-No. There is no testbud server: no upload, no account, no telemetry. A model runs only when you say yes, through your own `claude` CLI. `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. [Is testbud safe to run? →](https://testbud.dev/guides/is-testbud-safe/)
+There is no testbud server: no upload, no account, no telemetry. In CI, the Action's pull request comment shows your scores as images from img.shields.io, so the score names and numbers are in the image links (`audit-summary: false` turns it off). A model runs only when you say yes, through your own `claude` CLI. `test` may `git fetch` your remote (`--changed`) or install its sandbox on a CI runner. [Is testbud safe to run? →](https://testbud.dev/guides/is-testbud-safe/)
 
 </details>
 

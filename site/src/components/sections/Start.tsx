@@ -34,11 +34,12 @@ export function Start() {
               your files, writes only its own files, to{" "}
               <code className={code}>.testbud/</code>, and runs none of your
               code. <code className={code}>lint</code> also loads your linter
-              config to check that a rule is on. The grader on this page fetches
-              only the public repo you name, from GitHub&apos;s API, in your
-              browser. In a terminal, <code className={code}>audit</code> asks
-              you first before it starts your MCP servers or calls a model.
-              Those checks use your Claude plan, or your API key if one is set.
+              config to check that a rule is on. The grader on this page runs in
+              your browser and talks only to GitHub: it searches for the name as
+              you type, then downloads the public repo you pick. In a terminal,{" "}
+              <code className={code}>audit</code> asks you first before it
+              starts your MCP servers or calls a model. Those checks use your
+              Claude plan, or your API key if one is set.
             </p>
           </details>
           <details className="mb-2.5">

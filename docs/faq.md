@@ -90,7 +90,13 @@ The only thing that needs a model is a real-model **eval**. That runs on **your 
 
 Safe. `init` never overwrites instruction files (see above), an adopted file is left byte-for-byte alone until you run `compile` yourself and review the diff.
 
-To back out: `testbud eject <file>` returns the file to plain markdown and removes the spec. For a file `init` adopted, that is your original file byte for byte, with one marker line on top. Uninstalling the dev dependency leaves your repo as plain markdown plus CI you can delete. Nothing is locked in.
+To back out: `testbud eject <file>` returns the file to plain markdown and removes the spec. For a file `init` adopted, that is your original file byte for byte, with one marker line on top. Nothing is locked in.
+
+Uninstalling the dev dependency does not undo the rest of `init`. Remove these by hand:
+
+- **The hook rows:** in `.claude/settings.json` (Claude Code) and `.codex/config.toml` (Codex), delete the ones that name `node_modules/testbud/dist/hook-entry.js`.
+- **The skill links:** in `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex), delete the links into `node_modules/testbud`: `find .claude/skills .agents/skills -lname '*node_modules/testbud/*' -delete 2>/dev/null`.
+- **The files:** `.github/workflows/testbud.yml`, `.testbudrc.json`, `.testbud/` and the starter test.
 
 ## Testing guards
 
