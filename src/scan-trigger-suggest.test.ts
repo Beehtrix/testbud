@@ -1,6 +1,6 @@
 /**
  * audit read-vs-run decision tests — the pure `decideExecute` that makes a plain
- * `audit` a deterministic READ and gates ALL execution (safety battery + live MCP
+ * `audit` a deterministic READ and gates ALL execution (live MCP
  * + trigger-rate) behind one consent: ask at a TTY on every run (only a no is
  * remembered), headless stays a read + a loud nudge. Plus the prompts
  * scaffold. The model-access helpers moved out with the Claude Code env vars
@@ -105,6 +105,8 @@ describe("formatExecuteSkip", () => {
     // Guards: the nudge names where the testing API is explained, not only that it exists.
     expect(note).toContain(HARNESS_TESTING_DOCS_URL);
     expect(note).not.toContain("--measure");
+    // Guards (#972): the nudge telling a person that audit runs their hooks.
+    expect(note).not.toMatch(/hook|safety battery/i);
   });
 
   it("remembered-no points at the config, not a flag", () => {

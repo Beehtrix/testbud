@@ -2,7 +2,7 @@
  * audit → the ONE read-vs-run decision. `audit` is a Lighthouse-style LOCAL
  * report: a deterministic READ by default — safe + identical on every OS, nothing
  * executes — NOT a CI step (CI uses `testbud lint`, the deterministic gate). The
- * executing checks (safety battery, live MCP resolution, skill-firing trigger-rate)
+ * executing checks (live MCP resolution, skill-firing trigger-rate)
  * run ONLY when there's a human to consent: at a TTY `audit` ASKS on every run
  * (only a no is remembered, in `.testbudrc.json` `audit.measure`, because a
  * remembered yes would run the next audit with nobody asked); headless (an agent / `--json` /
@@ -87,6 +87,9 @@ export function staleMeasureWarning(
     : null;
 }
 
+/** What `audit` runs on a yes. Never your hooks: only a test you wrote does that. */
+export const EXECUTING_CHECKS = "live MCP · skill firing";
+
 /** The guide to testing a harness with the `testbud` testing API. */
 export const HARNESS_TESTING_DOCS_URL =
   "https://github.com/zernie/testbud/blob/main/docs/harness-testing.md";
@@ -103,7 +106,7 @@ export function formatExecuteSkip(reason: ExecuteSkipReason): string | null {
       return null;
     case "headless":
       return (
-        "\nℹ Executing checks (safety battery · live MCP · skill firing) skipped: " +
+        `\nℹ Executing checks (${EXECUTING_CHECKS}) skipped: ` +
         "`audit` runs them only interactively (a terminal). For automation, test the " +
         `harness with the \`testbud\` testing API: ${HARNESS_TESTING_DOCS_URL}`
       );

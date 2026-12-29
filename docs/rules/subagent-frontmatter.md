@@ -1,12 +1,22 @@
 # subagent-frontmatter
 
-Flag a **subagent** (`agents/*.md`) missing a required frontmatter field. Per the
-[subagent docs](https://code.claude.com/docs/en/sub-agents), a subagent
-**requires** both `name` and `description`. With a `name` and no `description`,
-Claude Code skips the file. With no `name`, a plugin's agent still loads under its
-file name, so the finding says so and names the agent it loads as (a project's own
-file with no `name` is documentation, see below). Same detector
-`testbud audit` uses (`frontmatterIssues`); one detector, two callers.
+Flag a **subagent** (`agents/*.md`) with no `name` or no `description`. The
+[subagent docs](https://code.claude.com/docs/en/sub-agents) call both required, but
+what happens without them depends on whose file it is. Measured on Claude Code
+2.1.187 and 2.1.358:
+
+| The file has          | A project's `.claude/agents/`    | A plugin's `agents/`      | Costs points       |
+| --------------------- | -------------------------------- | ------------------------- | ------------------ |
+| no `name`             | documentation, [not loaded][doc] | loads under its file name | no                 |
+| no `description`      | **skipped**                      | loads                     | the project's does |
+| a blank `description` | loads                            | loads                     | no                 |
+
+An agent that loads without a field is still named here: the model has nothing that
+says when to use it. For a harness whose adapter does not say what it does without
+them, the finding says that and costs nothing. `testbud audit` uses the same
+detector (`frontmatterIssues`).
+
+[doc]: #files-the-harness-reads-as-documentation
 
 ## Skills are deliberately NOT checked
 
@@ -22,10 +32,10 @@ the `audit` trigger-rate check / the `triggerRate` eval, don't assert it structu
 
 Two kinds of subagent-frontmatter defect, one rule:
 
-| Kind             | Surface          | Example failure                                                                        |
-| ---------------- | ---------------- | -------------------------------------------------------------------------------------- |
-| Missing required | `agents/**/*.md` | `name` without `description` → skipped; no `name` in a plugin → loads as its file name |
-| Invalid value    | `agents/**/*.md` | `model: sonet` / `color: yelow` → silently falls back / ignored                        |
+| Kind          | Surface          | Example failure                                                                                   |
+| ------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| Missing field | `agents/**/*.md` | no `description` in a project's agent → skipped; no `name` in a plugin's → loads as its file name |
+| Invalid value | `agents/**/*.md` | `model: sonet` / `color: yelow` → silently falls back / ignored                                   |
 
 The **invalid-value** half cross-references the `model:` against the alias set
 (`inherit`/`sonnet`/`opus`/`haiku`) and `color:` against the color enum, flagging
@@ -37,7 +47,7 @@ an explicit form and left alone, and an unrecognized far-off value is suppressed
 validate` + cclint." **Measured:** `node tools/measure-validate-overlap.mjs`
 > against Claude Code 2.1.263 plants `model: sonnnet` in a subagent and
 > `claude plugin validate` passes it — repo-local `.claude/` and packaged plugin,
-> default and `--strict`. The **missing-required** half above IS shared (it warns on
+> default and `--strict`. The **missing-field** half above IS shared (it warns on
 > a subagent with no description); the **invalid-value** half is not. cclint was
 > never run by anything in this repo, so it should not have been named at all.
 > **What would invalidate this:** a new Claude Code minor. Re-run the probe.
@@ -55,11 +65,16 @@ but with no `description` there is nothing for the model to dispatch on.
 
 ### Severity
 
-| Value              | Behavior                                                      |
-| ------------------ | ------------------------------------------------------------- |
-| `"error"`          | `testbud lint` exits non-zero (2) on a missing required field |
-| `"warn"` (default) | Prints a warning, exits 0                                     |
-| `false`            | Skip the check                                                |
+| Value              | Behavior                                       |
+| ------------------ | ---------------------------------------------- |
+| `"error"`          | `testbud lint` exits non-zero (2) on a finding |
+| `"warn"` (default) | Prints a warning, exits 0                      |
+| `false`            | Skip the check                                 |
+
+**A file that loads without the field, or whose harness is not known to need it,** stays a warning even at `"error"`: `testbud lint` prints ⚠ and does not
+fail on it. That holds for an `"error"` you wrote yourself too, because by the time
+a rule runs testbud cannot tell yours from the one the `testbud:recommended` preset
+sets. `false` still hides it.
 
 ## Scope
 
@@ -88,7 +103,7 @@ where the directory is:
 So a `README.md` or an `ATTRIBUTION.md` in a project's `.claude/agents/` is not
 an agent: it draws no finding here, is not counted in the agent inventory or the
 Safety ring, and is listed under **Not loaded (doesn't change your grade)** with the reason. A
-file with a `name` and no `description` is still reported: the harness skips it.
+file there with a `name` and no `description` is a finding: the harness skips it.
 The rule is the harness's own, recorded in its adapter
 (`HarnessDialect.experimental_agentFiles`), from the
 [sub-agents docs](https://code.claude.com/docs/en/sub-agents) ("Subagent files
@@ -98,6 +113,6 @@ Deterministic, model-free.
 
 ## Why
 
-A subagent without its required frontmatter is the cheapest, highest-confidence
-bug a harness can ship: it silently never registers, so the capability the author
-intended simply isn't there. No model needed to know it won't load.
+A project's subagent with no `description` never registers, and nothing says so: the
+work its author gave it is simply not done. A plugin's still loads, but the model
+picks a subagent by its description, so one without it is rarely started.

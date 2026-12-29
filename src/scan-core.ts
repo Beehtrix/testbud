@@ -88,6 +88,11 @@ import {
   type SurfaceKind,
 } from "./core/layout.js";
 import { foldersOf } from "./core/layout-lists.js";
+import {
+  agentLoad,
+  type AgentFileDialect,
+  type AgentLoad,
+} from "./core/agent-files.js";
 import { agentNameIn, isFileOf, isRuleFile } from "./core/surface-files.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import type { FolderScope } from "./core/layout-files.js";
@@ -104,6 +109,7 @@ import type {
   ScanHook,
   HookStatus,
   FrontmatterIssue,
+  SubagentFieldsIssue,
   FrontmatterValueIssue,
   FrontmatterParseIssue,
   ScanTrifectaFinding,
@@ -1154,51 +1160,62 @@ export function isDependencyPath(absPath: string): boolean {
 // ---------------------------------------------------------------------------
 
 /**
- * Frontmatter-schema check — **subagents only**. Per the Claude Code docs, a
- * subagent (`agents/*.md`) REQUIRES `name` + `description` (no fallback) or it
- * won't register. A SKILL.md requires NOTHING: `name` falls back to the directory
- * name and `description` to the first body paragraph, so a frontmatter-less skill
- * still loads — flagging it would be a false positive (skill description QUALITY
- * is a separate, behavioral concern). See https://code.claude.com/docs/en/skills
- * and …/sub-agents.
- */
-/**
- * What a harness does with an agent file missing a required field. A file with
- * a `name` and no `description` is skipped. A file with no `name` that reached
- * this check is one the harness loads (the dialect's documentation files were
- * removed from `cls` before), under its file name (#1101). The file is not named
- * here: whoever prints it knows which directory a path is read from.
+ * What becomes of an agent file that lacks a field, in words. The file is not
+ * named here: whoever prints it knows which directory a path is read from.
  */
 function agentIssue(
-  missing: readonly ("name" | "description")[],
-  loadedAs: string,
+  { loadedAs }: Pick<ReadSurface<"agent">, "loadedAs">,
+  load: AgentLoad,
 ): string {
-  return missing.includes("name")
-    ? `no \`name\` in its frontmatter, so it loads under its file name, as \`${loadedAs}\`; name and describe it, or move it out of the agents directory if it is documentation.`
-    : `missing required frontmatter: ${missing.join(", ")}, so it won't register.`;
+  const lacking = load.lacks.map((field) => `\`${field}\``).join(" and no ");
+  const without = `no ${lacking} in its frontmatter`;
+  switch (load.kind) {
+    case "left-out":
+      return `missing required frontmatter: ${load.lacks.join(", ")}, so it won't register.`;
+    case "unknown":
+      return `${without}, and testbud does not know whether its harness needs that; add it to be sure.`;
+    case "loads":
+      return load.lacks.includes("name")
+        ? `no \`name\` in its frontmatter, so it loads under its file name, as \`${loadedAs}\`; name and describe it, or move it out of the agents directory if it is documentation.`
+        : `${without}; it loads all the same, with nothing that says when to use it. Describe it.`;
+  }
 }
 
-export function frontmatterIssuesFor(
-  found: readonly ReadSurface<"agent">[],
-): FrontmatterIssue[] {
-  const out: FrontmatterIssue[] = [];
-  // skills require no frontmatter (dir/body fallbacks)
-  for (const agent of found) {
-    const { key: path, record: fm } = agent;
-    const missing: ("name" | "description")[] = [];
-    if (!fm.name) missing.push("name");
-    if (!fm.description) missing.push("description");
-    if (missing.length === 0) continue;
-    out.push({
-      path,
+/** Whose subagents are read: what a missing field means depends on it. */
+interface AgentReader {
+  readonly dialect: AgentFileDialect;
+  /** The keys of the files that only a session in the project reads. */
+  readonly projectOnly?: readonly string[];
+}
+
+const fieldsIssue =
+  ({ dialect, projectOnly = [] }: AgentReader) =>
+  (agent: ReadSurface<"agent">): readonly SubagentFieldsIssue[] => {
+    const scope = projectOnly.includes(agent.key) ? "project" : "plugin";
+    const load = agentLoad(agent.record, scope, dialect);
+    const said = {
+      path: agent.key,
       ...idField(agent),
       kind: "agent",
-      missing,
-      message: agentIssue(missing, agent.loadedAs),
-    });
-  }
-  return out.sort((a, b) => a.path.localeCompare(b.path));
-}
+      missing: load.lacks,
+      load: load.kind,
+      message: agentIssue(agent, load),
+    } as const;
+    return load.lacks.length === 0 ? [] : [said];
+  };
+
+/**
+ * The fields a subagent's file lacks, and what its harness does without them:
+ * that depends on whose the file is (`./core/agent-files.ts`). Subagents only: a
+ * SKILL.md falls back to its folder's name and its text.
+ */
+export const frontmatterIssuesFor = (
+  found: readonly ReadSurface<"agent">[],
+  reader: AgentReader,
+): SubagentFieldsIssue[] =>
+  found
+    .flatMap(fieldsIssue(reader))
+    .sort((a, b) => a.path.localeCompare(b.path));
 
 // The canonical subagent `model:` aliases and `color:` enum (Claude Code). The
 // model check skips a full/dated id (`claude-sonnet-4-5`) — that's a valid

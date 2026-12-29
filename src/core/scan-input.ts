@@ -128,6 +128,7 @@ export interface ScanInput {
         | "no-tool-name"
         | "mcp-form"
         | "mcp-narrow"
+        | "mcp-other-name"
         | "mcp-undeclared"
         | "not-a-source";
       readonly event: string;
@@ -140,10 +141,18 @@ export interface ScanInput {
     ConfigIssue<{ readonly server?: string }>
   >[];
   readonly mcpHookIssues: readonly Held<
-    ConfigIssue<{ readonly server: string | null }>
+    ConfigIssue<{
+      readonly server: string | null;
+      readonly kind: "incomplete" | "other-name" | "undeclared-server";
+    }>
   >[];
   /** A subagent file with no `name` or no `description`. */
-  readonly frontmatterIssues: readonly Held<MissingFields>[];
+  readonly frontmatterIssues: readonly Held<
+    MissingFields & {
+      /** What the harness does without them. */
+      readonly load: "loads" | "left-out" | "unknown";
+    }
+  >[];
   readonly frontmatterValueIssues: readonly Held<
     Issue<FindingPlace & { readonly value: string }>
   >[];

@@ -85,7 +85,10 @@ export const LIST_RULES: ListRules = {
   },
   vocabularyNotes: { files: (n) => [n.where], about: (n) => [n.message] },
   notLoadedAgents: { files: (n) => [n.path], about: () => [] },
-  frontmatterIssues: FRONTMATTER,
+  frontmatterIssues: {
+    files: FRONTMATTER.files,
+    about: (i) => [...i.missing, i.load],
+  },
   frontmatterValueIssues: {
     files: (i) => [i.path],
     about: (i) => [i.field, i.value, i.suggestion],

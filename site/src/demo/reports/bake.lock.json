@@ -3,7 +3,7 @@
     "tree": "github.com/davila7/claude-code-templates@77e05e435a9c49f3e7825eca64cb207d3e38c827",
     "name": "claude-code-templates",
     "harness": "claude-code",
-    "sha256": "813d7cdeb845b5082c69be709931a0653438d4a16ed1efd65ad86a37cf0cfcf2",
+    "sha256": "37698c795063623724e7af3ba7b70e464f775c50206b99f93b06c8f111d6b404",
     "screenSha256": "495824249f9520fe9f318727cf0c2642fa0102327d70f8d359ae6827e8e66def"
   },
   "disler-hooks-mastery.json": {

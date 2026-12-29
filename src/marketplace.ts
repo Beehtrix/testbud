@@ -60,6 +60,8 @@ export interface MarketplaceMember {
   readonly name: string;
   /** Absent for a member kept elsewhere: a url, a git repository, a package. */
   readonly source?: string;
+  /** The entry as written: it may list files of the plugin, as a manifest does. */
+  readonly entry: Readonly<Record<string, unknown>>;
 }
 
 /** A marketplace file, parsed. */
@@ -76,8 +78,11 @@ const nameOf = (entry: unknown): string =>
 
 function memberOf(entry: unknown): MarketplaceMember {
   const at = PathSource.safeParse(entry);
-  const name = nameOf(entry);
-  return at.success ? { name, source: at.data.source } : { name };
+  const member = {
+    name: nameOf(entry),
+    entry: isPlainObject(entry) ? entry : {},
+  };
+  return at.success ? { ...member, source: at.data.source } : member;
 }
 
 /** The first of `paths` under `view.root` that is a marketplace. */
@@ -175,11 +180,38 @@ export function expandMarketplace(
 }
 
 /** `dir` and each folder above it, up to the root of its git repository. */
-function upToRepository(view: FileView, dir: string): readonly string[] {
+export function upToRepository(view: FileView, dir: string): readonly string[] {
   const parent = dirname(dir);
   const isTop =
     parent === dir || view.entry(join(dir, ".git")).kind === "present";
   return isTop ? [dir] : [dir, ...upToRepository(view, parent)];
+}
+
+/** A plugin that a marketplace of the repository offers from a folder of it. */
+export interface OfferedPlugin {
+  /** Its root, absolute. */
+  readonly dir: string;
+  readonly entry: MarketplaceMember["entry"];
+}
+
+/**
+ * Every plugin offered from a folder of the repository, by the marketplace at
+ * `view.root` or one in a folder above it.
+ */
+export function offeredPlugins(
+  view: FileView,
+  { marketplaces = [] }: PluginLayout,
+): readonly OfferedPlugin[] {
+  if (marketplaces.length === 0) return [];
+  return upToRepository(view, view.root).flatMap((root) => {
+    const above = { ...view, root };
+    const dirOf = memberDir(above);
+    const members = firstMarketplace(above, marketplaces)?.members ?? [];
+    return members.flatMap((member) => {
+      const dir = dirOf(member);
+      return dir === undefined ? [] : [{ dir, entry: member.entry }];
+    });
+  });
 }
 
 /**

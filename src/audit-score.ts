@@ -248,8 +248,8 @@ export interface AuditScoreOptions {
   /**
    * Did THIS run actually execute the skill-firing tier? A plain `audit` is a
    * deterministic read: headless (`--json`, `--no-interactive`, a pipe) it never
-   * runs the executing checks and prints "Executing checks (safety battery · live
-   * MCP · skill firing) skipped". That skip is a real signal and it is threaded
+   * runs the executing checks and prints "Executing checks (live MCP · skill
+   * firing) skipped". That skip is a real signal and it is threaded
    * here, so the `Evaluated` ring can say "not measured" instead of scoring a 0 it
    * did not earn. Default false — the honest default for a pure read.
    */

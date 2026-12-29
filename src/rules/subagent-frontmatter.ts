@@ -1,9 +1,11 @@
 /**
  * `subagent-frontmatter` — two defects of one block: a subagent with no `name`
- * or no `description`, which a harness skips or loads under its file name, and
- * a `model:`/`color:` value one slip from a real one, which it ignores. The
- * second still runs, so it costs less. See docs/rules/subagent-frontmatter.md.
+ * or no `description`, and a `model:`/`color:` value one slip from a real one,
+ * which the harness ignores. The second still runs, so it costs less. A
+ * subagent the harness loads without the field is said and costs nothing.
+ * See docs/rules/subagent-frontmatter.md.
  */
+import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
 import {
   defineRule,
   type Finding,
@@ -21,13 +23,22 @@ const labelOf = ({ path, id }: FindingPlace): string =>
 const subjectOf = ({ path, id }: FindingPlace): string =>
   id ?? path.split("/").at(-1) ?? path;
 
+/** What a lacking field weighs, by what the harness does without it. */
+const WEIGHT: WeightByKind<
+  ScanInput["frontmatterIssues"][number]["load"],
+  "frontmatter"
+> = {
+  "left-out": { price: "frontmatter" },
+  loads: UNSURE,
+  unknown: UNSURE,
+};
+
 /**
- * The fix for an agent that will not register. One with no `name` that is still
- * an agent loads under its file name, so it does dispatch: nothing to recommend
- * beyond the finding (#1101).
+ * The fix for an agent that will not register. Any other has nothing to
+ * recommend beyond the finding: it may well dispatch (#1101).
  */
 function fixOf(f: ScanInput["frontmatterIssues"][number]): Pick<Said, "fix"> {
-  if (f.missing.includes("name")) return {};
+  if (WEIGHT[f.load].price === undefined) return {};
   return {
     fix: {
       surface: f.path,
@@ -46,7 +57,7 @@ const findings = (scan: ScanInput): readonly Said[] => [
       ...(f.id === undefined ? {} : { id: f.id }),
       subject: subjectOf(f),
       message: f.message,
-      price: "frontmatter",
+      ...WEIGHT[f.load],
       ...fixOf(f),
       harnesses: f.harnesses,
     }),

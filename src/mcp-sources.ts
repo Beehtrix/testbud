@@ -41,6 +41,8 @@ export type UnreadMcpFile =
 /** The declared MCP servers, and the config files whose servers were not read. */
 export interface McpServerSources {
   readonly servers: McpServers;
+  /** The same servers by the session that starts them; one name may be in both. */
+  readonly bySession: ServersBySession;
   /** Every file of the ones looked in that is there, declaring any or not. */
   readonly files: readonly string[];
   /**
@@ -54,6 +56,12 @@ export interface McpServerSources {
   readonly unread: readonly UnreadMcpFile[];
   /** The files of servers the harness leaves, with the reason. */
   readonly notLoaded: readonly NotLoadedFile[];
+}
+
+/** The names of the declared servers: the project's, and the plugin's own. */
+export interface ServersBySession {
+  readonly project: readonly string[];
+  readonly plugin: readonly string[];
 }
 
 /** Whether a file whose servers were not read is itself a sign of servers. */
@@ -147,28 +155,50 @@ const answeredConfig = ({
     ? serversWritten(servers, file)
     : { kind: "unparsable", reason: unparsable };
 
-/** The files whose servers some session starts, a plugin's stronger ones first. */
-function startedFrom(
-  { view, layout }: { readonly view: FileView; readonly layout: PluginLayout },
+/** Reads what an answer passes on, by the file's own key where it was judged. */
+function judgedAs(
   own: readonly ListedMcpFile[],
-): Pick<McpServerSources, "notLoaded"> & {
-  readonly started: readonly JudgedMcpFile[];
-} {
-  const listed = listedAnswer(own, pathsOf(layout.manifests));
-  const at = { view, layout, roots: [], repo: rawRepoOf(view) };
-  const answer = answerOf(at, ["mcp"], listed);
-  const { project, plugin = NOTHING, notLoaded } = answer;
-  // What the adapter passes on as it got it was judged with the file's own key.
+): (config: McpConfig) => JudgedMcpFile {
   const judged = new Map(own.map(({ written, config }) => [written, config]));
-  const judge = (c: McpConfig): JudgedMcpFile => {
+  return (c) => {
     const config = judged.get(c);
     return config === undefined
       ? { file: c.file, config: answeredConfig(c), answered: true }
       : { file: c.file, config };
   };
-  const started = unique([...plugin.mcp, ...project.mcp]).map(judge);
-  return { started, notLoaded };
 }
+
+/** The files whose servers each session starts. */
+interface Started {
+  readonly project: readonly JudgedMcpFile[];
+  readonly plugin: readonly JudgedMcpFile[];
+  readonly notLoaded: McpServerSources["notLoaded"];
+}
+
+function startedFrom(
+  { view, layout }: { readonly view: FileView; readonly layout: PluginLayout },
+  own: readonly ListedMcpFile[],
+): Started {
+  const listed = listedAnswer(own, pathsOf(layout.manifests));
+  const at = { view, layout, roots: [], repo: rawRepoOf(view) };
+  const answer = answerOf(at, ["mcp"], listed);
+  const { project, plugin = NOTHING, notLoaded } = answer;
+  const judge = judgedAs(own);
+  return {
+    project: project.mcp.map(judge),
+    plugin: plugin.mcp.map(judge),
+    notLoaded,
+  };
+}
+
+/** By whose session: a project's may have the Agent Plugins standard's too. */
+const sessionsOf = (
+  { project, plugin }: Started,
+  standard: readonly JudgedMcpFile[],
+): McpServerSources["bySession"] => ({
+  project: namesIn([...project, ...standard]),
+  plugin: namesIn(plugin),
+});
 
 /** Why the servers of a file that is there were not read, if they were not. */
 const unreadIn =
@@ -199,6 +229,13 @@ const merged = (
   };
 };
 
+const namesIn = (judged: readonly JudgedMcpFile[]): readonly string[] =>
+  Object.keys(merged(judged).servers);
+
+/** The files that are there. */
+const filesIn = (judged: readonly JudgedMcpFile[]): readonly string[] =>
+  unique(judged.filter((j) => j.config.kind !== "absent").map((j) => j.file));
+
 const pathsOf = (
   files: readonly { readonly path: string }[],
 ): ReadonlySet<string> => new Set(files.map((f) => f.path));
@@ -215,23 +252,24 @@ export function declaredMcpServers(
   layout: PluginLayout,
 ): McpServerSources {
   const own = layout.mcpFiles.map(judgedIn(view));
-  const { started, notLoaded } = startedFrom({ view, layout }, own);
   const standard = standardFiles(view).map(judgedIn(view));
+  const sessions = startedFrom({ view, layout }, own);
+  const started = [...sessions.plugin, ...sessions.project];
   const layers = pathsOf(settingsFiles(layout));
   const judged = [...started, ...standard].map((j) =>
     layers.has(j.file) ? { ...j, config: asLayer(j.config) } : j,
   );
   const broken = own.filter((j) => j.config.kind === "unparsable");
-  const there = [...own, ...judged].filter((j) => j.config.kind !== "absent");
   return {
     // Weakest first: the last entry of a name is the one kept.
     ...merged(reverse(judged)),
-    files: unique(there.map((j) => j.file)),
+    bySession: sessionsOf(sessions, standard),
+    files: filesIn([...own, ...judged]),
     declaring: unique(started.map((j) => j.file)),
     unread: uniqueBy(
       [...broken, ...judged].flatMap(unreadIn(pathsOf(layout.manifests))),
       (u) => u.file,
     ),
-    notLoaded,
+    notLoaded: sessions.notLoaded,
   };
 }

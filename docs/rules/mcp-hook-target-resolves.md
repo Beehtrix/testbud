@@ -1,10 +1,9 @@
 # mcp-hook-target-resolves
 
-Cross-reference a `type: "mcp_tool"` **hook action** against the plugin's declared
-MCP servers. Claude Code hooks support five action types (command / http /
-mcp_tool / prompt / agent); an `mcp_tool` action calls a tool on an
-already-connected MCP server and **requires** a `server` + `tool` field. This rule
-flags two ways it silently never dispatches. Same detector `testbud audit` uses
+Check a `type: "mcp_tool"` **hook action** against the MCP servers the repository
+declares. Such an action calls a tool on a connected server and **requires** a
+`server` and a `tool`. This rule finds two ways it never runs, and one way it runs
+only for some people. `testbud audit` uses the same detector
 (`verifyMcpHookTargets` in `src/core/mcp-hook.ts`).
 
 It extends the tool cross-reference to the **hook** surface — sibling of
@@ -13,26 +12,37 @@ It extends the tool cross-reference to the **hook** surface — sibling of
 
 ## What it flags
 
+A plugin called `acme` that declares one server, `github`:
+
 ```jsonc
 "hooks": {
   "PreToolUse": [{ "matcher": "Bash", "hooks": [
-    { "type": "mcp_tool", "server": "github", "tool": "search" },  // ✓ declared
-    { "type": "mcp_tool", "server": "linear", "tool": "create" },  // ✗ undeclared server
-    { "type": "mcp_tool", "server": "github" }                      // ✗ incomplete (no tool)
+    { "type": "mcp_tool", "server": "plugin:acme:github", "tool": "search" }, // ✓
+    { "type": "mcp_tool", "server": "github", "tool": "search" },  // ✗ not its name when it runs
+    { "type": "mcp_tool", "server": "plugin:acme:github" },        // ✗ no tool
+    { "type": "mcp_tool", "server": "linear", "tool": "create" }   // ⚠ declared nowhere here
   ]}]
 }
 ```
 
-1. **Incomplete** — an `mcp_tool` action missing `server` or `tool`. Unambiguous
-   (it can't dispatch), so always flagged, like `mcp-config`.
-2. **Undeclared server** — the `server` isn't in the plugin's `mcpServers`.
-   High-precision: only flagged when the plugin **ships** a declared set (else the
-   server may be user-global/project, unknowable), and harness built-ins (`ide`)
-   are allowlisted — exactly the `mcp-tool-resolves` calibration.
+| Finding               | What happens                                                                                               | Costs points |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- | ------------ |
+| **Incomplete**        | no `server` or no `tool`: it cannot run                                                                    | yes          |
+| **Another name**      | the server is declared here but runs under another name; the message gives it                              | yes          |
+| **Undeclared server** | the server is declared nowhere here: the hook runs only for people who have it, and testbud cannot see who | no           |
 
-A `command`/`http`/`prompt`/`agent` action is ignored. The **matcher** surface (a
-`mcp__server__.*` matcher naming an undeclared server) is a separate regex-shaped
-concern left to a future `hook-matcher` rule.
+**The name a server runs under.** Claude Code starts a plugin's `github` as
+`plugin:acme:github`, and a project's `github` as `github` (measured on 2.1.187 and
+2.1.358). So a plugin's hook on the short name does nothing, unless a server
+of that name also comes from a project or a user. If the plugin sits in a repository
+that declares one, testbud sees it and stays silent.
+
+Silent too: a repository that declares no server at all, the harness's built-in
+servers (`ide`), a plugin whose manifest gives no name, and a harness whose adapter
+does not say what its servers are called.
+
+A `command`/`http`/`prompt`/`agent` action is ignored. A **matcher** that names a
+server (`mcp__server__.*`) is checked by [`hook-matcher`](hook-matcher.md).
 
 ## Configuration
 
@@ -48,6 +58,11 @@ concern left to a future `hook-matcher` rule.
 | `"warn"` (default) | Prints a warning, exits 0                                     |
 | `false`            | Skip the check                                                |
 
+**An undeclared server** stays a warning even at `"error"`: `testbud lint` prints ⚠ and does not
+fail on it. That holds for an `"error"` you wrote yourself too, because by the time
+a rule runs testbud cannot tell yours from the one the `testbud:recommended` preset
+sets. `false` still hides it.
+
 ## Scope
 
 Hook actions in `.claude/settings.json` and the plugin manifest
@@ -56,9 +71,8 @@ manifest `mcpServers`.
 
 ## Why
 
-An `mcp_tool` hook is deterministic machinery that depends on an MCP server being
-present; one pointed at a server the plugin never declares (or missing its target
-fields) is a silent no-op — the author believes the automation runs when it can't.
+A hook that calls a server by a name it does not have, or with a field missing, does
+nothing, and nobody is told: the author believes the automation runs.
 
 ## See also
 

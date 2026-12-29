@@ -197,8 +197,9 @@ export const PRICES = {
     points: DEAD_REFERENCE,
     caps: true,
     repeats: "each",
-    label: "mcp_tool hook(s) incomplete / undeclared server",
-    row: { one: "MCP hook is incomplete", many: "MCP hooks are incomplete" },
+    label:
+      "mcp_tool hook(s) incomplete, or calling a server by a name it does not run under",
+    row: { one: "MCP hook never runs", many: "MCP hooks never run" },
     resolves: "MCP",
     evidence: UNMEASURED,
   },

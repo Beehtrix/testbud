@@ -133,15 +133,15 @@ function parseListing(value: unknown, key: ManifestSurfaceKey): Listing {
  * it: every path starts with `./` (`"."` too, for a directory entry), and none
  * may resolve outside the root.
  */
-function resolveListed<F>(
-  k: KeyRead<F>,
+function resolveListed(
+  { root, key }: { readonly root: string; readonly key: ManifestSurfaceKey },
   entry: string,
 ): { readonly path: string } | { readonly problem: ManifestPathProblem } {
-  const dotRoot = k.key.entries === "dir" && (entry === "." || entry === "./");
+  const dotRoot = key.entries === "dir" && (entry === "." || entry === "./");
   if (!dotRoot && !entry.startsWith("./"))
     return { problem: "not-dot-relative" };
-  const path = normalize(join(k.r.root, entry));
-  const rel = relative(k.r.root, path);
+  const path = normalize(join(root, entry));
+  const rel = relative(root, path);
   return rel === ".." || rel.startsWith("../")
     ? { problem: "escapes-plugin" }
     : { path };
@@ -209,7 +209,7 @@ function presentAs<F>(k: KeyRead<F>, path: string): SurfaceOverlay<F> {
 
 /** One listed path: refused when the harness would refuse it, else read. */
 function listedAs<F>(k: KeyRead<F>, entry: string): SurfaceOverlay<F> {
-  const at = resolveListed(k, entry);
+  const at = resolveListed({ root: k.r.root, key: k.key }, entry);
   if ("problem" in at)
     return refused<F>(join(k.r.root, entry), {
       kind: "manifest-path",
@@ -294,4 +294,44 @@ export function manifestOverlays<F>(
     );
     return [{ kind, folder, combine: key.combine, tree }];
   });
+}
+
+/** The paths one key lists, whichever form it takes. */
+const pathsIn = (listing: Listing): readonly string[] =>
+  listing.kind === "paths"
+    ? listing.paths
+    : listing.entries.flatMap((e) => ("source" in e ? [e.source] : []));
+
+/** A manifest, or a marketplace's entry for the plugin at `root`: it takes the same keys. */
+export interface PluginListing {
+  readonly listing: Readonly<Record<string, unknown>>;
+  /** The plugin's root, absolute. */
+  readonly root: string;
+}
+
+/** Whether what `key` lists is the file at an absolute path, or a folder it is in. */
+const keyNames =
+  ({ listing, root }: PluginListing, key: ManifestSurfaceKey) =>
+  (file: string): boolean =>
+    pathsIn(parseListing(listing[key.key], key)).some((entry) => {
+      const at = resolveListed({ root, key }, entry);
+      if ("problem" in at) return false;
+      const within = relative(at.path, file);
+      return (
+        within === "" || (key.entries !== "file" && !within.startsWith(".."))
+      );
+    });
+
+/**
+ * Whether a listing names the file at an absolute path, or, where the key takes
+ * folders, one it is in. A path the harness would refuse names nothing.
+ */
+export function namesFile(
+  { manifestSurfaces = {} }: PluginLayout,
+  listing: PluginListing,
+): (file: string) => boolean {
+  const named = Object.values(manifestSurfaces).map((k) =>
+    keyNames(listing, k),
+  );
+  return (file) => named.some((names) => names(file));
 }

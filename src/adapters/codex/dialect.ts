@@ -5,11 +5,18 @@
  * exported from `testbud/*` and NOT registered in the adapter registry — it
  * exists to be run through the conformance kit + real Codex-shaped fixtures.
  */
-import type { HarnessDialect } from "../../entries/harness/kit.js";
+import type { HarnessDialect, McpRunNames } from "../../entries/harness/kit.js";
 import { joinedMcpNames } from "../../core/mcp-names.js";
 import { codexSkillListing } from "./skill-listing.js";
 
-export const codexDialect: HarnessDialect = {
+/** With the facts a charge rests on, which a registered adapter has to state. */
+type CodexDialect = HarnessDialect & {
+  /** Its layout reads no subagents: `agent-files.binary.test.ts` has what one needs. */
+  readonly experimental_agentFiles: undefined;
+  readonly experimental_mcpRunNames: McpRunNames;
+};
+
+export const codexDialect: CodexDialect = {
   name: "codex",
   // Codex model-facing tools (shell/exec, file edits, plan, web), + MCP tools.
   builtinAgentTools: ["shell", "apply_patch", "update_plan", "web_search"],
@@ -86,6 +93,14 @@ export const codexDialect: HarnessDialect = {
     capturedFrom:
       "codex debug prompt-input, codex-cli 0.153.0 and 0.180.0, 2026-12-28",
   },
+  // A plugin's server keeps its own name. Held to the real program by
+  // `mcp-run-names.binary.test.ts`.
+  experimental_mcpRunNames: {
+    pluginServer: ({ server }) => server,
+    inToolName: (server) => server.replaceAll(/\W/g, "_"),
+    capturedFrom:
+      "the servers a session's hooks reach, codex-cli 0.153.0 and 0.180.0, 2026-12-29",
+  },
   // What each event's matcher selects (#1124). `SessionStart` matches the
   // start source, the compaction events the trigger. Codex has no `Setup` event. Left out, so not judged: the
   // subagent events (an agent type) and the events that ignore the matcher.
@@ -121,4 +136,5 @@ export const codexDialect: HarnessDialect = {
     capturedFrom:
       "developers.openai.com/codex/hooks § Matcher patterns, read 2026-12-09; toolNames probed live on codex-cli 0.153.0, 2026-12-27",
   },
+  experimental_agentFiles: undefined,
 };

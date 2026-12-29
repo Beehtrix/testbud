@@ -103,6 +103,7 @@ describe.each(ADAPTERS)("$name", (adapter) => {
     };
     const own = layout.mcpFiles[0].path;
     expect(read(files).declaredIn).toEqual({ db: own, s: "mcp.json" });
+    expect(read(files).bySession.project).toContain("s");
   });
 
   test("a harness with no MCP servers has none, whatever is in the repository", () => {
@@ -116,6 +117,7 @@ describe.each(ADAPTERS)("$name", (adapter) => {
   test("nothing there: no file, no server", () => {
     expect(read({})).toEqual({
       servers: {},
+      bySession: { project: [], plugin: [] },
       files: [],
       declaring: [],
       declaredIn: {},

@@ -730,8 +730,7 @@ test("subagent-frontmatter flags a prose-only AGENT, but NOT a frontmatter-less 
     "skills/noname/SKILL.md",
     "# Crisis Advisor\n\nprose, no frontmatter\n",
   );
-  // A subagent REQUIRES name+description (no fallback) → a prose-only one won't
-  // register. This is the real bug class.
+  // A plugin's subagent loads under its file name all the same: said, not charged.
   write(
     dir,
     "agents/proseonly.md",
@@ -752,7 +751,7 @@ test("subagent-frontmatter flags a prose-only AGENT, but NOT a frontmatter-less 
     ),
     "a prose-only agent is missing both required fields",
   );
-  assert.match(formatScanReport(shown(r)), /✗ agents\/proseonly\.md: /);
+  assert.match(formatScanReport(shown(r)), /⚠ agents\/proseonly\.md: /);
   cleanupTmpDir(dir);
 });
 
@@ -1014,7 +1013,7 @@ test("scanPlugin flags a mcp_tool hook targeting an undeclared server + an incom
           {
             matcher: "Bash",
             hooks: [
-              { type: "mcp_tool", server: "github", tool: "search" }, // ok
+              { type: "mcp_tool", server: "plugin:x:github", tool: "search" }, // ok
               { type: "mcp_tool", server: "linear", tool: "create" }, // undeclared
               { type: "mcp_tool", server: "github" }, // incomplete (no tool)
               { type: "command", command: "echo hi" }, // ignored
@@ -1032,7 +1031,7 @@ test("scanPlugin flags a mcp_tool hook targeting an undeclared server + an incom
     ),
   );
   assert.ok(r.mcpHookIssues.some((i) => i.kind === "incomplete"));
-  assert.match(formatScanReport(shown(r)), /✗ .*plugin\.json: .*"linear"/);
+  assert.match(formatScanReport(shown(r)), /⚠ .*plugin\.json: .*"linear"/);
   cleanupTmpDir(dir);
 });
 

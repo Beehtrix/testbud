@@ -47,6 +47,8 @@ function headerOf(verdict: LoadVerdict): SurfaceHeader {
 /** The header's fields, asked for by key; an absent one is `undefined`. */
 interface Fields {
   readonly scalar: (key: string) => string | undefined;
+  /** As `scalar`, but a text of spaces stays: a harness may not take it for an empty one. */
+  readonly textOf: (key: string) => string | undefined;
   readonly list: (key: string) => readonly string[] | undefined;
   /** Whether the key is the boolean `true`; in a header no parser reads, its text decides. */
   readonly isTrue: (key: string) => boolean;
@@ -60,6 +62,10 @@ function fieldsOf(text: string, verdict: LoadVerdict): Fields {
     frontmatterScalar(strict, key);
   return {
     scalar,
+    textOf: (key) => {
+      const value = strict.data?.[key];
+      return scalar(key) ?? (typeof value === "string" ? value : undefined);
+    },
     list: (key) => frontmatterList(loaded, key) ?? undefined,
     isTrue: (key) =>
       strict.data === null ? scalar(key) === "true" : strict.data[key] === true,
@@ -111,6 +117,7 @@ export const MARKDOWN: {
     const { base, fields } = read(text, dialect);
     return {
       ...base,
+      description: fields.textOf("description"),
       tools: fields.list("tools"),
       disallowedTools: fields.list("disallowedTools"),
       model: fields.scalar("model"),

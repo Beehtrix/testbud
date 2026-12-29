@@ -3243,7 +3243,7 @@
       "count": 3
     },
     "complexity": {
-      "count": 2
+      "count": 1
     },
     "functional/immutable-data": {
       "count": 4
@@ -6387,16 +6387,16 @@
       "count": 1
     },
     "functional/immutable-data": {
-      "count": 28
+      "count": 25
     },
     "functional/no-let": {
       "count": 2
     },
     "functional/no-loop-statements": {
-      "count": 13
+      "count": 12
     },
     "functional/prefer-immutable-types": {
-      "count": 33
+      "count": 31
     },
     "local/no-rule-ids": {
       "count": 22
@@ -6414,7 +6414,7 @@
       "count": 3
     },
     "sonarjs/cognitive-complexity": {
-      "count": 9
+      "count": 8
     }
   },
   "src/scan-files.test.ts": {
