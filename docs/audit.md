@@ -574,7 +574,7 @@ report and the PR comment render from it, never the other way round.
   one entry per harness.
 - **`findings`** lists each graded rule with what it found: the `path` to edit,
   the `line` when known, the `subject` and the `message`. One with a `price` is
-  what `score` counts; one without costs nothing.
+  what `score` counts. One without costs nothing.
 - **`notCounted`** lists the rules that cost points and that your config leaves
   out: the `rule`, `how` (`off`, or `overridden` for some files) and how many
   `findings` would have cost points. It is absent when there is none.
