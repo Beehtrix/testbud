@@ -7,7 +7,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { partition, unique } from "remeda";
+import * as fc from "fast-check";
+import { partition, unique, uniqueBy } from "remeda";
 import { expect } from "vitest";
 
 import type { HarnessDialect } from "../core/dialect.js";
@@ -92,6 +93,66 @@ export interface RunNamesCase {
    * Listed, so a declared server that testbud fails to recognise is a red test.
    */
   readonly undeclared: readonly string[];
+}
+
+/** Few letters and every separator, so names often start alike or differ by one character. */
+export const serverName = fc
+  .array(fc.constantFrom("a", "b", "_", "__", "-", ".", " "), { maxLength: 3 })
+  .map((parts) => `a${parts.join("")}b`);
+
+/**
+ * A case of generated names, each written every way it can be, with testbud's
+ * verdicts as what is expected: the program decides whether they are right. No
+ * two names share a spelling, and none starts another's, so one hook reaches one.
+ * `starts` leaves out a name whose server the program does not start.
+ */
+export async function generatedCase(
+  by: McpServerMention["by"],
+  dialect: HarnessDialect,
+  starts: (name: string) => boolean = () => true,
+): Promise<RunNamesCase> {
+  const names = dialect.experimental_mcpRunNames;
+  if (names === undefined) throw new Error("the dialect names no servers");
+  const all = uniqueBy(
+    await fc.sample(serverName, { seed: 20261230, numRuns: 60 }),
+    (n) => names.inToolName(n),
+  );
+  const servers = all
+    .filter(starts)
+    .filter((n) =>
+      all.every(
+        (other) =>
+          other === n ||
+          !names.inToolName(other).startsWith(`${names.inToolName(n)}__`),
+      ),
+    )
+    .slice(0, 20);
+  const declared: DeclaredMcpNames =
+    by === "plugin"
+      ? { project: [], plugin: { name: "my-plug", servers } }
+      : { project: servers };
+  const runNames = servers.map((server) =>
+    by === "plugin"
+      ? names.pluginServer({ plugin: "my-plug", server })
+      : server,
+  );
+  const written = [...servers, ...runNames];
+  const runs = (as: McpServerMention["as"], name: string): boolean =>
+    mcpServerVerdict({ written: name, as, by }, declared, dialect).kind ===
+    "runs";
+  return {
+    by,
+    declared,
+    servers: Object.fromEntries(
+      written.map((n) => [n, runs("server", n) ? by : null]),
+    ),
+    inMatcher: Object.fromEntries(
+      written
+        .map((n) => names.inToolName(n))
+        .map((n) => [n, runs("tool-name", n)]),
+    ),
+    undeclared: [],
+  };
 }
 
 /** Holds one case to what the program did, and testbud's verdicts to both. */

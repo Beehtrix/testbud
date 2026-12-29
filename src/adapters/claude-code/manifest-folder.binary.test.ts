@@ -5,7 +5,6 @@
  * entry that names a file or a folder in it, each make it load. So a folder in
  * there loses something only when no session loads what it holds.
  */
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { mapValues } from "remeda";
@@ -14,62 +13,30 @@ import { afterAll, describe, expect } from "vitest";
 import { strandedFolders } from "../../core/stranded-folders.js";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
-import { layDown } from "../../testing/mcp-repositories.test-support.js";
 import { claudeCodeLayout } from "./layout.js";
+import {
+  AGENT,
+  COMMAND,
+  DIR,
+  HOOKS,
+  inside,
+  listing,
+  loadedIn,
+  manifest,
+  registers,
+  SCRIPT,
+  SKILL,
+  writes,
+  type Laid,
+} from "./manifest-folder.test-support.js";
 import { claudeCodeRuntime } from "./runtime.js";
-import { runSession } from "./scripted-session.test-support.js";
-
-type Files = Readonly<Record<string, string>>;
 
 const tmp = makeTmpDir("claude-manifest-folder");
 afterAll(() => {
   cleanupTmpDir(tmp);
 });
 
-const DIR = ".claude-plugin";
-const SKILL = `${DIR}/skills/dig/SKILL.md`;
-const AGENT = `${DIR}/agents/digger.md`;
-const COMMAND = `${DIR}/commands/look.md`;
-const HOOKS = `${DIR}/hooks/hooks.json`;
-const SCRIPT = `${DIR}/hooks/run.sh`;
-
-const text = (name: string): string =>
-  `---\nname: ${name}\ndescription: Use ${name}\n---\nBody\n`;
-/** A command that writes `mark` into the log beside the repository. */
-const writes = (log: string, mark: string): string =>
-  `echo ${mark} >> '${log}'`;
-const registers = (command: string): string =>
-  JSON.stringify({
-    hooks: { SessionStart: [{ hooks: [{ type: "command", command }] }] },
-  });
-
-/** One of each kind, all in the manifest folder. */
-const inside = (log: string): Files => ({
-  [SKILL]: text("dig"),
-  [AGENT]: text("digger"),
-  [COMMAND]: "---\ndescription: Look\n---\nBody\n",
-  [HOOKS]: registers(writes(log, HOOKS)),
-});
-const manifest = (more: object = {}): Files => ({
-  [`${DIR}/plugin.json`]: JSON.stringify({
-    name: "mine",
-    version: "1.0.0",
-    description: "d",
-    ...more,
-  }),
-});
-const listing = (entry: object): Files => ({
-  [`${DIR}/marketplace.json`]: JSON.stringify({
-    name: "m",
-    owner: { name: "o" },
-    plugins: [{ name: "mine", description: "d", ...entry }],
-  }),
-});
-
-interface Shape {
-  readonly files: (log: string) => Files;
-  /** Installed out of its own marketplace; otherwise loaded from the root. */
-  readonly installed?: true;
+interface Shape extends Laid {
   /** The files of the manifest folder a session has. */
   readonly loads: readonly string[];
   /** The folder is itself a plugin's root. */
@@ -208,43 +175,16 @@ const SHAPES: Readonly<Record<string, Shape>> = {
   },
 };
 
-/** The files of the manifest folder one session has, by the names it gives them. */
-async function loadedIn(
-  name: string,
-  shape: Shape,
-): Promise<readonly string[]> {
-  const at = join(tmp, name.replaceAll(/\W+/g, "-"));
-  const repo = join(at, "repo");
-  const log = join(at, "log");
-  layDown(at, { log: "" });
-  layDown(repo, shape.files(log));
-  const session = await runSession({
-    at,
-    cwd: join(at, "empty"),
-    ...(shape.installed === true
-      ? { installed: { market: repo, id: "mine@m" } }
-      : { plugins: [repo] }),
-  });
-  const ends = (names: readonly string[], end: string) =>
-    names.some((n) => n.endsWith(`:${end}`));
-  const ran = readFileSync(log, "utf8").split("\n");
-  return [
-    ...(ends([...session.agents, ...session.commands], "digger")
-      ? [AGENT]
-      : []),
-    ...(ends(session.commands, "look") ? [COMMAND] : []),
-    ...[HOOKS, SCRIPT].filter((file) => ran.includes(file)),
-    ...(ends(session.skills, "dig") ? [SKILL] : []),
-  ];
-}
-
 describe("the manifest folder", () => {
   const it = testWithBinary(claudeCodeRuntime.agentBinary);
   mapValues(SHAPES, (shape, name) => {
     it(
       name,
       async () => {
-        const loaded = await loadedIn(name, shape);
+        const loaded = await loadedIn(
+          join(tmp, name.replaceAll(/\W+/g, "-")),
+          shape,
+        );
         expect(loaded).toEqual(shape.loads);
         // Guards: a folder charged as unloaded while a session has what is in it.
         expect(

@@ -14,6 +14,7 @@ import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { layDown } from "../../testing/mcp-repositories.test-support.js";
 import {
   expectRunNames,
+  generatedCase,
   mcpProbe,
   toolsOf,
   type RunNamesCase,
@@ -123,13 +124,26 @@ async function ranIn(
         ...(by === "plugin" ? { "hooks/hooks.json": hooks } : {}),
       },
     },
-    calls: ["mcp__fx", "mcp__good", "mcp__my_dash"],
+    calls: ["fx", ...declared.project, ...(declared.plugin?.servers ?? [])].map(
+      (n) => `mcp__${codexDialect.experimental_mcpRunNames?.inToolName(n)}`,
+    ),
   });
   return ran();
 }
 
+// Codex starts no server with a space in its name (#1678).
+const starts = (name: string): boolean => !name.includes(" ");
+
 describe("a hook reaches a server by the name the dialect gives", () => {
   const it = testWithBinary(codexRuntime.agentBinary);
+  // Guards: a kind of name nobody typed into the cases.
+  (["project", "plugin"] as const).forEach((by) => {
+    it(`a ${by}'s own servers, by generated names`, async () => {
+      const probe = await generatedCase(by, codexDialect, starts);
+      const ran = await ranIn(`generated ${by}`, probe);
+      expectRunNames(ran, codexDialect, probe);
+    }, 60_000);
+  });
   mapValues(CASES, (probe, name) => {
     it(
       name,

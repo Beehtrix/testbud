@@ -120,21 +120,29 @@ const spelledAs =
           meant: [declared, names.inToolName(declared)],
         };
 
-/** The servers of one session, with their names. */
-function namedIn(
-  session: McpServerMention["by"],
+/** Every declared server with its name, by the session it starts in. */
+interface Sessions {
+  readonly project: readonly Named[];
+  readonly plugin: readonly Named[];
+  /** The project a plugin is kept in, which its hooks reach too. */
+  readonly enclosing: readonly Named[];
+}
+
+const ownNames = (servers: readonly string[] = []): readonly Named[] =>
+  servers.map((server) => ({ declared: server, runName: server }));
+
+/** The one list both readers below work on, so neither knows a server the other does not. */
+const sessionsOf = (
   { project, plugin }: DeclaredMcpNames,
   names: McpRunNames,
-): readonly Named[] {
-  if (session === "project")
-    return project.map((server) => ({ declared: server, runName: server }));
-  if (plugin === undefined) return [];
-  const { name, servers } = plugin;
-  return servers.map((server) => ({
+): Sessions => ({
+  project: ownNames(project),
+  plugin: (plugin?.servers ?? []).map((server) => ({
     declared: server,
-    runName: names.pluginServer({ plugin: name, server }),
-  }));
-}
+    runName: names.pluginServer({ plugin: plugin?.name ?? "", server }),
+  })),
+  enclosing: ownNames(plugin?.enclosing),
+});
 
 /** The verdict `servers` alone give, or `undefined` when none is the one written. */
 function amongst(
@@ -153,12 +161,7 @@ function verdictBy(
   declared: DeclaredMcpNames,
   names: McpRunNames,
 ): McpServerVerdict {
-  const around = { project: declared.plugin?.enclosing ?? [] };
-  const [plugin, project, enclosing] = [
-    namedIn("plugin", declared, names),
-    namedIn("project", declared, names),
-    namedIn("project", around, names),
-  ];
+  const { enclosing, plugin, project } = sessionsOf(declared, names);
   const nearest =
     by === "plugin" ? [enclosing, plugin, project] : [project, plugin];
   const spelled = spelledAs(as, names);
@@ -190,6 +193,13 @@ export function mcpServerVerdict(
     : verdictBy(mention, declared, names);
 }
 
+/** For a dialect that says nothing: no server is known by another name. */
+const AS_DECLARED: McpRunNames = {
+  pluginServer: (q) => q.server,
+  inToolName: (server) => server,
+  capturedFrom: "",
+};
+
 /**
  * Every name a tool may carry for the declared servers, run-time names first:
  * what a reader of tool names needs to tell a server's part from the tool's.
@@ -198,14 +208,9 @@ export function mcpServersInToolNames(
   declared: DeclaredMcpNames,
   dialect: McpRunNamesDialect,
 ): readonly string[] {
-  const names = dialect.experimental_mcpRunNames;
-  if (names === undefined)
-    return [
-      ...new Set([...declared.project, ...(declared.plugin?.servers ?? [])]),
-    ];
-  const all = (["project", "plugin"] as const).flatMap((session) =>
-    namedIn(session, declared, names),
-  );
+  const names = dialect.experimental_mcpRunNames ?? AS_DECLARED;
+  const { project, plugin, enclosing } = sessionsOf(declared, names);
+  const all = [...project, ...plugin, ...enclosing];
   return [
     ...new Set([
       ...all.map((s) => names.inToolName(s.runName)),

@@ -13,6 +13,7 @@ import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { layDown } from "../../testing/mcp-repositories.test-support.js";
 import {
   expectRunNames,
+  generatedCase,
   mcpProbe,
   type McpProbe,
   toolsOf,
@@ -207,6 +208,14 @@ async function ranOfListed(names: readonly string[]) {
 
 describe("a hook reaches a server by the name the dialect gives", () => {
   const it = testWithBinary(claudeCodeRuntime.agentBinary);
+  // Guards: a kind of name nobody typed into the cases.
+  (["project", "plugin"] as const).forEach((by) => {
+    it(`a ${by}'s own servers, by generated names`, async () => {
+      const probe = await generatedCase(by, claudeCodeDialect);
+      const ran = await ranIn(`generated ${by}`, probe);
+      expectRunNames(ran, claudeCodeDialect, probe);
+    }, 60_000);
+  });
   mapValues(CASES, (probe, name) => {
     it(
       name,

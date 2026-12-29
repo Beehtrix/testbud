@@ -6,7 +6,12 @@
  * a built-in server and for a name that does not say its server.
  */
 import type { HarnessDialect } from "./dialect.js";
-import { pinnedServer, type Spelling } from "./mcp-matcher.js";
+import {
+  literalHead,
+  nameIn,
+  pinnedServer,
+  type Spelling,
+} from "./mcp-matcher.js";
 import {
   declaresNone,
   mcpServerVerdict,
@@ -70,6 +75,26 @@ function findingOf(
   }
 }
 
+/**
+ * Whether a pattern leaves room for another server that runs: `mcp__good__.*`
+ * reaches the tools of `good__other` as well as those of `good`.
+ */
+function reachesAnother(
+  matcher: string,
+  spelling: Spelling,
+  verdictOn: (server: string) => McpServerVerdict,
+): boolean {
+  const head = literalHead(matcher);
+  return (
+    head !== matcher &&
+    spelling.servers.some(
+      (server) =>
+        nameIn(spelling, server, "").startsWith(head) &&
+        verdictOn(server).kind === "runs",
+    )
+  );
+}
+
 export function mcpServerFinding(
   matcher: string,
   spelling: Spelling,
@@ -77,10 +102,9 @@ export function mcpServerFinding(
 ): ServerFinding | null {
   const server = pinnedServer(matcher, spelling)?.server;
   if (server == null || declaresNone(declared)) return null;
-  const mention = { written: server, as: "tool-name", by } as const;
+  const verdictOn = (written: string): McpServerVerdict =>
+    mcpServerVerdict({ written, as: "tool-name", by }, declared, dialect);
+  if (reachesAnother(matcher, spelling, verdictOn)) return null;
   const { prefix } = spelling;
-  return findingOf(
-    { matcher, server, prefix },
-    mcpServerVerdict(mention, declared, dialect),
-  );
+  return findingOf({ matcher, server, prefix }, verdictOn(server));
 }
