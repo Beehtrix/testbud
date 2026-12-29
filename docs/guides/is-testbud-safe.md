@@ -122,6 +122,8 @@ Two ways that avoid it:
 
 Do not run `lint`, `test`, `init` or `eval` on it. `lint` loads the repository's linter configs, which are programs.
 
+A repository's own `.git/config` can name programs too, and git starts them by itself. testbud's own git calls start none of them, in any command, except git-lfs in its standard setup: [how, and what that changes](../safety.md#git-in-a-repository-you-did-not-write).
+
 ## What is not covered?
 
 - testbud is provided as is, [without warranty](https://github.com/zernie/testbud/blob/main/LICENSE) (MIT).
