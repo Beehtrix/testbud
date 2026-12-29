@@ -41,7 +41,11 @@ import {
   compileHookProgram,
   HookCompileError,
 } from "./hook-program.js";
-import { gatherContext, type ProviderIO } from "./hook-providers.js";
+import {
+  gatherContext,
+  repoFactsBy,
+  type ProviderIO,
+} from "./hook-providers.js";
 
 const NOW = Date.parse("2026-08-12T12:00:00.000Z");
 const agoEntry = (seconds: number, value = ""): StateEntry => ({
@@ -50,10 +54,12 @@ const agoEntry = (seconds: number, value = ""): StateEntry => ({
 });
 
 function io(store: Record<string, StateEntry> = {}): ProviderIO {
+  const exec = (): never => {
+    throw new Error("no exec in this test");
+  };
   return {
-    exec: () => {
-      throw new Error("no exec in this test");
-    },
+    exec,
+    repo: repoFactsBy(exec),
     cwd: "/repo",
     platform: "linux",
     isCI: false,

@@ -44,16 +44,14 @@ import type { RelPath } from "../core/project.js";
 import type { WorkspaceRefusal } from "../core/world-refusal.js";
 import { escapingLinks } from "./link-probe.io.js";
 import { writeText } from "./write-text.io.js";
+import { git, testbud, user } from "./git.io.js";
 import {
   copyCommit,
-  git,
   GITLINK,
   parseEntries,
   refuseUnlessCheckedOut,
   SnapshotRefusal,
   split0,
-  user,
-  testbud,
 } from "./snapshot-git.io.js";
 
 /** A copy's digest (its git tree id), or why it could not be made. */

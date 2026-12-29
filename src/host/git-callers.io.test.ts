@@ -8,7 +8,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { gitChangedFiles, gitHead } from "../core/session.js";
 import { makeTmpDir } from "../core/tmp-root.js";
 import {
   committedIgnoreFileLacksEntries,
@@ -37,6 +36,8 @@ import {
   recordTrialBase,
   touchedPaths,
 } from "./repo-copy.io.js";
+import { repoFacts } from "./provider-io.io.js";
+import { gitChangedFiles, gitHead } from "./session-changes.io.js";
 import { snapshotProject } from "./snapshot.io.js";
 
 let traps: Traps;
@@ -150,6 +151,14 @@ describe("a repository whose own config names programs, copied or set up", () =>
     expect(traps.ran()).toEqual([]);
   });
 
+  it("a hook's git facts: read the repository and run none", () => {
+    const facts = repoFacts(hostileRepo(), 10_000);
+    expect(facts.isDirty()).toBe(true);
+    expect(facts.branch()).toBe("main");
+    facts.root();
+    expect(traps.ran()).toEqual([]);
+  });
+
   it("a harness test's snapshot: copies the project and runs none", () => {
     const dir = hostileRepo();
     const project = {
@@ -180,6 +189,7 @@ describe("a submodule whose own config names programs", () => {
     });
     expect(gitChangedFiles(dir, "HEAD")).toEqual(["sub"]);
     expect(dirtyPaths(dir, [])).toEqual(["sub"]);
+    expect(repoFacts(dir, 10_000).isDirty()).toBe(true);
     expect(traps.ran()).toEqual([]);
   });
 

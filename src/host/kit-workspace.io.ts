@@ -9,13 +9,12 @@
  * - `commitTree` leaves the eval's own lock dir out of a commit's tree id by
  *   computing the id of the tree without it (`git hash-object`, no `-w`):
  *   nothing is written to the repository. Every other git call here runs with the user's config off
- *   (`./git-env.io.ts`), as the template's do.
+ *   (`testbud`, `./git.io.ts`), as the template's do.
  * - `seedTrialBase` writes the base a run's changes are read against only
  *   when a scorer asks: the template's tree with the request's files written
  *   over it, into a bare git dir beside the run that borrows the template's
  *   objects. Nothing the agent does in its own `.git` can move it.
  */
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import {
   basename,
@@ -29,35 +28,20 @@ import {
 
 import type { KitWorkspaceHost, Skip } from "../core/eval-kit/workspace.js";
 import type { RepoTemplate, TrialBase } from "../core/workspace.js";
-import { gitEnv } from "./git-env.io.js";
+import { submoduleChanges, withSubmodules } from "./git-submodules.io.js";
+import { git, testbud, user, type GitArgs, type GitCall } from "./git.io.js";
 import { repoCopyHost } from "./workspace-host.io.js";
 import { isScript } from "./write-text.io.js";
 
-/** Stdout of a git call; throws on a non-zero exit. */
-function git(
-  cwd: string,
-  args: readonly string[],
-  o: {
-    readonly input?: string | Buffer;
-    readonly env?: NodeJS.ProcessEnv;
-  } = {},
-): string {
-  return execFileSync("git", args, {
-    cwd,
-    encoding: "utf-8",
-    env: o.env ?? gitEnv(),
-    input: o.input,
-    stdio: ["pipe", "pipe", "pipe"],
-    maxBuffer: 256 * 1024 * 1024,
-  });
-}
+/** Stdout of a git call with the user's config off; throws on a non-zero exit. */
+const gitText = (cwd: string, args: GitArgs, input?: string | Buffer): string =>
+  git(testbud(cwd, input), args).toString("utf-8");
 
 /** The user's own git: their config, no inherited `GIT_*`, no index write, no hook, no fsmonitor program. */
-function userGitEnv(): Readonly<NodeJS.ProcessEnv> {
-  return {
-    ...Object.fromEntries(
-      Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
-    ),
+function userReads(cwd: string): GitCall {
+  const call = user(cwd);
+  const env = {
+    ...call.env,
     GIT_OPTIONAL_LOCKS: "0",
     GIT_CONFIG_COUNT: "2",
     GIT_CONFIG_KEY_0: "core.hooksPath",
@@ -66,6 +50,7 @@ function userGitEnv(): Readonly<NodeJS.ProcessEnv> {
     GIT_CONFIG_VALUE_1: "false",
     GIT_TERMINAL_PROMPT: "0",
   };
+  return { ...call, env };
 }
 
 /** A NUL-separated path list from git, as paths. */
@@ -98,24 +83,25 @@ const allBut = (top: string, skip: Skip): readonly string[] => [
 
 /** Each tracked path that differs from HEAD, and each untracked one git does not ignore, none under `skip`. */
 export function dirtyPaths(top: string, skip: Skip): readonly string[] {
-  const env = userGitEnv();
+  const call = userReads(top);
   const paths = allBut(top, skip);
-  const changed = git(
-    top,
-    ["diff", "HEAD", "--name-only", "-z", "--no-renames", ...paths],
-    { env },
-  );
-  const untracked = git(
-    top,
-    ["ls-files", "-z", "--others", "--exclude-standard", ...paths],
-    { env },
-  );
-  return [...nulList(changed), ...nulList(untracked)];
+  const listed = (args: GitArgs): readonly string[] =>
+    nulList(git(call, [...args, ...paths]).toString("utf-8"));
+  const changed = listed(["diff", "HEAD", "--name-only", "-z", "--no-renames"]);
+  const [, ...pathspec] = paths;
+  const inside = submoduleChanges(call, { command: "diff", pathspec });
+  const untracked = listed([
+    "ls-files",
+    "-z",
+    "--others",
+    "--exclude-standard",
+  ]);
+  return [...withSubmodules(changed, inside), ...untracked];
 }
 
 /** Whether the repository at `top` is a shallow clone. */
 export const isShallow = (top: string): boolean =>
-  git(top, ["rev-parse", "--is-shallow-repository"]).trim() === "true";
+  gitText(top, ["rev-parse", "--is-shallow-repository"]).trim() === "true";
 
 /** One entry of a git tree, as `git ls-tree -z` lists it. */
 interface TreeEntry {
@@ -133,7 +119,7 @@ function entryOf(row: string): TreeEntry {
 }
 
 const entriesOf = (top: string, tree: string): readonly TreeEntry[] =>
-  nulList(git(top, ["ls-tree", "-z", tree])).map(entryOf);
+  nulList(gitText(top, ["ls-tree", "-z", tree])).map(entryOf);
 
 /**
  * The id of a tree holding `entries`, computed and never written: git's raw
@@ -147,9 +133,7 @@ function treeIdOf(top: string, entries: readonly TreeEntry[]): string {
       Buffer.from(e.oid, "hex"),
     ]),
   );
-  return git(top, ["hash-object", "-t", "tree", "--stdin"], {
-    input: raw,
-  }).trim();
+  return gitText(top, ["hash-object", "-t", "tree", "--stdin"], raw).trim();
 }
 
 /** `hit`'s id once `rest` is left out of it; undefined when nothing is left. */
@@ -186,7 +170,7 @@ function treeWithout(
 export const commitTree = (top: string, sha: string, skip: Skip): string =>
   skipped(top, skip).reduce(
     (tree, rel) => treeWithout(top, tree, rel.split("/")) ?? treeIdOf(top, []),
-    git(top, ["rev-parse", "--verify", `${sha}^{tree}`]).trim(),
+    gitText(top, ["rev-parse", "--verify", `${sha}^{tree}`]).trim(),
   );
 
 /** The mode `path` has in `tree`, or undefined when it is not there. */
@@ -195,7 +179,7 @@ const modeIn = (
   tree: string,
   path: string,
 ): string | undefined =>
-  git(gitDir, ["ls-tree", tree, "--", path]).split(" ")[0] || undefined;
+  gitText(gitDir, ["ls-tree", tree, "--", path]).split(" ")[0] || undefined;
 
 /** The mode git gives a file `writeText` creates with `text`. */
 const newMode = (text: string): string =>
@@ -209,11 +193,13 @@ function stageText(
 ): void {
   // `a/./b` and `./a` as git stores them: relative to the root, normalized.
   const path = posix.relative("/", posix.join("/", file[0]));
-  const blob = git(gitDir, ["hash-object", "-w", "--stdin"], {
-    input: file[1],
-  }).trim();
+  const blob = gitText(
+    gitDir,
+    ["hash-object", "-w", "--stdin"],
+    file[1],
+  ).trim();
   const mode = modeIn(gitDir, tree, path) ?? newMode(file[1]);
-  git(gitDir, [
+  gitText(gitDir, [
     "update-index",
     "--add",
     "--cacheinfo",
@@ -233,16 +219,16 @@ export function seedTrialBase(
   },
 ): TrialBase {
   mkdirSync(join(at.gitDir, "objects", "info"), { recursive: true });
-  git(at.gitDir, ["init", "-q", "--bare", "."]);
+  gitText(at.gitDir, ["init", "-q", "--bare", "."]);
   writeFileSync(
     join(at.gitDir, "objects", "info", "alternates"),
     `${join(template.root, ".git", "objects")}\n`,
   );
-  git(at.gitDir, ["read-tree", template.tree]);
+  gitText(at.gitDir, ["read-tree", template.tree]);
   Object.entries(at.files).forEach((f) => {
     stageText(at.gitDir, template.tree, f);
   });
-  const baseTree = git(at.gitDir, ["write-tree"]).trim();
+  const baseTree = gitText(at.gitDir, ["write-tree"]).trim();
   return { gitDir: at.gitDir, baseTree };
 }
 

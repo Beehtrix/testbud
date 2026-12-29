@@ -33,7 +33,7 @@
  * leaves no footprint in the project's history and never churns on upgrade.
  *
  * `.gitignore` does not untrack a file that is already tracked. That half is
- * `local-files-tracked.ts`, which runs from the CLI only — it spawns `git`, and
+ * `local-files-tracked.ts`, which runs from the CLI only — it starts `git`, and
  * nothing here may, because {@link ensureLocalFilesIgnored} is called from hook
  * runtimes on the decision path.
  *

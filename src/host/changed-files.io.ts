@@ -8,10 +8,10 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { chunk, sortBy, uniqueBy } from "remeda";
 import { ts } from "../core/typescript-lazy.js";
-import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ChangedPath } from "../core/changed-path.js";
+import { isForTransport } from "../core/git-config-programs.js";
 import type { ChangedResult } from "../core/test-selection.js";
 import {
   everythingRuns,
@@ -21,6 +21,8 @@ import {
   type CiFacts,
 } from "../core/changed-base.js";
 import { posixRelative, type SourceHost } from "../core/test-reach.js";
+import { submoduleChanges } from "./git-submodules.io.js";
+import { git, inherited, programsSetAside, type GitArgs } from "./git.io.js";
 
 /** Reads for the import closure, from disk. */
 export const nodeSourceHost: SourceHost = {
@@ -53,9 +55,6 @@ export const nodeSourceHost: SourceHost = {
     ts.sys.readDirectory(...args),
 };
 
-/** Room for any path list; Node's default of 1 MiB is a diff of ~7,000 files. */
-const MAX_BUFFER = 1024 * 1024 * 1024;
-
 const GitError = Schema.Struct({
   code: Schema.optional(Schema.String),
   signal: Schema.optional(Schema.NullOr(Schema.String)),
@@ -76,22 +75,16 @@ function gitFailure(error: unknown): string {
 
 function runGit(
   cwd: string,
-  args: readonly string[],
+  args: GitArgs,
 ): Readonly<Result.Result<string, string>> {
   return Result.try({
-    try: () =>
-      execFileSync("git", args, {
-        cwd,
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "pipe"],
-        maxBuffer: MAX_BUFFER,
-      }),
+    try: () => git(inherited(cwd), args).toString("utf-8"),
     catch: gitFailure,
   });
 }
 
 /** For a probe, where failing is an answer ("no such commit"). */
-const git = (cwd: string, args: readonly string[]): string | undefined =>
+const probe = (cwd: string, args: GitArgs): string | undefined =>
   Result.getOrUndefined(runGit(cwd, args));
 
 /** `ref` as a commit, its merge-base with HEAD when the clone has one. */
@@ -99,14 +92,14 @@ function baseOf(
   cwd: string,
   ref: string,
 ): { readonly base: string; readonly via: "merge-base" | "ref" } | undefined {
-  const commit = git(cwd, [
+  const commit = probe(cwd, [
     "rev-parse",
     "--verify",
     "--quiet",
     `${ref}^{commit}`,
   ])?.trim();
   if (commit === undefined) return undefined;
-  const mergeBase = git(cwd, ["merge-base", commit, "HEAD"])?.trim();
+  const mergeBase = probe(cwd, ["merge-base", commit, "HEAD"])?.trim();
   return mergeBase === undefined
     ? { base: commit, via: "ref" }
     : { base: mergeBase, via: "merge-base" };
@@ -145,18 +138,25 @@ const untrackedPath = (p: string): ChangedPath =>
     ? { kind: "tree", path: p.slice(0, -1) }
     : { kind: "file", path: p };
 
-/** `--ignore-submodules=none` overrules the user's config, which can hide them. */
-const DIFF = [
-  "diff",
-  "--raw",
-  "--no-renames",
-  "--ignore-submodules=none",
-  "-z",
-];
+const DIFF = ["diff", "--raw", "--no-renames", "-z"] as const;
+
+/** Submodules changed inside; `none` overrules the user's config, which can hide them. */
+const insideSubmodules = (
+  root: string,
+): Readonly<Result.Result<readonly ChangedPath[], string>> =>
+  Result.try({
+    try: () =>
+      submoduleChanges(inherited(root), {
+        command: "diff",
+        ignore: "none",
+      }).changed.map((path) => ({ kind: "tree", path }) as const),
+    catch: gitFailure,
+  });
 
 /**
- * Root-relative paths: the diff to the working tree, plus untracked files. Both
- * listings must succeed: a dropped one would skip tests that should run.
+ * Root-relative paths: the diff to the working tree, what changed inside its
+ * submodules, and untracked files. Every listing must succeed: a dropped one
+ * would skip tests that should run.
  */
 const changedPaths = (
   root: string,
@@ -167,12 +167,16 @@ const changedPaths = (
       Result.flatMap(runGit(root, [...DIFF, base]), parseRaw),
       (why) => `git diff against ${base} failed: ${why}`,
     );
+    const inside = yield* Result.mapError(
+      insideSubmodules(root),
+      (why) => `git status in a submodule failed: ${why}`,
+    );
     const untracked = yield* Result.mapError(
       runGit(root, ["ls-files", "--others", "--exclude-standard", "-z"]),
       (why) => `git ls-files --others failed: ${why}`,
     );
     return uniqueBy(
-      [...diff, ...nulList(untracked).map(untrackedPath)],
+      [...diff, ...inside, ...nulList(untracked).map(untrackedPath)],
       ({ kind, path }) => `${kind} ${path}`,
     );
   });
@@ -253,7 +257,7 @@ function ciFacts(env: Readonly<NodeJS.ProcessEnv>): CiFacts {
 
 function hasCommit(cwd: string, ref: string): boolean {
   return (
-    git(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !==
+    probe(cwd, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]) !==
     undefined
   );
 }
@@ -278,9 +282,23 @@ export function readBaseFacts(
  */
 export function ensureBase(cwd: string, d: BaseDecision): BaseDecision {
   if (d.kind === "all" || hasCommit(cwd, d.ref)) return d;
-  if (d.fetch !== undefined)
-    git(cwd, ["fetch", "--no-tags", "--depth=1", "origin", d.fetch]);
+  const failed = d.fetch === undefined ? "" : fetchFailure(cwd, d.fetch);
   return hasCommit(cwd, d.ref)
     ? d
-    : everythingRuns(`${d.why}: not in this clone and could not be fetched`);
+    : everythingRuns(
+        `${d.why}: not in this clone and could not be fetched${failed}`,
+      );
+}
+
+/** Fetch `sha` from origin; why that failed, for the end of a sentence, or `""`. */
+function fetchFailure(cwd: string, sha: string): string {
+  const args = ["fetch", "--no-tags", "--depth=1", "origin", sha] as const;
+  const failure = Result.getOrUndefined(Result.flip(runGit(cwd, args)));
+  if (failure === undefined) return "";
+  const keys = programsSetAside(inherited(cwd)).filter(isForTransport);
+  const notRun =
+    keys.length === 0
+      ? ""
+      : `; testbud does not run what this repository's own git config names in ${keys.join(", ")}: set it in your user or system git config instead`;
+  return ` (${failure}${notRun})`;
 }
