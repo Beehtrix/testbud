@@ -10,11 +10,8 @@ import { describe, expect, it } from "vitest";
 import { formatFirstScreen } from "./audit-first-screen.js";
 import { buildAuditReport } from "./audit-report.js";
 import { wiringChecked } from "./audit-wiring-claim.js";
-import { applyRules, gradedView } from "./core/apply-rules.js";
-import { defaultSeverities } from "./core/rule.js";
+import { gradedView } from "./core/apply-rules.js";
 import { diskView } from "./host/disk-view.io.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { optimize, formatOptimize } from "./optimize.js";
 import { auditAlertList, formatScanReport } from "./scan.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
@@ -22,6 +19,8 @@ import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
 import { projectHome } from "./core/layout-lists.js";
+import { RULE_SET } from "./rules/index.js";
+import { byDefaults } from "./overrides.js";
 
 /** A skill holding none of the trifecta tools, so the Safety ring is clean. */
 const CLOSED_SKILL =
@@ -55,10 +54,8 @@ function audited(
     const skills = projectHome(layout, "skill") ?? "skills";
     if (skill === "with-skill")
       write(join(dir, skills, "notes", "SKILL.md"), CLOSED_SKILL);
-    const scan = applyRules(
-      RULES,
-      RULE_GROUPS,
-      ruleResolver(defaultSeverities(RULES)),
+    const scan = byDefaults(
+      RULE_SET,
       scanOne(diskView(dir), { layout, dialect }),
     );
     const report = buildAuditReport(scan, {
@@ -68,14 +65,13 @@ function audited(
       name: "repo",
       report,
       scan: gradedView(scan),
-      rules: RULES,
       alerts: auditAlertList(scan),
       fullReport: null,
     });
     return {
       screen: screen.split("\n"),
       report,
-      checked: wiringChecked(scan),
+      checked: wiringChecked(gradedView(scan)),
       verbose: formatScanReport(scan),
       optimized: formatOptimize(optimize(gradedView(scan))),
     };

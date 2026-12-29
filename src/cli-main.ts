@@ -49,18 +49,6 @@ import {
   type RunEndReason,
 } from "./core/exit-code.js";
 import { terminalPaint } from "./term-colour.js";
-import {
-  fileBlocks,
-  groupBlock,
-  type FileFinding,
-  type Paint,
-} from "./term-render.js";
-import {
-  fixLine,
-  sessionShare,
-  type SessionShare,
-} from "./core/trifecta-fix.js";
-import { namesLine } from "./core/finding-groups.js";
 import { withTestbudRunner } from "./core/eval-load-phase.js";
 import {
   resolve,
@@ -104,16 +92,24 @@ import {
   ruleResolver,
   type RuleResolver as AnyRuleResolver,
 } from "./overrides.js";
-import { configFor } from "./core/config-schema.js";
-import { initPolicyOf, type Finding } from "./core/rule.js";
+import { TestbudConfigError, configFor } from "./core/config-schema.js";
+import {
+  initPolicyOf,
+  type AnyFinding,
+  type RuleSpec,
+  type RuleSurface,
+} from "./core/rule.js";
+import { findingText } from "./core/finding.js";
 import {
   applyRules,
+  findingsOf,
   gradedView,
   type FilteredScan,
 } from "./core/apply-rules.js";
 import {
   RULES,
   RULE_GROUPS,
+  RULE_SET,
   contextCreepOptions,
   onDemandLimitOptions,
   type RuleId,
@@ -192,8 +188,6 @@ import {
   formatScanReport,
   auditAlertList,
   handWrittenHookMessage,
-  hookScriptMissingMessage,
-  staleHookMessage,
   measureOnDemand,
 } from "./scan.js";
 import { TRIFECTA_DETECTORS } from "./scan-core.js";
@@ -222,7 +216,8 @@ import { declaredMcp, type DeclaredMcp } from "./mcp-declared.js";
 import { harnessFileFor } from "./generate-harness-for.js";
 import { harnessesLoading } from "./harness-of-path.js";
 import type { Held } from "./core/held.js";
-import { sortBy, unique } from "remeda";
+import { hasAtLeast, partition, sortBy, sum, unique } from "remeda";
+import { once } from "./core/once.js";
 import { singleHarness } from "./single-harness.js";
 import {
   discoveryLayouts,
@@ -451,7 +446,8 @@ import { coverageLines, unknownFolderLines } from "./coverage-lines.js";
 import { notLoadedLines } from "./not-loaded-lines.js";
 import type { HarnessEvidence } from "./core/harness-evidence.js";
 import type { OtherToolFile } from "./core/other-tool.js";
-import { installedSkillsLine, pluralizeLabel } from "./score-core.js";
+import { pluralizeLabel } from "./score-core.js";
+import { installedSkillsLine } from "./score-report.js";
 import {
   autoTriggerPrompts,
   AUTO_RECALL_COUNT,
@@ -2317,46 +2313,12 @@ interface LintCounts {
   orphanSeverity: RuleSeverity;
   untestedSurfaces: number;
   untestedErrors: number;
-  toolContractIssues: number;
-  toolContractErrors: number;
-  hookEventIssues: number;
-  hookEventErrors: number;
-  frontmatterSchemaIssues: number;
-  frontmatterSchemaErrors: number;
-  mcpConfigIssues: number;
-  mcpConfigErrors: number;
-  skillFrontmatterIssues: number;
-  skillFrontmatterErrors: number;
-  mcpToolIssues: number;
-  mcpToolErrors: number;
-  hookScriptIssues: number;
-  hookScriptErrors: number;
-  handWrittenHookIssues: number;
+  /** Findings at `error` of every rule that is a module. */
+  ruleModuleErrors: number;
   handWrittenHookErrors: number;
-  disallowedToolIssues: number;
-  disallowedToolErrors: number;
-  descriptionOverlapIssues: number;
-  descriptionOverlapErrors: number;
-  descriptionBudgetIssues: number;
   descriptionBudgetErrors: number;
-  frontmatterValidIssues: number;
   frontmatterValidErrors: number;
-  mcpHookIssues: number;
-  mcpHookErrors: number;
-  lethalTrifectaIssues: number;
-  lethalTrifectaErrors: number;
-  skillResourceIssues: number;
-  skillResourceErrors: number;
-  skillFenceIssues: number;
-  skillFenceErrors: number;
-  pluginLayoutIssues: number;
-  pluginLayoutErrors: number;
-  delegationTrifectaIssues: number;
   delegationTrifectaErrors: number;
-  hookBlockIssues: number;
-  hookBlockErrors: number;
-  hookMatcherIssues: number;
-  hookMatcherErrors: number;
   contextCreepIssues: number;
   contextCreepErrors: number;
   /**
@@ -2733,26 +2695,11 @@ function lintEndReason(report: LintReport): RunEndReason {
     report.frontmatterErrors > 0 ||
     report.coverageErrors > 0 ||
     report.untestedErrors > 0 ||
-    report.toolContractErrors > 0 ||
-    report.hookEventErrors > 0 ||
-    report.frontmatterSchemaErrors > 0 ||
-    report.mcpConfigErrors > 0 ||
-    report.skillFrontmatterErrors > 0 ||
-    report.mcpToolErrors > 0 ||
-    report.hookScriptErrors > 0 ||
+    report.ruleModuleErrors > 0 ||
     report.handWrittenHookErrors > 0 ||
-    report.disallowedToolErrors > 0 ||
-    report.descriptionOverlapErrors > 0 ||
     report.descriptionBudgetErrors > 0 ||
     report.frontmatterValidErrors > 0 ||
-    report.mcpHookErrors > 0 ||
-    report.lethalTrifectaErrors > 0 ||
-    report.skillResourceErrors > 0 ||
-    report.skillFenceErrors > 0 ||
-    report.pluginLayoutErrors > 0 ||
     report.delegationTrifectaErrors > 0 ||
-    report.hookBlockErrors > 0 ||
-    report.hookMatcherErrors > 0 ||
     report.contextCreepErrors > 0 ||
     report.onDemandErrors > 0 ||
     report.deprecatedKeyFilesErrors > 0 ||
@@ -3282,16 +3229,12 @@ interface BundleCheck {
   ): void;
   /**
    * THIS bundle as every one of {@link harnesses} loads it, merged, with the
-   * repo's `exclude`. One door, so a check cannot scan a different directory,
-   * forget the exclude, or read the bundle as one harness of several.
+   * repo's `exclude`: read once, so every check judges the same scan, and none
+   * can scan a different directory, forget the exclude, or read the bundle as
+   * one harness of several. A scan that throws ends the run with its error: a
+   * check that read nothing must not pass.
    */
-  scan(extra?: {
-    readonly sharedDirs?: readonly string[];
-    readonly sharedDirsRoot?: string;
-    readonly folderFiles?: (
-      layout: PluginLayout,
-    ) => Readonly<Record<string, string>>;
-  }): ScanReport;
+  readonly scan: () => ScanReport;
 }
 
 /** The part of {@link BundleCheck} that is the same for every bundle of a run. */
@@ -3419,27 +3362,71 @@ function markOf(v: Verdict): {
   };
 }
 
-/** One bundle's scan; a stamp's spec path is read from the run's root. */
-function bundleScan(
-  run: Readonly<Pick<BundleCheck, "harnesses" | "excludes" | "frame">>,
-  abs: string,
-): BundleCheck["scan"] {
-  return ({ folderFiles, ...shared } = {}) =>
-    scanHarnesses(
-      diskView(abs),
-      mapNonEmpty(run.harnesses, (h) => ({
-        ...harnessToScan(h, (a) => forkReader(a, abs)),
-        ...(folderFiles === undefined
-          ? {}
-          : { folderFiles: () => folderFiles(h.adapter.layout) }),
-      })),
-      {
-        ...shared,
-        dirAsNamed: abs,
-        excludes: run.excludes,
-        stampRoot: run.frame.root,
+/**
+ * One bundle's scan. A stamp's spec path and the repo's `sharedDirs` are read
+ * from the run's root.
+ */
+function scanBundle(ctx: Omit<BundleCheck, "scan">): ScanReport {
+  const { abs } = ctx.bundle;
+  return scanHarnesses(
+    diskView(abs),
+    mapNonEmpty(ctx.harnesses, (h) => ({
+      ...harnessToScan(h, (a) => forkReader(a, abs)),
+      folderFiles: () => ownFolderFiles(ctx, h.adapter.layout),
+    })),
+    {
+      sharedDirs: ctx.config?.sharedDirs,
+      sharedDirsRoot: ctx.frame.root,
+      dirAsNamed: abs,
+      excludes: ctx.excludes,
+      stampRoot: ctx.frame.root,
+    },
+  );
+}
+
+/** This bundle's folder instruction files, minus those inside a nested bundle the run also scores. */
+function ownFolderFiles(
+  ctx: Pick<BundleCheck, "bundle" | "others">,
+  layout: PluginLayout,
+): Readonly<Record<string, string>> {
+  const nested = ctx.others
+    .map((abs) => relative(ctx.bundle.abs, abs).split(pathSep).join("/"))
+    .filter((rel) => rel !== "" && !rel.startsWith(".."));
+  return outsideBundles(folderInstructionFiles(ctx.bundle.abs, layout), nested);
+}
+
+/** The bundles of a run, the lint target first, each with its one scan. */
+function bundleChecks(
+  { declaredIn, ...run }: BundleRun,
+  bundles: NonEmpty<string>,
+): NonEmpty<BundleCheck> {
+  const checkOf = (abs: string): BundleCheck => {
+    const bundle = run.frame.bundle(abs);
+    const label = (text: string): string =>
+      abs === bundles[0] ? text : `[${bundle.at}] ${text}`;
+    const here = {
+      ...run,
+      harnesses: declaredAt(run.harnesses, { target: abs, config: declaredIn }),
+      bundle,
+      others: bundles.filter((b) => b !== abs),
+      label,
+      annotate: (
+        level: AnnotationLevel,
+        message: string,
+        file?: RepoPath,
+        line?: number,
+      ): void => {
+        ghAnnotate(
+          level,
+          file === undefined ? label(message) : message,
+          file,
+          line,
+        );
       },
-    );
+    };
+    return { ...here, scan: once(() => scanBundle(here)) };
+  };
+  return mapNonEmpty(bundles, checkOf);
 }
 
 /**
@@ -3452,42 +3439,15 @@ function bundleScan(
  */
 function overBundles<T extends Record<string, number>>(
   fn: (ctx: BundleCheck) => T,
-  { declaredIn, ...run }: BundleRun,
-  bundles: readonly string[],
+  [first, ...rest]: NonEmpty<BundleCheck>,
 ): T {
-  const many = bundles.length > 1;
-  const ctxFor = (abs: string, i: number): BundleCheck => {
-    const bundle = run.frame.bundle(abs);
-    const label = (text: string): string =>
-      many && i > 0 ? `[${bundle.at}] ${text}` : text;
-    const here = {
-      ...run,
-      harnesses: declaredAt(run.harnesses, { target: abs, config: declaredIn }),
-    };
-    return {
-      ...here,
-      bundle,
-      others: bundles.filter((b) => b !== abs),
-      label,
-      annotate: (level, message, file, line) => {
-        ghAnnotate(
-          level,
-          file === undefined ? label(message) : message,
-          file,
-          line,
-        );
-      },
-      scan: bundleScan(here, bundle.abs),
-    };
-  };
-  const [first, ...rest] = bundles;
-  const total = { ...fn(ctxFor(first, 0)) };
-  rest.forEach((abs, i) => {
-    const next = fn(ctxFor(abs, i + 1));
+  const total = { ...fn(first) };
+  for (const ctx of rest) {
+    const next = fn(ctx);
     for (const key of Object.keys(next) as (keyof T)[])
       (total as Record<keyof T, number>)[key] =
         (total[key] ?? 0) + (next[key] ?? 0);
-  });
+  }
   return total;
 }
 
@@ -3860,6 +3820,25 @@ const declaredForTarget = (target: string, project: Declared): Declared =>
   );
 
 /**
+ * The rules as a ranked directory's own config sets them; null when it has no
+ * config, or one that does not load: its owner's to fix, and no reason to stop
+ * a ranking that scores at the default settings anyway.
+ */
+function ownRules(dir: string): RuleResolver | null {
+  if (!existsSync(join(dir, TESTBUDRC))) return null;
+  try {
+    const { rules, overrides } = loadConfig(dir);
+    return ruleResolver(rules ?? DEFAULT_CONFIG.rules, overrides);
+  } catch (e) {
+    if (!(e instanceof TestbudConfigError)) throw e;
+    console.warn(
+      `⚠ ${join(dir, TESTBUDRC)} does not load, so the rules it turns off are not listed.`,
+    );
+    return null;
+  }
+}
+
+/**
  * The harnesses `lint` reads the repository as. It never asks and never goes by
  * what the files suggest (#1025, #1438): unnamed harnesses are the fix and exit
  * 2. `--summary`, the session-start line, prints the fix, exits 0 and still
@@ -3956,7 +3935,9 @@ async function lintChecks(
   // whole repo, which is what a CI gate needs.
   const nestedBundles = discoverNestedBundles(scanRoot, excludes);
   const scoreAll = flags.includes("--bundles=all") || config?.bundles === "all";
-  const lintRoots = scoreAll ? [scanRoot, ...nestedBundles] : [scanRoot];
+  const lintRoots: NonEmpty<string> = scoreAll
+    ? [scanRoot, ...nestedBundles]
+    : [scanRoot];
   // ONE frame for the whole run (#281): every path a check prints or annotates is
   // relative to it, and config globs resolve from it — whichever bundle is being
   // scored. Built here, once, instead of each option re-deriving its own root.
@@ -3966,15 +3947,18 @@ async function lintChecks(
     harnesses,
     excludes,
   });
-  const run: BundleRun = {
-    config,
-    rules,
-    silent,
-    harnesses,
-    excludes,
-    frame,
-    declaredIn: declared.dir,
-  };
+  const checks = bundleChecks(
+    {
+      config,
+      rules,
+      silent,
+      harnesses,
+      excludes,
+      frame,
+      declaredIn: declared.dir,
+    },
+    lintRoots,
+  );
   if (!silent && nestedBundles.length > 0) {
     const rel = nestedBundles.map((b) => relative(scanRoot, b) || b);
     console.log(
@@ -4049,7 +4033,7 @@ async function lintChecks(
   const walked: ReadonlySet<string> = new Set(
     files.map((f) => resolve(root, f)),
   );
-  overBundles((ctx) => checkCompiledUnitIntegrity(ctx, walked), run, lintRoots);
+  overBundles((ctx) => checkCompiledUnitIntegrity(ctx, walked), checks);
 
   // 6. Coverage thresholds (gates CI when severity is "error")
   const coverageErrors = await checkCoverageThresholds(
@@ -4146,113 +4130,28 @@ async function lintChecks(
     lintSelection,
   );
 
-  const untested = overBundles(checkUntestedSurfaces, run, lintRoots);
+  const untested = overBundles(checkUntestedSurfaces, checks);
 
-  // 7c. Subagent tool-contract check — cross-reference each subagent's `tools:`
-  // rail against the harness catalog (the moat). n/a on a harness with no
-  // subagents. Off by default unless a severity is configured; warning surfaces
-  // a typo/never-available tool, error gates CI.
-  const toolContract = overBundles(checkSubagentToolContracts, run, lintRoots);
+  // 7c. Every rule that is a module (src/rules/<id>.ts), through the one loop.
+  const ruleModules = overBundles(checkRuleModules, checks);
 
-  // 7d. Hook-event check — a hook registered under an event the harness doesn't
-  // define never fires. High-precision (close typos only). Off unless configured.
-  const hookEvents = overBundles(checkHookEvents, run, lintRoots);
+  // 7d. Hand-written hooks — every hook line testbud did not write, by name.
+  const handWrittenHooks = overBundles(checkHandWrittenHooks, checks);
 
-  // 7e. Subagent-frontmatter check — a subagent missing required frontmatter
-  // (name + description) won't register. n/a on a harness with no subagents.
-  const frontmatter = overBundles(checkFrontmatterSchema, run, lintRoots);
-
-  // 7f. MCP-config check — a declared MCP server with no command/url can't start.
-  const mcpConfig = overBundles(checkMcpConfig, run, lintRoots);
-
-  // 7g. Skill-frontmatter — RECOMMEND explicit name/description on skills (a
-  // reliable trigger surface). Best-practice nudge; skills load without it.
-  const skillFm = overBundles(checkSkillFrontmatter, run, lintRoots);
-
-  // 7h. MCP tool-resolution — an `mcp__server__tool` in a contract whose server
-  // the plugin doesn't declare can't resolve (the MCP half of the tool moat).
-  const mcpToolResolves = overBundles(checkMcpToolResolves, run, lintRoots);
-
-  // 7i. Hook-script existence — a hook command referencing a missing script file
-  // never runs. This comment used to add "matches Anthropic's own `claude plugin
-  // validate`"; measured false on 2026-09-08 (Claude Code 2.1.263) — see
-  // docs/rules/hook-script-exists.md and tools/measure-validate-overlap.mjs.
-  const hookScripts = overBundles(checkHookScriptExists, run, lintRoots);
-
-  // 7i². Hand-written hooks — every hook line testbud did not write, by name.
-  const handWrittenHooks = overBundles(checkHandWrittenHooks, run, lintRoots);
-
-  // 7j. Disallowed-tools — a `disallowedTools:` block-list typo blocks nothing
-  // (the deny-side mirror of subagent-tool-contract; close-typo only).
-  const disallowedTools = overBundles(checkDisallowedTools, run, lintRoots);
-
-  // 7k. Description-overlap — two model-invocable skills with near-identical
-  // descriptions collide in the selector (deterministic NCD precision proxy).
-  const descriptionOverlap = overBundles(
-    checkDescriptionOverlap,
-    run,
-    lintRoots,
-  );
-
-  // 7k². Skill-description-budget — a model-invocable skill whose description is
+  // 7e. Skill-description-budget — a model-invocable skill whose description is
   // so long the trigger signal is buried (heuristic proxy; degrades recall +
   // precision). Generous 500-char budget; warn-tier, never gates.
-  const descriptionBudget = overBundles(checkDescriptionBudget, run, lintRoots);
+  const descriptionBudget = overBundles(checkDescriptionBudget, checks);
 
-  // 7l. Frontmatter-valid — a `---` block that isn't valid YAML (warn; js-yaml is
+  // 7f. Frontmatter-valid — a `---` block that isn't valid YAML (warn; js-yaml is
   // stricter than some loaders, so verify before enforcing).
-  const frontmatterValid = overBundles(checkFrontmatterValid, run, lintRoots);
+  const frontmatterValid = overBundles(checkFrontmatterValid, checks);
 
-  // 7m. MCP hook-target — a `type: mcp_tool` hook action that's incomplete or
-  // targets an undeclared server (the moat applied to the hook surface).
-  const mcpHookTargets = overBundles(checkMcpHookTargets, run, lintRoots);
-
-  // 7o. Lethal-trifecta — a unit (subagent / model-invocable skill) whose tools
-  // hold all three legs (read-private + ingest-untrusted + exfiltrate) is a
-  // prompt-injection exfil path (Rule of Two). Capability SET-intersection.
-  const lethalTrifecta = overBundles(checkLethalTrifecta, run, lintRoots);
-
-  // 7p. The rules that are modules (src/rules/<id>.ts), each through the one
-  // generic check. The LintReport keeps its per-rule wire keys until #390:
-  // today the one module rule (the bundled-resource check) fills the
-  // `skillResource*` pair below.
-  const ruleModules = RULE_MODULES.map((rule) =>
-    overBundles((ctx) => checkRuleModule(ctx, rule), run, lintRoots),
-  ).reduce(
-    (acc, t) => ({
-      issues: acc.issues + t.issues,
-      errors: acc.errors + t.errors,
-    }),
-    { issues: 0, errors: 0 },
-  );
-
-  // 7q. Skill-missing-fence — a SKILL.md opening with `name:`/`description:` but no
-  // `---` fence loads as plain body (invisible — no name/description/trigger).
-  const skillFence = overBundles(checkSkillMissingFence, run, lintRoots);
-
-  // 7r. Plugin-dir-layout — functional surface dirs (skills/agents/commands) nested
-  // inside the `.claude-plugin/` manifest dir where the harness can't see them.
-  const pluginLayout = overBundles(checkPluginDirLayout, run, lintRoots);
-
-  // 7s. Delegation-trifecta — a lethal trifecta that emerges across a delegation
+  // 7g. Delegation-trifecta — a lethal trifecta that emerges across a delegation
   // edge (a subagent's own ∪ delegated-to capability) though no single unit trips it.
-  const delegationTrifecta = overBundles(
-    checkDelegationTrifecta,
-    run,
-    lintRoots,
-  );
+  const delegationTrifecta = overBundles(checkDelegationTrifecta, checks);
 
-  // 7t. Hook-block-ineffective — a hook that looks like it blocks but silently
-  // doesn't (block decision on a non-blocking event, or the legacy `decision`
-  // field on a permission-gated event). The #1 verified hook pain (#19009).
-  const hookBlock = overBundles(checkHookBlockIneffective, run, lintRoots);
-
-  // 7u. Hook-matcher — a hook `matcher` that doesn't fire as written (tool-name
-  // typo, an uncompilable or unreachable MCP pattern, one too narrow for real
-  // server naming, or an undeclared MCP server).
-  const hookMatcher = overBundles(checkHookMatcher, run, lintRoots);
-
-  // 7v. Context creep — the always-loaded context against the harness's own
+  // 7h. Context creep — the always-loaded context against the harness's own
   // limits, then the baseline store over those findings. One store for the
   // whole run (bundles are keys inside it), so it runs ONCE over `lintRoots`.
   const contextCreep = checkContextCreep({
@@ -4274,7 +4173,7 @@ async function lintChecks(
     },
   });
 
-  // 7v'. Context truncation — each file loaded after launch (a folder's own
+  // 7i. Context truncation — each file loaded after launch (a folder's own
   // instruction file, a path-scoped or folder rule) against the harness's
   // per-file cut. Once over the repository, like context-creep; no baseline.
   const onDemand = checkOnDemandLimit({
@@ -4297,7 +4196,7 @@ async function lintChecks(
     },
   });
 
-  // 7w. Deprecated-key-files — an instruction spec still using `keyFiles`. Once
+  // 7j. Deprecated-key-files — an instruction spec still using `keyFiles`. Once
   // over the repository, like the ratchet: a nested bundle's spec would
   // otherwise be reported again by every bundle that encloses it.
   const keyFilesRule = "deprecated-key-files";
@@ -4465,50 +4364,15 @@ async function lintChecks(
       : "warn",
     untestedSurfaces: untested.untested,
     untestedErrors: untested.errors,
-    toolContractIssues: toolContract.issues,
-    toolContractErrors: toolContract.errors,
-    hookEventIssues: hookEvents.issues,
-    hookEventErrors: hookEvents.errors,
-    frontmatterSchemaIssues: frontmatter.issues,
-    frontmatterSchemaErrors: frontmatter.errors,
-    mcpConfigIssues: mcpConfig.issues,
-    mcpConfigErrors: mcpConfig.errors,
-    skillFrontmatterIssues: skillFm.issues,
-    skillFrontmatterErrors: skillFm.errors,
-    mcpToolIssues: mcpToolResolves.issues,
-    mcpToolErrors: mcpToolResolves.errors,
-    hookScriptIssues: hookScripts.issues,
-    hookScriptErrors: hookScripts.errors,
-    handWrittenHookIssues: handWrittenHooks.issues,
+    ruleModuleErrors: ruleModules.errors,
     handWrittenHookErrors: handWrittenHooks.errors,
-    disallowedToolIssues: disallowedTools.issues,
-    disallowedToolErrors: disallowedTools.errors,
-    descriptionOverlapIssues: descriptionOverlap.issues,
-    descriptionOverlapErrors: descriptionOverlap.errors,
-    descriptionBudgetIssues: descriptionBudget.issues,
     descriptionBudgetErrors: descriptionBudget.errors,
-    frontmatterValidIssues: frontmatterValid.issues,
     frontmatterValidErrors: frontmatterValid.errors,
-    mcpHookIssues: mcpHookTargets.issues,
-    mcpHookErrors: mcpHookTargets.errors,
-    lethalTrifectaIssues: lethalTrifecta.issues,
-    lethalTrifectaErrors: lethalTrifecta.errors,
-    skillResourceIssues: ruleModules.issues,
-    skillResourceErrors: ruleModules.errors,
-    skillFenceIssues: skillFence.issues,
-    skillFenceErrors: skillFence.errors,
-    pluginLayoutIssues: pluginLayout.issues,
-    pluginLayoutErrors: pluginLayout.errors,
-    delegationTrifectaIssues: delegationTrifecta.issues,
     delegationTrifectaErrors: delegationTrifecta.errors,
-    hookBlockIssues: hookBlock.issues,
-    hookBlockErrors: hookBlock.errors,
-    hookMatcherIssues: hookMatcher.issues,
-    hookMatcherErrors: hookMatcher.errors,
     contextCreepIssues: contextCreep.issues,
     contextCreepErrors: contextCreep.errors,
     contextCreepNotes: contextCreep.notes,
-    coverage: lintCoverage(run, lintRoots, files),
+    coverage: lintCoverage(checks, files),
     onDemandIssues: onDemand.issues,
     onDemandErrors: onDemand.errors,
     deprecatedKeyFilesIssues: deprecatedKeyFiles.issues,
@@ -4530,25 +4394,16 @@ const realFile = (path: string): string =>
 
 /** What the run covered: each bundle's scan, and the instruction files read. */
 function lintCoverage(
-  { declaredIn, ...run }: BundleRun,
-  bundles: readonly string[],
+  checks: readonly BundleCheck[],
   files: readonly string[],
 ): CheckedCoverage {
-  const covered = bundles.flatMap((at) => {
-    const bundle = run.frame.bundle(at);
-    const { abs } = bundle;
-    const harnesses = declaredAt(run.harnesses, {
-      target: at,
-      config: declaredIn,
-    });
-    const report = scanned(() => bundleScan({ ...run, harnesses }, abs)());
-    const real = (p: string): string => realFile(resolve(abs, p));
-    const shown = (p: string): string => bundle.scanned(p);
-    return report === undefined ? [] : [{ report, shown, real }];
-  });
   return runCoverage(
-    files.map((f) => realFile(resolve(run.frame.root, f))),
-    covered,
+    files.map((f) => realFile(resolve(checks[0]?.frame.root ?? "", f))),
+    checks.map(({ scan, bundle }) => ({
+      report: scan(),
+      shown: (p) => bundle.scanned(p),
+      real: (p) => realFile(resolve(bundle.abs, p)),
+    })),
   );
 }
 
@@ -8482,194 +8337,6 @@ const anyHas = (
   surface: "subagents" | "shellHooks",
 ): boolean => harnesses.some((h) => h.adapter[surface]);
 
-/**
- * Apply the `subagent-tool-contract` rule: cross-reference every subagent's `tools:`
- * rail against the harness tool catalog (the moat — "valid is not true"). Flags
- * only the HIGH-CONFIDENCE issues (a never-available tool, or a close typo) via
- * the shared `confidentToolIssues` detector — the same code `scan` and
- * `compileAgent` use (one-detector-no-drift), so a bare unrecognized tool
- * (plugin/MCP-provided) is never a false alarm. Warning by default; set
- * `subagent-tool-contract: "error"` to gate CI. Returns the issue + error counts.
- */
-function checkSubagentToolContracts(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("subagent-tool-contract"))
-    return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "subagents")) {
-    reportNotApplicable(ctx, "Subagent tool-contract check", "subagents");
-    return { issues: 0, errors: 0 };
-  }
-  // Reuse the loader's already-resolved, layout+dialect-driven agents (the same
-  // `scan` detector — one-detector-no-drift) instead of re-globbing a hard-coded
-  // `agents/` path, so a harness with a different subagent dir Just Works.
-  let agents: readonly {
-    path: string;
-    toolIssues: readonly { message: string }[];
-  }[];
-  try {
-    agents = ctx.scan().agents;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  const found = graded(
-    ctx.rules,
-    "subagent-tool-contract",
-    agents.flatMap((a) =>
-      a.toolIssues.map((i) => ({ path: a.path, message: i.message })),
-    ),
-    (f) => ctx.bundle.scanned(f.path),
-  );
-  if (found.length > 0 && !silent)
-    console.log("\nSubagent tool-contract check:\n");
-  for (const issue of found) {
-    const at = ctx.bundle.scanned(issue.path);
-    markOf(issue).emit(`${at}: ${issue.message}`, { silent });
-    if (!silent)
-      ctx.annotate(markOf(issue).level, markOf(issue).note(issue.message), at);
-  }
-  return tally(found);
-}
-
-/**
- * Apply the `hook-events` rule: flag a hook registered under an event name the
- * harness doesn't define (a typo → the hook never fires). Reuses `scanPlugin`'s
- * `hookEventIssues` (the shared detector, high-precision: close typos only, never
- * a framework/custom event). Warning by default; "error" gates CI.
- */
-function checkHookEvents(ctx: BundleCheck): { issues: number; errors: number } {
-  const { config } = ctx;
-  const verdict = ruleVerdict(config, "hook-events");
-  if (!verdict) return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "shellHooks")) {
-    reportNotApplicable(ctx, "Hook-event check", "shell hooks");
-    return { issues: 0, errors: 0 };
-  }
-  let found: readonly HeldMessage[];
-  try {
-    found = ctx.scan().hookEventIssues;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  if (found.length > 0) {
-    reportLabelled(ctx, { verdict, heading: "\nHook-event check:\n" }, found);
-  }
-  return {
-    issues: found.length,
-    errors: failing(verdict, found.length),
-  };
-}
-
-/**
- * Apply the `subagent-frontmatter` rule. Two kinds of subagent-frontmatter defect, one
- * rule: (1) a subagent MISSING a required field (`name`/`description`) — it won't
- * register; (2) a subagent with an INVALID `model:`/`color:` value (a close typo
- * of a real one) — it silently falls back / is ignored. Reuses `scanPlugin`'s
- * `frontmatterIssues` + `frontmatterValueIssues`. Warning by default; "error" gates CI.
- */
-function checkFrontmatterSchema(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("subagent-frontmatter"))
-    return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "subagents")) {
-    reportNotApplicable(ctx, "Subagent-frontmatter check", "subagents");
-    return { issues: 0, errors: 0 };
-  }
-  let raw: readonly { message: string; path: string }[];
-  try {
-    const r = ctx.scan();
-    raw = [...r.frontmatterIssues, ...r.frontmatterValueIssues];
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  const found = graded(ctx.rules, "subagent-frontmatter", raw, (f) =>
-    ctx.bundle.scanned(f.path),
-  );
-  if (found.length > 0 && !silent) console.log("\nFrontmatter-schema check:\n");
-  for (const issue of found) {
-    markOf(issue).emit(ctx.label(issue.message), { silent });
-    if (!silent)
-      ctx.annotate(
-        markOf(issue).level,
-        markOf(issue).note(issue.message),
-        ctx.bundle.scanned(issue.path),
-      );
-  }
-  return tally(found);
-}
-
-/**
- * Apply the `skill-frontmatter` rule: RECOMMEND (not require) that a SKILL.md
- * declares an explicit `name` + `description` rather than relying on the
- * dir-name / first-paragraph fallbacks — a more reliable trigger surface. The
- * skill still LOADS without them, so this is a best-practice nudge: warn by
- * default; set "error" to enforce it on your own skills. Reuses `scanPlugin`'s
- * `skillMetaIssues`.
- */
-function checkSkillFrontmatter(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("skill-frontmatter")) return { issues: 0, errors: 0 };
-  let raw: readonly { message: string; path: string }[];
-  try {
-    raw = ctx.scan().skillMetaIssues;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  const found = graded(ctx.rules, "skill-frontmatter", raw, (f) =>
-    ctx.bundle.scanned(f.path),
-  );
-  if (found.length > 0 && !silent) console.log("\nSkill-frontmatter check:\n");
-  for (const issue of found) {
-    markOf(issue).emit(ctx.label(issue.message), { silent });
-    if (!silent)
-      ctx.annotate(
-        markOf(issue).level,
-        markOf(issue).note(issue.message),
-        ctx.bundle.scanned(issue.path),
-      );
-  }
-  return tally(found);
-}
-
-/**
- * Apply the `mcp-config` rule: a declared MCP server with neither a `command`
- * (stdio) nor a `url` (http/sse) can't start. Reuses `scanPlugin`'s `mcpIssues`.
- * Warning by default; "error" gates CI.
- */
-function checkMcpConfig(ctx: BundleCheck): { issues: number; errors: number } {
-  const { config } = ctx;
-  const verdict = ruleVerdict(config, "mcp-config");
-  if (!verdict) return { issues: 0, errors: 0 };
-  let found: readonly HeldMessage[];
-  try {
-    found = ctx.scan().mcpIssues;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  if (found.length > 0) {
-    reportLabelled(ctx, { verdict, heading: "\nMCP-config check:\n" }, found);
-  }
-  return {
-    issues: found.length,
-    errors: failing(verdict, found.length),
-  };
-}
-
-/**
- * Apply the `disallowed-tools-contract` rule: a subagent's `disallowedTools:`
- * block-list entry that's a close typo of a real tool blocks NOTHING — the tool
- * it was meant to deny stays available, silently. Reuses `scanPlugin`'s per-agent
- * `disallowedToolIssues` (close-typo only — high-precision). Warning by default;
- * "error" gates CI.
- */
 /** The scanned compiled units whose stamp reads tampered, minus those walked. */
 function tamperedUnits(
   ctx: BundleCheck,
@@ -8699,46 +8366,6 @@ function checkCompiledUnitIntegrity(
   return { fatal: found.length };
 }
 
-function checkDisallowedTools(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("disallowed-tools-contract"))
-    return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "subagents")) {
-    reportNotApplicable(ctx, "Disallowed-tools check", "subagents");
-    return { issues: 0, errors: 0 };
-  }
-  let raw: { message: string; path: string }[];
-  try {
-    raw = ctx.scan().agents.flatMap((a) =>
-      a.disallowedToolIssues.map((i) => ({
-        message: i.message,
-        path: a.path,
-      })),
-    );
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  const found = graded(ctx.rules, "disallowed-tools-contract", raw, (f) =>
-    ctx.bundle.scanned(f.path),
-  );
-  if (found.length > 0 && !silent) console.log("\nDisallowed-tools check:\n");
-  for (const issue of found) {
-    markOf(issue).emit(`${ctx.bundle.scanned(issue.path)}: ${issue.message}`, {
-      silent,
-    });
-    if (!silent)
-      ctx.annotate(
-        markOf(issue).level,
-        markOf(issue).note(issue.message),
-        ctx.bundle.scanned(issue.path),
-      );
-  }
-  return tally(found);
-}
-
 /**
  * Apply the `frontmatter-valid` rule: a skill/agent `---` block that EXISTS but
  * isn't valid YAML — fields may not parse as intended. Reuses `scanPlugin`'s
@@ -8752,12 +8379,7 @@ function checkFrontmatterValid(ctx: BundleCheck): {
 } {
   const { silent } = ctx;
   if (!ctx.rules.mayFire("frontmatter-valid")) return { issues: 0, errors: 0 };
-  let raw: ScanReport["malformedFrontmatter"];
-  try {
-    raw = ctx.scan().malformedFrontmatter;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
+  const raw = ctx.scan().malformedFrontmatter;
   // A block the harness reads anyway (#1108) trips only other tools: it stays a
   // warning even where the rule is set to error.
   const found = graded(ctx.rules, "frontmatter-valid", raw, (f) =>
@@ -8780,39 +8402,6 @@ function checkFrontmatterValid(ctx: BundleCheck): {
 }
 
 /**
- * Apply the `description-overlap` rule: two model-invocable skills with
- * near-identical descriptions collide in the selector — the wrong one fires. A
- * deterministic NCD proxy for a `--trigger`-class precision bug. Reuses
- * `scanPlugin`'s `descriptionOverlaps` (calibrated FP-safe: only basically
- * identical text). Warning by default; "error" gates CI.
- */
-function checkDescriptionOverlap(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { config } = ctx;
-  const verdict = ruleVerdict(config, "description-overlap");
-  if (!verdict) return { issues: 0, errors: 0 };
-  let found: readonly HeldMessage[];
-  try {
-    found = ctx.scan().descriptionOverlaps;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  if (found.length > 0) {
-    reportLabelled(
-      ctx,
-      { verdict, heading: "\nDescription-overlap check:\n" },
-      found,
-    );
-  }
-  return {
-    issues: found.length,
-    errors: failing(verdict, found.length),
-  };
-}
-
-/**
  * Apply the `skill-description-budget` rule: a model-invocable skill whose
  * description is so long the trigger signal is buried — the selector weighs the
  * opening most, so a bloated description hurts recall + precision. A
@@ -8826,12 +8415,7 @@ function checkDescriptionBudget(ctx: BundleCheck): {
   const { config } = ctx;
   const verdict = ruleVerdict(config, "skill-description-budget");
   if (!verdict) return { issues: 0, errors: 0 };
-  let found: readonly HeldMessage[];
-  try {
-    found = ctx.scan().descriptionBudgetIssues;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
+  const found = ctx.scan().descriptionBudgetIssues;
   if (found.length > 0) {
     reportLabelled(
       ctx,
@@ -8845,330 +8429,116 @@ function checkDescriptionBudget(ctx: BundleCheck): {
   };
 }
 
-/**
- * Apply the `lethal-trifecta` rule: a unit (subagent / model-invocable skill)
- * holding all three legs (read-private + ingest-untrusted + exfiltrate) is a
- * prompt-injection exfil path (Meta's Rule of Two). Reuses `scanPlugin`'s
- * `trifectaFindings` (one detector, no drift). Warning by default; "error" gates
- * CI. Surfaces across BOTH subagents and skills, so it is NOT gated on the
- * `subagents` capability — a skill-only harness still has the surface.
- *
- * Every finding a unit causes itself is reported at its file, one annotation
- * each, like any linter: `lint` never merges findings across files. The one
- * exception is not a merge but a different fact: units that only inherit the
- * session are ONE finding for the repository (#539), because the risk is the
- * session's — reported once, not once per unit.
- */
-function checkLethalTrifecta(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("lethal-trifecta")) return { issues: 0, errors: 0 };
-  const report = scanned(() => ctx.scan());
-  if (report === undefined) return { issues: 0, errors: 0 };
-  const found = graded(
-    ctx.rules,
-    "lethal-trifecta",
-    report.trifectaFindings,
-    (f) => ctx.bundle.scanned(f.path),
-  );
-  // Called silent too: it records the findings the summary counts (#767).
-  printTrifecta(ctx, found, silent ? [] : installedSkillsLine(report));
-  return tally(lintUnits(found));
-}
-
-/** The check's section: its findings, then the skills left to their packages. */
-function printTrifecta(
-  ctx: Parameters<typeof reportTrifecta>[0],
-  found: Parameters<typeof reportTrifecta>[1],
-  installed: readonly string[],
-): void {
-  if (found.length === 0 && installed.length === 0) return;
-  if (!ctx.silent) console.log("\nData-leak check (lethal-trifecta):\n");
-  if (found.length > 0) reportTrifecta(ctx, found);
-  if (installed.length > 0)
-    console.log(installed.map((line) => `  ℹ ${line}`).join("\n"));
-}
-
-/** The scan, or undefined when it threw (the check then reports nothing). */
-function scanned<T>(scan: () => T): T | undefined {
-  try {
-    return scan();
-  } catch {
-    return undefined;
-  }
-}
-
-/** What the trifecta finding reads in `lint`: a unit's own data, graded. */
-interface LintTrifecta extends Verdict {
-  readonly path: string;
-  readonly name: string;
-  readonly harnesses: readonly string[];
-  readonly finding: {
-    readonly message: string;
-    readonly problem: string;
-    readonly edit: string;
-    readonly cause: "session" | "fence" | "unit";
-  };
-}
-
-/** The units that only inherit the session, as one share, with its severity. */
-function inheritedShare(found: readonly LintTrifecta[]): {
-  readonly share: SessionShare | undefined;
-  readonly sev: "warn" | "error";
-  readonly harnesses: readonly string[];
-} {
-  const inherited = found.filter((t) => t.finding.cause === "session");
-  return {
-    share: sessionShare(
-      inherited.map((t) => ({
-        name: t.name,
-        cause: t.finding.cause,
-        edit: t.finding.edit,
-      })),
-    ),
-    sev: inherited.some((t) => t.sev === "error") ? "error" : "warn",
-    harnesses: namesInOrder(inherited.flatMap((t) => t.harnesses)),
-  };
-}
-
-/**
- * What `lint` counts: every finding a unit causes itself, plus ONE for all the
- * units that only inherit the session (#539) — the risk is the session's.
- */
-function lintUnits(
-  found: readonly LintTrifecta[],
-): readonly { readonly sev: "warn" | "error" }[] {
-  const { share, sev } = inheritedShare(found);
-  return [
-    ...found.filter((t) => t.finding.cause !== "session"),
-    ...(share === undefined ? [] : [{ sev }]),
-  ];
-}
-
-/** One row per finding a unit causes itself, marked with its rule. */
-function ownRows(ctx: BundleCheck, found: readonly LintTrifecta[]) {
-  return found
-    .filter((t) => t.finding.cause !== "session")
-    .map((t) => ({
-      path: ctx.bundle.scanned(t.path),
-      mark: markOf(t).record(
-        `${ctx.bundle.scanned(t.path)}: ${t.finding.problem}`,
-      ),
-      tone: toneOf(t.sev),
-      level: markOf(t).level,
-      problem: t.finding.problem,
-      edit: t.finding.edit,
-      message: markOf(t).note(t.finding.message),
-    }));
-}
-
-/** Prints and annotates the trifecta findings: the shared one first. */
-function reportTrifecta(
-  ctx: BundleCheck,
-  found: readonly LintTrifecta[],
-): void {
-  const paint = terminalPaint(process.stdout.isTTY, process.env);
-  const { share, ...verdict } = inheritedShare(found);
-  if (share !== undefined)
-    reportSessionShare(ctx, {
-      share,
-      verdict: { rule: "lethal-trifecta", ...verdict },
-      paint,
-    });
-  reportOwnFindings(ctx, ownRows(ctx, found), paint);
-}
-
-/** The terminal tone of a severity. */
-const toneOf = (sev: "warn" | "error"): "bad" | "warn" =>
-  sev === "error" ? "bad" : "warn";
-
-/** The units that only inherit the session: one block, one annotation (#539). */
-function reportSessionShare(
-  ctx: BundleCheck,
-  o: {
-    readonly share: SessionShare;
-    readonly verdict: Verdict;
-    readonly paint: Paint;
-  },
-): void {
-  const shown = markOf(o.verdict);
-  const block = groupBlock(o.share, {
-    indent: "  ",
-    mark: shown.record(o.share.problem),
-    tone: toneOf(o.verdict.sev),
-    paint: o.paint,
-  });
-  if (ctx.silent) return;
-  console.log(block.join("\n"));
-  ctx.annotate(
-    shown.level,
-    shown.note(`${fixLine(o.share)} (${namesLine(o.share.names)})`),
-  );
-}
-
-/** Every finding a unit causes itself: at its file, one annotation each. */
-function reportOwnFindings(
-  ctx: BundleCheck,
-  rows: readonly (FileFinding & {
-    readonly path: RepoPath;
-    readonly level: "error" | "warning";
-    readonly message: string;
-  })[],
-  paint: Paint,
-): void {
-  if (rows.length === 0 || ctx.silent) return;
-  console.log(fileBlocks(rows, "  ", paint).join("\n"));
-  rows.forEach((r) => {
-    ctx.annotate(r.level, r.message, r.path);
-  });
-}
-
 /** A rule of the set that is a module: it reports its own findings. */
 type RuleModule = Extract<
   (typeof RULES)[number],
   { readonly findings: unknown }
 >;
 
-/** This bundle's folder instruction files, minus those inside a nested bundle the run also scores. */
-function ownFolderFiles(
-  ctx: BundleCheck,
-  layout: PluginLayout,
-): Readonly<Record<string, string>> {
-  const nested = ctx.others
-    .map((abs) => relative(ctx.bundle.abs, abs).split(pathSep).join("/"))
-    .filter((rel) => rel !== "" && !rel.startsWith(".."));
-  return outsideBundles(folderInstructionFiles(ctx.bundle.abs, layout), nested);
-}
-
-/** The rules of the set that are modules — each runs through {@link checkRuleModule}. */
+/** The rules of the set that are modules. */
 const RULE_MODULES: readonly RuleModule[] = RULES.filter(
   (r): r is RuleModule => "findings" in r,
 );
 
+/** The harness capability a surface needs, and how a line names it. */
+const NEEDS: Partial<
+  Record<RuleSurface, { has: "subagents" | "shellHooks"; words: string }>
+> = {
+  subagent: { has: "subagents", words: "subagents" },
+  hook: { has: "shellHooks", words: "shell hooks" },
+};
+
 /**
- * Apply one rule MODULE: what its `findings` reports, each at the severity its
- * own path gets (`overrides` applied). A `finding` counts and prints at that
- * severity; a `note` (informational — e.g. a resource that resolves only from
- * the repository root, #382) prints with `ℹ` and a `::notice` annotation and
- * never counts, so it can never fail CI. The scan is the same one every other
- * check reads (`ctx.scan`), with the repo's `sharedDirs` at the frame root.
- *
- * The first piece of the one loop the per-rule `check*` functions become
- * (testbud#390): nothing here names a rule.
+ * Every rule that is a module, over one bundle: what its `findings` reports,
+ * each at the severity its own path gets (`overrides` applied). Nothing here
+ * names a rule, and nothing here can hide one: a rule that throws ends the run.
  */
-function checkRuleModule(
+function checkRuleModules(ctx: BundleCheck): { readonly errors: number } {
+  const errors = RULE_MODULES.filter((r) => ctx.rules.mayFire(r.id)).map(
+    (rule) => tally(ruleFindings(ctx, rule)).errors,
+  );
+  if (!ctx.silent)
+    installedSkillsLine(ctx.scan()).forEach((line) => {
+      console.log(`\n  ℹ ${ctx.label(line)}`);
+    });
+  return { errors: sum(errors) };
+}
+
+/** What counts of one rule's findings, printed; a rule no harness can break says so. */
+function ruleFindings(
   ctx: BundleCheck,
   rule: RuleModule,
-): { issues: number; errors: number } {
-  if (!ctx.rules.mayFire(rule.id)) return { issues: 0, errors: 0 };
-  let found: readonly Finding[];
-  try {
-    found = rule.findings(
-      ctx.scan({
-        sharedDirs: ctx.config?.sharedDirs,
-        sharedDirsRoot: ctx.frame.root,
-        folderFiles: (layout) => ownFolderFiles(ctx, layout),
-      }),
-    );
-  } catch {
-    return { issues: 0, errors: 0 };
+): readonly { readonly sev: "warn" | "error" }[] {
+  const needs = NEEDS[rule.surface[0]];
+  if (needs !== undefined && !anyHas(ctx, needs.has)) {
+    reportNotApplicable(ctx, rule.id, needs.words);
+    return [];
   }
-  const pathOf = (f: Finding): RepoPath => ctx.bundle.scanned(f.path);
-  const shown = graded(ctx.rules, rule.id, found, pathOf);
-  const { silent } = ctx;
-  if (shown.length > 0 && !silent) console.log(`\n${rule.id}:\n`);
-  for (const f of shown) {
-    const msg = `${f.subject}: ${f.message}`;
-    const at = f.line === undefined ? "" : `:${String(f.line)}`;
-    const line = `${pathOf(f)}${at}: ${msg}`;
-    // A note is not a finding: it keeps its plain text and `notice` level, and
-    // is neither recorded nor counted.
-    if (f.kind === "note") {
-      if (silent) continue;
-      console.log(`  ℹ ${line}`);
-      ctx.annotate("notice", msg, pathOf(f), f.line);
-      continue;
-    }
-    const shownAs = markOf(f);
-    shownAs.emit(line, { silent });
-    if (!silent)
-      ctx.annotate(shownAs.level, shownAs.note(msg), pathOf(f), f.line);
-  }
-  return tally(shown.filter((f) => f.kind === "finding"));
+  const found = graded<AnyFinding>(
+    ctx.rules,
+    rule.id,
+    findingsOf(rule, ctx.scan()),
+    (f) => ctx.bundle.scanned(f.path),
+  );
+  if (found.length > 0 && !ctx.silent) console.log(`\n${rule.id}:\n`);
+  const [inherited, own] = partition(found, (f) => f.inherited !== undefined);
+  return [
+    ...reportInherited(ctx, rule, inherited),
+    ...own.filter((f) => reportFinding(ctx, f)),
+  ];
 }
 
 /**
- * Apply the `skill-missing-fence` rule: a SKILL.md that opens with
- * frontmatter-looking keys (`name:`/`description:`) but no `---` fence loads as
- * pure body, so none of those fields apply.
- * Reuses `scanPlugin`'s `skillFenceIssues` (one detector, no drift). Warning by
- * default; "error" gates CI.
+ * The findings a rule's units inherit from the session, as ONE for the bundle
+ * (#539): the risk is the session's, so it is reported and counted once, at no
+ * file, whatever the number of units.
  */
-function checkSkillMissingFence(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("skill-missing-fence"))
-    return { issues: 0, errors: 0 };
-  let raw: readonly {
-    path: string;
-    name: string;
-    finding: { key: string; message: string };
-  }[];
-  try {
-    raw = ctx.scan().skillFenceIssues;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  const found = graded(ctx.rules, "skill-missing-fence", raw, (f) =>
-    ctx.bundle.scanned(f.path),
-  );
-  if (found.length > 0 && !silent)
-    console.log("\nSkill-missing-fence check:\n");
-  for (const s of found) {
-    const msg = `${s.name}: ${s.finding.message}`;
-    markOf(s).emit(`${ctx.bundle.scanned(s.path)}: ${msg}`, { silent });
-    if (!silent)
-      ctx.annotate(
-        markOf(s).level,
-        markOf(s).note(msg),
-        ctx.bundle.scanned(s.path),
-      );
-  }
-  return tally(found);
+function reportInherited(
+  ctx: BundleCheck,
+  rule: RuleSpec & { readonly id: RuleId },
+  found: readonly Graded<AnyFinding>[],
+): readonly Verdict[] {
+  if (rule.inherited === undefined || !hasAtLeast(found, 1)) return [];
+  const verdict: Verdict = {
+    rule: rule.id,
+    sev: found.some((f) => f.sev === "error") ? "error" : "warn",
+    harnesses: namesInOrder(found.flatMap((f) => f.harnesses)),
+  };
+  const line = rule.inherited(found);
+  const shown = markOf(verdict);
+  shown.emit(ctx.label(line), { silent: ctx.silent });
+  if (!ctx.silent) ctx.annotate(shown.level, shown.note(line));
+  return [verdict];
+}
+
+/** `path:line: subject: message`, and the other files that explain it. */
+function findingLine(ctx: BundleCheck, f: AnyFinding): string {
+  const at = f.line === undefined ? "" : `:${String(f.line)}`;
+  const related = (f.related ?? []).map((r) => ctx.bundle.scanned(r.path));
+  const also = related.length === 0 ? "" : ` (see also ${related.join(", ")})`;
+  return `${ctx.bundle.scanned(f.path)}${at}: ${findingText(f)}${also}`;
 }
 
 /**
- * Apply the `plugin-dir-layout` rule: functional surface dirs (skills/agents/
- * commands) nested inside the `.claude-plugin/` manifest dir where the harness
- * can't see them (the #1 plugin-author mistake). Reuses `scanPlugin`'s
- * `pluginLayoutIssues` (one detector, no drift). Warning by default; "error"
- * gates CI.
+ * Prints one finding at its file; true when it counts. A `note` (e.g. a
+ * resource that resolves only from the repository root, #382) prints with `ℹ`
+ * and a `::notice` and never counts, so it can never fail CI.
  */
-function checkPluginDirLayout(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
+function reportFinding(ctx: BundleCheck, f: Graded<AnyFinding>): boolean {
   const { silent } = ctx;
-  if (!ctx.rules.mayFire("plugin-dir-layout")) return { issues: 0, errors: 0 };
-  let raw: readonly { dir: string; message: string }[];
-  try {
-    raw = ctx.scan().pluginLayoutIssues;
-  } catch {
-    return { issues: 0, errors: 0 };
+  const path = ctx.bundle.scanned(f.path);
+  const msg = findingText(f);
+  const line = findingLine(ctx, f);
+  if (f.kind === "note") {
+    if (silent) return false;
+    console.log(`  ℹ ${line}`);
+    ctx.annotate("notice", msg, path, f.line);
+    return false;
   }
-  const found = graded(ctx.rules, "plugin-dir-layout", raw, (f) =>
-    ctx.bundle.scanned(f.dir),
-  );
-  if (found.length > 0 && !silent) console.log("\nPlugin-dir-layout check:\n");
-  for (const p of found) {
-    markOf(p).emit(ctx.label(p.message), { silent });
-    if (!silent) ctx.annotate(markOf(p).level, markOf(p).note(p.message));
-  }
-  return tally(found);
+  const shown = markOf(f);
+  shown.emit(line, { silent });
+  if (!silent) ctx.annotate(shown.level, shown.note(msg), path, f.line);
+  return true;
 }
 
 /**
@@ -9186,15 +8556,7 @@ function checkDelegationTrifecta(ctx: BundleCheck): {
   const { silent } = ctx;
   if (!ctx.rules.mayFire("delegation-trifecta"))
     return { issues: 0, errors: 0 };
-  let raw: readonly {
-    path: string;
-    finding: { name: string; message: string };
-  }[];
-  try {
-    raw = ctx.scan().delegationRisks;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
+  const raw = ctx.scan().delegationRisks;
   const found = graded(ctx.rules, "delegation-trifecta", raw, (f) =>
     ctx.bundle.scanned(f.path),
   );
@@ -9213,164 +8575,6 @@ function checkDelegationTrifecta(ctx: BundleCheck): {
       );
   }
   return tally(found);
-}
-
-/**
- * Apply the `hook-block-ineffective` rule: a hook that LOOKS like it blocks but
- * silently doesn't — a block decision (`exit 2` / `decision` / `permissionDecision`)
- * on a non-blocking event, or `"deny"` in the top-level `decision` field of a
- * permission-gated event (#19009, the #1 verified hook pain). Reuses `scanPlugin`'s
- * `hookBlockFindings` (one detector, no drift). Warning by default; "error" gates CI.
- */
-function checkHookBlockIneffective(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { config, silent } = ctx;
-  const verdict = ruleVerdict(config, "hook-block-ineffective");
-  if (!verdict) return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "shellHooks")) {
-    reportNotApplicable(ctx, "Hook-block check", "shell hooks");
-    return { issues: 0, errors: 0 };
-  }
-  let found: ScanReport["hookBlockFindings"];
-  try {
-    found = ctx.scan().hookBlockFindings;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  if (found.length > 0 && !silent) console.log("\nHook-block check:\n");
-  for (const h of found) {
-    const shown = markOf({ ...verdict, harnesses: h.harnesses });
-    const { msg, file, shown: line } = hookBlockLine(ctx, h);
-    shown.emit(line, { silent });
-    if (!silent) ctx.annotate(shown.level, shown.note(msg), file);
-  }
-  return {
-    issues: found.length,
-    errors: failing(verdict, found.length),
-  };
-}
-
-/**
- * One hook-block finding in the repo frame. scan-core reports the script
- * ABSOLUTE (it resolves the command against the bundle), which used to print a
- * machine path and annotate `file=/home/…` (#281); an inline hook names no file
- * and so carries the bundle label instead.
- */
-function hookBlockLine(
-  ctx: BundleCheck,
-  h: { event: string; scriptPath: string | null; message: string },
-): { msg: string; file?: RepoPath; shown: string } {
-  if (h.scriptPath === null) {
-    const msg = `[${h.event}] (inline): ${h.message}`;
-    return { msg, shown: ctx.label(msg) };
-  }
-  const file = ctx.bundle.scanned(h.scriptPath);
-  const msg = `[${h.event}] ${file}: ${h.message}`;
-  return { msg, file, shown: msg };
-}
-
-/**
- * Apply the `hook-matcher` rule: a hook `matcher` string that doesn't fire as
- * written — a tool-name typo (`bash`→`Bash`), a matcher that doesn't compile, an
- * MCP pattern that reaches no tool name or is too narrow for real server naming,
- * or an undeclared MCP server.
- * Reuses `scanPlugin`'s `hookMatcherFindings` (one detector, no drift). Warning
- * by default; "error" gates CI.
- */
-function checkHookMatcher(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { config, silent } = ctx;
-  const verdict = ruleVerdict(config, "hook-matcher");
-  if (!verdict) return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "shellHooks")) {
-    reportNotApplicable(ctx, "Hook-matcher check", "shell hooks");
-    return { issues: 0, errors: 0 };
-  }
-  let found: readonly HeldMessage[];
-  try {
-    found = ctx.scan().hookMatcherFindings;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  if (found.length > 0 && !silent) console.log("\nHook-matcher check:\n");
-  for (const m of found) {
-    const shown = markOf({ ...verdict, harnesses: m.harnesses });
-    shown.emit(ctx.label(m.message), { silent });
-    if (!silent) ctx.annotate(shown.level, shown.note(m.message));
-  }
-  return {
-    issues: found.length,
-    errors: failing(verdict, found.length),
-  };
-}
-
-/**
- * Apply the `mcp-hook-target-resolves` rule: a `type: "mcp_tool"` hook action
- * that's incomplete (no `server`/`tool`) or targets a server the plugin doesn't
- * declare — the hook silently never dispatches. Reuses `scanPlugin`'s
- * `mcpHookIssues` (high-precision: declared-set gated, built-ins allowlisted).
- * Warning by default; "error" gates CI.
- */
-function checkMcpHookTargets(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { config } = ctx;
-  const verdict = ruleVerdict(config, "mcp-hook-target-resolves");
-  if (!verdict) return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "shellHooks")) {
-    reportNotApplicable(ctx, "MCP hook-target check", "shell hooks");
-    return { issues: 0, errors: 0 };
-  }
-  let found: readonly HeldMessage[];
-  try {
-    found = ctx.scan().mcpHookIssues;
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  if (found.length > 0) {
-    reportLabelled(
-      ctx,
-      { verdict, heading: "\nMCP hook-target check:\n" },
-      found,
-    );
-  }
-  return {
-    issues: found.length,
-    errors: failing(verdict, found.length),
-  };
-}
-
-/**
- * Apply the `hook-script-exists` rule: a file a COMPILED hook line needs is
- * missing — the runtime, the program or its stamp — so the hook cannot run.
- * The files come from the hook-line plan (`hookLinePlan`), never from reading a
- * line: a line is compiled only by identity with what `compile` writes.
- */
-function checkHookScriptExists(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  return reportHookLines(
-    ctx,
-    "hook-script-exists",
-    "Hook-script existence check",
-    (scan) => [
-      ...scan.hooks
-        .filter((h) => h.status === "missing")
-        // `script` is absolute (the root variable resolved) — printed as-is it
-        // was a machine path (#281); `scanned` makes it the bundle's own.
-        .map(
-          held((h) => hookScriptMissingMessage(ctx.bundle.scanned(h.script))),
-        ),
-      // A line testbud wrote that is now wrong: its own wiring, so here.
-      ...scan.staleHooks.map(held(staleHookMessage)),
-    ],
-  );
 }
 
 /**
@@ -9411,12 +8615,7 @@ function reportHookLines(
     reportNotApplicable(ctx, heading, "shell hooks");
     return { issues: 0, errors: 0 };
   }
-  let messages: readonly HeldMessage[];
-  try {
-    messages = messagesOf(ctx.scan());
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
+  const messages = messagesOf(ctx.scan());
   if (messages.length > 0 && !silent) console.log(`\n${heading}:\n`);
   for (const { message: msg, harnesses } of messages) {
     const shown = markOf({ ...verdict, harnesses });
@@ -9427,52 +8626,6 @@ function reportHookLines(
     issues: messages.length,
     errors: failing(verdict, messages.length),
   };
-}
-
-/**
- * Apply the `mcp-tool-resolves` rule: an `mcp__server__tool` in a subagent's
- * contract whose server isn't in the plugin's declared `mcpServers` can't resolve
- * (the MCP half of the tool moat). Reuses `scanPlugin`'s per-agent `mcpToolIssues`
- * — high-precision (gated on a declared set, built-ins allowlisted, the
- * plugin-namespaced form skipped). Warning by default; "error" gates CI.
- */
-function checkMcpToolResolves(ctx: BundleCheck): {
-  issues: number;
-  errors: number;
-} {
-  const { silent } = ctx;
-  if (!ctx.rules.mayFire("mcp-tool-resolves")) return { issues: 0, errors: 0 };
-  if (!anyHas(ctx, "subagents")) {
-    reportNotApplicable(ctx, "MCP tool-resolution check", "subagents");
-    return { issues: 0, errors: 0 };
-  }
-  let raw: { message: string; path: string }[];
-  try {
-    raw = ctx
-      .scan()
-      .agents.flatMap((a) =>
-        a.mcpToolIssues.map((i) => ({ message: i.message, path: a.path })),
-      );
-  } catch {
-    return { issues: 0, errors: 0 };
-  }
-  const found = graded(ctx.rules, "mcp-tool-resolves", raw, (f) =>
-    ctx.bundle.scanned(f.path),
-  );
-  if (found.length > 0 && !silent)
-    console.log("\nMCP tool-resolution check:\n");
-  for (const issue of found) {
-    markOf(issue).emit(`${ctx.bundle.scanned(issue.path)}: ${issue.message}`, {
-      silent,
-    });
-    if (!silent)
-      ctx.annotate(
-        markOf(issue).level,
-        markOf(issue).note(issue.message),
-        ctx.bundle.scanned(issue.path),
-      );
-  }
-  return tally(found);
 }
 
 /**
@@ -12818,7 +11971,7 @@ function auditScan(
     firesAt: (rule, path) =>
       resolver.firesAt(rule, at.frame.bundle(at.root).scanned(path)),
   };
-  return applyRules(RULES, RULE_GROUPS, framed, scan);
+  return applyRules(RULE_SET, framed, scan);
 }
 
 /** What a CLI run exits with — computed from a reason by `exitCodeFor` (src/core/exit-code.ts). */
@@ -13212,7 +12365,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             `⚠ --out is ignored here: ${String(chosen.dirs.length)} bundles → leaderboard mode, ` +
               `which produces no per-bundle report. Run audit per directory to write one.`,
           );
-        const scores = rankPlugins(chosen.dirs, diskView, chosen.listedBy);
+        const scores = rankPlugins(chosen.dirs, {
+          viewOf: diskView,
+          rules: RULE_SET,
+          ownRules,
+          listedBy: chosen.listedBy,
+        });
         const command = chosen.hasOwnProject
           ? `${auditCommand(dirs[0])} --single`
           : undefined;
@@ -13502,7 +12660,6 @@ async function runVerb(argv: readonly string[]): Promise<void> {
                 name: basename(root),
                 report: readReport,
                 scan: gradedView(report),
-                rules: RULES,
                 alerts: auditAlertList(report),
                 fullReport: fullReport === null ? null : shownPath(fullReport),
                 beside,

@@ -10,7 +10,8 @@ import { range } from "remeda";
 import { describe, expect, it } from "vitest";
 
 import { planAudit } from "./audit-plan.js";
-import { auditScore, formatAuditScore } from "./audit-score.js";
+import { formatAuditScore } from "./audit-score.js";
+import { auditScore } from "./testing/graded.test-support.js";
 import { auditTarget } from "./audit-target.js";
 import { checkedCoverage } from "./checked-files.js";
 import { mapNonEmpty } from "./core/harness-evidence.js";

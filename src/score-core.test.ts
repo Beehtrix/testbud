@@ -7,19 +7,19 @@ import { afterEach, describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   CONFIDENT_BREAKAGE_CAP,
-  SKILL_REFS_GRADED,
-  W_CLASS_MAX,
   PRINTED_RINGS,
-  W_DANGLING_REF,
   computeIntegrityScore,
-  deductionCost,
-  headline,
-  ringDeductions,
-  trifectaExposure,
-  W_TRIFECTA,
 } from "./score-core.js";
+import { CLASS_MAX, classCostOf } from "./core/price.js";
+import { PRICES } from "./rules/prices.js";
+import {
+  headline,
+  reportDeductions,
+  ringDeductions,
+} from "./testing/graded.test-support.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
+import type { ScanReport } from "./scan.js";
 import type { HarnessToScan } from "./scan-harnesses.js";
 import {
   madeUp,
@@ -30,22 +30,27 @@ import {
   skillAt,
   skillText,
 } from "./testing/shared-repo.test-support.js";
-import { FINDINGS, reportWith } from "./score-fixtures.test-support.js";
+import {
+  alikePairs,
+  FINDINGS,
+  nearMissSkillNames,
+  reportWith,
+} from "./score-fixtures.test-support.js";
 
 const structureScore = (n: number): number =>
   computeIntegrityScore(
     ringDeductions(reportWith([FINDINGS["dead-tool"](n)])).Structure,
   ).score;
 
-describe("a finding class is charged at most W_CLASS_MAX", () => {
+describe("a finding class is charged at most CLASS_MAX", () => {
   it("one finding still costs its full weight", () => {
     // Guards: the cap must not soften a single real breakage.
-    expect(structureScore(1)).toBe(100 - W_DANGLING_REF);
+    expect(structureScore(1)).toBe(100 - PRICES["dead-tool"].points);
   });
 
   it("many findings of one class cost the class cap, not n × weight", () => {
     // Guards: 80 copies of one root cause flooring the ring at 0 (#1100).
-    expect(structureScore(80)).toBe(100 - W_CLASS_MAX);
+    expect(structureScore(80)).toBe(100 - CLASS_MAX);
     expect(structureScore(80)).toBeGreaterThan(0);
   });
 
@@ -54,7 +59,7 @@ describe("a finding class is charged at most W_CLASS_MAX", () => {
       reportWith([FINDINGS["dead-tool"](80), FINDINGS["hook-block"](80)]),
     ).Structure;
     // Guards: a global cap that would hide a second, independent breakage.
-    expect(computeIntegrityScore(rows).score).toBe(100 - 2 * W_CLASS_MAX);
+    expect(computeIntegrityScore(rows).score).toBe(100 - 2 * CLASS_MAX);
   });
 
   it("the cost the ranking reads is the capped cost", () => {
@@ -62,7 +67,7 @@ describe("a finding class is charged at most W_CLASS_MAX", () => {
       .Structure.filter((d) => d.id === "dead-tool")
       .at(0);
     // Guards: the verdict ranking and the score disagreeing about a row's cost.
-    expect(row && deductionCost(row)).toBe(W_CLASS_MAX);
+    expect(row?.cost).toBe(CLASS_MAX);
   });
 
   it("one wrong name copied into many agents is one root cause", () => {
@@ -72,7 +77,7 @@ describe("a finding class is charged at most W_CLASS_MAX", () => {
           name: `a${String(i)}`,
           path: `agents/a${String(i)}.md`,
           tools: ["Read", "LS"],
-          toolIssues: [{ tool: "LS" }],
+          toolIssues: [{ tool: "LS", verdict: "retired", message: "gone" }],
           mcpToolIssues: [],
           disallowedToolIssues: [],
         })),
@@ -81,7 +86,9 @@ describe("a finding class is charged at most W_CLASS_MAX", () => {
     const rows = ringDeductions(sameName).Structure;
     // Guards: 80 copies of one name charged as 80 defects (#1100), while
     // 80 DISTINCT dead names (the test above) still cost the full class cap.
-    expect(computeIntegrityScore(rows).score).toBe(100 - W_DANGLING_REF);
+    expect(computeIntegrityScore(rows).score).toBe(
+      100 - PRICES["dead-tool"].points,
+    );
   });
 
   it("a dead surface still caps the headline below the healthy band", () => {
@@ -93,9 +100,8 @@ describe("a finding class is charged at most W_CLASS_MAX", () => {
 
 describe("a near-miss sibling-skill name is never scored (#1106)", () => {
   it("charges nothing however many there are, until its precision is measured", () => {
-    const r = reportWith([FINDINGS["skill-ref"](13)]);
+    const r = reportWith([nearMissSkillNames(13)]);
     // Guards: an unmeasured fuzzy match entering the grade (measured-before-it-counts).
-    expect(SKILL_REFS_GRADED).toBe(false);
     expect(headline(r).overall).toBe(100);
   });
 });
@@ -123,20 +129,18 @@ describe("an undeclared plain MCP server is advisory (#1107)", () => {
   });
 });
 
-describe("the class cap on a row's own points", () => {
-  it("caps a points override like any other cost", () => {
-    // Guards: the cap holds for every way a row computes its cost, so a
-    // future `points` row cannot cost more than one class may.
-    expect(
-      deductionCost({
-        id: "trifecta-unit",
-        n: 1,
-        weight: 0,
-        points: W_CLASS_MAX + 40,
-        label: "x",
-        caps: false,
-      }),
-    ).toBe(W_CLASS_MAX);
+describe("the class cap on a price that is not linear", () => {
+  it("caps a price's own total like any other cost", () => {
+    const total = { ...PRICES.import, total: () => CLASS_MAX + 40 };
+    // Guards: a price that computes its cost costing more than one class may.
+    expect(classCostOf({ x: total })("x", 1, 1)).toBe(CLASS_MAX);
+  });
+});
+
+describe("alike skill descriptions are shown and never scored (#1453)", () => {
+  it("charge nothing however many pairs there are", () => {
+    // Guards: an unmeasured fuzzy match entering the grade (measured-before-it-counts).
+    expect(headline(reportWith([alikePairs(13)])).overall).toBe(100);
   });
 });
 
@@ -179,13 +183,17 @@ const skillsOf = (
     }),
   );
 
+/** What the units that can leak cost the grade, and which they are. */
+const leakRow = (report: ScanReport) =>
+  reportDeductions(report).find((d) => d.id === "trifecta-unit");
+
 describe("the trifecta of a repository several harnesses read", () => {
   let dir = "";
   afterEach(() => {
     cleanupTmpDir(dir);
   });
   const charged = (harnesses: NonEmpty<HarnessToScan>) =>
-    trifectaExposure(scanUnder(dir, harnesses));
+    leakRow(scanUnder(dir, harnesses));
 
   for (const h of REGISTERED.filter(fences))
     for (const other of [...REGISTERED, madeUp(h, "extra")].filter(
@@ -199,7 +207,7 @@ describe("the trifecta of a repository several harnesses read", () => {
             ...skillsOf(other, { exposed: 0, clean: 4 }),
           },
         });
-        expect(charged([h]).penalty).toBe(W_TRIFECTA);
+        expect(charged([h])?.cost).toBe(PRICES["trifecta-unit"].points);
         for (const order of ordersOf([h, other]))
           expect(charged(order)).toEqual(charged([h]));
       });
@@ -217,8 +225,33 @@ describe("the trifecta of a repository several harnesses read", () => {
           ...skillsOf(clean, { exposed: 0, clean: 4 }),
         },
       });
-      expect(charged([mild]).penalty).toBeLessThan(charged([worst]).penalty);
+      expect(charged([mild])?.cost).toBeLessThan(charged([worst])?.cost ?? 0);
       for (const order of ordersOf([mild, worst, clean]))
         expect(charged(order)).toEqual(charged([worst]));
+    });
+});
+
+describe("the files the trifecta row names", () => {
+  let dir = "";
+  afterEach(() => {
+    cleanupTmpDir(dir);
+  });
+
+  for (const h of REGISTERED.filter(fences))
+    it(`names the files of the harness it charges, and no other's, under ${h.layout.name}'s rules`, () => {
+      // Guards: a file named under a harness whose points were not taken.
+      const mild = madeUp(h, "mild");
+      const worst = madeUp(h, "worst");
+      dir = repoOnDisk({
+        files: {
+          ...skillsOf(mild, { exposed: 1, clean: 5 }),
+          ...skillsOf(worst, { exposed: 2, clean: 1 }),
+        },
+      });
+      const named = (harnesses: NonEmpty<HarnessToScan>) =>
+        leakRow(scanUnder(dir, harnesses))?.found.map((f) => f.finding.path);
+      expect(named([worst])).toHaveLength(2);
+      for (const order of ordersOf([mild, worst]))
+        expect(named(order)).toEqual(named([worst]));
     });
 });

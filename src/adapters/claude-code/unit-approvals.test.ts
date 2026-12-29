@@ -13,7 +13,9 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { cleanupTmpDir } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
-import { trifectaExposure } from "../../score-core.js";
+import type { PriceId } from "../../rules/prices.js";
+import { reportDeductions } from "../../testing/graded.test-support.js";
+import type { ScanReport } from "../../scan.js";
 import { repoOnDisk } from "../../testing/shared-repo.test-support.js";
 import { scanOne } from "../../testing/scan-one.test-support.js";
 import { claudeCodeAdapter } from "./adapter.js";
@@ -22,6 +24,12 @@ import {
   projectWith,
   type Ability,
 } from "./unit-approvals.test-support.js";
+
+const LEAK: PriceId = "trifecta-unit";
+
+/** What the units that can leak cost the grade. */
+const leakCost = (report: ScanReport): number =>
+  reportDeductions(report).find((d) => d.id === LEAK)?.cost ?? 0;
 
 /** The shell does all three on its own (`cat`, `curl` in, `curl` out). */
 const leaks = (can: readonly Ability[]): boolean =>
@@ -39,7 +47,7 @@ describe("testbud charges a unit for what Claude Code runs unasked", () => {
     // Guards: a unit testbud did not read, which costs nothing whatever it holds.
     expect(report.skills.length + report.agents.length).toBe(1);
     // Guards: points for a unit that still asks, or none for one that does not.
-    expect(trifectaExposure(report).penalty > 0).toBe(leaks(unit.unasked));
+    expect(leakCost(report) > 0).toBe(leaks(unit.unasked));
   });
 });
 
@@ -51,7 +59,7 @@ function skillApproving(tools: readonly string[]) {
   cleanupTmpDir(dir);
   const [found] = report.trifectaFindings;
   return {
-    penalty: trifectaExposure(report).penalty,
+    penalty: leakCost(report),
     fix: found?.finding.fix,
   };
 }

@@ -428,6 +428,23 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "hook-events",
+        "findings": [
+          {
+            "kind": "finding",
+            "path": ".claude/settings.json",
+            "subject": "PreToolUze",
+            "message": "Hook event \"PreToolUze\" matches no known name: a hook here never fires. Did you mean \"PreToolUse\"?",
+            "price": "hook-event",
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ]
+      }
+    ],
     "contextCost": [
       {
         "harness": "claude-code",

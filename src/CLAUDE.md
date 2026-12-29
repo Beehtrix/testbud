@@ -1,4 +1,4 @@
-<!-- testbud:sha256:345e661eb9f950b1 compiled from src/CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:0ff832b2b139613d compiled from src/CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -18,7 +18,7 @@ The engine reads a harness in five rungs. DISCOVER, PARSE and DERIVE are adapter
 | PARSE once | one typed record per file, parsed by its adapter | partial: scan, coverage and the session listing get skills, agents and commands as typed records from one place (`src/read-surfaces.ts`); settings have a codec on the layout (`PluginLayout.settings`), and which hooks they switch off is read once (`PluginLayout.experimental_hookSwitches`); frontmatter goes through `src/core/frontmatter-read.ts`; callers still parse settings one slice each |
 | DERIVE once | one model of what the harness does: effective settings across layers, an agent's tools by scope, the integrity verdict for testbud-written output; harness semantics are dialect facts | partial: dialect facts shared by two readers (`unboundedTools` in `src/core/dialect.ts`, read by the purity floor and the effect surface); whether a declared hook is switched off (`src/core/hook-status.ts`), read by audit, lint and the guard battery; no merged settings model |
 | CHECK | rules are functions over the model only | partial: migrated rule modules import core only (`src/rules/CLAUDE.md`); the rest are still rows in `src/rules/index.ts`; none reads a derived model yet |
-| FIX | a fix is an edit; its test applies it and lints again | absent: a rule carries a `cure` tag (who fixes it), not the edit (`src/core/rule.ts`) |
+| FIX | a fix is an edit; its test applies it and lints again | absent: a rule carries a `cure` tag (who fixes it) and a sentence for the edit, not the edit itself (`src/core/rule.ts`) |
 
 Each new port method gets a case in the conformance kit (`src/adapter-conformance.ts`) and a test on Claude Code and Codex. The hook runtime is exempt: it keeps its own minimal reads and never loads the model; its import graph is pinned by assertions (`src/hook-runtime-graph.test.ts`). Known gap: Codex loads only the root `AGENTS.md` at a repo-root session and this repo has none, so a Codex contributor sees neither this file nor the root rules (#696).
 

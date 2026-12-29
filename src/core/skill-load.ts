@@ -104,6 +104,29 @@ export const LACK_TEXT: { readonly [K in SkillLack]: string } = {
   "non-text-description": "its description is not text",
 };
 
+/** The edit that ends each lack. */
+const LACK_FIX: { readonly [K in SkillLack]: string } = {
+  "opening-line": "Put a `---` line above its header and one below it",
+  "no-header":
+    "Add a `---` header with a `description:` that says when to use it",
+  "no-description": "Add a `description:` that says when to use it",
+  "null-description": "Say after its `description:` when to use it",
+  "empty-description": "Say in its `description:` when to use it",
+  "blank-description": "Say in its `description:` when to use it",
+  "date-description": "Say in its `description:` when to use it, not a date",
+  "non-text-description":
+    "Say in its `description:` when to use it, in words or in quotes",
+};
+
+/** A skill left out of the model's list: why, and the edit that brings it back. */
+export const neverOffered = (name: string, lacks: SkillLack) =>
+  ({
+    surface: name,
+    cause: `the model is never offered "${name}": ${LACK_TEXT[lacks]}`,
+    edit: LACK_FIX[lacks],
+    confidence: "likely",
+  }) as const;
+
 const gapOf = (lack: SkillLack): SkillGap =>
   lack === "opening-line" ? "no-header" : lack;
 

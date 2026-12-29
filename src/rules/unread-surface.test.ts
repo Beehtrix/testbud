@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ScanInput } from "../core/rule.js";
 import { unreadSurface } from "./unread-surface.js";
+import { ruleInput } from "../testing/rule-input.test-support.js";
 
 type Unread = ScanInput["unclaimedSurfaces"][number];
 
@@ -18,14 +19,8 @@ const FOLDER: Unread = {
   homes: [],
   harnesses: ["one", "two"],
 };
-const scanOf = (unclaimedSurfaces: readonly Unread[]): ScanInput => ({
-  skills: [],
-  instructionImportIssues: [],
-  deadReferences: () => [],
-  documentedCommands: () => ({ commands: [], project: {} }),
-  unclaimedSurfaces,
-  declaredHooks: [],
-});
+const scanOf = (unclaimedSurfaces: readonly Unread[]): ScanInput =>
+  ruleInput({ unclaimedSurfaces });
 const said = (over: Partial<Unread>) =>
   unreadSurface.findings(scanOf([{ ...FOLDER, ...over }]))[0];
 
@@ -75,14 +70,12 @@ describe("unread-surface", () => {
     );
   });
 
-  it("keeps a folder out of the grade where the rule does not fire", () => {
+  it("a report shows only the folders the rule fires at", () => {
     const kept = { ...FOLDER, dir: ".y/skills" };
-    // Guards: a folder the config turned off still costing points.
+    // Guards: a folder the config turned off still listed in the report.
     expect(
-      unreadSurface.scored.narrow(
-        scanOf([FOLDER, kept]),
-        (path) => path === kept.dir,
-      ).unclaimedSurfaces,
+      unreadSurface.shown(scanOf([FOLDER, kept]), (path) => path === kept.dir)
+        .unclaimedSurfaces,
     ).toEqual([kept]);
   });
 });

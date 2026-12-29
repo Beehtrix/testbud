@@ -8,6 +8,7 @@ import type { Held } from "../core/held.js";
 import type { UnresolvedImport } from "../core/instruction-imports.js";
 import { RULE_GROUPS } from "./groups.js";
 import { instructionImportResolves } from "./instruction-import-resolves.js";
+import { ruleInput } from "../testing/rule-input.test-support.js";
 
 const ISSUE: Held<UnresolvedImport> = {
   path: "sub/notes.md",
@@ -21,38 +22,16 @@ const ISSUE: Held<UnresolvedImport> = {
 };
 
 const findingsOf = (issues: readonly Held<UnresolvedImport>[]) =>
-  instructionImportResolves.findings({
-    skills: [],
-    deadReferences: () => [],
-    documentedCommands: () => ({ commands: [], project: {} }),
-    unclaimedSurfaces: [],
-    declaredHooks: [],
-    instructionImportIssues: issues,
-  });
+  instructionImportResolves.findings(
+    ruleInput({ instructionImportIssues: issues }),
+  );
 
 describe("instruction-import-resolves", () => {
-  it("is a graded, decidable rule on at warn, scored from the issues it fires at", () => {
+  it("is a graded, decidable rule on at warn", () => {
     expect(instructionImportResolves.id).toBe("instruction-import-resolves");
     expect(instructionImportResolves.bucket).toBe("external-decidable");
     expect(instructionImportResolves.defaultSeverity).toBe("warn");
     expect(RULE_GROUPS[instructionImportResolves.group].graded).toBe(true);
-    // Narrowed per importing file: an override that turns it off for a path
-    // takes that path's imports out of what the grade counts.
-    expect(
-      instructionImportResolves.scored
-        .narrow(
-          {
-            skills: [],
-            deadReferences: () => [],
-            documentedCommands: () => ({ commands: [], project: {} }),
-            unclaimedSurfaces: [],
-            declaredHooks: [],
-            instructionImportIssues: [ISSUE, { ...ISSUE, from: "kept.md" }],
-          },
-          (path) => path === "kept.md",
-        )
-        .instructionImportIssues?.map((i) => i.from),
-    ).toEqual(["kept.md"]);
   });
 
   it("a finding sits at the importing file and the token's line, named by the token", () => {
@@ -84,10 +63,10 @@ describe("instruction-import-resolves", () => {
 });
 
 describe("instruction-import-resolves — scope and kinds", () => {
-  it("prints this copy's view and scores the committed one", () => {
-    // An import in one machine's file is printed, never scored; one in a
+  it("prints this copy's view and prices the committed one", () => {
+    // An import in one machine's file is printed, never priced; one in a
     // committed file this copy does not load (a `CLAUDE.local.md` supersedes
-    // it) is scored, not printed — `ImportView` in core says why.
+    // it) is priced and printed too: a point is never lost to an unseen line.
     const local: Held<UnresolvedImport> = {
       ...ISSUE,
       from: "CLAUDE.local.md",
@@ -99,22 +78,11 @@ describe("instruction-import-resolves — scope and kinds", () => {
       from: "AGENTS.md",
       seenIn: "committed",
     };
-    const scan = {
-      skills: [],
-      deadReferences: () => [],
-      documentedCommands: () => ({ commands: [], project: {} }),
-      unclaimedSurfaces: [],
-      declaredHooks: [],
-      instructionImportIssues: [ISSUE, local, hidden],
-    };
-    expect(
-      instructionImportResolves.scored
-        .narrow(scan, () => true)
-        .instructionImportIssues?.map((i) => i.from),
-    ).toEqual(["sub/RULES.md", "AGENTS.md"]);
-    expect(findingsOf([ISSUE, local, hidden]).map((f) => f.path)).toEqual([
-      "sub/RULES.md",
-      "CLAUDE.local.md",
+    const found = findingsOf([ISSUE, local, hidden]);
+    expect(found.map((f) => [f.path, f.price !== undefined])).toEqual([
+      ["sub/RULES.md", true],
+      ["CLAUDE.local.md", false],
+      ["AGENTS.md", true],
     ]);
   });
 
@@ -128,5 +96,22 @@ describe("instruction-import-resolves — scope and kinds", () => {
     ]);
     expect(other?.message).not.toContain("directory");
     expect(other?.message).not.toContain("does not exist");
+  });
+});
+
+describe("instruction-import-resolves — its short words", () => {
+  it.each<UnresolvedImport["resolution"]>([
+    { kind: "missing" },
+    { kind: "case-mismatch", actual: "Notes.md" },
+    { kind: "not-a-file", is: "dir" },
+    { kind: "not-a-file", is: "other" },
+  ])("$kind names the file and the token", (resolution) => {
+    const brief = findingsOf([{ ...ISSUE, resolution }])[0]?.brief;
+    // Guards: a first screen that does not say which file imports what.
+    expect(brief?.problem).toContain(ISSUE.from);
+    expect(brief?.problem).toContain(ISSUE.token);
+    // Guards: the real spelling dropped from a case mismatch.
+    if (resolution.kind === "case-mismatch")
+      expect(brief?.edit).toContain("Notes.md");
   });
 });

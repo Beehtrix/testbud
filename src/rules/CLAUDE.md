@@ -1,4 +1,4 @@
-<!-- testbud:sha256:0a2ba2940f551ac0 compiled from src/rules/CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:861503451df5978d compiled from src/rules/CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -10,8 +10,8 @@ Working in `src/rules/`? This is the RULE layer — testbud' product lint rules 
 
 ### What A Rule Declares
 
-**Guidance only** — A rule module declares its POLICY with `defineRule`: `id`, `group` (a key of `RULE_GROUPS`), decidability `bucket`, `surface`, `defaultSeverity`, `cure`, `summary`, the core `detector` it reports, an `options` Zod schema if it takes options, and `findings(scan)` — how each finding reads, off core's `ScanInput`. The detector itself stays in `src/core/`. A rule imports `../core/` only: never another rule, `index.ts`, `groups.ts`, app code or an adapter (`boundaries` refuses each). A rule spells only its own id, and its colocated `<id>.test.ts` too; any other file takes the id from the module (`local/no-rule-ids`).
+**Guidance only** — A rule module declares its POLICY with `defineRule`: `id`, `group` (a key of `RULE_GROUPS`), decidability `bucket`, `surface`, `defaultSeverity`, `cure`, `summary`, the core `detector` it reports, an `options` Zod schema if it takes options, `findings(scan)` — how each finding reads, off core's `ScanInput` — and `prices`: the keys of `PRICES` (`prices.ts`) its findings may cost, or `free`. A finding names ONE `path`, the file to edit (`related` holds the others), and costs points only when it carries a declared `price`; nothing else can move the grade. An undeclared price, a price the table lacks, and a priced rule in an ungraded group do not compile. The detector itself stays in `src/core/`. A rule imports `../core/` only: never another rule, `index.ts`, `groups.ts`, app code or an adapter (`boundaries` refuses each). A rule spells only its own id, and its colocated `<id>.test.ts` too; any other file takes the id from the module (`local/no-rule-ids`).
 
 ### Adding A Rule
 
-**Guidance only** — Adding a rule changes three places and no generic file: the module `<id>.ts` (with `<id>.test.ts` beside it), one entry in `RULES` in `index.ts`, and `docs/rules/<id>.md` plus its row in `docs/rules/README.md`. Group membership is the rule's `group` field; presets, `init`'s writes and the audit blocks derive from it. A rule module in a GRADED group also names, in `scored.scanField`, the scan field the scorers count it from (until #390 moves them onto rule results): `applyRules` empties that field when the rule is off, and `index.test.ts` fails without it.
+**Guidance only** — Adding a rule changes three places and no generic file: the module `<id>.ts` (with `<id>.test.ts` beside it), one entry in `RULES` in `index.ts`, and `docs/rules/<id>.md` plus its row in `docs/rules/README.md`. Group membership is the rule's `group` field; presets, `init`'s writes and the audit blocks derive from it. A rule that costs points either shares a price or adds a row to `prices.ts` with its `evidence` (`fact`, `rate` or `todo` with an issue; never invented), and a new price needs its plant in `src/testing/planted-problems.test-support.ts`, or nothing compiles: `src/priced-rule-switch.test.ts` then holds that the finding names its file, costs its points once, and costs nothing when the rule is off or overridden.

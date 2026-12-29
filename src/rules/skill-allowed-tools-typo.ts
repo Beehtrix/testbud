@@ -19,18 +19,18 @@ import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 import { allowedToolTypos } from "../core/skill-allowed-tools.js";
 
 /** Every mistyped `allowed-tools:` entry of every skill. */
-function findings(scan: ScanInput): readonly Finding[] {
+function findings(scan: ScanInput): readonly Finding<"allowed-tools-typo">[] {
   return scan.skills.flatMap((skill) =>
     skill.allowedTools.flatMap((entry) =>
-      allowedToolTypos([entry]).map(
-        (t): Finding => ({
-          kind: "finding",
-          path: skill.path,
-          subject: skill.name,
-          message: `allowed-tools entry "${t.tool}" is not a tool, so it pre-approves nothing; did you mean "${t.suggestion}"?`,
-          harnesses: entry.harnesses,
-        }),
-      ),
+      allowedToolTypos([entry]).map((t) => ({
+        kind: "finding" as const,
+        path: skill.path,
+        ...(skill.id === undefined ? {} : { id: skill.id }),
+        subject: skill.name,
+        message: `allowed-tools entry "${t.tool}" is not a tool, so it pre-approves nothing; did you mean "${t.suggestion}"?`,
+        price: "allowed-tools-typo" as const,
+        harnesses: entry.harnesses,
+      })),
     ),
   );
 }
@@ -45,14 +45,6 @@ export const skillAllowedToolsTypo = defineRule({
   summary:
     "A skill's allowed-tools entry is not a one-character typo of a real tool.",
   detector: "allowedToolTypos",
+  prices: ["allowed-tools-typo"],
   findings,
-  scored: {
-    // Scored in Structure from each skill's `allowedTools`: emptied where the
-    // rule does not fire, so an off rule or a folder override moves no grade.
-    narrow: (scan, firesAt) => ({
-      skills: scan.skills.map((s) =>
-        firesAt(s.path) ? s : { ...s, allowedTools: [] },
-      ),
-    }),
-  },
 });

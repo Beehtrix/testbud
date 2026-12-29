@@ -1,12 +1,13 @@
 /**
  * One ring row of the plain `audit` first screen (`audit-first-screen.ts`):
  * its column layout and the few plain words it says for its costliest
- * problem. The row fits {@link WIDTH} columns like the fixes under it; the
- * long label of each deduction (`score-core.ts`) stays in `--verbose`, the
+ * problem (its price's `row`). The row fits {@link WIDTH} columns like the fixes under it; the
+ * long label of each price stays in `--verbose`, the
  * HTML report and the JSON.
  */
 import { WIDTH } from "./audit-fix-lines.js";
-import { PRINTED_RINGS, type DeductionId } from "./score-core.js";
+import type { Price } from "./core/price.js";
+import { PRINTED_RINGS } from "./score-core.js";
 
 /** The width a ring row must fit: the first screen's. */
 export const ROW_WIDTH = WIDTH;
@@ -49,105 +50,9 @@ export const SAFETY_ALL_CLEAR_CHECKED = "no skill or agent can leak your data";
 export const SAFETY_NOTHING_UNASKED =
   "nothing here can leak data without asking";
 
-/**
- * A ring row's words for one deduction, for one and for many. They read after
- * the bare count: `1 hook never fires`.
- */
-export interface RowPhrase {
-  readonly one: string;
-  readonly many: string;
-}
-
-/**
- * THE short words a ring row says for its costliest deduction. The row has 64
- * columns, so each phrase is a few plain words; the deduction's own `label`
- * (printed by `--verbose` and the HTML report) keeps the whole explanation.
- * Keyed by every deduction, so a new one without row words does not compile.
- */
-export const ROW_PHRASE: { readonly [K in DeductionId]: RowPhrase } = {
-  "trifecta-unit": {
-    one: "skill can leak data without asking",
-    many: "skills can leak data without asking",
-  },
-  "missing-hook": {
-    one: "hook script is missing",
-    many: "hook scripts are missing",
-  },
-  "hook-event": {
-    one: "hook has an unknown event",
-    many: "hooks have an unknown event",
-  },
-  "hook-block": {
-    one: "hook does not really block",
-    many: "hooks do not really block",
-  },
-  "dead-matcher": {
-    one: "hook never fires",
-    many: "hooks never fire",
-  },
-  import: {
-    one: "import names a missing file",
-    many: "imports name a missing file",
-  },
-  "skill-ref": {
-    one: "name may be a skill typo",
-    many: "names may be skill typos",
-  },
-  "skill-left-out": {
-    one: "skill is hidden from the model",
-    many: "skills are hidden from the model",
-  },
-  overlap: {
-    one: "pair of skills look alike",
-    many: "pairs of skills look alike",
-  },
-  "dead-tool": {
-    one: "agent tool does not exist",
-    many: "agent tools do not exist",
-  },
-  "disallowed-typo": {
-    one: "blocked tool is misspelled",
-    many: "blocked tools are misspelled",
-  },
-  "allowed-tools-typo": {
-    one: "allowed tool is misspelled",
-    many: "allowed tools are misspelled",
-  },
-  frontmatter: {
-    one: "required field is missing",
-    many: "required fields are missing",
-  },
-  "frontmatter-value": {
-    one: "agent has a bad model or color",
-    many: "agents have a bad model or color",
-  },
-  "mcp-server": {
-    one: "MCP config problem",
-    many: "MCP config problems",
-  },
-  "mcp-hook": {
-    one: "MCP hook is incomplete",
-    many: "MCP hooks are incomplete",
-  },
-  fence: {
-    one: "skill header is ignored",
-    many: "skill headers are ignored",
-  },
-  "plugin-layout": {
-    one: "folder is in the wrong place",
-    many: "folders are in the wrong place",
-  },
-};
-
-/** The words a ring row says for `n` findings of one deduction. */
-export function rowPhrase(id: DeductionId, n: number): string {
-  return phraseText(ROW_PHRASE[id], n);
-}
-
-/** {@link rowPhrase} for a phrase in hand: what a test walking the table calls. */
-export function phraseText(p: RowPhrase, n: number): string {
-  return `${String(n)} ${n === 1 ? p.one : p.many}`;
-}
+/** The words a ring row says for `n` findings of one price. */
+export const phraseText = (p: Price["row"], n: number): string =>
+  `${String(n)} ${n === 1 ? p.one : p.many}`;
 
 /**
  * A ring row from its parts: `  Integrity    77  ⚠ …`, `status` already

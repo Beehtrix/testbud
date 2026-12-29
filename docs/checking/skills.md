@@ -16,12 +16,11 @@ Reads the skill files. Nothing runs.
 - [`skill-missing-fence`](../rules/skill-missing-fence.md) — `SKILL.md` opens with a `---` fence; without it the header is read as body text: Claude Code ignores its fields, Codex and OpenCode leave the skill out.
 - [`frontmatter-valid`](../rules/frontmatter-valid.md) — the `---` block parses as YAML.
 - [`skill-frontmatter`](../rules/skill-frontmatter.md) — an explicit `name` and `description`.
-- [`description-overlap`](../rules/description-overlap.md) — no two model-invocable skills have near-identical descriptions, so the wrong one does not fire.
 - [`skill-description-budget`](../rules/skill-description-budget.md) — the description is not so long the trigger is buried.
 - [`context-creep`](../rules/context-creep.md) — the skill listing the harness loads at session start fits the harness's limit.
 - [`lethal-trifecta`](../rules/lethal-trifecta.md) — no skill's tools hold all three legs of the lethal trifecta at once: reading private data, taking in untrusted content, and sending data out (the audit's Safety ring).
 - [`untested-skill`](../rules/untested-skill.md) — the skill ships with a test or eval.
-- Off by default: [`require-skill-spec`](../rules/require-skill-spec.md) (a `.spec.ts` behind each skill), and the experimental [`skill-resource-resolves`](../rules/skill-resource-resolves.md) and [`instruction-reference-resolves`](../rules/instruction-reference-resolves.md) (paths the skill names exist; never graded).
+- Off by default: [`require-skill-spec`](../rules/require-skill-spec.md) (a `.spec.ts` behind each skill), and the experimental, never graded [`description-overlap`](../rules/description-overlap.md) (no two skills the model picks from have near-identical descriptions), [`skill-resource-resolves`](../rules/skill-resource-resolves.md) and [`instruction-reference-resolves`](../rules/instruction-reference-resolves.md) (paths the skill names exist).
 
 Lint can say a description is _usable_ (present, and 20 characters or
 longer; `audit` shows a shorter one and takes no points). It cannot say it _fires_:

@@ -9,10 +9,9 @@ import { scanFiles } from "@engine/scan-files";
 import { buildAuditReport } from "@engine/audit-report";
 import { formatFirstScreen } from "@engine/audit-first-screen";
 import { auditAlertList } from "@engine/scan";
-import { applyRules, gradedView } from "@engine/core/apply-rules";
-import { defaultSeverities } from "@engine/core/rule";
-import { ruleResolver } from "@engine/overrides";
-import { RULES, RULE_GROUPS } from "@engine/rules/index";
+import { gradedView } from "@engine/core/apply-rules";
+import { byDefaults } from "@engine/overrides";
+import { RULE_SET } from "@engine/rules/index";
 import type { AuditReport } from "@testbud/report-view";
 import type { RepoFiles } from "./fetchRepo";
 import { cliPaint } from "./screen";
@@ -43,12 +42,7 @@ export function runAudit(files: RepoFiles, slug: string): Graded {
   // A composition root, like the CLI: it hands the shipped rule set to the
   // engine. The browser has no `.testbudrc.json`, so every rule sits at its
   // shipped default.
-  const shown = applyRules(
-    RULES,
-    RULE_GROUPS,
-    ruleResolver(defaultSeverities(RULES)),
-    report,
-  );
+  const shown = byDefaults(RULE_SET, report);
   const audit = buildAuditReport(shown, {
     testbudVersion: TESTBUD_VERSION,
   });
@@ -57,7 +51,6 @@ export function runAudit(files: RepoFiles, slug: string): Graded {
       name: repoName ?? slug,
       report: audit,
       scan: gradedView(shown),
-      rules: RULES,
       alerts: auditAlertList(shown),
       fullReport: FULL_REPORT,
     },

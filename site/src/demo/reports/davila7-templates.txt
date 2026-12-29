@@ -18,8 +18,9 @@ claude-code-templates                                  [33mB  89/100[39m
     audit one: npx testbud audit <folder>
 
 Fix first
-  1. 1 folder inside `.claude-plugin/` the harness never loads
-     (only `plugin.json` belongs there)
+  1. the harness never loads `.claude-plugin/skills`
+     [32m→[39m move `skills/` to the plugin root
+[90m     .claude-plugin/skills                     plugin-dir-layout[39m
 
   2. subagent cli-ui-designer asks for "MultiEdit", a tool that
      no longer exists

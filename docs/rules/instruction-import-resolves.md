@@ -76,7 +76,8 @@ checkout and CI load, so a gitignored file cannot change it — in either
 direction. If a per-developer file stops your copy loading a committed one (a
 `CLAUDE.local.md` makes Claude Code skip `AGENTS.md`; a `claudeMdExcludes` in
 `.claude/settings.local.json` drops a rule), that file's broken imports still
-cost points, though `lint` on your machine does not print them.
+cost points, and `lint` and `audit` print them, saying that a fresh checkout
+loads the file and this copy does not.
 
 ## Configure
 

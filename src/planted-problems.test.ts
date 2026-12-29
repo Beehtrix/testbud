@@ -1,5 +1,5 @@
 /**
- * Every charged row against every agent (testbud#1126): one problem is planted
+ * Every priced problem, and two that must stay free, against every agent (testbud#1126): one problem is planted
  * in a healthy repository, and each agent's cell says what the audit answers.
  *
  * A row or an agent without a cell does not compile. A gap is a cell too, and
@@ -18,7 +18,9 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import type { IssueRef } from "./harness-suite.js";
 import { runCliInProcess } from "./host/cli-in-process.io.js";
-import { reportDeductions, type DeductionId } from "./score-core.js";
+import type { PriceId } from "./rules/prices.js";
+import type { Deduction } from "./score-core.js";
+import { reportDeductions } from "./testing/graded.test-support.js";
 import {
   agentSuite,
   sharedAgentSuite,
@@ -28,6 +30,7 @@ import {
   healthyRepo,
   PLANTS,
   type Plant,
+  type Row,
 } from "./testing/planted-problems.test-support.js";
 import {
   readBy,
@@ -49,27 +52,48 @@ function planted(adapter: HarnessAdapter, plant: Plant): string {
   return dir;
 }
 
-/** The rows the audit charges for the repository, read as `adapter`'s agent. */
-const chargedFor = (
+/** The charged rows of the repository, read as `adapter`'s agent. */
+const charged = (adapter: HarnessAdapter, plant: Plant): readonly Deduction[] =>
+  reportDeductions(scanUnder(planted(adapter, plant), [readBy(adapter)]));
+
+const chargedFor = (adapter: HarnessAdapter, plant: Plant): readonly string[] =>
+  charged(adapter, plant).map(({ id }) => id);
+
+/** Every place the charged rows name. */
+const placesNamed = (
   adapter: HarnessAdapter,
   plant: Plant,
-): readonly DeductionId[] =>
-  reportDeductions(scanUnder(planted(adapter, plant), [readBy(adapter)]))
-    .filter(({ n }) => n > 0)
-    .map(({ id }) => id);
+): readonly string[] =>
+  charged(adapter, plant).flatMap((row) =>
+    row.found.flatMap(({ finding }) => [
+      finding.path,
+      ...(finding.related ?? []).map((r) => r.path),
+    ]),
+  );
+
+/** `place` is one of `files`, or a folder that holds one. */
+const holdsOne = (files: readonly string[]) => (place: string) =>
+  files.some((file) => file === place || file.startsWith(`${place}/`));
 
 const NOTHING: Plant = () => ({});
 
 /** What the audit answers one agent for one row's plant. */
-type Answer = (row: DeductionId) => (adapter: HarnessAdapter) => void;
+type Answer = (row: Row) => (adapter: HarnessAdapter) => void;
 
-/** Charged once, on the row `as` names: the plant's own unless said otherwise. */
+/** Charged once, on the row `as` names, for the planted file: the plant's own row unless said otherwise. */
 const charges =
-  (title: string, as?: DeductionId): Answer =>
+  (title: string, as?: PriceId): Answer =>
   (row) =>
   (adapter) => {
     it(title, () => {
       expect(chargedFor(adapter, PLANTS[row])).toEqual([as ?? row]);
+    });
+    // Guards: points lost over a file the plant did not touch, or over none.
+    it("and names the planted file", () => {
+      const files = keys(PLANTS[row](adapter));
+      const named = placesNamed(adapter, PLANTS[row]);
+      expect(named).not.toEqual([]);
+      expect(named.filter((place) => !holdsOne(files)(place))).toEqual([]);
     });
   };
 
@@ -88,7 +112,7 @@ const staysSilent =
 const caught = charges("is charged");
 
 /** The same file breaks this agent in another way, and that row charges it. */
-const caughtAs = (other: DeductionId): Answer =>
+const caughtAs = (other: PriceId): Answer =>
   charges(`is charged as ${other}`, other);
 
 /** The audit charges for what this agent does not mind: a false alarm to fix. */
@@ -102,12 +126,16 @@ const silent = (why: string): Answer => staysSilent(`is not charged: ${why}`);
 const missing = (issue: IssueRef): Answer =>
   staysSilent(`is missed — ${issue}; charged now? say \`caught\` here`);
 
+/** Reported or not, the problem never costs a point: a fuzzy match nobody measured. */
+const free = (issue: IssueRef): Answer =>
+  staysSilent(`costs nothing — ${issue}`);
+
 /** Copilot and Cursor have a prototype and no release: their gaps wait for one. */
 const COPILOT = "#1432";
 const CURSOR = "#1594";
 
 /** Each row registers its four cells. */
-const GRID: Readonly<Record<DeductionId, (row: DeductionId) => void>> = {
+const GRID: Readonly<Record<Row, (row: Row) => void>> = {
   "trifecta-unit": (row) => {
     agentSuite(row, {
       "claude-code": caught(row),
@@ -140,13 +168,12 @@ const GRID: Readonly<Record<DeductionId, (row: DeductionId) => void>> = {
       cursor: missing(CURSOR)(row),
     });
   },
-  // Switched off until its precision is measured (`SKILL_REFS_GRADED`).
   "skill-ref": (row) => {
     agentSuite(row, {
-      "claude-code": missing("#1106")(row),
-      codex: missing("#1106")(row),
-      copilot: missing("#1106")(row),
-      cursor: missing("#1106")(row),
+      "claude-code": free("#1106")(row),
+      codex: free("#1106")(row),
+      copilot: free("#1106")(row),
+      cursor: free("#1106")(row),
     });
   },
   "skill-left-out": (row) => {
@@ -159,10 +186,10 @@ const GRID: Readonly<Record<DeductionId, (row: DeductionId) => void>> = {
   },
   overlap: (row) => {
     agentSuite(row, {
-      "claude-code": caught(row),
-      codex: caught(row),
-      copilot: caught(row),
-      cursor: caught(row),
+      "claude-code": free("#1453")(row),
+      codex: free("#1453")(row),
+      copilot: free("#1453")(row),
+      cursor: free("#1453")(row),
     });
   },
   "dead-tool": (row) => {

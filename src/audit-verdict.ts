@@ -5,7 +5,7 @@
  * The audit scorer ({@link auditScore}) is pure and deterministic: `overall` is
  * `100 − Σ(graded penalties)` (clamped to [0,100]) and the letter grade comes from
  * fixed thresholds (A ≥90 … F <60). Because it's pure, we can answer two "what if"
- * questions by RUNNING it again with a single recommendation's finding(s) removed
+ * questions by RUNNING it again with a single recommendation's finding removed
  * and diffing the `overall`:
  *
  *   1. `pointsIfFixed` per recommendation — the exact number of overall points the
@@ -16,22 +16,15 @@
  *      removal actually crosses the next grade threshold (a real cumulative
  *      re-score), and `pointsToNextGrade` is the real threshold gap.
  *
- * Every recommendation maps 1:1 to exactly one graded finding (see `optimize` /
- * `explainScore`): each is a single deduction of a known weight, so removing it
- * lowers the penalty by that weight (modulo the [0,100] clamp). We remove the
- * finding by its detector + content (matched against the given recommendation),
- * NOT by reproducing `explainScore`'s ordering — so this stays aligned with the
- * `recommendations` array the caller passes, by index.
+ * A recommendation IS a finding read aloud (`fixableFindings`), so "the grade
+ * without it" removes that very finding (`withoutFinding`), matched by identity.
  *
  * Pure over its inputs (the same pieces `buildAuditReport` already has): no fs, no
  * clock, no model, no mutation of the caller's report.
  *
- * LIMITATION (documented, not fabricated): some graded penalties have NO
- * corresponding recommendation (a hard lethal-trifecta contract, an MCP server
- * that can't start, a `disallowedTools` typo, an invalid model/color, unresolved
- * skill resources, an invisible skill, a misplaced plugin dir, an ineffective /
- * never-firing hook). Those cannot be "fixed" through a recommendation here, so
- * they never contribute to `pointsIfFixed` and can make `fixesToNextGrade` null
+ * LIMITATION (documented, not fabricated): a priced finding whose rule offers no
+ * edit is on no fix list, so it never contributes to `pointsIfFixed` and can
+ * make `fixesToNextGrade` null
  * (the gap can't be closed by the deterministic fix list alone) — in which case
  * the verdict leads with the dominant blocking finding instead. The
  * fixes-to-next-grade count uses a greedy largest-delta-first ordering; that is
@@ -45,45 +38,49 @@ import {
   type AuditScore,
   type ScoredAudit,
 } from "./audit-score.js";
-import type { Recommendation } from "./optimize.js";
+import { fixableFindings, type Fixable } from "./optimize.js";
 import {
-  byCost,
+  costliestFirst,
   deductionLine,
-  notScoredLine,
-  type NotScored,
   gradeFor,
   reportDeductions,
   ringDeductions,
   GRADED_RINGS,
   type Deduction,
-  type PluginScore,
   pluralizeLabel,
+  withoutFinding,
 } from "./score-core.js";
+import {
+  notScoredLine,
+  reportedTrifecta,
+  type NotScored,
+  type PluginScore,
+} from "./score-report.js";
 import type { ScanReport } from "./scan.js";
-import type { MergedAgent } from "./scan-report.js";
 import type { GradedView } from "./core/apply-rules.js";
 
 /**
  * The inputs the verdict needs — exactly the pieces {@link buildAuditReport}
  * already holds. `score` is the authoritative base (`overall` + `grade`) the
  * report displays; `report` is re-scored with a finding removed to diff against
- * it; `recommendations` is the array whose indices `perRecommendation` aligns to.
+ * it, for each recommendation `optimize` makes of the same report.
  */
 export interface VerdictInput {
   /** The graded view: an ungraded group's findings never reach the verdict. */
   readonly report: GradedView<ScanReport>;
   readonly score: AuditScore;
-  readonly recommendations: readonly Recommendation[];
 }
 
 /** {@link VerdictInput} once the score is known to have a grade. */
 interface ScoredInput extends VerdictInput {
   readonly score: ScoredAudit;
+  /** The findings on the fix list, in the order `optimize` recommends them. */
+  readonly fixes: readonly Fixable[];
 }
 
 /** One recommendation's overall-points gain if its single fix is applied. */
 export interface RecommendationPoints {
-  /** Index into the input `recommendations` array. */
+  /** Index into `optimize(report).recommendations`. */
   readonly index: number;
   /**
    * `overall(report − thisFinding) − overall(report)` — always ≥ 0 (removing a
@@ -162,137 +159,14 @@ function article(grade: string): string {
   return grade === "A" ? "an" : "a";
 }
 
-/** Remove the FIRST array element matching `pred`; returns a new array (or the
- * same reference when nothing matches, so unrelated re-scores are byte-identical). */
-function removeFirst<T>(
-  arr: readonly T[],
-  pred: (t: T) => boolean,
-): readonly T[] {
-  const i = arr.findIndex(pred);
-  if (i < 0) return arr;
-  return [...arr.slice(0, i), ...arr.slice(i + 1)];
-}
-
-/**
- * Remove the first agent-issue the `pick` callback rewrites (it returns the
- * rewritten agent, or null when this agent has no matching issue). Stops after the
- * first hit so exactly one graded unit is dropped per call.
- */
-function removeAgentIssue(
-  report: ScanReport,
-  agentName: string,
-  pick: (a: MergedAgent) => MergedAgent | null,
-): ScanReport {
-  let done = false;
-  const agents = report.agents.map((a): MergedAgent => {
-    if (done || a.name !== agentName) return a;
-    const next = pick(a);
-    if (next !== null) {
-      done = true;
-      return next;
-    }
-    return a;
-  });
-  return done ? { ...report, agents } : report;
-}
-
-/**
- * Return a copy of `report` with the SINGLE finding behind `rec` neutralized —
- * matched by the recommendation's detector + its content (surface / rationale),
- * so it stays aligned with the caller's recommendation, not with `explainScore`'s
- * internal ordering. Each removal reduces exactly one graded penalty unit; an
- * unrecognized detector is a no-op (returns the report unchanged), so its
- * `pointsIfFixed` is an honest 0 rather than a fabricated number.
- */
-function withFindingRemoved(
-  report: ScanReport,
-  rec: Recommendation,
-): ScanReport {
-  switch (rec.detector) {
-    case "description-overlap": {
-      // surface is the "a ↔ b" pair; drop that overlap (feeds the W_OVERLAP count).
-      const descriptionOverlaps = removeFirst(
-        report.descriptionOverlaps,
-        (o) => `${o.a} ↔ ${o.b}` === rec.surface,
-      );
-      return { ...report, descriptionOverlaps };
-    }
-    case "skill-frontmatter": {
-      // Mark the matched skill as offered again, its header fixed, without
-      // dropping it (keeps Safety's assessable count intact).
-      let flipped = false;
-      const skills = report.skills.map((s) => {
-        if (!flipped && s.name === rec.surface && s.leftOut !== null) {
-          flipped = true;
-          return { ...s, leftOut: null, fenceIssue: null };
-        }
-        return s;
-      });
-      return flipped ? { ...report, skills } : report;
-    }
-    case "subagent-tool-contract":
-      return removeAgentIssue(report, rec.surface, (a) => {
-        const toolIssues = removeFirst(
-          a.toolIssues,
-          (t) => t.message === rec.rationale,
-        );
-        return toolIssues !== a.toolIssues ? { ...a, toolIssues } : null;
-      });
-    case "mcp-tool-resolves":
-      return removeAgentIssue(report, rec.surface, (a) => {
-        const mcpToolIssues = removeFirst(
-          a.mcpToolIssues,
-          (m) => m.message === rec.rationale,
-        );
-        return mcpToolIssues !== a.mcpToolIssues
-          ? { ...a, mcpToolIssues }
-          : null;
-      });
-    case "hook-events": {
-      const hookEventIssues = removeFirst(
-        report.hookEventIssues,
-        (h) => h.message === rec.rationale,
-      );
-      return hookEventIssues !== report.hookEventIssues
-        ? { ...report, hookEventIssues }
-        : report;
-    }
-    case "hook-script-exists": {
-      // Flip the matched missing hook to "ok" (the missingHooks penalty reads status).
-      let flipped = false;
-      const hooks = report.hooks.map((h) => {
-        if (!flipped && h.script === rec.surface && h.status === "missing") {
-          flipped = true;
-          return { ...h, status: "ok" as const };
-        }
-        return h;
-      });
-      return flipped ? { ...report, hooks } : report;
-    }
-    case "subagent-frontmatter": {
-      const frontmatterIssues = removeFirst(
-        report.frontmatterIssues,
-        (f) => f.kind === "agent" && f.path === rec.surface,
-      );
-      return frontmatterIssues !== report.frontmatterIssues
-        ? { ...report, frontmatterIssues }
-        : report;
-    }
-    default:
-      // Unknown detector — can't map it to a graded finding; no-op (honest 0 delta).
-      return report;
-  }
-}
-
-/** Re-score `report` with EVERY listed recommendation's finding removed at once. */
-function overallWithout(
-  report: ScanReport,
-  recs: readonly Recommendation[],
-): number {
-  let cur = report;
-  for (const rec of recs) cur = withFindingRemoved(cur, rec);
-  return overallOf(cur);
-}
+/** Re-score `report` with EVERY listed fix's finding removed at once. */
+const overallWithout = (
+  report: GradedView<ScanReport>,
+  fixes: readonly Fixable[],
+): number =>
+  overallOf(
+    fixes.reduce((r, { finding }) => withoutFinding(r, finding), report),
+  );
 
 /**
  * The headline of a report re-scored with findings removed. Removing a finding
@@ -304,18 +178,9 @@ function overallOf(report: GradedView<ScanReport>): number {
   return s.grade === null ? 0 : s.overall;
 }
 
-/**
- * The single largest blocking deduction (max cost — `points`, else `n × weight`), for the
- * issue-forward verdict when the fix list can't close the grade gap. Tie-break by
- * heavier per-item weight, then the report's own deduction order.
- */
-function dominantDeduction(report: ScanReport): Deduction | null {
-  return (
-    reportDeductions(report)
-      .filter((d) => d.n > 0)
-      .sort(byCost)[0] ?? null
-  );
-}
+/** The costliest row, for the verdict when the fix list can't close the gap. */
+const dominantDeduction = (report: GradedView<ScanReport>): Deduction | null =>
+  costliestFirst(reportDeductions(report))[0] ?? null;
 
 /**
  * Minimal number of fixes whose COMBINED removal reaches `targetOverall`, applying
@@ -325,20 +190,21 @@ function dominantDeduction(report: ScanReport): Deduction | null {
  * removing every recommendation still doesn't reach the target.
  */
 function fixesToReach(
-  report: ScanReport,
-  recommendations: readonly Recommendation[],
+  { report, fixes }: ScoredInput,
   perRec: readonly RecommendationPoints[],
   targetOverall: number,
 ): number | null {
   const order = [...perRec].sort(
     (a, b) => b.pointsIfFixed - a.pointsIfFixed || a.index - b.index,
   );
-  const chosen: Recommendation[] = [];
-  for (const p of order) {
-    chosen.push(recommendations[p.index]);
-    if (overallWithout(report, chosen) >= targetOverall) return chosen.length;
-  }
-  return null;
+  const reached = order.findIndex(
+    (_, i) =>
+      overallWithout(
+        report,
+        order.slice(0, i + 1).map((p) => fixes[p.index]),
+      ) >= targetOverall,
+  );
+  return reached === -1 ? null : reached + 1;
 }
 
 /** Which verdict a report gets: decided once, read by the sentence and the headline. */
@@ -374,19 +240,18 @@ type BlockedGap =
   | { readonly kind: "no-fix"; readonly points: number };
 
 /** Nothing to say beside the grade: no unread hook, and no unit shown uncharged. */
-const isClean = (report: ScanReport): boolean =>
-  uncheckedHooks(report) === null && report.trifectaFindings.length === 0;
+const isClean = (report: GradedView<ScanReport>): boolean =>
+  uncheckedHooks(report) === null && reportedTrifecta(report).length === 0;
 
 /** The verdict for a report already graded A (nothing blocks the next band). */
 function aCase(input: ScoredInput): VerdictCase {
-  const { score, recommendations, report } = input;
+  const { score, fixes, report } = input;
   // Already an A: nothing is BLOCKING the grade — but "A" is not "flawless". Only
   // claim "clean" at a real 100 (zero graded deductions); when graded findings
   // pulled the score below 100, name them so the verdict never contradicts a
   // finding the report shows (the superpowers "92 but structurally clean" bug).
   if (score.overall === 100) return { k: isClean(report) ? "clean" : "a" };
-  if (recommendations.length > 0)
-    return { k: "a-fixes", n: recommendations.length };
+  if (fixes.length > 0) return { k: "a-fixes", n: fixes.length };
   // Graded findings, but no auto-fix maps to them — name the dominant one so an
   // A never reads as flawless while the report shows a real finding.
   const dom = dominantDeduction(report);
@@ -398,7 +263,7 @@ function verdictCase(
   pointsToNextGrade: number | null,
   fixesToNextGrade: number | null,
 ): VerdictCase {
-  const { score, report, recommendations } = input;
+  const { score, report, fixes } = input;
   if (pointsToNextGrade === null) return aCase(input);
   // The next band's grade is gradeFor(its FLOOR); the floor is base + the gap.
   const next = gradeFor(score.overall + pointsToNextGrade);
@@ -408,7 +273,7 @@ function verdictCase(
   // Not reachable by recommendations alone — lead with the dominant blocking finding.
   const dom = dominantDeduction(report);
   const gap: BlockedGap =
-    recommendations.length === 0
+    fixes.length === 0
       ? { kind: "no-fix", points: pointsToNextGrade }
       : { kind: "fixes-fall-short" };
   return dom === null
@@ -447,7 +312,7 @@ function sentenceOf(c: VerdictCase): string {
     case "a-fixes":
       return `A: nothing blocks the grade, and ${numberWord(c.n)} deterministic ${fixNoun(c.n)} would harden it further.`;
     case "a-flagged":
-      return `A: nothing blocks the grade, but ${deductionLine(c.dom)} ${c.dom.n === 1 ? "is" : "are"} flagged and worth fixing.`;
+      return `A: nothing blocks the grade, but ${deductionLine(c.dom)} ${c.dom.count === 1 ? "is" : "are"} flagged and worth fixing.`;
     case "a":
       return "A: nothing blocks the grade.";
     case "reach":
@@ -465,7 +330,7 @@ function headlineOf(d: Deduction): {
   readonly explain: string | null;
 } {
   return {
-    headline: `${String(d.n)} ${pluralizeLabel(d.n, d.short ?? d.label)}`,
+    headline: `${String(d.count)} ${pluralizeLabel(d.count, d.short ?? d.label)}`,
     explain: d.short === undefined ? null : (d.explain ?? null),
   };
 }
@@ -542,13 +407,17 @@ function leadOf(c: VerdictCase, input: VerdictInput): string | null {
 /**
  * Compute the audit verdict + per-recommendation `pointsIfFixed` by re-scoring.
  * Pure and deterministic over its inputs. `perRecommendation` is index-aligned to
- * the input `recommendations`.
+ * the recommendations `optimize` makes of the same report.
  */
 export function computeVerdict(input: VerdictInput): Verdict {
   const { score } = input;
   return score.grade === null
     ? unscoredVerdict(input, score.notScored)
-    : scoredVerdict({ ...input, score });
+    : scoredVerdict({
+        ...input,
+        score,
+        fixes: fixableFindings(input.report),
+      });
 }
 
 /** Nothing testbud checks: no grade, no next band, no fix moves a number. */
@@ -559,7 +428,7 @@ function unscoredVerdict(input: VerdictInput, why: NotScored): Verdict {
     grade: null,
     pointsToNextGrade: null,
     fixesToNextGrade: null,
-    perRecommendation: input.recommendations.map((_, index) => ({
+    perRecommendation: fixableFindings(input.report).map((_, index) => ({
       index,
       pointsIfFixed: 0,
     })),
@@ -567,24 +436,22 @@ function unscoredVerdict(input: VerdictInput, why: NotScored): Verdict {
 }
 
 function scoredVerdict(input: ScoredInput): Verdict {
-  const { report, score, recommendations } = input;
+  const { report, score, fixes } = input;
   const base = score.overall;
 
-  const perRecommendation: RecommendationPoints[] = recommendations.map(
-    (rec, index) => {
-      const after = overallOf(withFindingRemoved(report, rec));
-      // Removing a penalty can only raise or hold the score; clamp negatives to 0
-      // to defend against any future non-monotonic scorer change.
-      return { index, pointsIfFixed: Math.max(0, after - base) };
-    },
-  );
+  const perRecommendation: RecommendationPoints[] = fixes.map((fix, index) => {
+    const after = overallWithout(report, [fix]);
+    // Removing a penalty can only raise or hold the score; clamp negatives to 0
+    // to defend against any future non-monotonic scorer change.
+    return { index, pointsIfFixed: Math.max(0, after - base) };
+  });
 
   const nextFloor = nextGradeFloor(base);
   const pointsToNextGrade = nextFloor === null ? null : nextFloor - base;
   const fixesToNextGrade =
     nextFloor === null
       ? null
-      : fixesToReach(report, recommendations, perRecommendation, nextFloor);
+      : fixesToReach(input, perRecommendation, nextFloor);
 
   const c = verdictCase(input, pointsToNextGrade, fixesToNextGrade);
 

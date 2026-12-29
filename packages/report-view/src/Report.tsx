@@ -5,7 +5,9 @@ import type {
   AuditReport,
   AuditedHarness,
   ContextCostReport,
+  NotCounted,
   Recommendation,
+  RuleFinding,
   RuleResult,
   SkippedFile,
   UngradedGroup,
@@ -328,9 +330,53 @@ function TodoList({
   );
 }
 
-/** The graded rules' located findings: each where it is written
- * (`path:line`), so a reader can open the file at the line. These are the
- * findings the rings above count — not extra ones. */
+/** `✗` is a defect, `⚠` is not broken: an advisory rule's finding, or an advisory one. */
+const markOf = (res: RuleResult, f: RuleFinding): string =>
+  res.advisory || f.advisory ? "⚠" : "✗";
+
+/** How many places one line names before it counts the rest. */
+const PLACES_SHOWN = 5;
+
+/** The findings that say the same, together: forty skills with one gap are one line. */
+function sameWords(res: RuleResult): RuleFinding[][] {
+  const groups = new Map<string, RuleFinding[]>();
+  for (const f of res.findings) {
+    const key = JSON.stringify([markOf(res, f), f.message, f.harnesses]);
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  return [...groups.values()];
+}
+
+/** `path:line, path, +3 more`. */
+function placesText(findings: RuleFinding[]): string {
+  const rest = findings.length - PLACES_SHOWN;
+  return [
+    ...findings
+      .slice(0, PLACES_SHOWN)
+      .map((f) => (f.line === undefined ? f.path : `${f.path}:${f.line}`)),
+    ...(rest > 0 ? [`+${rest} more`] : []),
+  ].join(", ");
+}
+
+/** The rules that cost points and that this repository's config leaves out, so
+ * a grade is read beside what it does not count. */
+function NotCountedNote({ left }: { left: NotCounted[] }) {
+  return (
+    <p className="mt-6 text-sm leading-snug text-muted-foreground">
+      Left out of the grade by .testbudrc.json:{" "}
+      {left
+        .map(
+          ({ rule, how, findings }) =>
+            `${rule} (${how === "off" ? "off" : "off for some files"}, ${plural(findings, "finding")})`,
+        )
+        .join(", ")}
+    </p>
+  );
+}
+
+/** The graded rules' findings: each where it is written (`path:line`), so a
+ * reader can open the file at the line. A finding that fails is marked `✗`, a
+ * suggestion `⚠`. */
 function FindingsBlock({
   results,
   read,
@@ -346,22 +392,27 @@ function FindingsBlock({
           <li key={res.rule} className="text-sm leading-snug">
             <span className="break-all font-mono">{res.rule}</span>
             <ul className="mt-1 space-y-1 pl-3">
-              {res.findings.map((f) => (
-                <li key={`${f.path}:${f.line ?? 0}:${f.subject}`}>
-                  <span aria-hidden className="mr-1">
-                    {res.advisory ? "⚠" : "✗"}
-                  </span>
-                  <span className="break-all font-mono">
-                    {f.path}
-                    {f.line === undefined ? "" : `:${f.line}`}
-                  </span>{" "}
-                  <span className="break-all font-mono">{f.subject}</span>{" "}
-                  <span className="text-muted-foreground">
-                    — {f.message}
-                    {heldFor(f, read) && ` (${heldFor(f, read)})`}
-                  </span>
-                </li>
-              ))}
+              {sameWords(res)
+                .map((same) => ({ same, f: same[0] }))
+                .map(({ same, f }) => (
+                  <li
+                    key={`${f.path}:${f.line ?? 0}:${f.subject}:${f.message}`}
+                  >
+                    <span aria-hidden className="mr-1">
+                      {markOf(res, f)}
+                    </span>
+                    <span className="break-all font-mono">
+                      {placesText(same)}
+                    </span>{" "}
+                    {same.length === 1 && (
+                      <span className="break-all font-mono">{f.subject}</span>
+                    )}{" "}
+                    <span className="text-muted-foreground">
+                      — {f.message}
+                      {heldFor(f, read) && ` (${heldFor(f, read)})`}
+                    </span>
+                  </li>
+                ))}
             </ul>
           </li>
         ))}
@@ -490,7 +541,7 @@ function plural(n: number, word: string): string {
 }
 
 function categoriesSection(data: AuditReport, reviewed: ReadonlySet<string>) {
-  const { score, ungraded, findings } = data;
+  const { score, ungraded, findings, notCounted } = data;
   return (alt: boolean) => (
     <Band id="report-categories" title="Categories" alt={alt}>
       <CategoryRings categories={score.categories} />
@@ -498,6 +549,7 @@ function categoriesSection(data: AuditReport, reviewed: ReadonlySet<string>) {
       {findings && (
         <FindingsBlock results={findings} read={data.meta.harnesses} />
       )}
+      {notCounted && <NotCountedNote left={notCounted} />}
       {/* Apart from the rings: these findings are not in any category,
           because no category is graded on them. */}
       {ungraded?.map((g) => (

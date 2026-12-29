@@ -9,11 +9,11 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { applyRules } from "../../core/apply-rules.js";
 import { weighAlwaysLoaded } from "../../core/always-loaded.js";
 import { listedIn } from "../../testing/listed-skills.test-support.js";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { excludeSet } from "../../exclude.js";
+import { filtered } from "../../testing/graded.test-support.js";
 import { formatScanReport, measureAlwaysLoaded } from "../../scan.js";
 import { scanFiles } from "../../scan-files.js";
 import { claudeCodeAdapter } from "./adapter.js";
@@ -266,10 +266,8 @@ describe("Claude Code always-loaded context through scanPlugin and scanFiles", (
       total: "Answer in one line.".length,
       files: [{ path: ".claude/output-styles/Terse.md", size: 19 }],
     });
-    // No rules: the weight block is printed whatever rules are on.
-    const text = formatScanReport(
-      applyRules([], {}, { mayFire: () => false, firesAt: () => false }, disk),
-    );
+    // The weight block is printed whatever rules are on.
+    const text = formatScanReport(filtered(disk));
     expect(text).toContain(
       "+ output style:  19 chars  .claude/output-styles/Terse.md",
     );

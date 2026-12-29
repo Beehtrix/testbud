@@ -9,10 +9,8 @@ import { describe, expect, it } from "vitest";
 import { runAdapterConformance } from "./adapter-conformance.js";
 import { buildAuditReport } from "./audit-report.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import { applyRules } from "./core/apply-rules.js";
 import type { PluginLayout } from "./core/layout.js";
 import { mapView } from "./core/map-view.js";
-import { defaultSeverities } from "./core/rule.js";
 import type {
   FoundSurface,
   SurfaceRecords,
@@ -32,14 +30,14 @@ import {
   TeamFile,
   withSources,
 } from "./json-harness.test-support.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { realFilesOf } from "./same-file.js";
 import { formatScanReport } from "./scan.js";
 import { scanHarnesses } from "./scan-harnesses.js";
 import { findUntestedSurfaces } from "./test-coverage.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { readerOf } from "./third-harness.test-support.js";
+import { RULE_SET } from "./rules/index.js";
+import { byDefaults } from "./overrides.js";
 
 const REVIEW = "Reviews a pull request for correctness bugs.";
 const TEAM: Team = {
@@ -74,12 +72,7 @@ const repo = {
 };
 const view = mapView(repo, "/r");
 const filtered = (report: ReturnType<typeof scanOne>) =>
-  applyRules(
-    RULES,
-    RULE_GROUPS,
-    ruleResolver(defaultSeverities(RULES)),
-    report,
-  );
+  byDefaults(RULE_SET, report);
 
 describe("several surfaces in one JSON file", () => {
   const report = scanOne(view, odd);
@@ -109,11 +102,11 @@ describe("several surfaces in one JSON file", () => {
   });
 
   it("the header checks judge each entry and name it", () => {
-    expect(report.skillMetaIssues.map((i) => i.message)).toEqual([
-      expect.stringContaining(`${FILE}#bare`),
+    expect(report.skillMetaIssues.map((i) => [i.path, i.id])).toEqual([
+      [FILE, "bare"],
     ]);
-    expect(report.frontmatterIssues.map((i) => i.message)).toEqual([
-      expect.stringContaining(`${FILE}#nameless`),
+    expect(report.frontmatterIssues.map((i) => [i.path, i.id])).toEqual([
+      [FILE, "nameless"],
     ]);
     expect(report.frontmatterValueIssues.map((i) => i.suggestion)).toEqual([
       "sonnet",

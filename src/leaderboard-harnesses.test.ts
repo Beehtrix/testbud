@@ -11,6 +11,7 @@ import { projectHome, settingsTarget } from "./core/layout-lists.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { rankPlugins } from "./leaderboard.js";
+import { RULE_SET } from "./rules/index.js";
 import { readerOf } from "./third-harness.test-support.js";
 
 const md = readerOf("CLAUDE.md");
@@ -36,7 +37,7 @@ function skillsIn(
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
   });
-  return rankPlugins([dir], diskView, listedBy)
+  return rankPlugins([dir], { viewOf: diskView, rules: RULE_SET, listedBy })
     .flatMap((r) => r.report.skills.map((s) => s.name))
     .sort((a, b) => a.localeCompare(b));
 }

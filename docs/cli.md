@@ -172,9 +172,8 @@ leaves the exit at `0`. Which findings are errors depends on your config:
   missing `@` import, an unknown tool in a subagent's `tools:`, a typo'd hook
   event, a missing file a compiled hook needs, and an MCP server that cannot
   start or is not declared ([the full list](#what-init-gates-by-default-vs---strict)).
-- **Warnings even after `init`:** a typo'd hook matcher (`hook-matcher`),
-  near-identical skill descriptions (`description-overlap`, a heuristic, so the
-  preset caps it at `warn`), and the lethal-trifecta flag (`lethal-trifecta`).
+- **Warnings even after `init`:** a typo'd hook matcher (`hook-matcher`) and the
+  lethal-trifecta flag (`lethal-trifecta`).
 - **Not checked yet:** a skill's unknown `allowed-tools` entry, a skill `name:`
   that differs from its folder, and a missing script behind a hand-written hook
   (only the files a compiled hook needs are checked).
@@ -395,9 +394,7 @@ still fail because you haven't done the work yet: `untested-skill` /
 surface). These stay opt-in so your first CI run isn't red just for not having
 written a test yet. (`frontmatter-valid` and
 `skill-frontmatter` are **`nudge`**-group. They stay `warn` and never gate, even
-under `--strict`. `description-overlap`, two skills that collide in the
-selector, is in the structural group but is a heuristic, so the preset caps it
-at `warn`.) `--warn-only` is the orthogonal dial: it writes the whole
+under `--strict`.) `--warn-only` is the orthogonal dial: it writes the whole
 gate at `warn` so nothing fails CI. The migration / observe on-ramp. It writes
 those rules one by one instead of the preset, so a rule added to the preset
 later cannot turn its CI red.
@@ -1150,6 +1147,9 @@ health. Only a directory with _no_ surface at all scores 0. Add **`--md`** to
 emit the ranking as a **Markdown table** (the publishable form for a README/gist/site.
 `--json` gives the full per-plugin breakdown). A worked at-scale run over real public
 plugins lives in `bench/leaderboard/` (`run.mjs` + the generated `RESULTS.md`).
+Every plugin is scored at the default settings, so a plugin that turns a rule off
+in its own `.testbudrc.json` does not rank higher for it: the leaderboard names
+the rules it turned off under the table.
 (The leaderboard is the multi-dir form and does not run the executing checks or
 write an HTML report. Those are the single-dir audit.)
 

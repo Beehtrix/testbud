@@ -13,8 +13,7 @@ import {
 } from "./core/file-view.js";
 import {
   defaultSeverities,
-  type RuleGroups,
-  type RuleSpec,
+  type RuleSet,
   type ScanInput,
 } from "./core/rule.js";
 import { ruleResolver } from "./overrides.js";
@@ -22,9 +21,9 @@ import type { ScanReport } from "./scan.js";
 
 /** A scan as `audit` shows it under the shipped defaults of `rules`. */
 export const shownBy =
-  (rules: readonly RuleSpec[], groups: RuleGroups) =>
+  (set: RuleSet) =>
   <S extends ScanInput>(scan: S): FilteredScan<S> =>
-    applyRules(rules, groups, ruleResolver(defaultSeverities(rules)), scan);
+    applyRules(set, ruleResolver(defaultSeverities(set.rules)), scan);
 
 /** What a walk does with one entry: a link counts as what it leads to. */
 type Step = "read" | "walk" | "skip";
@@ -92,14 +91,23 @@ export function readDirToMap(view: FileView): Readonly<Record<string, string>> {
 /** A report with its lazy detector read: JSON keeps a value, never a function. */
 export type Settled = Omit<
   ScanReport,
-  "deadReferences" | "documentedCommands"
+  | "deadReferences"
+  | "documentedCommands"
+  | "repoPath"
+  | "spokenPath"
+  | "configsWiring"
 > & {
   readonly deadReferences: ReturnType<ScanReport["deadReferences"]>;
   readonly documentedCommands: ReturnType<ScanReport["documentedCommands"]>;
 };
 
 /** The report with its dead-reference thunk read, so two reports compare what it computes. */
-export const settled = (report: ScanReport): Settled => ({
+export const settled = ({
+  repoPath: _repoPath,
+  spokenPath: _spokenPath,
+  configsWiring: _configsWiring,
+  ...report
+}: ScanReport): Settled => ({
   ...report,
   deadReferences: report.deadReferences(),
   documentedCommands: report.documentedCommands(),

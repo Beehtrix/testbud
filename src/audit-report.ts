@@ -16,7 +16,7 @@ import {
   type SwitchedOffHooks,
 } from "./core/switched-off-hooks.js";
 import { checkedCoverage, type CheckedCoverage } from "./checked-files.js";
-import { hasAtLeast, map } from "remeda";
+import { hasAtLeast, map, omit, pickBy } from "remeda";
 import {
   auditScore,
   type AuditScore,
@@ -33,7 +33,8 @@ import type { ScanReport } from "./scan.js";
 import type { HarnessReading, ReadCounts } from "./scan-report.js";
 import type { MarketplaceInfo } from "./marketplace.js";
 import type { RepoSetups } from "./setup.js";
-import type { PluginScore } from "./score-core.js";
+import type { PluginScore } from "./score-report.js";
+import type { AnyFinding } from "./core/rule.js";
 import type { RuleInventoryItem } from "./rule-inventory.js";
 import type { RuleRouting } from "./rule-routing.js";
 import type { EvidenceCounts } from "./coverage-evidence.js";
@@ -42,6 +43,7 @@ import type { LoadedPart, LoadedPartName } from "./core/always-loaded.js";
 import {
   gradedView,
   type FilteredScan,
+  type NotCounted,
   type RuleResult,
   type UngradedGroup,
 } from "./core/apply-rules.js";
@@ -305,16 +307,23 @@ export interface AuditReport {
    * are computed from the graded view, without these. Additive/optional —
    * schema version unchanged.
    */
-  readonly ungraded?: readonly UngradedGroup[];
+  readonly ungraded?: readonly ReportedGroup[];
   /**
-   * The located findings of the GRADED rules that report one finding per
-   * place: each rule with what it found, each finding with its `path`, 1-based
-   * `line` and `subject` (`instruction-import-resolves` today). These are the
-   * same findings the rings count (`score`), so a consumer can open the file at
-   * the line. Only rules that found something; absent when none did.
+   * The findings of the GRADED rules: each rule with what it found, each
+   * finding with the one `path` to fix, its 1-based `line` when known and its
+   * `subject`. One with a `price` is what the rings count (`score`); one
+   * without costs nothing. Only rules that found something; absent when none
+   * did.
    * Additive/optional — schema version unchanged.
    */
-  readonly findings?: readonly RuleResult[];
+  readonly findings?: readonly ReportedResult[];
+  /**
+   * The rules that cost points and that the config leaves out, everywhere or
+   * for some files, with how many findings that would have cost points: a grade
+   * is read beside what it does not count. Absent when none. Additive/optional
+   * — schema version unchanged.
+   */
+  readonly notCounted?: readonly NotCounted[];
   /**
    * The adoption preview — "what would testbud catch in your repo?" Present only
    * when the model-gated tier ran (behind consent); a deterministic read omits it.
@@ -513,29 +522,48 @@ function contextCostOf({
   alwaysLoaded: loaded,
 }: HarnessReading): readonly ContextCostReport[] {
   if (weight === null || loaded === undefined) return [];
-  const files = weight.files
+  const parts = [
+    {
+      part: "instructions",
+      kind: "counted",
+      total: loaded.instructions,
+      files: repoFiles(weight),
+    } as const,
+    loadedPartReport("output-style", loaded.outputStyle),
+    loadedPartReport("skill-listing", loaded.skillListing),
+  ];
+  const { unit, total } = loaded;
+  return [{ harness: name, alwaysLoaded: { unit, total, parts } }];
+}
+
+/** The repository's own instruction files, each with its size. */
+const repoFiles = ({
+  files,
+}: NonNullable<HarnessReading["instructionWeight"]>) =>
+  files
     .filter((f) => f.scope === "repo")
     .map((f) => ({ path: f.path, size: f.size }));
-  return [
-    {
-      harness: name,
-      alwaysLoaded: {
-        unit: loaded.unit,
-        total: loaded.total,
-        parts: [
-          {
-            part: "instructions",
-            kind: "counted",
-            total: loaded.instructions,
-            files,
-          },
-          loadedPartReport("output-style", loaded.outputStyle),
-          loadedPartReport("skill-listing", loaded.skillListing),
-        ],
-      },
-    },
-  ];
-}
+
+/** A finding as the JSON carries it: without the words the CLI prints beside it. */
+export type ReportedFinding = Omit<
+  AnyFinding,
+  "fix" | "brief" | "mistake" | "inherited"
+>;
+
+/** {@link RuleResult} as the JSON carries it. */
+export type ReportedResult = Omit<RuleResult, "findings"> & {
+  readonly findings: readonly ReportedFinding[];
+};
+
+/** {@link UngradedGroup} as the JSON carries it. */
+export type ReportedGroup = Omit<UngradedGroup, "rules"> & {
+  readonly rules: readonly ReportedResult[];
+};
+
+const reported = (result: RuleResult): ReportedResult => ({
+  ...result,
+  findings: result.findings.map(omit(["fix", "brief", "mistake", "inherited"])),
+});
 
 /**
  * The scan's concrete finding lists, each present only when non-empty — and the
@@ -545,18 +573,27 @@ function scanFindingLists(
   report: FilteredScan<ScanReport>,
 ): Pick<
   AuditReport,
-  "deprecatedKeyFiles" | "switchedOffHooks" | "ungraded" | "findings"
+  | "deprecatedKeyFiles"
+  | "switchedOffHooks"
+  | "ungraded"
+  | "findings"
+  | "notCounted"
 > {
-  const found = report.findings.filter((r) => r.findings.length > 0);
-  const off = switchedOffHooks(report.declaredHooks);
-  return {
-    ...(off.length > 0 ? { switchedOffHooks: off } : {}),
-    ...(report.ungraded.length > 0 ? { ungraded: report.ungraded } : {}),
-    ...(found.length > 0 ? { findings: found } : {}),
-    ...(report.deprecatedKeyFiles.length > 0
-      ? { deprecatedKeyFiles: report.deprecatedKeyFiles }
-      : {}),
-  };
+  return pickBy(
+    {
+      switchedOffHooks: switchedOffHooks(report.declaredHooks),
+      ungraded: report.ungraded.map((g) => ({
+        ...g,
+        rules: g.rules.map(reported),
+      })),
+      findings: report.findings
+        .filter((r) => r.findings.length > 0)
+        .map(reported),
+      notCounted: report.notCounted,
+      deprecatedKeyFiles: report.deprecatedKeyFiles,
+    },
+    (list) => list.length > 0,
+  );
 }
 
 /**
@@ -574,7 +611,7 @@ function gradedPart(
     hasOtherSetups: opts.hasOtherSetups,
   });
   const recommendations = optimize(graded).recommendations;
-  const verdict = computeVerdict({ report: graded, score, recommendations });
+  const verdict = computeVerdict({ report: graded, score });
   return { score, verdict, recommendations };
 }
 
@@ -624,13 +661,20 @@ export function buildAuditReport(
     ...(opts.rulesInventory && opts.rulesInventory.length
       ? { rulesInventory: opts.rulesInventory }
       : {}),
-    ...(opts.ruleRouting &&
-    (opts.ruleRouting.segmented > 0 ||
-      opts.ruleRouting.possible.length > 0 ||
-      opts.ruleRouting.skipped.length > 0)
-      ? { ruleRouting: opts.ruleRouting }
-      : {}),
+    ...ruleRoutingField(opts.ruleRouting),
   };
+}
+
+/** The routed rules, when the instruction file held anything to route. */
+function ruleRoutingField(
+  routing: BuildAuditReportOptions["ruleRouting"],
+): Pick<AuditReport, "ruleRouting"> {
+  const isEmpty =
+    routing === undefined ||
+    (routing.segmented === 0 &&
+      routing.possible.length === 0 &&
+      routing.skipped.length === 0);
+  return isEmpty ? {} : { ruleRouting: routing };
 }
 
 /**

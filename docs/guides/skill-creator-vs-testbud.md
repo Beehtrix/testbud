@@ -36,7 +36,7 @@ testbud does not write or rewrite a skill, so start with skill-creator for those
 
 ## When do I need testbud?
 
-**When the skill is finished and other things change.** Someone edits the description, adds a second skill that sounds the same, or renames a file the skill links to. `npx testbud lint` finds [near-identical descriptions](../rules/description-overlap.md) and [links to missing files](../rules/skill-resource-resolves.md) without calling a model.
+**When the skill is finished and other things change.** Someone edits the description, adds a second skill that sounds the same, or renames a file the skill links to. `npx testbud lint --preset=experimental` finds [near-identical descriptions](../rules/description-overlap.md) and [links to missing files](../rules/skill-resource-resolves.md) without calling a model.
 
 **When a teammate needs to trust the number.** An eval result is saved in a small file you commit. If the skill changes afterwards, `npx testbud eval --check` fails in CI until someone runs the eval again.
 

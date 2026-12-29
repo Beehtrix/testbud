@@ -14,7 +14,7 @@ Fix first
   1. subagent tester asks for "AskUserQuestion", which an agent
      never gets
      [32m→[39m remove it
-[90m                                          subagent-tool-contract[39m
+[90m     agents/tester.md                     subagent-tool-contract[39m
 
   2. subagent tester asks for "BashOutput", a tool that no
      longer exists

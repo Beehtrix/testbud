@@ -1,10 +1,10 @@
 Harness: claude-code (from --harness=)
 
-widgets                                                [33mB  84/100[39m
+widgets                                                [33mB  89/100[39m
   [90m2 skills · 1 agent · 1 hook[39m
 [90m────────────────────────────────────────────────────────────────[39m
 
-  Integrity    [33m84[39m  [33m⚠[39m 1 pair of skills look alike
+  Integrity    [33m92[39m  [33m⚠[39m 1 agent tool does not exist
   Safety      [32m100[39m  [32m✓[39m nothing here can leak data without asking
   Tests & evals –  [90m○ 0/3 tested · evals not run[39m
 
@@ -20,19 +20,7 @@ Fix first
   1. subagent reviewer asks for "Grepp", which is not a real
      tool
      [32m→[39m use "Grep"
-[90m                                          subagent-tool-contract[39m
-
-  2. skills "deploy" (skills/deploy/SKILL.md) and "release"
-     (skills/release/SKILL.md) have near-identical descriptions
-     (100% alike) — the model can't reliably tell them apart, so
-     the wrong one may fire. Differentiate their descriptions.
-     [32m→[39m Differentiate the descriptions of "deploy"
-       (skills/deploy/SKILL.md) and "release"
-       (skills/release/SKILL.md) (1 similar). The selector picks
-       by description, so near-identical text makes it fire the
-       wrong one.
-[90m     "deploy" (skills/deploy/SKILL.md) ↔ "release" (skills/release/SKILL.md)[39m
-[90m                                             description-overlap[39m
+[90m     agents/reviewer.md                   subagent-tool-contract[39m
 
 [90m  full report: .testbud/report/testbud-report.html · or run with --verbose[39m
 

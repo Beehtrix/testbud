@@ -37,6 +37,7 @@ import {
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { execSync, spawnSync } from "node:child_process";
+import { RULE_GROUPS } from "./rules/index.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
 
 // NB: `__dirname`, not `import.meta` — this package builds to CommonJS and tsc
@@ -44,6 +45,11 @@ import { declaringMd } from "./testing/harness-list.test-support.js";
 // which is outside the tsc project; copying it into src/ does not compile.
 const ROOT = resolve(import.meta.dirname, "..");
 const CLI = resolve(ROOT, "dist", "cli.js");
+
+/** The presets that turn on what is off by default. */
+const OFF_BY_DEFAULT = Object.values(RULE_GROUPS).flatMap((g) =>
+  g.graded ? [] : [g.preset.name],
+);
 
 let dir: string;
 
@@ -96,7 +102,12 @@ beforeAll(() => {
     join(dir, "package.json"),
     JSON.stringify({ name: "fixture", type: "module", private: true }, null, 2),
   );
-  writeFileSync(join(dir, ".testbudrc.json"), declaringMd());
+  // The overlap rule names each skill beside its path, which is how the
+  // concurrent-load test reads what `lint` was given; it is off by default.
+  writeFileSync(
+    join(dir, ".testbudrc.json"),
+    declaringMd({ extends: OFF_BY_DEFAULT }),
+  );
 });
 
 afterAll(() => {

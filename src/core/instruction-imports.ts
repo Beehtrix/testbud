@@ -96,7 +96,7 @@ export interface UnresolvedImport extends NamedImport {
   readonly seenIn: ImportView;
 }
 
-/** Printed by `lint` and listed by `audit`: this working copy's chain names it. */
+/** This working copy's own chain names it. */
 export function isShownImport(issue: UnresolvedImport): boolean {
   return issue.seenIn !== "committed";
 }

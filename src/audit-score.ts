@@ -10,15 +10,11 @@
  * `computeIntegrityScore` — so the two surfaces never disagree). Same detectors,
  * no re-detection (one-detector-no-drift); all deterministic, no execution.
  *
- * SAFETY is fed by the STATIC lethal-trifecta capability check
- * (`lethalTrifectaIssues` → `report.trifectaFindings`): a unit holding all three
- * capability legs is a prompt-injection exfil path detectable from the tool-SET
- * alone — nothing executes, so it sidesteps the confinement blocker. Only a
- * skill whose own file approves the three legs in advance is graded; a unit that
- * holds them where the session lets it is shown, not scored. The cost is capped
- * against the SHARE of the surface exposed
- * (`W_TRIFECTA=10` per unit, `W_TRIFECTA_MAX=30` total — a DING, not a fail: it
- * dents the grade without a catastrophic F for a pattern official plugins ship by
+ * SAFETY is fed by the STATIC lethal-trifecta check (the `lethal-trifecta`
+ * rule): a unit holding all three capability legs is a prompt-injection exfil
+ * path detectable from the tool-SET alone — nothing executes, so it sidesteps
+ * the confinement blocker. Which of them cost points, and how much, is that
+ * rule's price: a DING, not a fail, for a pattern official plugins ship by
  * design). NB the EXECUTING
  * "do your hooks actually block?" disaster-battery is STILL not an `audit` ring:
  * running arbitrary hooks safely needs cross-platform confinement that isn't
@@ -45,32 +41,31 @@ import {
   gradeFor,
   CONFIDENT_BREAKAGE_CAP,
   computeIntegrityScore,
-  byCost,
+  costliestFirst,
   deductionLine,
   derivationLine,
   GRADED_RINGS,
   headline,
-  isEmptyMachine,
-  notScoredLine,
-  notScoredOf,
-  type NotScored,
   type Grade,
-  hardToPick,
   pluralizeLabel,
-  UNSCORED_TRIFECTA_LABEL,
   PRINTED_RINGS,
   ringDeductions,
-  SKILL_REFS_GRADED,
-  skillRefDeduction,
-  trifectaExposure,
-  installedSkillsLine,
-  agentsWithoutContract,
   type AdvisoryRingKey,
   type Deduction,
   type GradedRingKey,
   type PrintedGradedLabel,
   type PrintedRing,
 } from "./score-core.js";
+import {
+  agentsWithoutContract,
+  hardToPick,
+  installedSkillsLine,
+  isEmptyMachine,
+  notScoredLine,
+  notScoredOf,
+  reportedTrifecta,
+  type NotScored,
+} from "./score-report.js";
 import { uncheckedHooks, uncheckedHooksFinding } from "./audit-wiring-claim.js";
 import { heldLabel } from "./held-label.js";
 import { instructionsOf, referencesUnverified } from "./scan.js";
@@ -273,13 +268,9 @@ export interface AuditScoreOptions {
   readonly hasOtherSetups?: boolean;
 }
 
-/** The rows a ring charged, as finding lines, the largest count first. */
-function rowLines(rows: readonly Deduction[]): string[] {
-  return rows
-    .filter((d) => d.n > 0)
-    .sort(byCost)
-    .map(deductionLine);
-}
+/** The rows a ring charged, as finding lines, the costliest first. */
+const rowLines = (rows: readonly Deduction[]): readonly string[] =>
+  costliestFirst(rows).map(deductionLine);
 
 /**
  * A graded ring from its rows in {@link ringDeductions}: `100 − Σ(rows)`,
@@ -299,7 +290,7 @@ function gradedRing(
 ): CategoryScore {
   const advisory = o.advisory ?? [];
   const { score, penalty } = computeIntegrityScore(rows);
-  const dead = rows.some((d) => d.caps && d.n > 0);
+  const dead = rows.some((d) => d.caps);
   return {
     key,
     score: o.notApplicable && penalty === 0 ? null : score,
@@ -310,17 +301,25 @@ function gradedRing(
   };
 }
 
-function truthfulness(r: ScanReport): CategoryScore {
+/**
+ * Names that may be a typo of a sibling skill. Never priced: the detector is a
+ * near-miss match on any backticked kebab token, and on a 51-repo scan the hits
+ * opened were an agent, a feature, a file and a namespace — never a typo (#1106).
+ */
+function skillRefLine(r: ScanReport): readonly string[] {
+  const n = (r.skillRefIssues ?? []).length;
+  return n === 0
+    ? []
+    : [
+        `${String(n)} ${pluralizeLabel(n, "backticked name(s) one or two letters from a sibling skill (check each is not a typo)")} (experimental: precision not measured)`,
+      ];
+}
+
+function truthfulness(r: GradedView<ScanReport>): CategoryScore {
   const rows = ringDeductions(r).Truthfulness;
-  // Shown, never charged, until the detector's precision is measured.
-  const refs = skillRefDeduction(r);
-  const advisoryRefs =
-    !SKILL_REFS_GRADED && refs.n > 0
-      ? [`${deductionLine(refs)} (experimental: precision not measured)`]
-      : [];
   return gradedRing("Truthfulness", rows, {
     findings: rowLines(rows),
-    advisory: advisoryRefs,
+    advisory: skillRefLine(r),
     notApplicable: false,
   });
 }
@@ -343,7 +342,7 @@ function hardToPickLine(r: ScanReport): readonly string[] {
       ];
 }
 
-function triggering(r: ScanReport): CategoryScore {
+function triggering(r: GradedView<ScanReport>): CategoryScore {
   // 🔴 NO SKILL READ IS NOT A PERFECT SCORE. Every input below is drawn from
   // `r.skills`, so with an empty list the rows sum zero penalties and the ring
   // would read 100 — a number about nothing. That is how a repo whose skills
@@ -434,7 +433,7 @@ function unitsLine(paths: readonly string[], label: string): readonly string[] {
 const accepted = (stamp: StampReading): boolean =>
   stamp.optOut.kind === "accepted";
 
-function structure(r: ScanReport): CategoryScore {
+function structure(r: GradedView<ScanReport>): CategoryScore {
   const rows = ringDeductions(r).Structure;
   const noContract = agentsWithoutContract(r);
   // inherit-all (no `tools:` line) is ADVISORY, not graded: it's surfaced as a
@@ -480,25 +479,28 @@ const namedTrifecta = (r: ScanReport, f: TrifectaItem): NamedFinding => ({
 
 /** The charged trifecta findings, or the uncharged ones, one group per problem. */
 const trifectaGroups = (
-  r: ScanReport,
+  r: GradedView<ScanReport>,
   charged: boolean,
 ): readonly FindingGroup[] =>
   groupFindings(
-    r.trifectaFindings
+    reportedTrifecta(r)
       .filter((f) => f.finding.unasked === charged)
       .map((f) => namedTrifecta(r, f)),
   );
 
-/** One line counting the units the trifecta check found and the grade leaves alone. */
-export function unscoredTrifectaLine(r: ScanReport): string | null {
-  const n = r.trifectaFindings.filter((f) => !f.finding.unasked).length;
+/**
+ * One line counting the units the check finds and the grade leaves alone: they
+ * hold the three legs only where the session lets them (#392).
+ */
+export function unscoredTrifectaLine(r: GradedView<ScanReport>): string | null {
+  const n = reportedTrifecta(r).filter((f) => !f.finding.unasked).length;
   return n === 0
     ? null
-    : `${String(n)} ${pluralizeLabel(n, UNSCORED_TRIFECTA_LABEL)}`;
+    : `${String(n)} ${pluralizeLabel(n, "skill(s) or subagent(s) could read private data, take in outside content and send data out if your session allows it (not scored)")}`;
 }
 
 /** The Safety ring's lines that never cost points: see `advisoryFindings`. */
-const safetyNotes = (r: ScanReport): readonly string[] => [
+const safetyNotes = (r: GradedView<ScanReport>): readonly string[] => [
   ...[unscoredTrifectaLine(r) ?? []].flat(),
   // Skills graded in their own package.
   ...installedSkillsLine(r),
@@ -511,20 +513,23 @@ const safetyNotes = (r: ScanReport): readonly string[] => [
   ),
 ];
 
+/** Nothing for the check to look at: no harness loads a unit that holds tools. */
+const noToolBearer = (r: GradedView<ScanReport>): boolean =>
+  r.harnesses.every((h) => h.safetyUnits === 0) &&
+  reportedTrifecta(r).length === 0;
+
 /**
- * SAFETY — fed by the STATIC lethal-trifecta check (`report.trifectaFindings`),
- * a GRADED ring. It charges the skills whose own file lets the three legs run
- * with nobody asked, and only shows the units that hold them where the session
- * lets them: see {@link trifectaExposure}, the SAME number `reportDeductions`
- * sums into the overall, so the ring and the headline agree.
+ * SAFETY — fed by the STATIC lethal-trifecta check, a GRADED ring. It charges
+ * the units whose own file lets the three legs run with nobody asked, and only
+ * shows the ones that hold them where the session lets them.
  *
  * Scores `null` (n/a, excluded from the overall) when there's NO tool-bearing
  * surface to assess at all — no subagents AND no model-invocable skills. A
  * user-invoked skill carries no model-driven trifecta risk, so it doesn't count
  * as an assessable surface.
  */
-function safety(r: ScanReport): CategoryScore {
-  if (trifectaExposure(r).assessable === 0) {
+function safety(r: GradedView<ScanReport>): CategoryScore {
+  if (noToolBearer(r)) {
     return {
       key: "Safety",
       score: null,
@@ -754,7 +759,9 @@ export function isEmptyAudit(r: ScanReport): boolean {
  * resolve. A grade here would be `100` for rules, scripts and paths no check
  * read (#1244), so the audit has none. Empty when something was checked.
  */
-function nothingVerified(r: ScanReport): readonly ScanInstructions[] {
+function nothingVerified(
+  r: GradedView<ScanReport>,
+): readonly ScanInstructions[] {
   const files = instructionsOf(r);
   return isEmptyMachine(r) &&
     files.every(referencesUnverified) &&

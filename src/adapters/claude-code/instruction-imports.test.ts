@@ -16,17 +16,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { buildAuditReport, type AuditReport } from "../../audit-report.js";
-import { applyRules } from "../../core/apply-rules.js";
 import { instructionViews } from "../../core/instruction-chain.js";
 import {
   listingOfPaths,
   unresolvedImports,
 } from "../../core/instruction-imports.js";
 import { weighInstructions } from "../../core/instruction-weight.js";
-import { defaultSeverities } from "../../core/rule.js";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
-import { ruleResolver } from "../../overrides.js";
-import { RULES, RULE_GROUPS } from "../../rules/index.js";
+import { RULES } from "../../rules/index.js";
 import { scanFiles } from "../../scan-files.js";
 import { type ScanReport } from "../../scan.js";
 import { claudeCodeDialect } from "./dialect.js";
@@ -34,6 +31,8 @@ import { claudeCodeLayout } from "./layout.js";
 import { diskView } from "../../host/disk-view.io.js";
 import { scanOne } from "../../testing/scan-one.test-support.js";
 import { declaringMd } from "../../testing/harness-list.test-support.js";
+import { RULE_SET } from "../../rules/index.js";
+import { byDefaults } from "../../overrides.js";
 
 const CLI = resolve(import.meta.dirname, "..", "..", "..", "dist", "cli.js");
 /** The rule, asked of the set by its detector — never spelled. */
@@ -106,8 +105,7 @@ const locatedOf = (report: AuditReport) =>
     res.findings.map((f) => [res.rule, f.path, f.line, f.subject]),
   );
 
-const shown = (scan: ScanReport) =>
-  applyRules(RULES, RULE_GROUPS, ruleResolver(defaultSeverities(RULES)), scan);
+const shown = (scan: ScanReport) => byDefaults(RULE_SET, scan);
 
 describe("an unresolved import, in both engines", () => {
   it("is named by file, line, the adapter's resolved path and the reason", () => {
@@ -164,7 +162,10 @@ const located = z.object({
     .array(
       z.object({
         rule: z.string(),
-        findings: z.array(z.object({ path: z.string(), line: z.number() })),
+        findings: z.array(
+          // A finding about a whole file has no line.
+          z.object({ path: z.string(), line: z.number().optional() }),
+        ),
       }),
     )
     .optional(),

@@ -374,8 +374,10 @@ describe("scan e2e — artificial cc/codex/mixed/marketplace", () => {
 
     // A subagent rule is configured, but Codex has no subagents → n/a, not a
     // false pass and not a crash.
-    assert.match(r.stdout, /Subagent tool-contract check:/);
-    assert.match(r.stdout, /n\/a: no selected agent has subagents \(codex\)/);
+    assert.match(
+      r.stdout,
+      /subagent-tool-contract:\s+– n\/a: no selected agent has subagents \(codex\)/,
+    );
   });
 
   it("mixed repo: names every harness it read, and --harness narrows it to one", async () => {

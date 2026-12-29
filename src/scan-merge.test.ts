@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mapView } from "./core/map-view.js";
 import { foldersOf } from "./core/layout-lists.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
+import { jsonSettingsCodec } from "./core/settings-codec.js";
 import { cleanupTmpDir } from "./core/test-utils.js";
 import {
   chosenOf,
@@ -17,6 +18,7 @@ import {
   type ListRule,
 } from "./scan-merge-list.js";
 import { type RealFiles } from "./same-file.js";
+import type { HarnessToScan } from "./scan-harnesses.js";
 import { settled } from "./scan-report-compare.js";
 import { mergeScans } from "./scan-merge.js";
 import { scanPlugin, type HarnessScan, type ScanReport } from "./scan.js";
@@ -122,6 +124,37 @@ describe("the report of three harnesses", () => {
 });
 
 // ─── what one harness of three knows ───────────────────────────────────────────
+
+/** `h` as an agent with plugins: a manifest of its own, skills in `skills/`. */
+const withPlugins = (h: HarnessToScan): HarnessToScan => ({
+  ...h,
+  layout: {
+    ...h.layout,
+    manifests: [
+      {
+        path: `.${h.layout.name}-plugin/plugin.json`,
+        codec: jsonSettingsCodec,
+      },
+    ],
+    surfaces: { skill: [{ dir: "skills", scope: "plugin" }] },
+  },
+});
+
+describe("folders of one name in two plugins", () => {
+  it("are two misplaced folders, each at its own path", () => {
+    // Guards: two folders taken for one because they share a name, so one file is lost (testbud#1126).
+    const dir = repo({
+      files: {
+        ".one-plugin/skills/a/SKILL.md": skillText("a"),
+        ".two-plugin/skills/b/SKILL.md": skillText("b"),
+      },
+    });
+    for (const order of ordersOf([withPlugins(one), withPlugins(two)]))
+      expect(
+        scanUnder(dir, order).pluginLayoutIssues.map((i) => i.path),
+      ).toEqual([".one-plugin/skills", ".two-plugin/skills"]);
+  });
+});
 
 describe("a fact only one of three scans has", () => {
   const scan = scanPlugin(

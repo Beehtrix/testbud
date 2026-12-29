@@ -123,6 +123,7 @@ export const CHECKS: Record<string, CheckDoc> = {
     what: [
       "The agent picks which skill to run by reading each skill's description. When two descriptions are nearly the same, it has nothing to choose by.",
       "testbud measures how similar the texts are, without a model. The threshold is set so only near-duplicates are flagged, and similar but different skills like create-issue and create-pr pass.",
+      "This check is experimental: it is off until you turn on the experimental rules, and it never changes the grade.",
     ],
     why: "The wrong skill runs on a prompt, or neither runs reliably. Every task that either skill covers gets worse, without an error.",
     fix: "Make the descriptions different. Each one should name the situation the skill is FOR, in addition to what it does. The more the wording differs, the more often the right skill is picked.",

@@ -14,7 +14,7 @@ Fix first
   1. subagent reviewer asks for "Bassh", which is not a real
      tool
      → use "Bash"
-                                          subagent-tool-contract
+     .claude/agents/reviewer.md           subagent-tool-contract
 
   2. 1 skill pre-approves `Bash`, so it runs without asking you
      → drop the pre-approval from `allowed-tools:`

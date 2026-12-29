@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as Schema from "effect/Schema";
 import { entries, keys, mapValues, pickBy } from "remeda";
 
-import { auditScore } from "./audit-score.js";
+import { auditScore } from "./testing/graded.test-support.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { SkillLoadRules } from "./core/skill-load-rules.js";
 import { cleanupTmpDir } from "./core/test-utils.js";

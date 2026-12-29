@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  sessionShare,
+  sharedBySession,
   describeFix,
   fixLine,
   type TrifectaFix,
@@ -98,39 +98,17 @@ describe("describeFix", () => {
   });
 });
 
-describe("sessionShare", () => {
-  const f = (
-    name: string,
-    cause: "session" | "fence" | "unit",
-    edit = "add `disallowed-tools: WebFetch`",
-  ) => ({ name, cause, edit });
-
-  it("collapses only the units that just inherit the session, keeping every name", () => {
-    const share = sessionShare([
-      f("a", "session"),
-      f("b", "unit"),
-      f("c", "session"),
-      f("d", "fence"),
-    ]);
-    expect(share?.names).toEqual(["a", "c"]);
-    expect(share?.problem).toContain("2");
-  });
-
+describe("sharedBySession", () => {
   it("keeps the units' edit when they share one, and a general one when they don't", () => {
-    const one = sessionShare([
-      f("a", "session", "E1"),
-      f("b", "session", "E1"),
-    ]);
-    const two = sessionShare([
-      f("a", "session", "E1"),
-      f("b", "session", "E2"),
-    ]);
-    expect(one?.edit).toContain("E1");
-    expect(two?.edit).not.toContain("E1");
-    expect(two?.edit).not.toContain("E2");
+    const one = sharedBySession(["E1", "E1"]);
+    const two = sharedBySession(["E1", "E2"]);
+    expect(one.edit).toContain("E1");
+    // Guards: one unit's edit told to a unit it does not fix.
+    expect(two.edit).not.toContain("E1");
+    expect(two.edit).not.toContain("E2");
   });
 
-  it("is absent when no unit only inherits", () => {
-    expect(sessionShare([f("b", "unit"), f("d", "fence")])).toBeUndefined();
+  it("says how many units inherit it", () => {
+    expect(sharedBySession(["E1", "E1", "E1"]).problem).toContain("3");
   });
 });

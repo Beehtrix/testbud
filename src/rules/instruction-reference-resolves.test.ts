@@ -9,16 +9,10 @@ import type { Held } from "../core/held.js";
 import type { DeadReference } from "../core/instruction-references.js";
 import { RULE_GROUPS } from "./groups.js";
 import { instructionReferenceResolves } from "./instruction-reference-resolves.js";
+import { ruleInput } from "../testing/rule-input.test-support.js";
 
-const scanOf = (deadReferences: readonly Held<DeadReference>[]) => ({
-  instructionImportIssues: [],
-  unclaimedSurfaces: [],
-  declaredHooks: [],
-  instructionImportsChecked: 0,
-  skills: [],
-  deadReferences: () => deadReferences,
-  documentedCommands: () => ({ commands: [], project: {} }),
-});
+const scanOf = (deadReferences: readonly Held<DeadReference>[]) =>
+  ruleInput({ deadReferences: () => deadReferences });
 
 const dead = (
   resolution: DeadReference["resolution"],

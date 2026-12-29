@@ -24,8 +24,10 @@ import {
   type RulesConfigOf,
   type TestbudConfigOf,
 } from "../core/config-schema.js";
-import { defineRule, type RuleSpec } from "../core/rule.js";
+import type { NonEmpty } from "../core/harness-evidence.js";
+import { defineRule, type RuleSet, type RuleSpec } from "../core/rule.js";
 import { RULE_GROUPS, type RuleGroupName } from "./groups.js";
+import { PRICES, type PriceId } from "./prices.js";
 import { instructionImportResolves } from "./instruction-import-resolves.js";
 import { contextTruncation } from "./context-truncation.js";
 export { onDemandLimitOptions } from "./context-truncation.js";
@@ -35,8 +37,23 @@ import { instructionReferenceResolves } from "./instruction-reference-resolves.j
 import { instructionCommandResolves } from "./instruction-command-resolves.js";
 import { hooksSwitchedOff } from "./hooks-switched-off.js";
 import { unreadSurface } from "./unread-surface.js";
+import { descriptionOverlap } from "./description-overlap.js";
+import { disallowedToolsContract } from "./disallowed-tools-contract.js";
+import { hookBlockIneffective } from "./hook-block-ineffective.js";
+import { hookEvents } from "./hook-events.js";
+import { hookMatcher } from "./hook-matcher.js";
+import { hookScriptExists } from "./hook-script-exists.js";
+import { lethalTrifecta } from "./lethal-trifecta.js";
+import { mcpConfig } from "./mcp-config.js";
+import { mcpHookTargetResolves } from "./mcp-hook-target-resolves.js";
+import { mcpToolResolves } from "./mcp-tool-resolves.js";
+import { pluginDirLayout } from "./plugin-dir-layout.js";
+import { skillFrontmatter } from "./skill-frontmatter.js";
+import { skillMissingFence } from "./skill-missing-fence.js";
+import { subagentFrontmatter } from "./subagent-frontmatter.js";
+import { subagentToolContract } from "./subagent-tool-contract.js";
 
-export { RULE_GROUPS };
+export { RULE_GROUPS, PRICES };
 
 /** Min % thresholds for the `coverage` rule. */
 const coverageThresholds = z
@@ -100,6 +117,29 @@ const compileBudgetThresholds = z
   })
   .strict();
 
+/** The groups that may cost points. */
+type GradedGroup = {
+  [G in RuleGroupName]: (typeof RULE_GROUPS)[G]["graded"] extends true
+    ? G
+    : never;
+}[RuleGroupName];
+
+/**
+ * What a shipped rule declares: a price that exists, or `"free"`, and in a
+ * group that is never graded only `"free"`. Anything else does not compile.
+ */
+export type ShippedRule = RuleSpec &
+  (
+    | {
+        readonly group: GradedGroup;
+        readonly prices: "free" | NonEmpty<PriceId>;
+      }
+    | {
+        readonly group: Exclude<RuleGroupName, GradedGroup>;
+        readonly prices: "free";
+      }
+  );
+
 /** Every rule, in the config schema's key order. */
 export const RULES = [
   defineRule({
@@ -112,6 +152,7 @@ export const RULES = [
     summary:
       "A compiled instruction file whose spec references a file/script that no longer exists.",
     detector: "compileInstructionFile",
+    prices: "free",
   }),
   // The twins of `spec-refs`: the same references, declared by a mark in the
   // markdown instead of a builder in a spec (read in spec-managed files too, #974).
@@ -125,6 +166,7 @@ export const RULES = [
     summary:
       "A testbud:enforce, testbud:file or testbud:cmd mark in an instruction file names a linter rule that exists and is on, a file that exists, a command that runs.",
     detector: "verifyMarkdownModeRules",
+    prices: "free",
   }),
   defineRule({
     id: "symbol-refs",
@@ -136,6 +178,7 @@ export const RULES = [
     summary:
       "A file-qualified symbol reference (path.ext#symbol) in an instruction file names a file that defines that symbol.",
     detector: "verifySymbolRefs",
+    prices: "free",
   }),
   defineRule({
     id: "mcp-refs",
@@ -147,6 +190,7 @@ export const RULES = [
     summary:
       "A testbud:mcp server#tool mark in an instruction file names a tool its declared MCP server lists.",
     detector: "verifyMcpRefs",
+    prices: "free",
   }),
   defineRule({
     id: "orphan-docs",
@@ -158,6 +202,7 @@ export const RULES = [
     summary:
       "Opt-in: a doc in a configured dir (default docs/) that no other .md references.",
     detector: "findOrphanDocs",
+    prices: "free",
   }),
   defineRule({
     id: "duplicate-rules",
@@ -169,6 +214,7 @@ export const RULES = [
     summary:
       "Near-duplicate rules within one spec (NCD similarity): two rules saying the same thing.",
     detector: "findDuplicateRules",
+    prices: "free",
   }),
   defineRule({
     id: "require-instructions-spec",
@@ -181,6 +227,7 @@ export const RULES = [
     cure: { cli: "init" },
     summary: "A .spec.ts exists behind each CLAUDE.md / AGENTS.md.",
     detector: "spec-presence (cli)",
+    prices: "free",
   }),
   defineRule({
     id: "require-skill-spec",
@@ -193,6 +240,7 @@ export const RULES = [
     cure: { export: "experimental_skill" },
     summary: "A .spec.ts exists behind each SKILL.md (opt-in).",
     detector: "spec-presence (cli)",
+    prices: "free",
   }),
   defineRule({
     id: "coverage",
@@ -204,6 +252,7 @@ export const RULES = [
     summary: "The spec covers ≥ threshold of linter rules / npm scripts.",
     detector: "analyzeCoverage",
     options: coverageThresholds,
+    prices: "free",
   }),
   defineRule({
     id: "untested-skill",
@@ -215,6 +264,7 @@ export const RULES = [
     summary: "A SKILL.md ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
+    prices: "free",
   }),
   defineRule({
     id: "untested-subagent",
@@ -226,6 +276,7 @@ export const RULES = [
     summary: "A subagent (agents/*.md) ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
+    prices: "free",
   }),
   defineRule({
     id: "untested-hook",
@@ -237,6 +288,7 @@ export const RULES = [
     summary: "A compiled hook's program ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
+    prices: "free",
   }),
   defineRule({
     id: "untested-output-style",
@@ -248,6 +300,7 @@ export const RULES = [
     summary: "An output style ships with a test or eval.",
     detector: "findUntestedSurfaces",
     options: testCoverageConfig,
+    prices: "free",
   }),
   defineRule({
     id: "unmarked-refs",
@@ -258,89 +311,16 @@ export const RULES = [
     cure: "edit",
     summary: "Code-shaped refs in an instruction file are marked (verifiable).",
     detector: "collectRefIssues",
+    prices: "free",
   }),
-  defineRule({
-    id: "subagent-tool-contract",
-    group: "structural",
-    bucket: "structural-closed",
-    surface: ["subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A subagent's tools: are all real (no never-available / typo).",
-    detector: "verifyToolContract / scoredIssues",
-    upstreamPrevention:
-      "typed experimental_agent() vocabulary + compileAgent: an unknown tool is a tsc/compile error",
-  }),
-  defineRule({
-    id: "hook-events",
-    group: "structural",
-    bucket: "structural-closed",
-    surface: ["hook"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A hook's event name is one the harness defines (it can fire).",
-    detector: "verifyHookEvents / scoredIssues",
-    upstreamPrevention: "compiled hook on: is dialect-validated at compile",
-  }),
-  defineRule({
-    id: "subagent-frontmatter",
-    group: "structural",
-    bucket: "structural-closed",
-    surface: ["subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A subagent has required name/description + valid model/color.",
-    detector: "frontmatterIssuesFor",
-    upstreamPrevention: "compileAgent emits the required frontmatter",
-  }),
-  defineRule({
-    id: "mcp-config",
-    group: "structural",
-    bucket: "structural-closed",
-    surface: ["mcp"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A declared MCP server can start (has a command or url).",
-    detector: "serverIssues",
-  }),
-  defineRule({
-    id: "skill-frontmatter",
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["skill"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A SKILL.md declares an explicit name + description (reliable trigger).",
-    detector: "skillMetaIssuesFor",
-    upstreamPrevention: "skill() compiler emits name + description",
-  }),
-  defineRule({
-    id: "mcp-tool-resolves",
-    // A nudge, not structural (#1107): the server may come from the user's or
-    // the project's MCP config, which is outside the repo, so "undeclared here"
-    // is not "dead" and the finding must never gate.
-    group: "nudge",
-    bucket: "heuristic-behavioral",
-    surface: ["subagent", "mcp"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A subagent's MCP tool names a declared server.",
-    detector: "verifyMcpToolServers",
-  }),
-  defineRule({
-    id: "hook-script-exists",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["hook"],
-    defaultSeverity: "warn",
-    cure: { cli: "compile" },
-    summary:
-      "A file a compiled hook line needs (runtime, program, stamp) exists.",
-    detector: "scanHookScripts over the hook inventory (status 'missing')",
-    upstreamPrevention:
-      "a compiled hook is self-contained (no external script)",
-  }),
+  skillFrontmatter,
+  skillMissingFence,
+  subagentToolContract,
+  mcpToolResolves,
+  hookEvents,
+  hookScriptExists,
+  subagentFrontmatter,
+  mcpConfig,
   instructionImportResolves,
   defineRule({
     id: "hand-written-hook",
@@ -357,30 +337,10 @@ export const RULES = [
       "scanHookScripts over the hook inventory (handWritten: no planned line matches)",
     upstreamPrevention: "a compiled hook's line is written by compile itself",
     legacy: { scanField: "handWrittenHooks" },
+    prices: "free",
   }),
-  defineRule({
-    id: "disallowed-tools-contract",
-    group: "structural",
-    bucket: "structural-closed",
-    surface: ["subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A disallowedTools: entry isn't a typo that blocks nothing.",
-    detector: "disallowedToolIssues",
-    upstreamPrevention:
-      "typed experimental_agent() vocabulary (a typo is a tsc error)",
-  }),
-  defineRule({
-    id: "description-overlap",
-    group: "structural",
-    bucket: "heuristic-behavioral",
-    surface: ["skill"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "Two model-invocable skills aren't near-identical (wrong one fires).",
-    detector: "findDescriptionOverlaps",
-  }),
+  disallowedToolsContract,
+  descriptionOverlap,
   defineRule({
     id: "skill-description-budget",
     group: "nudge",
@@ -391,6 +351,7 @@ export const RULES = [
     summary:
       "A model-invocable skill's description isn't so long the trigger is buried.",
     detector: "findDescriptionBudgetIssues",
+    prices: "free",
   }),
   defineRule({
     id: "compile-budget",
@@ -408,6 +369,7 @@ export const RULES = [
     upstreamPrevention:
       "compile measures the spec before writing; a render policy (enforce render, guidance details) meets a budget without deleting a rule",
     options: compileBudgetThresholds,
+    prices: "free",
   }),
   defineRule({
     id: "frontmatter-valid",
@@ -420,58 +382,17 @@ export const RULES = [
       "A --- block parses as YAML (js-yaml is stricter than some loaders).",
     detector: "malformedFrontmatterFor",
     upstreamPrevention: "the spec compiler emits valid frontmatter",
+    prices: "free",
   }),
-  defineRule({
-    id: "mcp-hook-target-resolves",
-    group: "structural",
-    bucket: "external-decidable",
-    surface: ["hook", "mcp"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A type:mcp_tool hook action is complete + names a declared server.",
-    detector: "verifyMcpHookTargets",
-  }),
-  defineRule({
-    id: "lethal-trifecta",
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["skill", "subagent"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "No unit's tools can read private data, take in outside content and send data out at once.",
-    detector: "lethalTrifectaIssues",
-  }),
+  mcpHookTargetResolves,
+  lethalTrifecta,
   skillResourceResolves,
   instructionReferenceResolves,
   instructionCommandResolves,
   hooksSwitchedOff,
   skillAllowedToolsTypo,
-  defineRule({
-    id: "skill-missing-fence",
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["skill"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A SKILL.md opens with a --- line (else its header is read as text).",
-    detector: "skillMissingFence",
-    upstreamPrevention: "skill() compiler always emits the fence",
-  }),
   unreadSurface,
-  defineRule({
-    id: "plugin-dir-layout",
-    group: "nudge",
-    bucket: "external-decidable",
-    surface: ["plugin"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "No functional surface dir is nested inside the manifest dir.",
-    detector: "pluginDirLayoutIssues",
-    upstreamPrevention: "init scaffolds surfaces at the plugin root",
-  }),
+  pluginDirLayout,
   defineRule({
     id: "delegation-trifecta",
     group: "nudge",
@@ -482,31 +403,10 @@ export const RULES = [
     summary:
       "No subagent can, with what it delegates to, read private data, take in outside content and send data out.",
     detector: "delegationTrifectaIssues",
+    prices: "free",
   }),
-  defineRule({
-    id: "hook-block-ineffective",
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["hook"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary: "A hook that looks like it blocks actually can (event + field).",
-    detector: "hookBlockIssues",
-    upstreamPrevention:
-      "compiled hooks: deny compiles to exit 2; the field/exit code is never hand-written",
-  }),
-  defineRule({
-    id: "hook-matcher",
-    group: "nudge",
-    bucket: "structural-closed",
-    surface: ["hook"],
-    defaultSeverity: "warn",
-    cure: "edit",
-    summary:
-      "A hook matcher fires as written (no tool-name typo, no MCP pattern that reaches nothing or misses real server names).",
-    detector: "hookMatcherIssues",
-    upstreamPrevention: "compiled hook tool()/tools() matcher is typed",
-  }),
+  hookBlockIneffective,
+  hookMatcher,
   defineRule({
     id: "doc-refs",
     // OFF for a measured reason, not a rollout one: 0 true positives over
@@ -519,6 +419,7 @@ export const RULES = [
     summary:
       "Builder calls quoted in markdown ```ts fences resolve for real (opt-in: a fence is usually a drawing of config, not config).",
     detector: "findDocRefs",
+    prices: "free",
   }),
   defineRule({
     id: "context-creep",
@@ -531,6 +432,7 @@ export const RULES = [
       "What the harness loads at session start (instructions with the selected output style, the skill listing) is within the harness's own limits, or no larger than the size .testbud/baseline.json accepted.",
     detector: "checkAlwaysLoadedLimits",
     options: contextCreepOptions,
+    prices: "free",
   }),
   contextTruncation,
   defineRule({
@@ -547,8 +449,16 @@ export const RULES = [
     detector: "findDeprecatedKeyFiles",
     upstreamPrevention:
       "the @deprecated keyFiles field is removed in a future major",
+    prices: "free",
   }),
-] as const satisfies readonly (RuleSpec & { readonly group: RuleGroupName })[];
+] as const satisfies readonly ShippedRule[];
+
+/** The shipped set, as a composition root hands it to core. */
+export const RULE_SET = {
+  rules: RULES,
+  groups: RULE_GROUPS,
+  prices: PRICES,
+} as const satisfies RuleSet;
 
 /** A rule id of the shipped set. */
 export type RuleId = (typeof RULES)[number]["id"];

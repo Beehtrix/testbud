@@ -24,7 +24,6 @@ import { buildAuditReport } from "./audit-report.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { diskView } from "./host/disk-view.io.js";
 import {
   readDirToMap,
@@ -34,8 +33,9 @@ import {
 } from "./scan-report-compare.js";
 import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { RULE_SET } from "./rules/index.js";
 
-const shown = shownBy(RULES, RULE_GROUPS);
+const shown = shownBy(RULE_SET);
 
 const OPTS = { harness: "claude-code", testbudVersion: "9.9.9-parity-test" };
 

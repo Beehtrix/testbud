@@ -9,26 +9,38 @@
  * file that does not exist from the repo root — and the hook checks printed an
  * absolute machine path.
  *
- * Three properties, each with its planted-defect proof recorded beside it:
+ * Five properties, each with its planted-defect proof recorded beside it:
  *   1. every `file=` names a file that EXISTS from the repo root (a check that
  *      annotates in its bundle's frame, or with an absolute path, fails here);
  *   2. every nested finding is annotated UNDER `plugins/p/` — including a skill
  *      whose name the root bundle shares, where the wrong frame lands on the
  *      root's real file and property 1 alone stays green;
  *   3. a finding with no file names its bundle, so two identical messages from
- *      two bundles can be told apart.
+ *      two bundles can be told apart;
+ *   4. the line printed for a finding names the file its annotation is at;
+ *   5. a path inside a rule's sentence is in the repo's frame too, or not there:
+ *      a reader opens what the sentence names.
  */
 import { afterAll, beforeAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { identity, sortBy } from "remeda";
 
 import { cleanupTmpDir } from "./core/test-utils.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
+import { RULE_SET } from "./rules/index.js";
 import { makePluginDir } from "./testing/plugin-dir.test-support.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
+
+/** The rules that are modules: `lint` prints all of them in one loop. */
+const MODULE_IDS = RULE_SET.rules.flatMap((r) =>
+  "findings" in r ? [`[${r.id}]`] : [],
+);
+const isFromModule = (msg: string): boolean =>
+  MODULE_IDS.some((tag) => msg.includes(tag));
 
 const RULES = [
   "delegation-trifecta",
@@ -119,12 +131,28 @@ function plant(at: string, s: string): void {
   );
 }
 
-/** `::warning file=X::msg` → `{ file, msg }`; `::warning::msg` → no file. */
+/** `::warning file=X,line=1::msg` → `{ file, msg }`; `::warning::msg` → no file. */
 function annotations(): { file?: string; msg: string }[] {
   return [
-    ...out.matchAll(/^::(?:warning|error)(?: file=([^:,]+))?::(.*)$/gm),
+    ...out.matchAll(
+      /^::(?:warning|error)(?: file=([^:,]+)(?:,line=\d+)?)?::(.*)$/gm,
+    ),
   ].map((m) => ({ file: m[1], msg: m[2] ?? "" }));
 }
+
+/** `[rule] file` for every finding of a rule module that is at a file. */
+const annotated = (): readonly string[] =>
+  annotations().flatMap(({ file, msg }) =>
+    file !== undefined && isFromModule(msg)
+      ? [`${msg.slice(0, msg.indexOf("]") + 1)} ${file}`]
+      : [],
+  );
+
+/** The same, read from the lines a person sees: `⚠ [rule] file:line: …`. */
+const printed = (): readonly string[] =>
+  [...out.matchAll(/^ *[✗⚠] (\[[a-z-]+\]) ([^\s:]+)(?::\d+)?: /gm)]
+    .map(([, rule, file]) => `${rule} ${file}`)
+    .filter(isFromModule);
 
 beforeAll(() => {
   dir = makePluginDir("lint-bundle-frames");
@@ -190,6 +218,16 @@ describe("lint under bundles: all — one frame for every printed path (#281)", 
       );
   });
 
+  // Guards: a line on the terminal that names a file the repository does not
+  // have, or another bundle's, while the annotation beside it is right.
+  it("the printed line names the file its annotation is at", () => {
+    assert.ok(annotated().length >= 8, out);
+    assert.deepEqual(
+      sortBy(printed(), identity()),
+      sortBy(annotated(), identity()),
+    );
+  });
+
   it("a skill name both bundles share is annotated once at EACH real path", () => {
     // The silent form of the bug: in the root's frame the nested finding reads
     // `file=skills/dup/SKILL.md`, which exists — so the property above sees no
@@ -205,31 +243,64 @@ describe("lint under bundles: all — one frame for every printed path (#281)", 
   });
 
   it("a finding with no file names its bundle, so the two bundles' copies differ", () => {
+    // What the units of a bundle inherit from the session is said once for the
+    // bundle, at no file.
     const bare = annotations().filter((a) => a.file === undefined);
-    const hookEvent = bare.filter((a) => a.msg.includes('"PreToolUs"'));
-    assert.equal(hookEvent.length, 2, out);
-    assert.notEqual(hookEvent[0]?.msg, hookEvent[1]?.msg);
+    const inherited = bare.filter((a) =>
+      a.msg.includes("inherit every session tool"),
+    );
+    assert.equal(inherited.length, 2, out);
+    assert.notEqual(inherited[0]?.msg, inherited[1]?.msg);
     assert.ok(
-      hookEvent.some((a) => a.msg.startsWith("[plugins/p] ")),
-      JSON.stringify(hookEvent),
+      inherited.some((a) => a.msg.startsWith("[plugins/p] ")),
+      JSON.stringify(inherited),
     );
     // The lint target itself is never labelled with a bundle: its line
     // opens with the rule id alone.
-    assert.ok(hookEvent.some((a) => /^\[[a-z-]+\] /.test(a.msg)));
+    assert.ok(inherited.some((a) => /^\[[a-z-]+\] /.test(a.msg)));
+  });
+
+  it("the same words from two bundles are told apart by the file they name", () => {
+    const hookEvent = annotations().filter((a) =>
+      a.msg.includes('"PreToolUs"'),
+    );
+    assert.deepEqual(
+      new Set(hookEvent.map((a) => a.file)),
+      new Set(["hooks/hooks.json", "plugins/p/hooks/hooks.json"]),
+    );
+    assert.equal(hookEvent.length, 2);
   });
 
   it("the hook-script finding prints the script in the repo frame, not as a machine path", () => {
     const missing = annotations().filter((a) => a.msg.includes("hook script"));
     assert.deepEqual(
-      missing.map((a) =>
-        a.msg
+      missing.map((a) => ({
+        file: a.file,
+        says: a.msg
           .slice(0, a.msg.indexOf(" is referenced"))
           .replace(/\[[a-z-]+\] /, ""),
-      ),
+      })),
       [
-        'hook script ".testbud/hooks/missing-r.hook.mjs"',
-        '[plugins/p] hook script "plugins/p/.testbud/hooks/missing-n.hook.mjs"',
+        {
+          file: "hooks/hooks.json",
+          says: 'hook script ".testbud/hooks/missing-r.hook.mjs"',
+        },
+        {
+          file: "plugins/p/hooks/hooks.json",
+          says: 'hook script "plugins/p/.testbud/hooks/missing-n.hook.mjs"',
+        },
       ],
+    );
+  });
+
+  it("no rule module's sentence names a nested file by its path inside the bundle", () => {
+    const inBundleFrame =
+      /(?<!plugins\/p\/)(?<![\w./-])(?:agents|skills|hooks|\.testbud|\.claude-plugin)\/[\w./-]*-n\b/;
+    const said = annotations().filter(({ msg }) => isFromModule(msg));
+    assert.ok(said.length > 0, out);
+    assert.deepEqual(
+      said.filter(({ msg }) => inBundleFrame.test(msg)),
+      [],
     );
   });
 });

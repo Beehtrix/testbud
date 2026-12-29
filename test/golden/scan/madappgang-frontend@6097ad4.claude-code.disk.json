@@ -584,6 +584,39 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "subagent-tool-contract",
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "agents/tester.md",
+            "subject": "tester",
+            "message": "Tool \"AskUserQuestion\" is never available to a subagent. Remove it from the tools list.",
+            "price": "dead-tool",
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ]
+      },
+      {
+        "rule": "lethal-trifecta",
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "agents/tester.md",
+            "subject": "tester",
+            "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out",
+            "advisory": true,
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ],
+        "assessed": 1
+      }
+    ],
     "contextCost": [
       {
         "harness": "claude-code",

@@ -16,7 +16,6 @@ import {
   type TriggerRateRoute,
 } from "./core/trigger-rate-route.js";
 import {
-  auditScore,
   categoryScoreLabel,
   formatAuditScore,
   gradedRingSum,
@@ -30,23 +29,21 @@ import {
 import {
   CONFIDENT_BREAKAGE_CAP,
   GRADED_RINGS,
-  headline,
   PRINTED_COVERAGE,
   PRINTED_GRADED_RINGS,
   PRINTED_RINGS,
   printedLabelOf,
-  SKILL_REFS_GRADED,
-  W_TRIFECTA,
-  W_TRIFECTA_MAX,
 } from "./score-core.js";
 import {
   CLEAN_REPORT,
+  alikePairs,
   FINDINGS,
   instructionsOnly,
   reportWith,
   scoringSweep,
   unknownFolders,
 } from "./score-fixtures.test-support.js";
+import { auditScore, headline } from "./testing/graded.test-support.js";
 import type { CategoryScore } from "./audit-score.js";
 import type { HarnessScan, ScanAgent, ScanReport } from "./scan.js";
 import {
@@ -57,6 +54,8 @@ import {
 /** The printed names, read from the one table rather than spelled again. */
 const INTEGRITY = printedLabelOf("Truthfulness");
 const SAFETY = printedLabelOf("Safety");
+import { CLASS_MAX } from "./core/price.js";
+import { PRICES } from "./rules/prices.js";
 import type { StampReading } from "./core/compiled-stamp.js";
 
 /** One hand-written hook line, as the inventory records it. */
@@ -138,7 +137,7 @@ describe("auditScore", () => {
     ]);
   });
 
-  it("shows a skill naming a missing sibling on Truthfulness, as the switch grades it (#448)", () => {
+  it("shows a skill naming a missing sibling on Truthfulness, and charges nothing (#448)", () => {
     const s = auditScore(
       makeReport({
         skillRefIssues: [{ path: "skills/a/SKILL.md", message: "a names b" }],
@@ -147,22 +146,14 @@ describe("auditScore", () => {
     const line = cat(s, "Truthfulness")?.findings.find((f) =>
       f.includes("sibling skill"),
     );
-    // Guards: the decision taken on #448 staying taken — off, it is shown and
-    // charged nowhere; on, it costs the same in the ring and the headline.
-    if (SKILL_REFS_GRADED) {
-      expect(cat(s, "Truthfulness")?.score).toBe(92);
-      expect(s.overall).toBe(92);
-    } else {
-      expect(cat(s, "Truthfulness")?.score).toBe(100);
-      expect(s.overall).toBe(100);
-      expect(line?.endsWith("(experimental: precision not measured)")).toBe(
-        true,
-      );
-    }
+    // Guards: a fuzzy match nobody measured entering the grade (#448, #1106).
+    expect(cat(s, "Truthfulness")?.score).toBe(100);
+    expect(s.overall).toBe(100);
+    expect(line?.endsWith("(experimental: precision not measured)")).toBe(true);
     expect(cat(s, "Structure")?.score).toBe(100);
   });
 
-  it("buckets a description overlap + a skill left out into Triggering; overall summed", () => {
+  it("charges a skill left out in Triggering, and two alike descriptions nowhere", () => {
     const s = auditScore(
       makeReport({
         skills: [
@@ -180,10 +171,10 @@ describe("auditScore", () => {
         ] as unknown as ScanReport["descriptionOverlaps"],
       }),
     );
-    // -10 (left out) -8 (overlap) = 82, in the ring AND the headline overall.
-    expect(cat(s, "Triggering")?.score).toBe(82);
-    expect(cat(s, "Triggering")?.findings.length).toBe(2);
-    expect(s.overall).toBe(82);
+    // -10 in the ring; the headline is capped, for a skill nothing loads.
+    expect(cat(s, "Triggering")?.score).toBe(90);
+    expect(cat(s, "Triggering")?.findings.length).toBe(1);
+    expect(s.overall).toBe(CONFIDENT_BREAKAGE_CAP);
   });
 
   it("the headline overall is SUMMED across categories, not the ring average", () => {
@@ -195,7 +186,7 @@ describe("auditScore", () => {
       name: tool,
       path: `agents/${tool}.md`,
       tools: [tool],
-      toolIssues: [{ tool, suggestion: "Glob" }],
+      toolIssues: [{ tool, verdict: "unrecognised", suggestion: "Glob" }],
       mcpToolIssues: [],
       disallowedToolIssues: [],
       purity: "unrestricted" as const,
@@ -223,7 +214,11 @@ describe("auditScore", () => {
     const s = auditScore(
       makeReport({
         pluginLayoutIssues: [
-          { dir: "skills", message: "skills/ is inside .claude-plugin/" },
+          {
+            dir: "skills",
+            path: "manifest/skills",
+            message: "skills/ is inside .claude-plugin/",
+          },
         ],
       }),
     );
@@ -543,18 +538,18 @@ describe("auditScore", () => {
     expect(s.overall).toBe(100);
   });
 
-  it("a trifecta that runs unasked costs W_TRIFECTA in Safety and in the overall", () => {
+  it("a trifecta that runs unasked costs its price in Safety and in the overall", () => {
     const s = auditScore(harness(1, 1));
-    expect(cat(s, "Safety")?.score).toBe(100 - W_TRIFECTA);
+    expect(cat(s, "Safety")?.score).toBe(100 - PRICES["trifecta-unit"].points);
     expect(cat(s, "Safety")?.findings.length).toBeGreaterThan(0);
     // Guards: Safety charged on its ring and left out of the headline.
-    expect(s.overall).toBe(100 - W_TRIFECTA);
+    expect(s.overall).toBe(100 - PRICES["trifecta-unit"].points);
     expect(s.grade).toBe("A");
   });
 
   it("three of three that run unasked are a C, not an F: a ding, not a catastrophe", () => {
     const s = auditScore(harness(3, 3));
-    expect(cat(s, "Safety")?.score).toBe(100 - W_TRIFECTA_MAX);
+    expect(cat(s, "Safety")?.score).toBe(100 - CLASS_MAX);
     expect(s.grade).toBe("C");
   });
 
@@ -649,7 +644,7 @@ describe("auditScore", () => {
   it("a large harness never saturates to 0 on the trifecta alone", () => {
     for (const n of [35, 200])
       expect(cat(auditScore(harness(n, n)), "Safety")?.score).toBe(
-        100 - W_TRIFECTA_MAX,
+        100 - CLASS_MAX,
       );
   });
 
@@ -811,7 +806,14 @@ describe("confident-breakage cap", () => {
           {
             name: "broken",
             tools: ["Read", "AskUserQuestion"],
-            toolIssues: ["AskUserQuestion is never available to a subagent"],
+            toolIssues: [
+              {
+                tool: "AskUserQuestion",
+                verdict: "withheld",
+                suggestion: null,
+                message: "AskUserQuestion is never available to a subagent",
+              },
+            ],
             mcpToolIssues: [],
             disallowedToolIssues: [],
           } as unknown as ScanReport["agents"][number],
@@ -834,19 +836,10 @@ describe("confident-breakage cap", () => {
     expect(s.grade).toBe("A");
   });
 
-  it("does NOT cap on a heuristic finding — a description overlap is a proxy, not breakage", () => {
-    // Capping on the heuristic rings is how a gate earns the reputation that gets
-    // it switched off: an external 517-skill catalog run disabled its gate for
-    // exactly that reason. Overlap dents the score; it must not cap it.
-    const s = auditScore(
-      makeReport({
-        descriptionOverlaps: [
-          { a: "one", b: "two", distance: 0.1, paths: ["1.md", "2.md"] },
-        ] as unknown as ScanReport["descriptionOverlaps"],
-      }),
-    );
-    const structure = s.categories.find((c) => c.key === "Structure");
-    expect(structure?.score).toBe(100); // untouched: overlap is a Triggering signal
+  it("does NOT dent the grade on a heuristic finding: two alike descriptions are a proxy, not breakage", () => {
+    // Guards: a rule nobody measured reaching the grade (testbud#1453). An external
+    // 517-skill catalog run disabled its gate for exactly that reason.
+    expect(auditScore(reportWith([alikePairs(13)])).overall).toBe(100);
   });
 });
 
@@ -1169,11 +1162,10 @@ describe("a ring's dead-surface mark and its n/a state", () => {
 
   it("a ring with points charged is never n/a", () => {
     const s = auditScore(
-      reportWith([FINDINGS.overlap(1)], { ...CLEAN_REPORT, skills: [] }),
+      reportWith([FINDINGS["mcp-server"](1)], { ...CLEAN_REPORT, skills: [] }),
     );
     // Guards: an n/a ring hiding points the headline charges.
-    expect(ring(s, "Triggering").score).toBe(92);
-    expect(s.overall).toBe(92);
+    expect(ring(s, "Structure").score).toBe(100 - PRICES["mcp-server"].points);
   });
 });
 

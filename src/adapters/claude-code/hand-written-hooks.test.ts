@@ -227,7 +227,7 @@ test("a file a compiled hook needs is missing → hook-script-exists names it", 
       encoding: "utf-8",
       env: humanCliEnv(process.env),
     });
-    assert.match(r.stdout, /Hook-script existence check:/);
+    assert.match(r.stdout, /^hook-script-exists:$/m);
     assert.match(
       r.stdout,
       /node_modules\/testbud\/dist\/cli\.js" is referenced but not installed/,
@@ -255,12 +255,10 @@ test("an edited compiled line is a hook-script-exists ERROR under the preset —
     );
     const r = cli(dir, "lint");
     assert.notEqual(r.status, 0, r.stdout);
-    const section = r.stdout.slice(
-      r.stdout.indexOf("Hook-script existence check:"),
-    );
+    // The file to fix, the hook, why, and what to run, in one line.
     assert.match(
-      section,
-      /✗ .*wires \.testbud\/hooks\/x\.hook\.mjs .*edited or stale/,
+      r.stdout,
+      /✗ \[hook-script-exists\] \.claude\/settings\.json: .*wires \.testbud\/hooks\/x\.hook\.mjs .*edited or stale.*Recompile \(`testbud compile`\)/,
     );
     assert.doesNotMatch(r.stdout, /Hand-written hooks:/);
     // A stale line names no hand-written hook either.
@@ -319,7 +317,7 @@ test("the honest loss: a hand-written hook's missing script is NOT reported — 
       settings('"$CLAUDE_PROJECT_DIR"/.claude/hooks/gone.sh'),
     );
     const r = cli(dir, "lint");
-    assert.doesNotMatch(r.stdout, /Hook-script existence check:/);
+    assert.doesNotMatch(r.stdout, /hook-script-exists/);
     assert.equal(handWritten(r.stdout).length, 1, r.stdout);
   } finally {
     cleanupTmpDir(dir);

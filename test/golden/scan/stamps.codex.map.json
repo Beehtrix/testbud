@@ -221,7 +221,7 @@
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": 92,
+      "overall": 100,
       "grade": "A",
       "categories": [
         {
@@ -232,11 +232,9 @@
         },
         {
           "key": "Triggering",
-          "score": 92,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "1 near-identical skill description (wrong one fires)"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
@@ -275,33 +273,16 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: nothing blocks the grade, and one deterministic fix would harden it further.",
-      "headline": "Nothing blocks the grade.",
-      "detail": "One deterministic fix would harden it further.",
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
       "lead": null,
       "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
-      "perRecommendation": [
-        {
-          "index": 0,
-          "pointsIfFixed": 8
-        }
-      ]
+      "perRecommendation": []
     },
-    "recommendations": [
-      {
-        "surface": "\"s\" (.agents/skills/s/SKILL.md) ↔ \"t\" (.agents/skills/t/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"s\" (.agents/skills/s/SKILL.md) and \"t\" (.agents/skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"s\" (.agents/skills/s/SKILL.md) and \"t\" (.agents/skills/t/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
+    "recommendations": [],
     "inventory": {
       "skills": 2,
       "agents": 0,

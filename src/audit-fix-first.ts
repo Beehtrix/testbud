@@ -1,14 +1,11 @@
 /**
  * "Fix first": every fix an audit holds, as slots, and the few a person sees
  * first. A slot is one finding group (what is wrong, the edit, the units it
- * names); a graded row with no group of its own is one slot read from its
- * label, so every row the grade charges owns at least one slot. The slots not
- * shown are counted, never dropped: `shown.length + more` is every slot.
+ * names); every row the grade charges is read from the findings it charges for,
+ * so each owns at least one slot. The slots not shown are counted, never
+ * dropped: `shown.length + more` is every slot.
  *
- * A slot names where its finding is written and the rule that found it only
- * when the finding carries them (`audit-fix-source.ts`).
- *
- * Pure: the scan, its score and the rule set in, slots out. The first screen
+ * Pure: the scan and its score in, slots out. The first screen
  * (`audit-first-screen.ts`) renders them.
  */
 import { uncheckedHooksFinding } from "./audit-wiring-claim.js";
@@ -16,36 +13,19 @@ import { sortBy, unique, uniqueBy } from "remeda";
 import type { AuditReport } from "./audit-report.js";
 import { unknownFoldersFinding, unscoredTrifectaLine } from "./audit-score.js";
 import { groupFindings, type NamedFinding } from "./core/finding-groups.js";
-import {
-  deadToolBrief,
-  termBrief,
-  trifectaBrief,
-  type Brief,
-} from "./audit-fix-brief.js";
-import {
-  fromFinding,
-  importBodies,
-  matcherBodies,
-  ruleOf,
-  type FixScan,
-  type RuleIds,
-  type RuleOwner,
-  type SlotBody,
-} from "./audit-fix-source.js";
+import { termBrief, trifectaBrief } from "./audit-fix-brief.js";
+import { findingBody, type SlotBody } from "./audit-fix-source.js";
 import type { GradedView } from "./core/apply-rules.js";
 import type { ScanReport } from "./scan.js";
-import { explainScore, type ScoreExplanation } from "./score-explainer.js";
 import {
-  deductionLine,
   GRADED_RINGS,
-  installedSkillsLine,
   PRINTED_GRADED_RINGS,
   reportDeductions,
   ringDeductions,
   type Deduction,
-  type DeductionId,
   type PrintedGradedLabel,
 } from "./score-core.js";
+import { installedSkillsLine, reportedTrifecta } from "./score-report.js";
 
 /** How many fixes the first screen shows before it counts the rest. */
 export const FIX_FIRST_SHOWN = 3;
@@ -65,7 +45,8 @@ export type FixSlot =
   | (SlotBody & {
       readonly kind: "graded";
       readonly ring: PrintedGradedLabel;
-      readonly deduction: DeductionId;
+      /** The row's price. */
+      readonly deduction: string;
     })
   | (SlotBody & { readonly kind: "note" });
 
@@ -75,12 +56,11 @@ type TrifectaFinding = ScanReport["trifectaFindings"][number];
 const sayKey = (t: TrifectaFinding): string =>
   JSON.stringify([t.finding.problem, t.finding.edit]);
 
-/** The charged trifecta findings, grouped by problem and edit. */
+/** The units that can leak data unasked, grouped by problem and edit. */
 function trifectaBodies(
-  r: GradedView<ScanReport>,
-  rule: RuleOwner,
+  row: readonly TrifectaFinding[],
+  rule: string,
 ): readonly SlotBody[] {
-  const row = r.trifectaFindings.filter((t) => t.finding.unasked);
   return uniqueBy(row, sayKey).map((first) => {
     const members = uniqueBy(
       row.filter((t) => sayKey(t) === sayKey(first)),
@@ -94,76 +74,30 @@ function trifectaBodies(
       edit,
       names,
       brief: trifectaBrief({ names, kinds, fix, legs, edit }),
-      source: fromFinding(null, rule),
+      source: { kind: "finding", at: null, rule },
     };
   });
 }
 
 /**
- * The brief of a dead tool name's explanation: the agent's own issue, found by
- * identity (its agent's name and the issue's message are the explanation's
- * surface and cause), said by `deadToolBrief`.
+ * A graded row's slots: one for each finding it charges for, but for the units
+ * that can leak data, which are grouped by their edit.
  */
-function deadToolBriefOf(
-  r: GradedView<ScanReport>,
-  e: ScoreExplanation,
-): Brief | null {
-  const agent = r.agents.find((a) => a.name === e.surface);
-  const issue = agent?.toolIssues.find((t) => t.message === e.cause);
-  return issue === undefined ? null : deadToolBrief(e.surface, issue);
-}
-
-/** A row's explanations, when they name every finding it counts. */
-function explainedBodies(
-  r: GradedView<ScanReport>,
-  id: DeductionId,
-): readonly SlotBody[] {
-  return explainScore(r)
-    .filter((e) => e.deduction === id)
-    .map((e) => {
-      const body = {
-        ...asIs({ problem: e.cause, edit: e.fix, names: [e.surface] }),
-        source: fromFinding(null, { kind: "rule", id: e.detector }),
-      };
-      const brief = id === "dead-tool" ? deadToolBriefOf(r, e) : null;
-      return brief === null ? body : { ...body, brief };
-    });
-}
-
-/** A row's own groups, by where its findings are itemised. */
-function groupBodies(
-  d: Deduction,
-  r: FixScan,
-  rules: RuleIds,
-): readonly SlotBody[] {
-  const rule: RuleOwner =
-    d.detector === undefined ? { kind: "none" } : ruleOf(rules, d.detector);
-  switch (d.id) {
-    case "trifecta-unit":
-      return trifectaBodies(r, rule);
-    case "dead-matcher":
-      return matcherBodies(r, rule);
-    case "import":
-      return importBodies(r, rule);
-    default:
-      return explainedBodies(r, d.id);
-  }
-}
-
-/** A graded row's slots: its groups, or its label when nothing names its findings. */
 function rowBodies(
-  d: Deduction,
-  r: FixScan,
-  rules: RuleIds,
+  { found }: Deduction,
+  r: GradedView<ScanReport>,
 ): readonly SlotBody[] {
-  const bodies = groupBodies(d, r, rules);
-  return bodies.length > 0
-    ? bodies
-    : [asIs({ problem: deductionLine(d), edit: null, names: [] })];
+  const units = reportedTrifecta(r).filter((t) => t.finding.unasked);
+  const charged = found.find(({ finding }) =>
+    units.some((u) => u.finding.message === finding.message),
+  );
+  return charged === undefined
+    ? found.map(findingBody)
+    : trifectaBodies(units, charged.rule);
 }
 
 /** Where a row sits in the headline's order (`reportDeductions`). */
-const rankOf = (r: GradedView<ScanReport>): ReadonlyMap<DeductionId, number> =>
+const rankOf = (r: GradedView<ScanReport>): ReadonlyMap<string, number> =>
   new Map(reportDeductions(r).map((d, i) => [d.id, i] as const));
 
 /**
@@ -177,9 +111,7 @@ function chargedRows(
   const rank = rankOf(r);
   const rows = sortBy(
     PRINTED_GRADED_RINGS.flatMap((p) =>
-      p.keys.flatMap((k) =>
-        rings[k].filter((d) => d.n > 0).map((d) => ({ ring: p.label, d })),
-      ),
+      p.keys.flatMap((k) => rings[k].map((d) => ({ ring: p.label, d }))),
     ),
     (x) => rank.get(x.d.id) ?? 0,
   );
@@ -277,12 +209,11 @@ function noteBodies(
  * place are one; the same words in two files are two.
  */
 export function fixSlots(
-  r: FixScan,
+  r: GradedView<ScanReport>,
   score: AuditReport["score"],
-  rules: RuleIds,
 ): readonly FixSlot[] {
   const graded = chargedRows(r).flatMap(({ ring, d }) =>
-    rowBodies(d, r, rules).map(
+    rowBodies(d, r).map(
       (b): FixSlot => ({ kind: "graded", ring, deduction: d.id, ...b }),
     ),
   );

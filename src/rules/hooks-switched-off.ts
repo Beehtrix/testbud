@@ -34,5 +34,6 @@ export const hooksSwitchedOff = defineRule({
   cure: "edit",
   summary: "No committed setting switches off a hook the repository declares.",
   detector: "switchedOffHooks",
+  prices: "free",
   findings,
 });

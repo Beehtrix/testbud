@@ -21,26 +21,11 @@ import { withoutRoots, type DeclaredHarness } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { mapNonEmpty, type NonEmpty } from "./core/harness-evidence.js";
 import { readersAt } from "./repository-readers.js";
-// The pure, node-free scoring core lives in ./score-core.js (extracted so the
-// in-browser audit's report builder can import scoring WITHOUT this module's
-// node-only scanPlugin/pluginLabel → scan.ts → @ast-grep/napi chain). Re-exported
-// here so every existing `from "./leaderboard.js"` consumer keeps working.
-import { type PluginScore, scoreReport, withGrade } from "./score-core.js";
-export {
-  type PluginScore,
-  type Deduction,
-  W_MISSING_HOOK,
-  W_DEAD_UNIT,
-  W_DANGLING_REF,
-  W_OVERLAP,
-  W_NO_CONTRACT,
-  W_TRIFECTA,
-  gradeFor,
-  reportDeductions,
-  isEmptyMachine,
-  computeIntegrityScore,
-  scoreReport,
-} from "./score-core.js";
+import { applyRules, gradedView, type RuleSwitch } from "./core/apply-rules.js";
+import type { RuleSet } from "./core/rule.js";
+import { byDefaults } from "./overrides.js";
+import { withGrade } from "./score-core.js";
+import { type PluginScore, scoreReport } from "./score-report.js";
 
 // TODO(#1563): read the manifests the layout lists.
 /** The plugin's declared name (`.claude-plugin/plugin.json`), for a real label in
@@ -75,6 +60,21 @@ const scanUnderEvery = (
     { dirAsNamed },
   );
 
+/** How a ranking reads the directories, and by which rules it judges them. */
+export interface RankOptions {
+  /** How a directory is read: the root passes the disk view. */
+  readonly viewOf: ViewOf;
+  /** The set the root hands in. */
+  readonly rules: RuleSet;
+  /** The rules as a directory's own config sets them, or null when it has none. */
+  readonly ownRules?: (dir: string) => RuleSwitch | null;
+  /**
+   * The harness whose marketplace listed these directories: its members are
+   * that harness's plugins, so they are read under it and no other.
+   */
+  readonly listedBy?: HarnessAdapter;
+}
+
 /**
  * Scan + score each directory, ranked best-first (ties broken by name).
  *
@@ -92,30 +92,45 @@ const scanUnderEvery = (
  * same bug wearing a different hat. A directory several harnesses read is scored
  * as all of them, and one with files of none as every harness it could be for.
  *
- * `viewOf` is how a directory is read: the root passes the disk view.
- * `listedBy` is the harness whose marketplace listed these directories: its
- * members are that harness's plugins, so they are read under it and no other.
+ * Every directory is scored with the rules at their DEFAULTS, so the numbers
+ * compare: a repository that turns a rule off is not healthier for it, and its
+ * row says what it turned off.
  */
-export function rankPlugins(
+export const rankPlugins = (
   dirs: readonly string[],
-  viewOf: ViewOf,
-  listedBy?: HarnessAdapter,
-): PluginScore[] {
-  const scored = dirs.map((dir) => {
-    const report = scanUnderEvery(
-      viewOf(dir),
-      listedBy === undefined
-        ? readersAt({ root: dir })
-        : [withoutRoots(listedBy)],
-      dir,
-    );
-    const { score, issues } = scoreReport(report);
-    return { dir, name: pluginLabel(dir), issues, report, ...withGrade(score) };
-  });
+  options: RankOptions,
+): readonly PluginScore[] =>
   // Not scored ranks below every score: it is no grade, not a low one.
-  return scored.sort(
-    (a, b) => (b.score ?? -1) - (a.score ?? -1) || a.name.localeCompare(b.name),
+  dirs
+    .map((dir) => rowOf(dir, options))
+    .sort(
+      (a, b) =>
+        (b.score ?? -1) - (a.score ?? -1) || a.name.localeCompare(b.name),
+    );
+
+/** One directory, scanned and scored. */
+function rowOf(
+  dir: string,
+  { viewOf, rules, ownRules, listedBy }: RankOptions,
+): PluginScore {
+  const report = scanUnderEvery(
+    viewOf(dir),
+    listedBy === undefined
+      ? readersAt({ root: dir })
+      : [withoutRoots(listedBy)],
+    dir,
   );
+  const { score, issues } = scoreReport(gradedView(byDefaults(rules, report)));
+  const own = ownRules?.(dir) ?? null;
+  const left = own === null ? [] : applyRules(rules, own, report).notCounted;
+  return {
+    dir,
+    name: pluginLabel(dir),
+    issues,
+    report,
+    ...(left.length === 0 ? {} : { notCountedThere: left }),
+    ...withGrade(score),
+  };
 }
 
 /**
@@ -137,6 +152,25 @@ function modelTierNote(scores: readonly PluginScore[]): string {
   );
 }
 
+/** Each directory whose own config turns a scored rule off, and which. */
+function ownConfigLines(
+  scores: readonly PluginScore[],
+  bullet: string,
+): readonly string[] {
+  const rows = scores.flatMap(({ name, notCountedThere: left = [] }) =>
+    left.length === 0
+      ? []
+      : [`${bullet}${name}: ${left.map(({ rule }) => rule).join(", ")}`],
+  );
+  return rows.length === 0
+    ? []
+    : [
+        "",
+        "Scored at the default settings. Left out by a plugin's own .testbudrc.json, counted here:",
+        ...rows,
+      ];
+}
+
 /** What the ranking leaves out, and the command that audits it. */
 const ownProjectLine = (command: string | undefined): readonly string[] =>
   command === undefined
@@ -152,38 +186,40 @@ export function formatLeaderboard(
   projectCommand?: string,
 ): string {
   const n = scores.length;
-  const out: string[] = [
+  const note = modelTierNote(scores);
+  return [
     // Name the mode so a user who ran `audit ./plugins/*/` and expected one
     // report understands why they got a ranking — and how to drill in.
     `${String(n)} plugin${n === 1 ? "" : "s"} detected → leaderboard mode.`,
     "Ranked by deterministic structural health (no model). Audit a single directory for its full report.",
     "",
     "  #   score  grade  plugin",
-  ];
-  scores.forEach((s, i) => {
-    const rank = String(i + 1).padStart(2);
-    const score = String(s.score ?? "—").padStart(3);
-    const issue = s.issues.length > 0 ? ` — ${s.issues.join("; ")}` : "";
-    out.push(`  ${rank}  ${score}    ${s.grade ?? "—"}      ${s.name}${issue}`);
-  });
-  // The drill-in affordance — a local dir has no URL, so the per-plugin "report
-  // link" is the command that renders its full report.
-  out.push(
+    ...scores.map(textRow),
+    ...ownConfigLines(scores, "  "),
+    // The drill-in affordance — a local dir has no URL, so the per-plugin
+    // "report link" is the command that renders its full report.
     "",
     "Full report for any plugin: npx testbud audit <dir>",
     ...ownProjectLine(projectCommand),
-  );
-  const note = modelTierNote(scores);
-  if (note) out.push(note);
-  out.push(
+    ...(note === "" ? [] : [note]),
     "",
-    "Structural health only (no model). Weights: missing hook -15,",
-    "unit whose own tools can leak data -10, skill left out -10,",
-    "dead tool/MCP ref -8. Inherit-all subagents, inherited data-leak",
-    "risk and untested surfaces are advisory — shown, not scored.",
-  );
-  return out.join("\n");
+    ...TEXT_METHOD,
+  ].join("\n");
 }
+
+function textRow(s: PluginScore, i: number): string {
+  const rank = String(i + 1).padStart(2);
+  const score = String(s.score ?? "—").padStart(3);
+  const issue = s.issues.length > 0 ? ` — ${s.issues.join("; ")}` : "";
+  return `  ${rank}  ${score}    ${s.grade ?? "—"}      ${s.name}${issue}`;
+}
+
+const TEXT_METHOD = [
+  "Structural health only (no model). Weights: missing hook -15,",
+  "unit whose own tools can leak data -10, skill left out -10,",
+  "dead tool/MCP ref -8. Inherit-all subagents, inherited data-leak",
+  "risk and untested surfaces are advisory — shown, not scored.",
+] as const;
 
 const LEADERBOARD_METHOD =
   "_Structural health only (deterministic, no model): missing hook −15, " +
@@ -201,22 +237,23 @@ export function formatLeaderboardMarkdown(
   projectCommand?: string,
 ): string {
   const project = projectCommand && `\`${projectCommand}\``;
-  const lines = [
+  const note = modelTierNote(scores);
+  return [
     `### Plugin health leaderboard (${String(scores.length)} scanned)`,
     "",
     ...ownProjectLine(project).flatMap((line) => [line, ""]),
     "| # | grade | score | plugin | top issues |",
     "| --: | :--: | --: | :-- | :-- |",
-  ];
-  scores.forEach((s, i) => {
-    const issues =
-      s.issues.length > 0 ? s.issues.slice(0, 2).join("; ") : "— clean";
-    lines.push(
-      `| ${String(i + 1)} | ${s.grade ?? "—"} | ${String(s.score ?? "—")} | \`${s.name}\` | ${issues} |`,
-    );
-  });
-  const note = modelTierNote(scores);
-  if (note) lines.push("", note.trim());
-  lines.push("", LEADERBOARD_METHOD);
-  return lines.join("\n");
+    ...scores.map(markdownRow),
+    ...ownConfigLines(scores, "- "),
+    ...(note === "" ? [] : ["", note.trim()]),
+    "",
+    LEADERBOARD_METHOD,
+  ].join("\n");
+}
+
+function markdownRow(s: PluginScore, i: number): string {
+  const issues =
+    s.issues.length > 0 ? s.issues.slice(0, 2).join("; ") : "— clean";
+  return `| ${String(i + 1)} | ${s.grade ?? "—"} | ${String(s.score ?? "—")} | \`${s.name}\` | ${issues} |`;
 }

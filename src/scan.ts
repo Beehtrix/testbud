@@ -12,7 +12,7 @@
  * stack on top later; this core stays pure so it runs anywhere in CI for free.
  */
 
-import { pick, pickBy, unique, uniqueBy } from "remeda";
+import { groupBy, pick, pickBy, unique, uniqueBy } from "remeda";
 
 import type { NotLoadedSurface } from "./core/read-surface.js";
 import { loadedFiles, readSurfaces, sessionSkills } from "./read-surfaces.js";
@@ -68,8 +68,15 @@ import { declaredHooksIn, hookBlocksOf } from "./hook-blocks.js";
 // to live with. The default belongs to the CALLER: the CLI already resolves an
 // adapter before every one of these calls, and passing it is what removes the
 // import rather than hiding it.
-import { hardToPick, isEmptyMachine } from "./score-core.js";
-import { groupFindings } from "./core/finding-groups.js";
+import {
+  chargedAt,
+  hardToPick,
+  isEmptyMachine,
+  isTrifecta,
+  reportedTrifecta,
+} from "./score-report.js";
+import { pluralizeLabel } from "./score-core.js";
+import { groupFindings, namesLine } from "./core/finding-groups.js";
 import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
 import type { PluginLayout } from "./core/layout.js";
@@ -246,10 +253,12 @@ import {
 } from "./core/event-capability.js";
 import type {
   FilteredScan,
+  NotCounted,
   RuleResult,
   UngradedGroup,
 } from "./core/apply-rules.js";
-import type { Finding } from "./core/rule.js";
+import { findingText } from "./core/finding.js";
+import type { AnyFinding } from "./core/rule.js";
 import type { Held } from "./core/held.js";
 import type {
   HarnessReading,
@@ -675,7 +684,7 @@ export interface HarnessScan {
    * dir (`.claude-plugin/`) where the harness can't see them. Shared by `scan`
    * and the `plugin-dir-layout` lint rule (one detector, no drift).
    */
-  readonly pluginLayoutIssues: readonly PluginLayoutFinding[];
+  readonly pluginLayoutIssues: readonly (PluginLayoutFinding & SurfacePlace)[];
   /**
    * Surface directories found by SHAPE in the bounded root set that NO harness
    * of the run reads, reported instead of silently graded around (#240).
@@ -1647,7 +1656,7 @@ export function scanPlugin(
         // file's own folder (`.codex/hooks.json`) may hold no scripts.
         executableSourceDirs(lay),
         { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
-      ),
+      ).map((i) => ({ ...i, path: `${manifestDir}/${i.dir}` })),
     ),
     delegationRisks: collectDelegationTrifecta(agents, dialect),
     hookBlockFindings:
@@ -1722,10 +1731,8 @@ export function scanPlugin(
   };
 }
 
-// `count` defaults to the number of lines, but a section whose entries span
-// multiple lines (Agents: a header + indented issue lines; Hooks: file hooks +
-// an inline-summary line) passes the real entity count so the header isn't
-// inflated by sub-lines.
+// `count` defaults to the number of lines, but a section whose lines are not one
+// per entry (Hooks: files, then a count per kind) passes the real entity count.
 function section(
   title: string,
   lines: readonly string[],
@@ -1735,10 +1742,14 @@ function section(
   return [`${title} (${String(count)}):`, ...lines, ""];
 }
 
-/** One skill's report line: ✗ left out, ⚠ hard to pick, ✓ + name + notes. */
-function skillLine(r: ScanReport, s: MergedSkill): string {
+/**
+ * One skill's report line: ✗ left out, ⚠ hard to pick, ✓ + name + notes. Left
+ * out is a fact of the harness; it reads `·` where the config leaves the rule
+ * that charges for it out.
+ */
+function skillLine(r: FilteredScan<ScanReport>, s: MergedSkill): string {
   if (s.leftOut !== null)
-    return `  ✗ ${s.name} (the model is never offered it: ${LACK_TEXT[s.leftOut.lacks]})${heldLabel(r, s.leftOut)}`;
+    return `  ${chargedAt(r, s) ? "✗" : "·"} ${s.name} (the model is never offered it: ${LACK_TEXT[s.leftOut.lacks]})${heldLabel(r, s.leftOut)}`;
   if (hardToPick(s))
     return `  ⚠ ${s.name} (no description or one under 20 characters: little to pick it by; costs nothing)`;
   const notes: string[] = [];
@@ -1754,14 +1765,14 @@ function skillLine(r: ScanReport, s: MergedSkill): string {
  * taking the charged findings above it along. The header still counts UNITS, so
  * grouping hides no exposure.
  */
-function trifectaLines(r: ScanReport, paint: Paint): string[] {
+function trifectaLines(r: FilteredScan<ScanReport>, paint: Paint): string[] {
   const blocks = (
     unasked: boolean,
     mark: string,
     tone: "bad" | "warn",
   ): readonly string[] =>
     groupFindings(
-      r.trifectaFindings
+      reportedTrifecta(r)
         .filter((t) => t.finding.unasked === unasked)
         .map((t) => ({
           name: t.name,
@@ -1777,15 +1788,14 @@ function trifectaLines(r: ScanReport, paint: Paint): string[] {
   return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
 }
 
-/** One agent's report block: ✗ (broken contract) / ⚠ (inherits all) / ✓ + issues + purity. */
-function agentLines(r: ScanReport, a: MergedAgent): string[] {
+/** One agent's report line: ✗ (a finding below costs points) / ⚠ (inherits all, or a free finding) / ✓ + tools + purity. */
+function agentLine(r: FilteredScan<ScanReport>, a: MergedAgent): string {
   const tools =
     a.tools === null
       ? "tools: (inherits all, no contract)"
       : `tools: ${a.tools.join(", ") || "(none)"}`;
-  const broken = a.toolIssues.length + a.disallowedToolIssues.length;
   let mark = "✓";
-  if (broken > 0) mark = "✗";
+  if (chargedAt(r, a)) mark = "✗";
   // An undeclared MCP server may come from the user's config (#1107): advisory.
   else if (a.tools === null || a.mcpToolIssues.length > 0) mark = "⚠";
   // Purity is an informational health signal (not a structural defect); mark it
@@ -1796,14 +1806,7 @@ function agentLines(r: ScanReport, a: MergedAgent): string[] {
     unrestricted: "unrestricted",
   };
   const purityTag = PURITY_TAGS[a.purity] ?? "unrestricted";
-  const lines = [`  ${mark} ${a.name}: ${tools} [${purityTag}]`];
-  const said = (i: Held<{ readonly message: string }>): string =>
-    `${i.message}${heldLabel(r, i)}`;
-  for (const issue of a.toolIssues) lines.push(`      ✗ ${said(issue)}`);
-  for (const issue of a.mcpToolIssues) lines.push(`      ⚠ ${said(issue)}`);
-  for (const issue of a.disallowedToolIssues)
-    lines.push(`      ✗ ${said(issue)}`);
-  return lines;
+  return `  ${mark} ${a.name}: ${tools} [${purityTag}]`;
 }
 
 /** Format a scan report as human-readable text. */
@@ -2142,7 +2145,7 @@ const HOOK_FILE_LABEL: Readonly<
   Record<HookStatus, { readonly mark: string; readonly note: string }>
 > = {
   ok: { mark: "✓", note: "" },
-  missing: { mark: "✗", note: " (referenced but MISSING)" },
+  missing: { mark: "·", note: " (referenced but MISSING)" },
   "not-observable": {
     mark: "?",
     note: " (not visible to this scan: a file map holds no node_modules)",
@@ -2204,9 +2207,7 @@ export function formatScanReport(
   /** Colour for a terminal (`terminalPaint`); none by default. */
   paint: Paint = plain,
 ): string {
-  return [...gradedReportLines(r, paint), ...ungradedLines(r.ungraded)].join(
-    "\n",
-  );
+  return [...gradedReportLines(r, paint), ...ungradedLines(r)].join("\n");
 }
 
 /**
@@ -2426,8 +2427,7 @@ function gradedReportLines(
   out.push(
     ...section(
       "Agents",
-      r.agents.flatMap((a) => agentLines(r, a)),
-      r.agents.length,
+      r.agents.map((a) => agentLine(r, a)),
     ),
     ...section(
       "Not loaded (doesn't change your grade)",
@@ -2437,13 +2437,6 @@ function gradedReportLines(
 
   out.push(...section("Hooks", hookLines(r), r.hookInventory.length));
 
-  out.push(
-    ...section(
-      "Hook events",
-      r.hookEventIssues.map((i) => `  ✗ ${said(i)}`),
-    ),
-  );
-
   // Advisory, never scored — a name testbud cannot confirm, or a real one the
   // platform withholds only under a condition it cannot see. Printed with `·`
   // rather than `✗` so it reads as a note about testbud's knowledge, not a
@@ -2452,34 +2445,6 @@ function gradedReportLines(
     ...section(
       "Vocabulary notes (don't change your grade)",
       r.vocabularyNotes.map((n) => `  · ${n.where}: ${said(n)}`),
-    ),
-  );
-
-  out.push(
-    ...section("Frontmatter", [
-      ...r.frontmatterIssues.map((i) => `  ✗ ${said(i)}`),
-      ...r.frontmatterValueIssues.map((i) => `  ✗ ${said(i)}`),
-    ]),
-  );
-
-  out.push(
-    ...section(
-      "MCP config",
-      r.mcpIssues.map((i) => `  ✗ ${said(i)}`),
-    ),
-  );
-
-  out.push(
-    ...section(
-      "MCP hook targets",
-      r.mcpHookIssues.map((i) => `  ✗ ${said(i)}`),
-    ),
-  );
-
-  out.push(
-    ...section(
-      "Description overlap (precision risk)",
-      r.descriptionOverlaps.map((o) => `  ⚠ ${said(o)}`),
     ),
   );
 
@@ -2496,24 +2461,7 @@ function gradedReportLines(
       trifectaLines(r, paint),
       // Count UNITS, not lines: the session line collapses many units into one,
       // and a header that counted lines would understate exposure.
-      r.trifectaFindings.length,
-    ),
-  );
-
-  out.push(
-    ...section(
-      "Skills with no opening `---` line",
-      r.skillFenceIssues.map(
-        (s) =>
-          `  ✗ ${s.name} (${s.path}): opens with \`${s.finding.key}:\` but no \`---\` line, so its header is read as text${heldLabel(r, s)}`,
-      ),
-    ),
-  );
-
-  out.push(
-    ...section(
-      "Misplaced plugin directories",
-      r.pluginLayoutIssues.map((p) => `  ✗ ${said(p)}`),
+      reportedTrifecta(r).length,
     ),
   );
 
@@ -2524,22 +2472,6 @@ function gradedReportLines(
         (d) =>
           `  ⚠ ${d.finding.name} (${d.path}): ${d.finding.message}${heldLabel(r, d)}`,
       ),
-    ),
-  );
-
-  out.push(
-    ...section(
-      "Ineffective hook guards (false confidence)",
-      r.hookBlockFindings.map(
-        (h) => `  ✗ [${h.event}] ${h.scriptPath ?? "(inline)"}: ${said(h)}`,
-      ),
-    ),
-  );
-
-  out.push(
-    ...section(
-      "Hook matchers that don't fire as written",
-      r.hookMatcherFindings.map((m) => `  ✗ ${said(m)}`),
     ),
   );
 
@@ -2578,18 +2510,10 @@ function gradedReportLines(
     );
   }
 
-  // Skill-metadata is a RECOMMENDATION, not a structural defect (the skill loads
-  // via fallbacks) — reported as a soft note, never counted in the verdict.
-  if (r.skillMetaIssues.length > 0) {
-    out.push(
-      `ℹ ${String(r.skillMetaIssues.length)} skill(s) lack an explicit frontmatter name/description (recommended for a reliable trigger surface); they still load via fallback`,
-      "",
-    );
-  }
-
   out.push(
     ...handWrittenLines(r.handWrittenHooks),
-    ...ruleFindingLines(r.findings),
+    ...ruleFindingLines(r),
+    ...notCountedLines(r.notCounted),
   );
 
   out.push(...malformedFrontmatterNotes(r.malformedFrontmatter));
@@ -2628,62 +2552,70 @@ function noIssuesLine(r: ScanReport): string {
 }
 
 /**
- * How many structural issues the verdict line counts — see the note on
- * trifectas. A graded rule MODULE's issues are counted from the findings this
- * report PRINTS (`r.findings`), not from the scan field it is scored from: the
- * two differ by design (an import in `CLAUDE.local.md` is printed and never
- * scored), and the line says "see ✗/⚠ above".
+ * How many structural issues the verdict line counts: every finding this report
+ * PRINTS with `✗`, since the line says "see ✗/⚠ above".
  */
-function brokenCount(r: FilteredScan<ScanReport>): number {
-  return (
-    r.hooks.filter((h) => h.status === "missing").length +
-    r.skills.filter((s) => s.leftOut !== null || s.fenceIssue !== null).length +
-    r.agents.reduce(
-      (n, a) => n + a.toolIssues.length + a.disallowedToolIssues.length,
-      0,
-    ) +
-    r.hookEventIssues.length +
-    r.frontmatterIssues.length +
-    r.frontmatterValueIssues.length +
-    r.mcpIssues.length +
-    r.mcpHookIssues.length +
-    r.pluginLayoutIssues.length +
-    r.hookBlockFindings.length +
-    r.hookMatcherFindings.length +
-    r.findings
-      .filter((res) => res.advisory === undefined)
-      .flatMap((res) => res.findings)
-      .filter((f) => f.kind === "finding").length +
-    // Only the trifectas the grade charges (✗) count here; the ones the session
-    // decides and the delegation-trifecta ⚠ risk are shown and never charged.
-    r.trifectaFindings.filter((t) => t.finding.unasked).length
+const brokenCount = (r: FilteredScan<ScanReport>): number =>
+  r.findings.flatMap((res) =>
+    res.findings.filter((f) => markOf(res, f) === "✗"),
+  ).length;
+
+/**
+ * `✗` is a defect, whether or not it costs points; `ℹ` a note; `⚠` what is not
+ * broken: an advisory rule's finding, or an advisory one.
+ */
+function markOf(res: RuleResult, f: AnyFinding): "✗" | "⚠" | "ℹ" {
+  if (f.kind === "note") return "ℹ";
+  return res.advisory === true || f.advisory === true ? "⚠" : "✗";
+}
+
+/** `path:line`, or the path when the line is not known. */
+const placeText = ({ path, line }: AnyFinding): string =>
+  line === undefined ? path : `${path}:${String(line)}`;
+
+/**
+ * A rule's findings as report lines, `lint`'s shape: the mark, `path:line`,
+ * subject and message. The same message at several places is one line that
+ * names them: forty skills with one gap are one thing to read.
+ */
+function findingLines(r: ScanReport, res: RuleResult): readonly string[] {
+  const said = (f: AnyFinding): string =>
+    `${markOf(res, f)} ${f.message}${heldLabel(r, f)}`;
+  return Object.values(groupBy(res.findings, said)).flatMap(([f, ...rest]) =>
+    rest.length === 0
+      ? [
+          `${markOf(res, f)} ${placeText(f)}: ${findingText(f)}${heldLabel(r, f)}`,
+        ]
+      : [
+          `${said(f)} (${String(rest.length + 1)})`,
+          `    ${namesLine([f, ...rest].map(placeText))}`,
+        ],
   );
 }
 
-/** `✗` is a defect, `⚠` an advisory rule's finding, `ℹ` a note. */
-function markOf(res: RuleResult, f: Finding): string {
-  if (f.kind === "note") return "ℹ";
-  return res.advisory === undefined ? "✗" : "⚠";
-}
-
-/** One rule finding as a report line: its mark, `path:line`, subject and message — `lint`'s shape. */
-function locatedFinding(res: RuleResult, f: Finding): string {
-  const at = f.line === undefined ? "" : `:${String(f.line)}`;
-  return `${markOf(res, f)} ${f.path}${at}: ${f.subject}: ${f.message}`;
-}
-
 /**
- * The graded rule modules' findings, each where it is written (`path:line`) —
- * a rule that found nothing prints nothing here; the verdict line says so.
+ * The graded rules' findings, each where it is written (`path:line`): a rule
+ * that found nothing prints nothing here; the verdict line says so. The units
+ * that can leak data have a section of their own.
  */
-function ruleFindingLines(results: readonly RuleResult[]): readonly string[] {
-  return results
-    .filter((res) => res.findings.length > 0)
+const ruleFindingLines = (r: FilteredScan<ScanReport>): readonly string[] =>
+  r.findings
+    .filter((res) => !res.findings.every((f) => isTrifecta(r, f)))
     .flatMap((res) => [
       `${res.rule} (${String(res.findings.length)}):`,
-      ...res.findings.map((f) => `  ${locatedFinding(res, f)}`),
+      ...findingLines(r, res).map((line) => `  ${line}`),
       "",
     ]);
+
+/** What the config leaves out of the grade: an off rule never reads as clean. */
+function notCountedLines(left: readonly NotCounted[]): readonly string[] {
+  return section(
+    "Rules that cost points, left out by .testbudrc.json",
+    left.map(
+      ({ rule, how, findings }) =>
+        `  ℹ ${rule}: ${how === "off" ? "off" : "off for some files"}, ${String(findings)} ${pluralizeLabel(findings, "finding(s)")} not counted`,
+    ),
+  );
 }
 
 /**
@@ -2691,8 +2623,8 @@ function ruleFindingLines(results: readonly RuleResult[]): readonly string[] {
  * it that is on and what it found — after the verdict line, so nothing in it
  * reads as part of the grade. The label is the group's own (`RuleGroupSpec`).
  */
-function ungradedLines(groups: readonly UngradedGroup[]): readonly string[] {
-  return groups.flatMap((g) => [
+function ungradedLines(r: FilteredScan<ScanReport>): readonly string[] {
+  return r.ungraded.flatMap((g) => [
     "",
     `${g.label}:`,
     ...(g.blurb === undefined ? [] : [`  ${g.blurb}`]),
@@ -2701,7 +2633,7 @@ function ungradedLines(groups: readonly UngradedGroup[]): readonly string[] {
         ? [`  ✓ ${res.rule}: nothing found`]
         : [
             `  ${res.rule} (${String(res.findings.length)}):`,
-            ...res.findings.map((f) => `    ${locatedFinding(res, f)}`),
+            ...findingLines(r, res).map((line) => `    ${line}`),
           ],
     ),
   ]);

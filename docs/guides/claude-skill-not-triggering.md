@@ -19,7 +19,7 @@ Either Claude Code never sees the skill, or it sees it and picks something else.
 - **No opening `---` fence.** A `SKILL.md` that starts with `name:` is read as body text, so its description is ignored and Claude sees the file's first line instead. [`skill-missing-fence`](../rules/skill-missing-fence.md)
 - **No description, or a short one.** Claude Code falls back to the body's first paragraph, often a heading. `audit` points out one under 20 characters and takes no points. [`skill-frontmatter`](../rules/skill-frontmatter.md)
 - **A long one.** Past 500 characters the trigger is buried. [`skill-description-budget`](../rules/skill-description-budget.md)
-- **Two near-identical ones.** The model cannot tell them apart. [`description-overlap`](../rules/description-overlap.md)
+- **Two near-identical ones.** The model has little to tell them apart by. [`description-overlap`](../rules/description-overlap.md), with `--preset=experimental`
 
 A static check can say a description is usable, not that it fires.
 

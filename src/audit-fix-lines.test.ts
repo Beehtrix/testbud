@@ -6,7 +6,6 @@
 import { describe, expect, it } from "vitest";
 import type { FixSlot } from "./audit-fix-first.js";
 import { WIDTH, slotLines } from "./audit-fix-lines.js";
-import type { SourceLine } from "./core/matcher-location.js";
 import { plain } from "./term-render.js";
 
 const RULE = "some-rule";
@@ -14,12 +13,15 @@ const words = (problem: string, names: readonly string[] = []): FixSlot => {
   const body = { problem, edit: "do the edit", names };
   return { kind: "note", ...body, brief: body, source: { kind: "words" } };
 };
-const found = (line: SourceLine, names: readonly string[] = []): FixSlot => ({
+const found = (
+  line: number | undefined,
+  names: readonly string[] = [],
+): FixSlot => ({
   ...words("a problem", names),
   source: {
     kind: "finding",
     at: { path: "dir/file.json", line },
-    rule: { kind: "rule", id: RULE },
+    rule: RULE,
   },
 });
 const linesOf = (s: FixSlot): readonly string[] => slotLines(s, 0, plain);
@@ -40,7 +42,7 @@ describe("a Fix first slot's lines", () => {
   });
 
   it("name the file and line, the rule flush with the edge", () => {
-    const where = linesOf(found({ kind: "line", line: 7 })).at(-1) ?? "";
+    const where = linesOf(found(7)).at(-1) ?? "";
     expect(where.trim().startsWith("dir/file.json:7")).toBe(true);
     // Guards: the rule printed anywhere but the screen's right edge.
     expect(where.endsWith(RULE)).toBe(true);
@@ -48,7 +50,7 @@ describe("a Fix first slot's lines", () => {
   });
 
   it("name the file alone when its line is not known", () => {
-    const where = linesOf(found({ kind: "not-json" })).at(-1) ?? "";
+    const where = linesOf(found(undefined)).at(-1) ?? "";
     // Guards: a guessed line number, or the file dropped with the line.
     expect(where).toContain("dir/file.json");
     expect(where).not.toContain("dir/file.json:");
@@ -56,7 +58,7 @@ describe("a Fix first slot's lines", () => {
 
   it("move the rule to a line of its own when the place leaves no room", () => {
     const names = ["a-very-long-skill-name", "another-very-long-skill-name"];
-    const lines = linesOf(found({ kind: "line", line: 1 }, names));
+    const lines = linesOf(found(1, names));
     const [place, rule] = lines.slice(-2);
     // Guards: the rule overrunning the screen or touching the names.
     expect(place?.includes(RULE)).toBe(false);

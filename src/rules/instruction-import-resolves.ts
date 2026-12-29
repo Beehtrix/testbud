@@ -13,10 +13,8 @@
  * own finding — it opens on macOS and fails on Linux and in CI — and so is a
  * name that is there but is not a file (a directory, a dangling symlink).
  *
- * In the `structural` group at `warn`, scored in Truthfulness from the scan's
- * `instructionImportIssues` — the COMMITTED view's (a teammate's checkout): an
- * import in one machine's file is reported and never scored, and one in a
- * committed file this copy does not load is scored and not reported here. See docs/rules/instruction-import-resolves.md.
+ * Priced from the COMMITTED view, a teammate's checkout: see {@link findings}
+ * and docs/rules/instruction-import-resolves.md.
  */
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 import {
@@ -24,6 +22,13 @@ import {
   isShownImport,
   type UnresolvedImport,
 } from "../core/instruction-imports.js";
+
+type Said = Finding<"import">;
+type Brief = NonNullable<Said["brief"]>;
+
+/** Said of an import only a teammate's checkout reads, after what is wrong. */
+const NOT_LOADED_HERE =
+  " This copy of the repository does not load the file; a fresh checkout does.";
 
 /** What is wrong with one import, in the words a report prints. */
 function messageOf(issue: UnresolvedImport): string {
@@ -39,19 +44,46 @@ function messageOf(issue: UnresolvedImport): string {
   }
 }
 
-/** Every unresolved import, located at the line its token is written on. */
-function findings(scan: ScanInput): readonly Finding[] {
-  return scan.instructionImportIssues.filter(isShownImport).map(
-    (issue): Finding => ({
-      kind: "finding",
-      path: issue.from,
-      line: issue.line,
-      subject: issue.token,
-      message: messageOf(issue),
-      harnesses: issue.harnesses,
-    }),
-  );
+/** The same in a few words, for the first screen. */
+function briefOf(issue: UnresolvedImport): Brief {
+  const { from, token } = issue;
+  switch (issue.resolution.kind) {
+    case "missing":
+      return {
+        problem: `${from} imports a file that is not there: ${token}`,
+        edit: null,
+      };
+    case "case-mismatch":
+      return {
+        problem: `${from} imports ${token} in the wrong letter case`,
+        edit: `spell it as the file is: ${issue.resolution.actual}`,
+      };
+    case "not-a-file":
+      return {
+        problem: `${from} imports ${token}, which is ${issue.resolution.is === "dir" ? "a directory" : "not a readable file"}`,
+        edit: null,
+      };
+  }
 }
+
+/**
+ * Every unresolved import, located at the line its token is written on. Priced
+ * from the COMMITTED view (`isScoredImport`): a gitignored file can neither add
+ * a cost (an import in `CLAUDE.local.md`) nor remove one (a `CLAUDE.local.md`
+ * that stops this copy reading `AGENTS.md`), so one only a fresh checkout reads
+ * is reported too.
+ */
+const findings = (scan: ScanInput): readonly Said[] =>
+  scan.instructionImportIssues.map((issue) => ({
+    kind: "finding",
+    path: issue.from,
+    line: issue.line,
+    subject: issue.token,
+    message: `${messageOf(issue)}${isShownImport(issue) ? "" : NOT_LOADED_HERE}`,
+    ...(isScoredImport(issue) ? { price: "import" as const } : {}),
+    brief: briefOf(issue),
+    harnesses: issue.harnesses,
+  }));
 
 export const instructionImportResolves = defineRule({
   id: "instruction-import-resolves",
@@ -63,16 +95,6 @@ export const instructionImportResolves = defineRule({
   summary:
     "An @path import in a loaded instruction file names a file that exists, in the same letter case.",
   detector: "unresolvedImports",
-  scored: {
-    // Scored from the COMMITTED view where it fires (`isScoredImport`): a
-    // gitignored file can neither add a deduction (an import in
-    // `CLAUDE.local.md`) nor remove one (a `CLAUDE.local.md` that stops this
-    // copy reading `AGENTS.md`). `findings` reads this copy's view instead.
-    narrow: (scan, firesAt) => ({
-      instructionImportIssues: scan.instructionImportIssues.filter(
-        (issue) => isScoredImport(issue) && firesAt(issue.from),
-      ),
-    }),
-  },
+  prices: ["import"],
   findings,
 });

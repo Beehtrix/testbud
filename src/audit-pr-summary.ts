@@ -38,7 +38,8 @@ import {
   type AuditSnapshot,
 } from "./core/audit-snapshot.js";
 import { arrow, ringBadges } from "./audit-pr-badges.js";
-import { notScoredLine, type PrintedRingLabel } from "./score-core.js";
+import type { PrintedRingLabel } from "./score-core.js";
+import { notScoredLine } from "./score-report.js";
 
 /** The first line of every rendered section. */
 export const AUDIT_SUMMARY_MARKER = "<!-- testbud-audit-summary -->";
