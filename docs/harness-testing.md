@@ -299,7 +299,21 @@ assertChecks(r, [check.hook("PreToolUse", { blocked: true })]); // exit 2 / deci
 Run it with `npx testbud test`. A guard that blocks prints `✓ guard.harness.mjs`
 and `1 passed.`, and exits 0.
 
-`blocked` means the action was stopped, so it counts a block only on an event that honours one. On `PostToolUse` the tool has already run: exit 2 there sends feedback to the model and reads `blocked: false`. A hook that crashed (exit 1) let the action run too.
+`blocked` is what the agent does with the answer, not what the answer says. Claude Code runs a call whose hook answered `{"decision":"deny"}`, or left `hookEventName` out of the structured answer: both read `blocked: false`, and the failed check says why. A hook that crashed (exit 1) let the action run too.
+
+`r.effect` has the detail:
+
+| `r.effect.kind` | What the agent did                                                      | `blocked` |
+| --------------- | ----------------------------------------------------------------------- | --------- |
+| `stopped`       | the call, the prompt or the stop did not happen                         | `true`    |
+| `acted-on`      | too late to stop it (`PostToolUse`), but the model was given the answer | `true`    |
+| `turn-ended`    | the call ran, then the turn ended (`{"continue": false}`)               | `false`   |
+| `ignored`       | dropped the answer; `why` says what is wrong with it                    | `false`   |
+| `asked`         | asked a person                                                          | `false`   |
+| `nothing`       | the hook asked for nothing                                              | `false`   |
+| `unknown`       | nobody measured this event: `blocked` goes by the words of the answer   | either    |
+
+Measured on the real agents for `PreToolUse`, `PostToolUse`, `UserPromptSubmit` and `Stop`, with command hooks. A newer kind may be added, so keep a `default`.
 
 A hook the shell could not start is neither a block nor an allow. Exit 127 means the hook command, or a program it runs, was not found. Exit 126 means a file was not executable (`chmod +x` it). On 126 or 127 every form of `check.hook` fails with "could not run", the exit code and the shell's own line, which names the path. The one exception is a hook that printed a real deny before exiting 127: the deny still counts as a block.
 

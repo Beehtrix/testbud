@@ -347,10 +347,11 @@ describe("two harnesses over one JSON file", () => {
   });
   const merged = (id: string, kind: "skill" | "command" = "skill") =>
     scanHarnesses(view, [
-      { layout, dialect: odd.dialect, roots: [] },
+      { layout, dialect: odd.dialect, answerEffect: undefined, roots: [] },
       {
         layout: loading(id, kind),
         dialect: readerOf("AGENTS.md").dialect,
+        answerEffect: undefined,
         roots: [],
       },
     ]);

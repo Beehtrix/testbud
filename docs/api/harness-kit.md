@@ -181,6 +181,9 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `SanitizedHomeFile`: what a sanitizer returns: the copy, or a refusal with its cure.
 - `ModelEgress`: what `HarnessRuntime.modelEgress` returns: the model hosts a confined eval may reach, or why they cannot be named.
 - `HookProtocol`: how a hook signals block, deny and injection, and how hooks are registered. Set the optional `writtenHooksDoNotRun` to the reason when your harness does not run the hooks testbud writes: `init` and `compile` print it.
+- `HookAnswerReader`: the optional `HookProtocol.experimental_answerEffect`: what the harness does with a hook's answer. `runHook`, the guard battery, the audit and the traces of a run all ask it. Write it from runs of the real program, and answer `unknown` for an event you have not measured.
+- `HookAnswer`: what a finished hook left to read: the event, the exit code, stdout and stderr.
+- `HookEffect`: what came of it: `stopped`, `acted-on`, `turn-ended`, `asked`, `ignored` (with the reason), `nothing` or `unknown`. More may be added, so keep a `default`.
 - `InitHookRow`: one hook row `testbud init` writes into the harness's settings (`HookProtocol.initHooks`): an event, a matcher and which kind of testbud hook runs.
 - `InitHookKind`: that kind: `pre-edit`, `post-edit` or `session-start`.
 - `InitRowFacts`: the pure facts behind those rows (`initHooks`, `projectDirExpr`, `projectDirBase`, `legacyInitHooks`); an adapter spreads one value into its `HookProtocol` and sets it as `PluginLayout.initRows`, so the scan reads the rows `init` writes as testbud's own wiring.

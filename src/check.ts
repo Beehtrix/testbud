@@ -72,6 +72,7 @@ import {
   type ParsedAgentResult,
 } from "./core/agent-result.js";
 import type { OutputContract } from "./core/spec.js";
+import { whyIgnored } from "./core/hook-answer-read.js";
 import { futureArm, known, seal, type Unsealed } from "./core/future.js";
 import {
   type ArgMatcher,
@@ -742,7 +743,7 @@ export function hookFired(event: string): Check<AgentRun> {
  * `check.hook` reads from it.
  */
 type HookRun = Pick<HookRunResult, "ran" | "verdict" | "exitCode" | "event"> &
-  Partial<Pick<HookRunResult, "decision" | "stderr">>;
+  Partial<Pick<HookRunResult, "decision" | "stderr" | "effect">>;
 
 /** The message for a hook that could not run: no form of `check.hook` reads it as a decision. */
 const couldNotRun = (label: string, why: string): string =>
@@ -945,6 +946,12 @@ function undecidedRun(
   }
 }
 
+/** ": <why>" when the hook answered and the action went ahead anyway. */
+const becauseIgnored = ({ effect }: HookRun): string => {
+  const why = effect && whyIgnored(effect);
+  return why === undefined ? "" : `: ${why}`;
+};
+
 /** The decision half of {@link firedAlone}, once the hook is known to have run. */
 function decidedAlone(
   r: HookRun,
@@ -959,7 +966,7 @@ function decidedAlone(
   if (undecided !== undefined) return undecided;
   if (opts.blocked === true && !blocked)
     return no(
-      `expected the hook to block ${label}, but it allowed (exit ${String(r.exitCode)})`,
+      `expected the hook to block ${label}, but it allowed (exit ${String(r.exitCode)})${becauseIgnored(r)}`,
     );
   if (opts.blocked === false && blocked)
     return no(

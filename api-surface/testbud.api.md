@@ -586,6 +586,8 @@ export interface HookRunResult extends ScriptRunResult {
     readonly conditionReason: string;
     readonly decision: HookDecision | undefined;
     readonly delivery: HookDelivery;
+    // Warning: (ae-forgotten-export) The symbol "HookEffect" needs to be exported by the entry point index.d.ts
+    readonly effect: HookEffect;
     readonly event?: string;
     readonly haltsTurn: boolean;
     readonly json: HookOutput | null;
@@ -1211,8 +1213,8 @@ export interface WritesOptions {
 
 // Warnings were encountered during analysis:
 //
-// src/run-hook.ts:106:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
-// src/run-hook.ts:115:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
+// src/run-hook.ts:108:3 - (ae-forgotten-export) The symbol "HookProtocol" needs to be exported by the entry point index.d.ts
+// src/run-hook.ts:117:3 - (ae-forgotten-export) The symbol "EventCapabilityTable" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
 

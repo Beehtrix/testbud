@@ -4,7 +4,7 @@
     "testbud.api.md": ["BlockMechanism", "CallOutcome", "CheckResult", "ConfineNetwork", "ConfinedEnv", "ConfinedProcesses", "ConfinedProfile", "Confinement", "DeliveryChannel", "FolderWrites", "HookDecision", "HookDelivery", "HookVerdict", "Missing", "Reported", "SandboxTool", "StubOutcome", "Termination", "UnconfinedWhy", "UsernsKnob", "Writable"],
     "testbud-eval-score.api.md": ["PassVerdict"],
     "testbud-eval.api.md": ["AbVerdict", "RunChangeKind", "EvalOutcome", "RunLoss", "DropReason", "ShResult", "RunFile", "EvalEnv", "EvalCapability"],
-    "testbud-harness-kit.api.md": ["RunLevel", "SkillFiringSignal", "RunModelDefault", "RunToolsDefault", "RunAllowedToolsDefault", "RunPermissionModeDefault", "RunSettingsDefault", "RunEffortDefault", "RunPluginDefault"],
+    "testbud-harness-kit.api.md": ["HookEffect", "RunLevel", "SkillFiringSignal", "RunModelDefault", "RunToolsDefault", "RunAllowedToolsDefault", "RunPermissionModeDefault", "RunSettingsDefault", "RunEffortDefault", "RunPluginDefault"],
     "testbud-harness-claude-code.api.md": ["ManifestPathProblem", "PluginNotLoadedReason"],
     "testbud-hook.api.md": ["BashEffect"],
     "testbud-hook-testing.api.md": ["GuardrailRun", "HookProgramOutcome"]

@@ -2698,25 +2698,7 @@
     }
   },
   "src/core/hook-block-ineffective.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "functional/immutable-data": {
-      "count": 2
-    },
-    "functional/no-let": {
-      "count": 2
-    },
-    "functional/no-loop-statements": {
-      "count": 1
-    },
     "functional/prefer-immutable-types": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-statements": {
       "count": 1
     },
     "sonarjs/cognitive-complexity": {
@@ -6433,13 +6415,13 @@
   },
   "src/scan-files.ts": {
     "boundaries/dependencies": {
-      "count": 2
+      "count": 1
     },
     "functional/prefer-immutable-types": {
       "count": 1
     },
     "local/no-harness-names": {
-      "count": 6
+      "count": 2
     },
     "max-params": {
       "count": 1

@@ -44,9 +44,14 @@ export function repoOnDisk({ files, links = {} }: RepoOnDisk): string {
 export const readBy = ({
   layout,
   dialect,
-}: Pick<HarnessAdapter, "layout" | "dialect">): HarnessToScan => ({
+  hookProtocol,
+}: Pick<
+  HarnessAdapter,
+  "layout" | "dialect" | "hookProtocol"
+>): HarnessToScan => ({
   layout,
   dialect,
+  answerEffect: hookProtocol?.experimental_answerEffect,
   roots: [],
 });
 

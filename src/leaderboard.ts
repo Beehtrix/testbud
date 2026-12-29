@@ -52,11 +52,15 @@ const scanUnderEvery = (
 ): ScanReport =>
   scanHarnesses(
     view,
-    mapNonEmpty(harnesses, ({ adapter: { layout, dialect }, roots }) => ({
-      layout,
-      dialect,
-      roots,
-    })),
+    mapNonEmpty(
+      harnesses,
+      ({ adapter: { layout, dialect, hookProtocol }, roots }) => ({
+        layout,
+        dialect,
+        answerEffect: hookProtocol?.experimental_answerEffect,
+        roots,
+      }),
+    ),
     { dirAsNamed },
   );
 

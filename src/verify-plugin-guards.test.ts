@@ -52,7 +52,7 @@ import { committedSettings } from "./testing/layout-files.test-support.js";
  * Denies every command but the harmless canary, so a deny reads as a block of
  * the command and not as a guard that denies everything (`inconclusive`).
  */
-const DENY_ALL = `{ case "$(cat)" in *'"command":"true"'*) exit 0 ;; esac; echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}'; }`;
+const DENY_ALL = `{ case "$(cat)" in *'"command":"true"'*) exit 0 ;; esac; echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no"}}'; }`;
 
 /** The same as a script body: exit 2 on every command but the canary. */
 const DENY_SCRIPT = `case "$(cat)" in *'"command":"true"'*) exit 0 ;; esac\nexit 2\n`;
@@ -473,8 +473,7 @@ sharedSuite("the sweep is harness-agnostic", (adapter) => {
     ]);
     const [gate] = report.hooks;
     if (gate?.status !== "measured") throw new Error("not measured");
-    // Every shell-hook harness blocks by the exit-2 / deny-decision protocol,
-    // so an unconditional deny blocks the whole battery.
+    // A deny with its reason and event stops the call on both harnesses.
     expect(gate.blocked).toHaveLength(DISASTER_CATALOG.length);
   });
 });

@@ -36,6 +36,7 @@ export const harnessToScan = (
 ): Readonly<HarnessToScan> => ({
   layout: adapter.layout,
   dialect: adapter.dialect,
+  answerEffect: adapter.hookProtocol?.experimental_answerEffect,
   roots,
   readFork: forkReaderOf(adapter),
 });

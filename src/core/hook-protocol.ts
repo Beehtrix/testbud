@@ -12,6 +12,7 @@
  * The Claude Code implementation is `claudeCodeHookProtocol` in
  * `src/adapters/claude-code/hook-protocol.ts`.
  */
+import type { HookAnswerReader } from "./hook-answer-effect.js";
 import type { HookCanaryTable } from "./canary.js";
 import type { HookConditionSupport } from "./hook-condition.js";
 
@@ -137,19 +138,28 @@ export interface HookProtocol {
    */
   readonly injectableEvents: readonly string[];
   /**
-   * The boolean stdout field whose `false` value HALTS THE WHOLE TURN, if the
-   * harness has one (Claude Code: `"continue"`). Distinct from a deny: a deny
-   * refuses one tool call, this stops the iteration and hands `stopReason` back
-   * to the agent as text — so authors reach for it exactly when they want to
-   * explain themselves, and a guard written that way still prevents the action.
+   * The boolean stdout field whose `false` value ends the agent's turn, if the
+   * harness has one (Claude Code: `"continue"`). Ending the turn is not a deny:
+   * on Claude Code a tool call whose hook answered so still runs.
    *
-   * Optional (additive, non-breaking) and per-harness on purpose. It is
-   * DOCUMENTED for Claude Code and UNVERIFIED for Codex, whose protocol notes
-   * only record the shared exit-2 / `decision` / `permissionDecision` model — so
-   * Codex leaves it unset rather than inheriting a claim nobody measured. Read
-   * by `decideHook`; absent ⇒ no field halts the turn on this harness.
+   * Read only where `experimental_answerEffect` has no answer. Optional; absent
+   * means no field ends the turn there.
    */
   readonly haltsTurnField?: string;
+  /**
+   * What this harness does with a hook's answer: it stops the action, drops the
+   * answer, or something between. `runHook`, `check.hook`, the guard battery,
+   * the audit and the hooks of a harness run all ask it.
+   *
+   * Write it from runs of the real program, and answer `unknown` for an event
+   * you have not measured. Reading the words of an answer is not enough: every
+   * harness measured drops a `"deny"` that has one other field wrong.
+   *
+   * Optional: without it, or on `unknown`, testbud goes by the words alone
+   * (`blockExitCode`, `denyDecisionValues`, `haltsTurnField`) and may call a
+   * dropped answer a block.
+   */
+  readonly experimental_answerEffect?: HookAnswerReader;
   /**
    * How this harness decides whether a hook that declares a CONDITION runs at all
    * — Claude Code's per-action `if` field. Optional (additive, non-breaking);

@@ -12810,6 +12810,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
                 {
                   layout: adapter.layout,
                   dialect: adapter.dialect,
+                  answerEffect: undefined, // it compares tools, not hooks
                   roots: [],
                 },
               ]),

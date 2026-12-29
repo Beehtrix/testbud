@@ -13,12 +13,12 @@
  *    legitimate FEEDBACK channel (a nudge/lint hook), not a failed block, and the
  *    block-vs-feedback intent isn't deterministically separable.
  *
- * 2. **wrong-field** — the hook IS on a permission-gated event (e.g. PreToolUse)
- *    and answers `"decision":"deny"`. The top-level field knows `"block"`, which
- *    does stop the call; `"deny"` belongs to
- *    `hookSpecificOutput.permissionDecision`, and up here the answer is dropped.
- *    Held to the real program in
- *    `src/adapters/claude-code/hook-block.binary.test.ts`.
+ * 2. **wrong-field** — the hook IS on an event it could stop, and its answer is
+ *    one the harness drops: `"decision":"deny"` (that field knows `"block"`), or
+ *    a `permissionDecision` with no `hookEventName` beside it. Which answers are
+ *    dropped is the adapter's to say (`HookProtocol.experimental_answerEffect`),
+ *    the same reader `runHook` asks. It is asked only about JSON the script
+ *    writes out whole. Without a reader, only `"decision":"deny"` is known.
  *
  * Both shapes cause identical user-visible behaviour: the hook "works" (exits,
  * no crash) but never actually stops anything. The only signal is "why did this
@@ -47,6 +47,15 @@
  * scan passes `node:fs`, the browser engine a map-backed read), so this module
  * never statically imports `node:fs` and bundles clean in a browser.
  */
+
+import { uniqueBy } from "remeda";
+
+import type { HookAnswerReader } from "./hook-answer-effect.js";
+import {
+  holdsAction,
+  literalAnswers,
+  type DroppedAnswer,
+} from "./hook-literal-answers.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -95,6 +104,8 @@ export interface HookBlockOptions {
    * where a deny can be written into the wrong one of the two fields.
    */
   readonly permissionDecisionEvents: ReadonlySet<string>;
+  /** How the harness reads an answer, when its adapter says. */
+  readonly answerEffect?: HookAnswerReader;
   /**
    * REQUIRED file read (the disk caller injects `node:fs`
    * `readFileSync(p, "utf8")`; the browser engine a map-backed read). Should
@@ -138,17 +149,6 @@ const PERMISSION_DENY = /"permissionDecision"\s*:\s*"(deny|ask)"/;
 // ---------------------------------------------------------------------------
 
 /**
- * Detect false-confidence "blocks" across a set of hook entries.
- *
- * Returns one {@link HookBlockFinding} per entry (at most one per entry —
- * `wrong-event` takes precedence over `wrong-field`). Identical
- * (event, kind, scriptPath) pairs are de-duped.
- *
- * @param entries - The hook registrations to inspect (event + command/script).
- * @param opts    - Injected sets of blocking/permission events, and the required
- *                  `readFileSync` (disk caller: node:fs; browser: map-backed).
- */
-/**
  * Drop FULL-LINE comments (a line whose first non-whitespace char is `#` — shell /
  * Python / Ruby — or `//` — JS) before scanning for block mechanisms, so an
  * `exit 2` merely MENTIONED in a comment/shebang isn't read as a real block
@@ -166,70 +166,106 @@ function stripFullLineComments(text: string): string {
     .join("\n");
 }
 
+/** The ways a script's text says it blocks. */
+interface Attempts {
+  /** It holds an answer that may block. */
+  readonly blocks: boolean;
+  /** It answers `"decision":"deny"`, which no harness reads. */
+  readonly denies: boolean;
+}
+
+const attemptsIn = (text: string): Attempts => ({
+  // `"continue": false` is no block attempt: it ends the turn, which a hook on
+  // any event may want (#174).
+  blocks: [EXIT_2, EXIT_2_CODE, DECISION_BLOCK, PERMISSION_DENY].some((p) =>
+    p.test(text),
+  ),
+  denies: DECISION_DENY.test(text),
+});
+
+/** How to refuse, in words every harness measured acts on. */
+const REFUSE = `Write {"decision":"block","reason":"<why>"}, or exit 2 with the reason on stderr`;
+
+const droppedText = (event: string, { text, why }: DroppedAnswer): string =>
+  `This hook answers ${text.replace(/\s+/g, " ")} on "${event}", and nothing is blocked. ${why}. ${REFUSE}.`;
+
+/** The message of an answer the harness's reader drops, when that is all the script says. */
+function readerFinding(
+  text: string,
+  event: string,
+  reads: HookAnswerReader,
+): string | undefined {
+  if (!holdsAction(reads, event)) return undefined;
+  const { dropped, rest } = literalAnswers(text, event, reads);
+  // Any other answer that may block, and the dropped one may be a spare:
+  // silence, not a false alarm.
+  return dropped === undefined || attemptsIn(rest).blocks
+    ? undefined
+    : droppedText(event, dropped);
+}
+
+/** What is known without a reader: the top-level field takes no "deny". */
+function denyFinding(
+  { blocks, denies }: Attempts,
+  event: string,
+  permissionEvents: ReadonlySet<string>,
+): string | undefined {
+  return permissionEvents.has(event) && denies && !blocks
+    ? `This hook answers "decision":"deny" on "${event}". The top-level ` +
+        `"decision" field knows only "block", so the answer is dropped and ` +
+        `nothing is blocked. ${REFUSE}.`
+    : undefined;
+}
+
+/** A block on an event that ignores it: no veto, and nothing reaches the model. */
+const noEffectText = (event: string): string =>
+  `This hook tries to block (exit 2 / "decision" / "permissionDecision") ` +
+  `but on "${event}" a block decision is silently ignored — it can ` +
+  `neither veto nor feed the model back (stderr goes only to the user). ` +
+  `Nothing is prevented. Move the gate to a blocking event (e.g. PreToolUse) ` +
+  `so the deny fires BEFORE the action.`;
+
+/** The finding about one hook, or none. */
+function findingOf(
+  { event, command, scriptPath = null }: HookScriptEntry,
+  opts: HookBlockOptions,
+): readonly HookBlockFinding[] {
+  // Full-line comments are dropped first, so an `exit 2` only talked about in a
+  // comment or a shebang is no block.
+  const text = stripFullLineComments(
+    scriptPath === null ? command : opts.readFileSync(scriptPath),
+  );
+  const said = attemptsIn(text);
+  if (!said.blocks && !said.denies) return [];
+  if (opts.noEffectEvents.has(event))
+    return [
+      { event, kind: "wrong-event", scriptPath, message: noEffectText(event) },
+    ];
+  const message =
+    (opts.answerEffect && readerFinding(text, event, opts.answerEffect)) ??
+    denyFinding(said, event, opts.permissionDecisionEvents);
+  return message === undefined
+    ? []
+    : [{ event, kind: "wrong-field", scriptPath, message }];
+}
+
+/**
+ * Detect false-confidence "blocks" across a set of hook entries.
+ *
+ * Returns one {@link HookBlockFinding} per entry (at most one per entry —
+ * `wrong-event` takes precedence over `wrong-field`). Identical
+ * (event, kind, scriptPath) pairs are de-duped.
+ *
+ * @param entries - The hook registrations to inspect (event + command/script).
+ * @param opts    - Injected sets of blocking/permission events, and the required
+ *                  `readFileSync` (disk caller: node:fs; browser: map-backed).
+ */
 export function hookBlockIssues(
   entries: readonly HookScriptEntry[],
   opts: HookBlockOptions,
 ): HookBlockFinding[] {
-  const { noEffectEvents, permissionDecisionEvents } = opts;
-  const readFile = opts.readFileSync;
-  const findings: HookBlockFinding[] = [];
-  const seen = new Set<string>();
-
-  for (const entry of entries) {
-    // Determine the script text and the canonical "path" label for findings.
-    const scriptPath = entry.scriptPath ?? null;
-    const rawText =
-      scriptPath !== null ? readFile(scriptPath) : (entry.command ?? "");
-
-    // Detect block mechanisms on the code with full-line comments removed, so an
-    // `exit 2` only talked about in a comment/shebang isn't a false "block".
-    const text = stripFullLineComments(rawText);
-    const hasExit2 = EXIT_2.test(text) || EXIT_2_CODE.test(text);
-    const hasDecisionBlock = DECISION_BLOCK.test(text);
-    const hasDecisionDeny = DECISION_DENY.test(text);
-    const hasPermissionDeny = PERMISSION_DENY.test(text);
-    // `"continue": false` is no block attempt: a halt works on every event, so
-    // reading it as one would call a working halt broken (#174).
-    const blocks = hasExit2 || hasDecisionBlock || hasPermissionDeny;
-    if (!blocks && !hasDecisionDeny) continue;
-
-    let kind: HookBlockKind | null = null;
-    let message = "";
-
-    if (noEffectEvents.has(entry.event)) {
-      // wrong-event: a block on an event where it's silently ignored entirely
-      // (no veto AND no feedback — stderr goes to the user, not the model).
-      kind = "wrong-event";
-      message =
-        `This hook tries to block (exit 2 / "decision" / "permissionDecision") ` +
-        `but on "${entry.event}" a block decision is silently ignored — it can ` +
-        `neither veto nor feed the model back (stderr goes only to the user). ` +
-        `Nothing is prevented. Move the gate to a blocking event (e.g. PreToolUse) ` +
-        `so the deny fires BEFORE the action.`;
-    } else if (
-      permissionDecisionEvents.has(entry.event) &&
-      // Any answer that does block, anywhere in the script, and the "deny" may
-      // be a spare: silence, not a false alarm.
-      !blocks
-    ) {
-      kind = "wrong-field";
-      message =
-        `This hook answers "decision":"deny" on "${entry.event}". The top-level ` +
-        `"decision" field knows only "block", so the answer is dropped and ` +
-        `nothing is blocked. Write "decision":"block", or ` +
-        `{"hookSpecificOutput":{"hookEventName":"${entry.event}",` +
-        `"permissionDecision":"deny"}}.`;
-    }
-
-    if (kind === null) continue;
-
-    // De-dupe identical (event, kind, scriptPath) triples.
-    const dedupeKey = `${entry.event}:${kind}:${scriptPath ?? ""}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
-
-    findings.push({ event: entry.event, kind, scriptPath, message });
-  }
-
-  return findings;
+  return uniqueBy(
+    entries.flatMap((entry) => findingOf(entry, opts)),
+    ({ event, kind, scriptPath }) => `${event}:${kind}:${scriptPath ?? ""}`,
+  );
 }

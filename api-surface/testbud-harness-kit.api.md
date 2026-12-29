@@ -520,6 +520,20 @@ export type HomeFileSanitizer = (contents: string, at: {
 }) => SanitizedHomeFile;
 
 // @public
+export interface HookAnswer {
+    readonly event: string;
+    // (undocumented)
+    readonly exitCode: number;
+    // (undocumented)
+    readonly stderr: string;
+    // (undocumented)
+    readonly stdout: string;
+}
+
+// @public
+export type HookAnswerReader = (answer: Readonly<HookAnswer>) => HookEffect;
+
+// @public
 export interface HookCanaryTable {
     readonly postToolEvents: readonly string[];
     readonly promptEvents: readonly string[];
@@ -557,6 +571,55 @@ export interface HookConfig {
     // (undocumented)
     readonly hooks: unknown;
 }
+
+// @public
+export type HookEffect =
+/**
+* What the hook guards did not happen: the tool call, the prompt, or the
+* agent stopping. `note` names a version of the harness that acts otherwise.
+*/
+    {
+    readonly kind: "stopped";
+    readonly endsTurn: boolean;
+    readonly note?: string;
+}
+/** The action had already happened. The agent was given the answer. */
+| {
+    readonly kind: "acted-on";
+    readonly endsTurn: boolean;
+    readonly note?: string;
+}
+/** The action went ahead, and the agent ended its turn after it. */
+| {
+    readonly kind: "turn-ended";
+    readonly why: string;
+}
+/** The hook put the decision off: it asked for a person, or deferred. */
+| {
+    readonly kind: "asked";
+}
+/**
+* The hook said something the harness drops, so the action went ahead.
+* `dropped` says how much: the whole answer, with any context in it, or its
+* decision alone.
+*/
+| {
+    readonly kind: "ignored";
+    readonly dropped: "answer" | "decision";
+    readonly why: string;
+}
+/** The hook asked for nothing. */
+| {
+    readonly kind: "nothing";
+}
+/** Nobody has measured what the harness does with this one. */
+| {
+    readonly kind: "unknown";
+    readonly why: string;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
 
 // @public
 export type HookFailurePolicy = "block" | "continue";
@@ -610,6 +673,7 @@ export interface HookProtocol {
     readonly condition?: HookConditionSupport;
     readonly denyDecisionValues: readonly string[];
     readonly eventEnvVars: readonly string[];
+    readonly experimental_answerEffect?: HookAnswerReader;
     readonly haltsTurnField?: string;
     readonly initHooks?: readonly InitHookRow[];
     // @deprecated

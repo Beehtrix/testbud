@@ -1,11 +1,11 @@
 /**
  * claudeCodeHookProtocol — the Claude Code `HookProtocol`: a hook blocks via exit
  * code 2 or a `permissionDecision: "deny"` / `decision: "block"` JSON decision;
- * the event arrives on stdin. `decideHook` reads the block code + deny values
- * from here. A Codex adapter's `codexHookProtocol` is nearly identical (the same
+ * the event arrives on stdin. Which answers it drops is `hook-answer.ts`. A Codex adapter's `codexHookProtocol` is nearly identical (the same
  * decision model), adding its own `eventEnvVars` (session_id/PLUGIN_ROOT/…).
  */
 import { claudeCodeCanaryTable } from "./canary.js";
+import { claudeCodeAnswerEffect } from "./hook-answer.js";
 import type { HookProtocol } from "../../core/hook-protocol.js";
 import { claudeCodeHookCondition } from "./hook-condition.js";
 import { experimental_mergeAsRegistered } from "../../hook-install.js";
@@ -35,9 +35,9 @@ export const claudeCodeHookProtocol: HookProtocol = {
   canary: claudeCodeCanaryTable,
   denyDecisionValues: ["block", "deny"],
   eventEnvVars: [],
-  // `{"continue": false}` stops the turn outright and returns `stopReason` to
-  // the agent — a stronger stop than a per-call deny, and a documented one.
+  // `{"continue": false}` ends the turn. The tool call it answers still runs.
   haltsTurnField: "continue",
+  experimental_answerEffect: claudeCodeAnswerEffect,
   // Events that honor `hookSpecificOutput.additionalContext` (developer-context
   // injection). Covers testbud's shipped inject hooks (the SessionStart lint
   // summary, the PostToolUse refs / eval-lock nudges) AND the two events added

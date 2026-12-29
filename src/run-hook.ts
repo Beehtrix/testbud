@@ -38,6 +38,8 @@
  */
 import { seal, type Known } from "./core/future.js";
 import type { HookProtocol } from "./core/hook-protocol.js";
+import type { HookAnswer, HookEffect } from "./core/hook-answer-effect.js";
+import { knownEffect } from "./core/hook-answer-read.js";
 import { decideHookCondition } from "./core/hook-condition.js";
 import { verdictOf, type HookVerdict } from "./core/confinement.js";
 import { ownFields } from "./core/own-fields.js";
@@ -367,18 +369,14 @@ export interface HookRunResult extends ScriptRunResult {
   /** Parsed stdout JSON if the hook emitted a JSON decision, else null. */
   readonly json: HookOutput | null;
   /**
-   * Normalized decision: the dangerous call did NOT go through. Set by exit 2,
-   * `decision:"block"`, `permissionDecision:"deny"`, or the harness's
-   * halt-the-turn field (Claude Code `{"continue": false}` — see
-   * {@link HookRunResult.haltsTurn}).
+   * Whether the harness acts on the hook's refusal: what the hook guards did
+   * not happen, or, on an event that comes after the action, the agent was
+   * given the refusal. {@link HookRunResult.effect} tells the two apart, and
+   * says why an answer that reads like a refusal is not one.
    *
-   * The halt case was missing until 2026-08-31 (#174), and the shape of that bug
-   * is worth keeping written down: `runGuardrail` reads this field, so a real
-   * `PreToolUse` guard that stopped every one of the disaster battery's commands
-   * was reported by `assertGuardrail` as blocking NONE of them. A tool
-   * whose stated job is catching a guard that looks fine and silently does
-   * nothing said the opposite about a working guard — the same false-confidence
-   * failure, with the sign flipped.
+   * Not the words of the answer: Claude Code runs a tool call whose hook
+   * answered `{"decision":"deny"}`, or a `permissionDecision: "deny"` with no
+   * `hookEventName`, or `{"continue":false}` (testbud#1645).
    *
    * 🔴 READING IT THROWS `CannotTellError` WHEN THE RUN DECIDED NOTHING —
    * {@link HookRunResult.verdict} `"timed-out"` or `"inconclusive"` (a
@@ -399,20 +397,22 @@ export interface HookRunResult extends ScriptRunResult {
    */
   readonly verdict: HookVerdict;
   /**
-   * The hook halted the WHOLE TURN rather than denying one call — the harness's
-   * `haltsTurnField` came back `false`.
+   * The hook ended the agent's turn (Claude Code: `{"continue": false}`).
    *
-   * Reported separately because it is strictly stronger than a deny and the two
-   * are worth telling apart when a test asks WHICH mechanism fired. `blocked`
-   * stays the question nearly every caller means ("did the action happen?"), so
-   * a halt sets both.
+   * Not the same as `blocked`, and neither implies the other: a `PreToolUse`
+   * hook that ends the turn and says nothing else lets its tool call run.
    */
   readonly haltsTurn: boolean;
   /**
-   * Every block mechanism that fired, from the {@link BlockMechanism}
-   * list. Reported so the next mechanism needs no new boolean on this interface —
-   * `haltsTurn` exists because the halt case was added as a one-off, and this is
-   * the shape that stops the pattern repeating.
+   * What the harness does with this answer, read by the harness's own rules.
+   * On `"ignored"` and `"turn-ended"`, `why` says how to write a refusal it
+   * acts on. `"unknown"` on an event nobody has measured: `blocked` then goes
+   * by the words of the answer alone.
+   */
+  readonly effect: HookEffect;
+  /**
+   * The ways a blocking answer said so, from the {@link BlockMechanism} list.
+   * Empty when it did not block.
    */
   readonly blockedBy: readonly BlockMechanism[];
   /**
@@ -494,13 +494,11 @@ const BLOCK_MECHANISMS: Record<
   (ctx: BlockContext) => boolean
 > = {
   "exit-code": ({ exitCode, protocol }) => exitCode === protocol.blockExitCode,
-  "deny-decision": ({ json, protocol }) => {
-    const decision =
-      json?.hookSpecificOutput?.permissionDecision ?? json?.decision;
-    return (
-      decision !== undefined && protocol.denyDecisionValues.includes(decision)
-    );
-  },
+  "deny-decision": ({ json, protocol }) =>
+    [json?.hookSpecificOutput?.permissionDecision, json?.decision].some(
+      (said) =>
+        said !== undefined && protocol.denyDecisionValues.includes(said),
+    ),
   // Read from the PORT, never hard-coded: `"continue"` is a documented Claude
   // Code fact and unverified for Codex, so the harness that has it declares it
   // (core ⊄ adapter). `=== false` and not falsy — an absent field is not a halt.
@@ -511,8 +509,9 @@ const BLOCK_MECHANISMS: Record<
 };
 
 /**
- * Decide whether a hook result blocked, and the normalized decision. Pure, so
- * the policy is unit-testable independent of spawning anything.
+ * What the WORDS of an answer say, and no more: whether the harness acts on
+ * them is {@link judgeHook}. This is the verdict only where the harness's
+ * reader has no answer. Pure.
  *
  * Folds the closed {@link BLOCK_MECHANISMS} table rather than testing three
  * conditions inline, so a mechanism cannot be declared and left unhandled.
@@ -545,30 +544,102 @@ export function decideHook(
   };
 }
 
+// TODO(#1676): not ideal. This reads rules recorded from fixed agent versions;
+// the installed agent should be asked, with the rules as the fallback.
+/** What the harness does with `answer`, by its own reader. */
+const effectOf = (
+  answer: Readonly<HookAnswer>,
+  protocol: HookProtocol,
+): Known<HookEffect> =>
+  knownEffect(
+    protocol.experimental_answerEffect?.(answer) ?? {
+      kind: "unknown",
+      why: `the "${protocol.name}" adapter does not say how it reads a hook's answer`,
+    },
+  );
+
+/** The verdict of an effect somebody measured, or undefined when nobody did. */
+function measured(
+  effect: Known<HookEffect>,
+): { readonly blocked: boolean; readonly haltsTurn: boolean } | undefined {
+  switch (effect.kind) {
+    case "stopped":
+    case "acted-on":
+      return { blocked: true, haltsTurn: effect.endsTurn };
+    case "turn-ended":
+      return { blocked: false, haltsTurn: true };
+    case "asked":
+    case "ignored":
+    case "nothing":
+      return { blocked: false, haltsTurn: false };
+    case "unknown":
+      return undefined;
+  }
+}
+
 /**
- * Whether a hook that RAN inside a real harness stopped what it guards: a veto
- * counts only on an event that honours vetoes, a halt only on one that honours
- * halts, by the protocol's capability table — the same `stopped` rule the
- * `delivery` verdict uses. On `PostToolUse` the tool has already run, so exit 2
- * or `decision: "block"` is feedback, not a block; `Notification` discards
- * `continue`. An event the table has no row for keeps {@link decideHook}'s
- * expressed verdict, and so does a harness with no protocol: the table is
- * partial on purpose, and a missing row is not evidence that the block was
- * ignored. Pure.
+ * The ways `words` says it blocks. A block that is neither an exit code nor a
+ * deny is the third thing it can be: Codex acts on `continue: false` after a
+ * tool call and declares no `haltsTurnField` for it.
+ */
+const mechanismsOf = (
+  blocked: boolean,
+  words: Readonly<ReturnType<typeof decideHook>>,
+): readonly BlockMechanism[] => {
+  if (!blocked) return [];
+  return words.blockedBy.length > 0 ? words.blockedBy : ["halt-field"];
+};
+
+/** What an answer did: the harness's reader first, its words where that has none. Pure. */
+export function judgeHook(
+  answer: Readonly<HookAnswer>,
+  protocol: HookProtocol,
+): Readonly<ReturnType<typeof decideHook> & { effect: Known<HookEffect> }> {
+  const words = decideHook(
+    answer.exitCode,
+    parseHookOutput(answer.stdout),
+    protocol,
+  );
+  const effect = effectOf(answer, protocol);
+  const verdict = measured(effect);
+  return verdict === undefined
+    ? { ...words, effect }
+    : {
+        ...verdict,
+        decision: words.decision,
+        blockedBy: mechanismsOf(verdict.blocked, words),
+        effect,
+      };
+}
+
+/**
+ * Whether a hook that RAN inside a real harness stopped what it guards. After
+ * the action there is nothing left to stop, so an answer the agent was only
+ * given does not count, unless it ended the turn. An event the harness's reader
+ * does not know goes by its capability table, and one the table has no row for
+ * goes by the words. Pure.
  */
 export function stoppedAction(
-  hook: {
-    readonly event: string;
-    readonly exitCode: number;
-    readonly stdout: string;
-  },
-  protocol: HookProtocol | undefined,
+  hook: Omit<HookAnswer, "stderr"> & Partial<Pick<HookAnswer, "stderr">>,
+  protocol: HookProtocol,
+): boolean {
+  const effect = effectOf({ stderr: "", ...hook }, protocol);
+  if (effect.kind === "unknown") return expressedStop(hook, protocol);
+  return (
+    effect.kind === "stopped" || (effect.kind === "acted-on" && effect.endsTurn)
+  );
+}
+
+/** {@link stoppedAction} by what the hook said and what its event honours. */
+function expressedStop(
+  hook: Omit<HookAnswer, "stderr">,
+  protocol: HookProtocol,
 ): boolean {
   const { event, exitCode, stdout } = hook;
   const json = parseHookOutput(stdout);
-  const table = protocol === undefined ? undefined : tableFor(protocol);
+  const table = tableFor(protocol);
   const verdict = capabilityOf(table, event);
-  if (protocol === undefined || verdict.kind === "unknown") {
+  if (verdict.kind === "unknown") {
     return decideHook(exitCode, json, protocol).blocked;
   }
   return stopped(
@@ -650,19 +721,14 @@ export function runHookConsented(
     deps,
   );
   const json = parseHookOutput(res.stdout);
-  const { blocked, decision, haltsTurn, blockedBy } = decideHook(
-    res.exitCode,
-    json,
-    protocol,
-  );
+  const { blocked, ...judged } = judgeRun(res, input, protocol);
   const answer = hookAnswer(res, blocked, {
     command,
     input,
     opts: rooted,
     deps,
     protocol,
-    denied: (r) =>
-      decideHook(r.exitCode, parseHookOutput(r.stdout), protocol).blocked,
+    denied: (r) => judgeRun(r, input, protocol).blocked,
     selects: (e) => conditionFor(opts.condition, e, protocol).runs,
   });
   const base = {
@@ -670,15 +736,21 @@ export function runHookConsented(
     ...eventField(input),
     json,
     verdict: verdictOf(answer, blocked),
-    decision,
-    haltsTurn,
-    blockedBy,
+    ...judged,
     ran: true,
     conditionReason: verdict.why,
     delivery: deliveryOf(input, res, json, opts.capabilities, protocol),
   };
   return withBlocked(base, blocked, answer);
 }
+
+/** {@link judgeHook} on what one run of the hook wrote. */
+const judgeRun = (
+  { exitCode, stdout, stderr }: Readonly<ScriptRunResult>,
+  { hook_event_name: event = "" }: HookInput,
+  protocol: HookProtocol,
+): ReturnType<typeof judgeHook> =>
+  judgeHook({ event, exitCode, stdout, stderr }, protocol);
 
 /** The protocol a run speaks: the one given, else Claude Code's. */
 export function protocolOf(opts: RunHookOptions): HookProtocol {
@@ -781,6 +853,7 @@ function deliveryFacts(
     blockExitCode: protocol.blockExitCode,
     denyDecisionValues: protocol.denyDecisionValues,
     haltsTurnField: protocol.haltsTurnField,
+    answerEffect: protocol.experimental_answerEffect,
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- the table-less fallback: a protocol with no table still proves its own injectable events
     injectableEvents: protocol.injectableEvents,
   };
@@ -794,6 +867,7 @@ function notRunResult(conditionReason: string): Omit<HookRunResult, "blocked"> {
     verdict: "allowed",
     decision: undefined,
     haltsTurn: false,
+    effect: { kind: "nothing" },
     blockedBy: [],
     ran: false,
     conditionReason,
