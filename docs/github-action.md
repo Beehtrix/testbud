@@ -253,7 +253,8 @@ is a thin composite that runs the published `npx testbud@<version>` CLI, so:
   | declares it, no npm lockfile entry                  | the declared range (e.g. `^34.1.0`) |
   | does not declare testbud                            | `latest`                            |
 
-  The log line says which of these it used. Set `version:` to override it: a
+  A `package.json` that is not valid JSON stops the run, because the version it
+  declares is unknown. The log line says which of these it used. Set `version:` to override it: a
   major (`'34'`), an exact release (`'34.1.2'`) or `latest`.
 
 So `uses: zernie/testbud@v1` with no `version:` runs the testbud your repo

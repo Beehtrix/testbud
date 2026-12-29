@@ -248,6 +248,32 @@ describe("action.yml — which testbud the default runs", () => {
   });
 });
 
+describe("action.yml — the package.json that names the version", () => {
+  it("reads a package.json that starts with a byte-order mark, as npm does", () => {
+    assert.equal(
+      resolveRunner({ "package.json": `\uFEFF${declares("^33.3.0")}` }),
+      "--yes testbud@^33.3.0 lint",
+    );
+  });
+
+  // Guards: a repo that pins testbud ran `latest` when its package.json broke.
+  it("refuses a package.json it cannot read, and names the way out", () => {
+    assert.throws(
+      () => resolveRunner({ "package.json": "{ broken" }),
+      (e: { status?: number; stdout?: Buffer }) =>
+        e.status === 2 &&
+        /::error::.*package\.json.*version/.test(String(e.stdout)),
+    );
+  });
+
+  it("an explicit version: input never needs package.json", () => {
+    assert.equal(
+      resolveRunner({ "package.json": "{ broken" }, "26"),
+      "--yes testbud@26 lint",
+    );
+  });
+});
+
 /**
  * `preset` reaches the CLI as `--preset=<name>` — the same switch, so the
  * experimental group is one input away in CI. The value is passed through for
@@ -700,13 +726,13 @@ describe("action.yml — the audit summary on a pull request", () => {
  * only for a new input's mapping; anything that DECIDES is a CLI feature.
  */
 describe("action.yml — the step stays a thin wrapper", () => {
-  it("has at most 238 lines of bash, comments and blanks aside", () => {
+  it("has at most 241 lines of bash, comments and blanks aside", () => {
     const code = script
       .split("\n")
       .filter((l) => l.trim() !== "" && !l.trim().startsWith("#"));
     // 202 + the `harness` input's mapping (#1025), + the capability gate's
     // states (#1087): the step owns them because the testbud it runs may be
     // older than it. They leave with the CLI choosing the base itself.
-    assert.ok(code.length <= 238, `${String(code.length)} lines`);
+    assert.ok(code.length <= 241, `${String(code.length)} lines`);
   });
 });

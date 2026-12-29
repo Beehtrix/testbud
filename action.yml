@@ -26,7 +26,8 @@ inputs:
       Empty (the default) runs the testbud THIS repo declares in package.json:
       the installed copy when node_modules has it, else the version in
       package-lock.json, else the declared range — and 'latest' only when the
-      repo does not declare testbud. Use 'local' to run the action's own
+      repo does not declare testbud. A package.json that is not valid JSON then
+      stops the run, unless this input is set. Use 'local' to run the action's own
       checkout — for dogfooding via `uses: ./` in this repo's CI.
     required: false
     default: ""
@@ -294,15 +295,17 @@ runs:
         else
           declared="$(node -e '
             const fs = require("fs");
-            const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
-            const pkg = read("package.json") ?? {};
+            // npm accepts a byte-order mark, JSON.parse does not.
+            const parse = (f) => JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
+            const read = (f) => { try { return parse(f); } catch { return null; } };
+            const pkg = (fs.existsSync("package.json") ? parse("package.json") : null) ?? {};
             const spec = pkg.devDependencies?.testbud ?? pkg.dependencies?.testbud;
             if (typeof spec !== "string") { console.log("none"); process.exit(0); }
             if (fs.existsSync("node_modules/.bin/testbud")) { console.log("installed"); process.exit(0); }
             const lock = read("package-lock.json") ?? {};
             const locked = lock.packages?.["node_modules/testbud"]?.version ?? lock.dependencies?.testbud?.version;
             console.log(typeof locked === "string" ? "lock " + locked : "range " + spec);
-          ' 2>/dev/null || echo none)"
+          ' 2>/dev/null || echo unreadable)"
           case "$declared" in
             installed)
               runner=(npx --no-install testbud)
@@ -313,9 +316,12 @@ runs:
             "range "*)
               runner=(npx --yes "testbud@${declared#range }")
               from="the range package.json declares" ;;
-            *)
+            none)
               runner=(npx --yes "testbud@latest")
               from="latest (this repo does not declare testbud)" ;;
+            *)
+              echo "::error::testbud: package.json could not be read as JSON, so the testbud version it declares is unknown. Fix it, or set the version input"
+              exit 2 ;;
           esac
         fi
 
