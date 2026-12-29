@@ -2,12 +2,32 @@
 
 Flag two **model-invocable skills whose descriptions are near-identical**. The
 model selects a skill by its description; if two are basically the same, the
-selector can't tell them apart and the **wrong one fires** — a precision
-collision. This is a **deterministic proxy for a behavioral risk**: it catches a
+selector has little to tell them apart by, and the **wrong one may fire** — a
+precision collision. This is a **deterministic proxy for a behavioral risk**: it catches a
 problem that normally takes an eval with **no model**, reusing the NCD engine in
 `src/core/proofs.ts`. Same detector `testbud audit` uses
 (`findDescriptionOverlaps` in `src/core/description-overlap.ts`); no other plugin
 linter has it.
+
+## Experimental: off by default, never graded
+
+This rule is in the **`experimental`** group: checks testbud ships but has not
+measured as reliable enough to grade you on. That two descriptions are alike is a
+fact. That the model then runs the wrong skill is a guess, and nobody has measured
+how often it is right
+([#1453](https://github.com/zernie/testbud/issues/1453)). So:
+
+- it is **off** until you turn it on;
+- turned on, its findings print at `warn` in the **"Experimental: doesn't change
+  your grade"** block of `audit`, and do not move a category, the score or the
+  verdict.
+
+Turn it on for one run:
+
+```bash
+npx testbud audit --preset=experimental
+npx testbud lint --preset=experimental
+```
 
 ## What it flags
 
@@ -33,17 +53,22 @@ explicit command, so they can't collide in the selector.
 
 ## Configuration
 
+One rule at a time, for the repository:
+
 ```json
 { "rules": { "description-overlap": "warn" } }
 ```
 
+A pair is reported at its first skill, and that is the path an
+[`overrides`](../configuration.md#overrides) entry matches.
+
 ### Severity
 
-| Value              | Behavior                                                   |
-| ------------------ | ---------------------------------------------------------- |
-| `"error"`          | `testbud lint` exits non-zero (2) on a near-duplicate pair |
-| `"warn"` (default) | Prints a warning, exits 0                                  |
-| `false`            | Skip the check                                             |
+| Value             | Behavior                                                     |
+| ----------------- | ------------------------------------------------------------ |
+| `"error"`         | `testbud lint` exits non-zero (2) on a near-duplicate pair   |
+| `"warn"`          | Prints a warning, exits 0. What `--preset=experimental` sets |
+| `false` (default) | Skip the check                                               |
 
 ## Scope
 

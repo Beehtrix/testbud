@@ -9,7 +9,7 @@ Test a Claude skill cheapest first. **Lint** needs nothing. A **unit** test runs
 
 ## How do I check a skill without running it?
 
-`npx testbud lint` (the CI check) and `npx testbud audit` (a graded report) read your files and run nothing. They catch a missing [`---` fence](../rules/skill-missing-fence.md), [invalid YAML](../rules/frontmatter-valid.md), a missing [`name` or `description`](../rules/skill-frontmatter.md), [near-identical descriptions](../rules/description-overlap.md), a [description too long to trigger](../rules/skill-description-budget.md), an [over-budget skill listing](../rules/context-creep.md) and a [skill with no test or eval](../rules/untested-skill.md). Skill never fires? See [Claude skill not triggering?](claude-skill-not-triggering.md)
+`npx testbud lint` (the CI check) and `npx testbud audit` (a graded report) read your files and run nothing. They catch a missing [`---` fence](../rules/skill-missing-fence.md), [invalid YAML](../rules/frontmatter-valid.md), a missing [`name` or `description`](../rules/skill-frontmatter.md), a [description too long to trigger](../rules/skill-description-budget.md), an [over-budget skill listing](../rules/context-creep.md) and a [skill with no test or eval](../rules/untested-skill.md). With `--preset=experimental` they also list [near-identical descriptions](../rules/description-overlap.md). Skill never fires? See [Claude skill not triggering?](claude-skill-not-triggering.md)
 
 ## How do I test a skill without a model?
 

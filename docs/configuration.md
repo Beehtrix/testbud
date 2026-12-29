@@ -267,9 +267,7 @@ fire only on a real defect, so a well-formed harness stays green:
 `hook-script-exists`, `mcp-config`,
 `mcp-hook-target-resolves`, `disallowed-tools-contract`,
 `instruction-import-resolves`, `context-creep` and `context-truncation`.
-[`description-overlap`](rules/description-overlap.md) is in the same group but
-stays a warning: it is a heuristic, and a preset never raises a heuristic rule
-to `error`. [`hand-written-hook`](rules/hand-written-hook.md) is not
+[`hand-written-hook`](rules/hand-written-hook.md) is not
 in the preset: its cure is a compiled hook, still an
 [experimental](experimental.md) API. It also gates [`compile-budget`](rules/compile-budget.md):
 a compiled instruction file whose Rules section is over 20,000 characters, or
@@ -286,7 +284,7 @@ direction:
 ```json
 {
   "extends": "testbud:recommended",
-  "rules": { "description-overlap": "warn" }
+  "rules": { "hook-events": "warn" }
 }
 ```
 
@@ -353,6 +351,7 @@ entry wins over the preset either way.
 | [`skill-resource-resolves`](rules/skill-resource-resolves.md)               | 44% (7 of 16)      | 9 of its 16 findings in the measurement were false alarms; [#388](https://github.com/zernie/testbud/issues/388) tracks raising it                                       |
 | [`instruction-reference-resolves`](rules/instruction-reference-resolves.md) | 56% (67 of 119)    | measured on 119 held-out findings from public repositories it was not written against; whether a code span is a path is a judgment, and the bar for graded rules is 90% |
 | [`instruction-command-resolves`](rules/instruction-command-resolves.md)     | not measured       | new; whether a code span is a command for this repository (and not for the project a shipped skill is used in) is a judgment                                            |
+| [`description-overlap`](rules/description-overlap.md)                       | not measured       | two alike descriptions are a fact; whether the model then picks the wrong skill is not measured ([#1453](https://github.com/zernie/testbud/issues/1453))                |
 | [`hooks-switched-off`](rules/hooks-switched-off.md)                         | not measured       | new; the setting and the hooks are facts, but a repository may switch its hooks off on purpose. `audit` names them without the rule                                     |
 
 ### `rules`
@@ -363,7 +362,7 @@ catches are in [what testbud catches](what-testbud-catches.md).
 > Default: every rule at its built-in severity
 
 ```json
-{ "rules": { "mark-refs": "warn", "description-overlap": "off" } }
+{ "rules": { "mark-refs": "warn", "skill-frontmatter": "off" } }
 ```
 
 Some rules take options as a second element:
@@ -485,13 +484,15 @@ at that file's path:
 `skill-allowed-tools-typo`, `plugin-dir-layout`,
 `unread-surface`.
 
-These rules report about the repository or a settings entry rather than one
-file, so an override does not change them — set them in `rules`:
+`hook-events`, `hook-script-exists`, `hook-block-ineffective`, `hook-matcher`,
+`mcp-config` and `mcp-hook-target-resolves` report at the settings file, or at
+the hook's script when the script is what needs the edit: that is the path an
+override matches. `description-overlap` reports a pair at its first skill.
 
-`coverage`, `context-creep`, `hook-events`,
-`hook-script-exists`, `hook-block-ineffective`, `hook-matcher`,
-`hooks-switched-off`, `mcp-config`,
-`mcp-hook-target-resolves`, `description-overlap`, `skill-description-budget`.
+These rules report about the repository rather than one file, so an override
+does not change them — set them in `rules`:
+
+`coverage`, `context-creep`, `hooks-switched-off`, `skill-description-budget`.
 
 ### `ruleMarkers`
 

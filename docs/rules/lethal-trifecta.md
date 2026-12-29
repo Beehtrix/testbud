@@ -276,12 +276,10 @@ different: the risk is the session's, not each unit's, so lint reports them as
 **one** finding for the repository, with one annotation:
 
 ```
-⚠ 4 skills or subagents inherit every session tool, so they can read private data, take in outside content and send data out; in auto mode a classifier, not you, approves each call
-  → fence the ones that do not need them: `disallowed-tools:` per skill, `tools:` per subagent
-  broad · edits · plain · readers
-.claude/skills/half/SKILL.md
-  ⚠ `disallowed-tools: Read` blocks none of the three
-    → deny `WebFetch`, `WebSearch`, `Bash` to close untrusted intake
+lethal-trifecta:
+
+  ⚠ [lethal-trifecta] 4 skills or subagents inherit every session tool, so they can read private data, take in outside content and send data out; in auto mode a classifier, not you, approves each call → fence the ones that do not need them: `disallowed-tools:` per skill, `tools:` per subagent (broad, edits, plain, readers)
+  ⚠ [lethal-trifecta] .claude/skills/half/SKILL.md: half: `disallowed-tools: Read` blocks none of the three → deny `WebFetch`, `WebSearch`, `Bash` to close untrusted intake
 ```
 
 Why once, and why still a warning: since Claude Code v2.1.283, **auto mode** is
@@ -357,7 +355,7 @@ never fails it alone.
 - The **Safety** ring is `100 −` that sum. It is `n/a` when nothing holds tools,
   never a false 0.
 
-The number lives in one place (`trifectaExposure` in `src/score-core.ts`), so the
+The number lives in one place (`leakPenalty` in `src/rules/prices.ts`), so the
 ring and the overall grade cannot differ. `testbud lint` is separate: raise
 `lethal-trifecta` to `"error"` there to gate CI on every unit.
 
