@@ -165,3 +165,13 @@ export function arm(dir: string, traps: Traps, prefix = ""): void {
 export function onPath(dir: string): void {
   vi.stubEnv("PATH", `${dir}${delimiter}${process.env["PATH"] ?? ""}`);
 }
+
+/** Whether the git on PATH is `major.minor` or newer. */
+export function gitIsAtLeast([major, minor]: readonly [
+  number,
+  number,
+]): boolean {
+  const said = plainGit(".", "--version");
+  const [, a = "0", b = "0"] = /^git version (\d+)\.(\d+)/.exec(said) ?? [];
+  return Number(a) > major || (Number(a) === major && Number(b) >= minor);
+}

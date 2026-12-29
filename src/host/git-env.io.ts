@@ -10,6 +10,9 @@
  * a temporary index), no lazy fetch into a partial clone (`GIT_NO_LAZY_FETCH`;
  * a git too old to know it still fetches, so a caller that must not write
  * refuses a partial clone first), a neutral identity, no credential prompt.
+ *
+ * This is not what keeps a repository's own config from starting programs:
+ * `./git.io.ts` does that for every environment, this one included.
  */
 
 /** The identity of the commits testbud makes in its own copies. */
