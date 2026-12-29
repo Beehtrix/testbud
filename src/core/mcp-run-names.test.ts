@@ -17,6 +17,10 @@ const kept: DeclaredMcpNames = {
   project: [],
   plugin: { ...plugin, enclosing: ["good", "my.srv"] },
 };
+const dotted: DeclaredMcpNames = {
+  project: [],
+  plugin: { name: "planted", servers: ["my.srv"] },
+};
 const never = (runName: string) => ({
   kind: "never-runs",
   runName,
@@ -70,6 +74,10 @@ describe("where a plugin's server is named after the plugin", () => {
     [inTool("other_ox"), own, undeclared],
     [server("good", "project"), { project: ["good"] }, runs],
     [inTool("my_srv", "project"), { project: ["my.srv"] }, runs],
+    // A matcher pins the tool's spelling of a name, and it is still that server.
+    [inTool("my_srv"), dotted, never("planted_my_srv")],
+    [inTool("my.srv"), dotted, never("planted_my_srv")],
+    [server("my_srv"), dotted, undeclared],
     [inTool("fx", "project"), { project: ["good"] }, undeclared],
     [inTool("built-in", "project"), { project: ["good"] }, runs],
     // Guards: a plugin's dead hook excused by a project server of that name.
@@ -152,6 +160,13 @@ describe("mcpServersInToolNames", () => {
       "my.srv",
       "good",
       "my-dash",
+    ]);
+  });
+  it("gives a declared name as a tool's name spells it, too", () => {
+    expect(mcpServersInToolNames(dotted, LONG)).toEqual([
+      "planted_my_srv",
+      "my.srv",
+      "my_srv",
     ]);
   });
   it("gives the declared names where the dialect says nothing", () => {

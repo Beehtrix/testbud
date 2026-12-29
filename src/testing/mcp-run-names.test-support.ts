@@ -87,13 +87,18 @@ export interface RunNamesCase {
   readonly servers: Readonly<Record<string, string | null>>;
   /** The same for the server in a matcher; true when the hook runs. */
   readonly inMatcher: Readonly<Record<string, boolean>>;
+  /**
+   * The names the files do not decide, as `server <name>` or `tool-name <name>`.
+   * Listed, so a declared server that testbud fails to recognise is a red test.
+   */
+  readonly undeclared: readonly string[];
 }
 
 /** Holds one case to what the program did, and testbud's verdicts to both. */
 export function expectRunNames(
   ran: readonly string[],
   dialect: HarnessDialect,
-  { by, declared, servers, inMatcher }: RunNamesCase,
+  { by, declared, servers, inMatcher, undeclared }: RunNamesCase,
 ): void {
   const [onMatcher, onServer] = partition(ran, (l) => l.startsWith("matcher "));
   expect(onServer).toEqual(
@@ -120,15 +125,19 @@ export function expectRunNames(
       ([written, runs]) => ({ written, as: "tool-name", runs }) as const,
     ),
   ];
-  mentions.forEach(({ written, as, runs }) => {
-    const verdict = mcpServerVerdict({ written, as, by }, declared, dialect);
-    if (verdict.kind !== "undeclared")
-      expect({ written, as, says: verdict.kind }).toEqual({
-        written,
-        as,
-        says: runs ? "runs" : "never-runs",
-      });
-  });
+  const verdicts = mentions.map(({ written, as, runs }) => ({
+    name: `${as} ${written}`,
+    says: mcpServerVerdict({ written, as, by }, declared, dialect).kind,
+    does: runs ? "runs" : "never-runs",
+  }));
+  const [open, decided] = partition(verdicts, (v) => v.says === "undeclared");
+  const byName = (x: string, y: string) => x.localeCompare(y);
+  expect(open.map((v) => v.name).sort(byName)).toEqual(
+    [...undeclared].sort(byName),
+  );
+  expect(decided.map(({ name, says }) => ({ name, says }))).toEqual(
+    decided.map(({ name, does }) => ({ name, says: does })),
+  );
 }
 
 /** The matcher for every tool of the server written `name`. */

@@ -49,6 +49,15 @@ const reaching = (who: string) => ({
     ghost: false,
     [`plugin_${PLUGIN}_good`]: false,
   },
+  undeclared: [
+    "server my_dash",
+    "server fx",
+    "server ghost",
+    `server plugin:${PLUGIN}:good`,
+    "tool-name fx",
+    "tool-name ghost",
+    `tool-name plugin_${PLUGIN}_good`,
+  ],
 });
 
 const CASES: Readonly<Record<string, RunNamesCase>> = {

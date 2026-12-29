@@ -34,6 +34,16 @@ const FULL = (server: string): string => `plugin:${PLUGIN}:${server}`;
 /** The user has `fx`, and a plugin called `other` that starts `ox`. */
 const ELSEWHERE = { fx: "user", "plugin:other:ox": "other" };
 const NOWHERE = { ox: null, ghost: null };
+const OPEN = [
+  "server fx",
+  "server ghost",
+  "server ox",
+  "server plugin:other:ox",
+  "tool-name fx",
+  "tool-name ghost",
+  "tool-name ox",
+  "tool-name plugin_other_ox",
+];
 const IN_TOOLS = { fx: true, plugin_other_ox: true, ox: false, ghost: false };
 
 const CASES: Readonly<Record<string, RunNamesCase>> = {
@@ -50,6 +60,7 @@ const CASES: Readonly<Record<string, RunNamesCase>> = {
       Good: null,
     },
     inMatcher: { ...IN_TOOLS, good: true, my_srv: true, "my-dash": true },
+    undeclared: [...OPEN, "server my_srv", "server Good"],
   },
   "a plugin's own server: its full name alone": {
     by: "plugin",
@@ -72,12 +83,18 @@ const CASES: Readonly<Record<string, RunNamesCase>> = {
       [`plugin_${PLUGIN}_my_srv`]: true,
       [`plugin_${PLUGIN}_my-dash`]: true,
     },
+    undeclared: [
+      ...OPEN,
+      `server ${PLUGIN}:good`,
+      `server plugin_${PLUGIN}_good`,
+    ],
   },
   "a project's hook on a plugin's server: the full name": {
     by: "project",
     declared: { project: [], plugin: { name: PLUGIN, servers: NAMES } },
     servers: { good: null, [FULL("good")]: "plugin" },
     inMatcher: { good: false, [`plugin_${PLUGIN}_good`]: true },
+    undeclared: [],
   },
 };
 
@@ -215,6 +232,7 @@ describe("a hook reaches a server by the name the dialect gives", () => {
       declared: { project: ["good"] },
       servers: { good: "project", ghost: null },
       inMatcher: { good: true, ghost: false },
+      undeclared: ["server ghost", "tool-name ghost"],
     };
     expectRunNames(await ranIn("both", probe), claudeCodeDialect, probe);
   }, 60_000);

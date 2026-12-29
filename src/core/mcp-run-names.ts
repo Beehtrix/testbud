@@ -95,11 +95,30 @@ interface NeverRuns {
   readonly capturedFrom: string;
 }
 
-/** A declared server and the name it runs under, spelled as the mention is. */
+/** A declared server and the name it runs under. */
 interface Named {
   readonly declared: string;
   readonly runName: string;
 }
+
+/** The same, in the words a mention of one kind can use. */
+interface Spelled {
+  /** The name that works. */
+  readonly runName: string;
+  /** Every other way to write the server: it is meant, and never reached. */
+  readonly meant: readonly string[];
+}
+
+/** A tool's name replaces characters, so a matcher has two ways to be short. */
+const spelledAs =
+  (as: McpServerMention["as"], names: McpRunNames) =>
+  ({ declared, runName }: Named): Spelled =>
+    as === "server"
+      ? { runName, meant: [declared] }
+      : {
+          runName: names.inToolName(runName),
+          meant: [declared, names.inToolName(declared)],
+        };
 
 /** The servers of one session, with their names. */
 function namedIn(
@@ -119,12 +138,12 @@ function namedIn(
 
 /** The verdict `servers` alone give, or `undefined` when none is the one written. */
 function amongst(
-  servers: readonly Named[],
+  servers: readonly Spelled[],
   written: string,
   { capturedFrom }: McpRunNames,
 ): McpServerVerdict | undefined {
   if (servers.some((s) => s.runName === written)) return { kind: "runs" };
-  const meant = servers.find((s) => s.declared === written);
+  const meant = servers.find((s) => s.meant.includes(written));
   return meant && { kind: "never-runs", runName: meant.runName, capturedFrom };
 }
 
@@ -142,10 +161,7 @@ function verdictBy(
   ];
   const nearest =
     by === "plugin" ? [enclosing, plugin, project] : [project, plugin];
-  const spelled = ({ declared, runName }: Named): Named => ({
-    declared,
-    runName: as === "server" ? runName : names.inToolName(runName),
-  });
+  const spelled = spelledAs(as, names);
   return (
     nearest
       .map((servers) => amongst(servers.map(spelled), written, names))
@@ -194,6 +210,7 @@ export function mcpServersInToolNames(
     ...new Set([
       ...all.map((s) => names.inToolName(s.runName)),
       ...all.map((s) => s.declared),
+      ...all.map((s) => names.inToolName(s.declared)),
     ]),
   ];
 }
