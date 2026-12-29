@@ -111,19 +111,35 @@ interface Dirt {
   readonly untracked: boolean;
 }
 
-/** `git status` in the submodule at `call`, its own submodules included. */
-function dirtOf(call: GitCall): Dirt {
-  const listed = git(call, ["status", "--porcelain=2", "--no-renames", "-z"]);
+/** What `git status` lists at `call`: its own rows that count, and the content of its submodules. */
+interface Status {
+  /** `XY <path>` each, as `--porcelain` prints them. */
+  readonly rows: readonly string[];
+  readonly inside: readonly Dirt[];
+}
+
+/**
+ * `ignore = all` hides what a submodule's work tree holds, never a commit
+ * already staged: `X`, the index's half of `XY`, still says that one.
+ */
+function statusOf(call: GitCall): Status {
+  const listed = git(call, ["status", "--porcelain", "--no-renames", "-z"]);
+  const found = dirtInside(call, { command: "status" });
+  const hidden = hiddenIn(found);
   const rows = listed
     .toString("utf-8")
     .split("\0")
-    .filter((r) => r !== "");
-  const nested = dirtInside(call, { command: "status" }).map((s) => s.dirt);
+    .filter((r) => r !== "" && !(r.startsWith(" ") && hidden.has(r.slice(3))));
+  return { rows, inside: found.map((s) => s.dirt) };
+}
+
+/** What `git status` finds in the work tree at `call`, its submodules included. */
+function dirtOf(call: GitCall): Dirt {
+  const { rows, inside: nested } = statusOf(call);
+  const isNew = (r: string): boolean => r.startsWith("?? ");
   return {
-    modified:
-      rows.some((r) => !r.startsWith("? ")) || nested.some((d) => d.modified),
-    untracked:
-      rows.some((r) => r.startsWith("? ")) || nested.some((d) => d.untracked),
+    modified: rows.some((r) => !isNew(r)) || nested.some((d) => d.modified),
+    untracked: rows.some(isNew) || nested.some((d) => d.untracked),
   };
 }
 
@@ -132,6 +148,10 @@ interface Found {
   readonly ignore: Ignore;
   readonly dirt: Dirt;
 }
+
+/** The submodules whose work tree a listing leaves out altogether. */
+const hiddenIn = (found: readonly Found[]): ReadonlySet<string> =>
+  new Set(found.filter((s) => s.ignore === "all").map((s) => s.path));
 
 const CLEAN: Dirt = { modified: false, untracked: false };
 
@@ -173,7 +193,7 @@ export function submoduleChanges(
     changed: found
       .filter(({ dirt }) => dirt.modified || dirt.untracked)
       .map((s) => s.path),
-    hidden: new Set(found.filter((s) => s.ignore === "all").map((s) => s.path)),
+    hidden: hiddenIn(found),
   };
 }
 
@@ -191,11 +211,6 @@ export function withSubmodules(
 
 /** Whether the work tree at `call` differs from its commit: `git status --porcelain` lists anything. */
 export function isDirty(call: GitCall): boolean {
-  const listed = git(call, ["status", "--porcelain", "--no-renames", "-z"]);
-  const rows = listed
-    .toString("utf-8")
-    .split("\0")
-    .filter((r) => r !== "");
-  const { changed, hidden } = submoduleChanges(call, { command: "status" });
-  return changed.length > 0 || rows.some((r) => !hidden.has(r.slice(3)));
+  const { modified, untracked } = dirtOf(call);
+  return modified || untracked;
 }

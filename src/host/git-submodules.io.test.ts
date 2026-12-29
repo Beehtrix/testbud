@@ -90,6 +90,23 @@ const INSIDE: Change = {
     write(dir, { [`${SUB}/in.txt`]: "changed\n" });
     plainGit(join(dir, SUB), "commit", "-qam", "two");
   },
+  // Guards: a staged commit counts even where `ignore = all` hides the rest.
+  "a new commit, staged": (dir) => {
+    write(dir, { [`${SUB}/in.txt`]: "changed\n" });
+    plainGit(join(dir, SUB), "commit", "-qam", "two");
+    plainGit(dir, "update-index", "--add", SUB);
+  },
+  "a new commit one level deeper, ignored there": (dir) => {
+    const sub = join(dir, SUB);
+    plainGit(sub, "config", "-f", ".gitmodules", "submodule.d.path", "deep");
+    plainGit(sub, "config", "submodule.d.ignore", "all");
+    plainGit(sub, "add", ".gitmodules");
+    plainGit(sub, "commit", "-qm", "name it");
+    plainGit(dir, "update-index", "--add", SUB);
+    plainGit(dir, "commit", "--allow-empty", "-qm", "name it");
+    write(dir, { [`${SUB}/deep/in.txt`]: "changed\n" });
+    plainGit(join(sub, "deep"), "commit", "-qam", "two");
+  },
   "a modified file one level deeper": (dir) => {
     write(dir, { [`${SUB}/deep/in.txt`]: "changed\n" });
   },
