@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { auditScore } from "../../audit-score.js";
+import { auditScore } from "../../testing/graded.test-support.js";
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import { diskView } from "../../host/disk-view.io.js";
 import type { ScanReport } from "../../scan.js";

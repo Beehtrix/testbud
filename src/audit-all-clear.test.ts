@@ -10,23 +10,24 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { coverageOf, underRingLines } from "./audit-all-clear.js";
 import { fixSlots } from "./audit-fix-first.js";
-import type { FixScan } from "./audit-fix-source.js";
 import { auditScore } from "./audit-score.js";
 import type { HarnessAdapter } from "./core/adapter.js";
-import { applyRules, gradedView } from "./core/apply-rules.js";
-import { defaultSeverities } from "./core/rule.js";
+import type { GradedView } from "./core/apply-rules.js";
 import { diskView } from "./host/disk-view.io.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { plain } from "./term-render.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import type { ScanReport } from "./scan.js";
+import { graded } from "./testing/graded.test-support.js";
 
 const echo = [{ hooks: [{ type: "command", command: "echo hi" }] }];
 
 /** The audit's scan of a plugin whose hooks file registers `events`. */
-function scanWith(adapter: HarnessAdapter, events: readonly string[]): FixScan {
+function scanWith(
+  adapter: HarnessAdapter,
+  events: readonly string[],
+): GradedView<ScanReport> {
   const entry = adapter.layout.hookFiles?.[0];
   if (entry?.kind !== "file") throw new Error("no hooks file on this harness");
   const dir = mkdtempSync(join(tmpdir(), "testbud-all-clear-"));
@@ -39,22 +40,15 @@ function scanWith(adapter: HarnessAdapter, events: readonly string[]): FixScan {
         hooks: Object.fromEntries(events.map((e) => [e, echo])),
       }),
     );
-    return gradedView(
-      applyRules(
-        RULES,
-        RULE_GROUPS,
-        ruleResolver(defaultSeverities(RULES)),
-        scanOne(diskView(dir), adapter),
-      ),
-    );
+    return graded(scanOne(diskView(dir), adapter));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-const slotsText = (r: FixScan): string =>
-  JSON.stringify(fixSlots(r, auditScore(r), RULES));
-const underRings = (r: FixScan): string =>
+const slotsText = (r: GradedView<ScanReport>): string =>
+  JSON.stringify(fixSlots(r, auditScore(r)));
+const underRings = (r: GradedView<ScanReport>): string =>
   underRingLines(r, [], plain).join("\n");
 
 sharedSuite("a hook event testbud does not know", (adapter) => {

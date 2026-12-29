@@ -537,6 +537,42 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "lethal-trifecta",
+        "priced": true,
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "agents/ui-visual-validator.md",
+            "subject": "ui-visual-validator",
+            "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills/screen-reader-testing/SKILL.md",
+            "subject": "screen-reader-testing",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills/wcag-audit-patterns/SKILL.md",
+            "subject": "wcag-audit-patterns",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ],
+        "assessed": 3
+      }
+    ],
     "contextCost": [
       {
         "harness": "claude-code",

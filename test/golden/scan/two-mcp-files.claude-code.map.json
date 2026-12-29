@@ -266,6 +266,24 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "mcp-config",
+        "priced": true,
+        "findings": [
+          {
+            "kind": "finding",
+            "path": ".claude-plugin/plugin.json",
+            "subject": "db",
+            "message": "MCP server \"db\" declares neither a \"command\" (stdio) nor a \"url\" (http/sse) — it can't start.",
+            "price": "mcp-server",
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ]
+      }
+    ],
     "contextCost": [
       {
         "harness": "claude-code",

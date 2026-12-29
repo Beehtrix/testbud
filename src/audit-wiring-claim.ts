@@ -3,41 +3,13 @@
  * resolve, derived from the checks themselves so the sentence never names a
  * reference no check reads (a prose path, an npm script).
  */
+import type { GradedView } from "./core/apply-rules.js";
+import type { ScanReport } from "./scan.js";
 import { unmeasuredHookLines } from "./coverage-evidence.js";
 import {
   PRINTED_GRADED_RINGS,
   pluralizeLabel,
-  ringDeductions,
-  type DeductionId,
 } from "./score-core.js";
-
-/**
- * The kind of named reference each check resolves, as the plural noun the
- * all-clear prints, or `null` for a check that resolves none. Exhaustive, so a
- * new check decides what the all-clear may claim for it: the Integrity all-clear
- * names only these, never a prose path or an npm script, which no Integrity check
- * reads. Short on purpose: the row fits the first screen's 64 columns.
- */
-const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
-  "trifecta-unit": null,
-  "missing-hook": "hooks",
-  "hook-event": "hooks",
-  "hook-block": null,
-  "dead-matcher": "hooks",
-  import: "imports",
-  "skill-ref": "skill names",
-  "skill-left-out": null,
-  overlap: null,
-  "dead-tool": "tools",
-  "disallowed-typo": "tools",
-  "allowed-tools-typo": "tools",
-  frontmatter: null,
-  "frontmatter-value": null,
-  "mcp-server": "MCP",
-  "mcp-hook": "MCP",
-  fence: null,
-  "plugin-layout": null,
-};
 
 /**
  * `2 hand-written hook lines not checked`, or `null` when the audit left none:
@@ -45,7 +17,7 @@ const REFERENCE_KIND: { readonly [K in DeductionId]: string | null } = {
  * The count is the one `lint` prints.
  */
 export function uncheckedHooks(
-  scan: Parameters<typeof ringDeductions>[0],
+  scan: Pick<ScanReport, "hookInventory">,
 ): string | null {
   const n = unmeasuredHookLines(scan.hookInventory);
   return n === 0
@@ -59,7 +31,7 @@ export function uncheckedHooks(
  * edit, so "Fix first" leaves it out; the first screen says it under the rings.
  */
 export function uncheckedHooksFinding(
-  scan: Parameters<typeof ringDeductions>[0],
+  scan: Pick<ScanReport, "hookInventory">,
 ): string | null {
   const unchecked = uncheckedHooks(scan);
   return unchecked === null
@@ -69,13 +41,12 @@ export function uncheckedHooksFinding(
 
 /** The kinds of named reference the Integrity rings resolved on this scan, deduplicated. */
 export function wiringChecked(
-  scan: Parameters<typeof ringDeductions>[0],
+  scan: GradedView<ScanReport>,
 ): readonly string[] {
-  const rings = ringDeductions(scan);
   const keys = PRINTED_GRADED_RINGS.find((r) => r.label === "Integrity")?.keys;
-  const kinds = (keys ?? []).flatMap((k) =>
-    rings[k].map((d) => REFERENCE_KIND[d.id]),
-  );
+  const kinds = Object.values(scan.prices)
+    .filter((p) => keys?.includes(p.ring) === true)
+    .map((p) => p.resolves);
   // "hooks" speaks for every hook line, so one unread line takes it back.
   const partial = uncheckedHooks(scan) !== null ? "hooks" : null;
   return [
@@ -89,9 +60,12 @@ export function wiringChecked(
  * `--verbose` prints the Triggering ring on its own line.
  */
 export function wiringResolved(
-  scan: Parameters<typeof ringDeductions>[0],
+  scan: GradedView<ScanReport>,
 ): string {
-  return `${andList(wiringChecked(scan))} all resolve`;
+  const kinds = wiringChecked(scan);
+  return kinds.length === 0
+    ? "nothing broken in what was checked"
+    : `${andList(kinds)} all resolve`;
 }
 
 /** `a, b and c`. */

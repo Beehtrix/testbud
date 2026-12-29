@@ -2,13 +2,13 @@
  * One "Fix first" slot as the lines the first screen prints: the numbered
  * problem and the edit, each wrapped to the screen's width, then one line
  * saying where the fix is: the file and line of its finding and the units it
- * names on the left, the id of the rule that found it flush right. A slot
- * whose finding carries no place or rule prints none (`audit-fix-source.ts`).
+ * names on the left, the id of the rule that found it flush right. A note
+ * prints neither (`audit-fix-source.ts`).
  *
  * Pure: a slot in, plain text out, the secondary lines muted through `paint`.
  */
 import type { FixSlot } from "./audit-fix-first.js";
-import type { SourceLocation } from "./core/matcher-location.js";
+import type { SlotPlace } from "./audit-fix-source.js";
 import type { Paint } from "./term-render.js";
 
 /** The screen's width: the title's grade sits at its right, the rule spans it. */
@@ -53,11 +53,8 @@ export function wrapped(
 const hanging = (first: string) => ({ first, rest: " ".repeat(first.length) });
 
 /** `path:line`, or the path alone when the line is not known. */
-function placeOf(at: SourceLocation): string {
-  return at.line.kind === "line"
-    ? `${at.path}:${String(at.line.line)}`
-    : at.path;
-}
+const placeOf = ({ path, line }: SlotPlace): string =>
+  line === undefined ? path : `${path}:${String(line)}`;
 
 /** What a slot names besides its words: its place (none or one) and the rule that found it. */
 function whereOf(s: FixSlot): {
@@ -70,7 +67,7 @@ function whereOf(s: FixSlot): {
     case "finding":
       return {
         place: s.source.at === null ? [] : [placeOf(s.source.at)],
-        rule: s.source.rule.kind === "rule" ? s.source.rule.id : null,
+        rule: s.source.rule,
       };
   }
 }

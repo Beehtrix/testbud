@@ -38,12 +38,10 @@ import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { applyRules } from "./core/apply-rules.js";
-import { defaultSeverities } from "./core/rule.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { RULE_SET } from "./rules/index.js";
+import { byDefaults } from "./overrides.js";
 
 /** A real report off a real scan of an empty directory; tests set what they read. */
 function cleanReport(adapter: HarnessAdapter): AuditReport {
@@ -51,12 +49,7 @@ function cleanReport(adapter: HarnessAdapter): AuditReport {
   try {
     const { layout, dialect } = adapter;
     return buildAuditReport(
-      applyRules(
-        RULES,
-        RULE_GROUPS,
-        ruleResolver(defaultSeverities(RULES)),
-        scanOne(diskView(dir), { layout, dialect }),
-      ),
+      byDefaults(RULE_SET, scanOne(diskView(dir), { layout, dialect })),
       { testbudVersion: "0.0.0-test" },
     );
   } finally {

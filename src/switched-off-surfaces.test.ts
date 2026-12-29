@@ -12,11 +12,12 @@ import { mapView } from "./core/map-view.js";
 import { defaultSeverities } from "./core/rule.js";
 import { buildAuditReport } from "./audit-report.js";
 import { ruleResolver } from "./overrides.js";
-import { RULE_GROUPS, RULES } from "./rules/index.js";
+import { RULES } from "./rules/index.js";
 import { auditAlerts, formatScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { readerOf } from "./third-harness.test-support.js";
 import { runPluginGuards } from "./verify-plugin-guards.js";
+import { RULE_SET } from "./rules/index.js";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -55,8 +56,7 @@ function saidOf(repo: Files, adapter: HarnessAdapter) {
   const scan = scanFiles({ ...repo }, adapter.layout, adapter.dialect);
   const shown = (on: boolean) =>
     applyRules(
-      RULES,
-      RULE_GROUPS,
+      RULE_SET,
       ruleResolver({ ...defaultSeverities(RULES), [ID]: on ? "warn" : false }),
       scan,
     );

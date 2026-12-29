@@ -645,8 +645,8 @@
       "dir": "<ROOT>"
     },
     "score": {
-      "overall": 70,
-      "grade": "C",
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
@@ -656,11 +656,9 @@
         },
         {
           "key": "Triggering",
-          "score": 70,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "6 near-identical skill descriptions (wrong one fires)"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
@@ -719,108 +717,16 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "Four fixes away from a B.",
-      "headline": "Four fixes away from a B.",
+      "sentence": "A: nothing blocks the grade.",
+      "headline": "Nothing blocks the grade.",
       "detail": null,
       "lead": null,
-      "grade": "C",
-      "pointsToNextGrade": 10,
-      "fixesToNextGrade": 4,
-      "perRecommendation": [
-        {
-          "index": 0,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 1,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 2,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 3,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 4,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 5,
-          "pointsIfFixed": 0
-        }
-      ]
+      "grade": "A",
+      "pointsToNextGrade": null,
+      "fixesToNextGrade": null,
+      "perRecommendation": []
     },
-    "recommendations": [
-      {
-        "surface": "\"beta\" (skills/beta/SKILL.md) ↔ \"delta\" (skills/delta/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"beta\" (skills/beta/SKILL.md) and \"delta\" (skills/delta/SKILL.md) have near-identical descriptions (85% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"beta\" (skills/beta/SKILL.md) and \"delta\" (skills/delta/SKILL.md) (0.85 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
-        "surface": "\"alpha\" (skills/alpha/SKILL.md) ↔ \"beta\" (skills/beta/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"alpha\" (skills/alpha/SKILL.md) and \"beta\" (skills/beta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"alpha\" (skills/alpha/SKILL.md) and \"beta\" (skills/beta/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
-        "surface": "\"alpha\" (skills/alpha/SKILL.md) ↔ \"delta\" (skills/delta/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"alpha\" (skills/alpha/SKILL.md) and \"delta\" (skills/delta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"alpha\" (skills/alpha/SKILL.md) and \"delta\" (skills/delta/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
-        "surface": "\"alpha\" (skills/alpha/SKILL.md) ↔ \"gamma\" (skills/gamma/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"alpha\" (skills/alpha/SKILL.md) and \"gamma\" (skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"alpha\" (skills/alpha/SKILL.md) and \"gamma\" (skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
-        "surface": "\"beta\" (skills/beta/SKILL.md) ↔ \"gamma\" (skills/gamma/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"beta\" (skills/beta/SKILL.md) and \"gamma\" (skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"beta\" (skills/beta/SKILL.md) and \"gamma\" (skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "claude-code"
-        ]
-      },
-      {
-        "surface": "\"delta\" (skills/delta/SKILL.md) ↔ \"gamma\" (skills/gamma/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"delta\" (skills/delta/SKILL.md) and \"gamma\" (skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"delta\" (skills/delta/SKILL.md) and \"gamma\" (skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "claude-code"
-        ]
-      }
-    ],
+    "recommendations": [],
     "inventory": {
       "skills": 4,
       "agents": 0,
@@ -836,6 +742,51 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "lethal-trifecta",
+        "priced": true,
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "skills/alpha/SKILL.md",
+            "subject": "alpha",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills/beta/SKILL.md",
+            "subject": "beta",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills/delta/SKILL.md",
+            "subject": "delta",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills/gamma/SKILL.md",
+            "subject": "gamma",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ],
+        "assessed": 4
+      }
+    ],
     "contextCost": [
       {
         "harness": "claude-code",

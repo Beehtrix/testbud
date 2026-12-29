@@ -10,18 +10,12 @@ import type { Held } from "../core/held.js";
 import type { ProjectFacts } from "../core/project-facts.js";
 import { RULE_GROUPS } from "./groups.js";
 import { instructionCommandResolves } from "./instruction-command-resolves.js";
+import { ruleInput } from "../testing/rule-input.test-support.js";
 
 const scanOf = (
   commands: readonly Held<DocumentedCommand>[],
   project: ProjectFacts,
-) => ({
-  instructionImportIssues: [],
-  unclaimedSurfaces: [],
-  declaredHooks: [],
-  skills: [],
-  deadReferences: () => [],
-  documentedCommands: () => ({ commands, project }),
-});
+) => ruleInput({ documentedCommands: () => ({ commands, project }) });
 
 const command = (text: string): Held<DocumentedCommand> => ({
   from: "AGENTS.md",

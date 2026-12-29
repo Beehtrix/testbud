@@ -77,6 +77,7 @@ import {
   twoMcpFiles,
 } from "./testing/two-sources.test-support.js";
 import { fixtureDir } from "./testing/plugin-dir.test-support.js";
+import { RULE_SET } from "./rules/index.js";
 
 const UPDATE = process.env.UPDATE_SCAN_GOLDEN === "1";
 const GOLDEN_DIR = join(REPO_ROOT, "test", "golden", "scan");
@@ -97,7 +98,7 @@ interface Case {
   readonly anonymous?: boolean;
 }
 
-const shown = shownBy(RULES, RULE_GROUPS);
+const shown = shownBy(RULE_SET);
 
 // ─── fixture builder ───────────────────────────────────────────────────────────
 

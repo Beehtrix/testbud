@@ -311,8 +311,14 @@ export interface RuleFinding {
   kind: "finding" | "note";
   path: string;
   line?: number;
+  /** Which entry of `path`, when one file holds several. */
+  id?: string;
+  /** Other files that explain it. */
+  related?: { path: string; id?: string }[];
   subject: string;
   message: string;
+  /** What it costs the grade, by name; absent when it costs nothing. */
+  price?: string;
   /** The harnesses the finding holds for, one name or more. */
   harnesses: string[];
 }
@@ -322,7 +328,19 @@ export interface RuleResult {
   rule: string;
   /** Shown with `⚠`, never counted as a structural issue. */
   advisory?: true;
+  /** The rule may cost points: a finding of it with no `price` is free. */
+  priced?: true;
   findings: RuleFinding[];
+  /** How many units the findings are out of, when the price is a share of them. */
+  assessed?: number;
+}
+
+/** A rule that costs points and that the config leaves out, all or in part. */
+export interface NotCounted {
+  rule: string;
+  how: "off" | "overridden";
+  /** How many findings that would cost points are left out. */
+  findings: number;
 }
 
 /** An ungraded rule group's block. Its heading and line come IN the data
@@ -381,10 +399,12 @@ export interface AuditReport {
    *  enough to grade on. One block per group with a rule the run turned on;
    *  absent when none. NEVER scored: each shown in a block of its own. */
   ungraded?: UngradedGroup[];
-  /** The located findings of the graded rules that report one per place —
-   *  the same findings the rings count, each with its file and line. Only
-   *  rules that found something; absent when none did. */
+  /** The findings of the graded rules, each with its file: one with a `price`
+   *  is what the rings count, one without costs nothing. Only rules that found
+   *  something; absent when none did. */
   findings?: RuleResult[];
+  /** The rules that cost points and that the config leaves out; absent when none. */
+  notCounted?: NotCounted[];
   /** The adoption preview — present only when the model-gated tier ran. */
   adoptability?: AdoptabilityResult;
   /**

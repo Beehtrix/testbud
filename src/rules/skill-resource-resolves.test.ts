@@ -7,11 +7,12 @@ import { describe, expect, it } from "vitest";
 
 import { RULE_GROUPS } from "./groups.js";
 import { skillResourceResolves } from "./skill-resource-resolves.js";
+import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
 
 const SKILL = {
+  ...CLEAN_SKILL,
   name: "rca",
   path: "skills/rca/SKILL.md",
-  allowedTools: [],
   harnesses: ["loads-it", "reads-it"],
 } as const;
 
@@ -24,36 +25,33 @@ describe("skill-resource-resolves", () => {
   });
 
   it("a ref that resolves nowhere is a finding; one that resolves only from the repo root is a note (#382)", () => {
-    const found = skillResourceResolves.findings({
-      instructionImportIssues: [],
-      unclaimedSurfaces: [],
-      declaredHooks: [],
-      deadReferences: () => [],
-      documentedCommands: () => ({ commands: [], project: {} }),
-      skills: [
-        {
-          ...SKILL,
-          resourceIssues: [
-            {
-              ref: "scripts/gone.py",
-              resolved: "scripts/gone.py",
-              kind: "path",
-              line: 7,
-              resolution: "missing",
-              harnesses: ["reads-it"],
-            },
-            {
-              ref: "scripts/leak.py",
-              resolved: "scripts/leak.py",
-              kind: "path",
-              line: 5,
-              resolution: "repo-root-only",
-              harnesses: ["loads-it", "reads-it"],
-            },
-          ],
-        },
-      ],
-    });
+    const found = skillResourceResolves.findings(
+      ruleInput({
+        skills: [
+          {
+            ...SKILL,
+            resourceIssues: [
+              {
+                ref: "scripts/gone.py",
+                resolved: "scripts/gone.py",
+                kind: "path",
+                line: 7,
+                resolution: "missing",
+                harnesses: ["reads-it"],
+              },
+              {
+                ref: "scripts/leak.py",
+                resolved: "scripts/leak.py",
+                kind: "path",
+                line: 5,
+                resolution: "repo-root-only",
+                harnesses: ["loads-it", "reads-it"],
+              },
+            ],
+          },
+        ],
+      }),
+    );
     expect(found.map((f) => [f.kind, f.subject, f.path, f.line])).toEqual([
       ["finding", "rca", SKILL.path, 7],
       ["note", "rca", SKILL.path, 5],
@@ -73,14 +71,9 @@ describe("skill-resource-resolves", () => {
 
   it("a skill with no unresolved ref finds nothing", () => {
     expect(
-      skillResourceResolves.findings({
-        instructionImportIssues: [],
-        unclaimedSurfaces: [],
-        declaredHooks: [],
-        deadReferences: () => [],
-        documentedCommands: () => ({ commands: [], project: {} }),
-        skills: [{ ...SKILL, resourceIssues: [], allowedTools: [] }],
-      }),
+      skillResourceResolves.findings(
+        ruleInput({ skills: [{ ...SKILL, resourceIssues: [] }] }),
+      ),
     ).toEqual([]);
   });
 });

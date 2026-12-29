@@ -1,22 +1,21 @@
 /**
  * Hand-built scan reports for the scoring tests: a clean report, and one
- * builder per graded deduction that adds `n` findings of that kind. Test data,
+ * builder per price that adds `n` findings of that kind. Test data,
  * kept out of the tests so `audit-score.test.ts`, `audit-verdict.test.ts` and
  * `leaderboard.test.ts` sweep the same cases; nothing in the library imports it.
  *
- * Keyed by `DeductionId`, so a new row in the scoring table without a builder
+ * Keyed by `PriceId`, so a new row in the price table without a builder
  * here does not compile, and the sweeps cover it the day it lands.
  *
- * The findings are placeholders: the scorer reads their count and the few
- * fields set here, never the rest of the scanner's shape. So the builders
- * return plain records, and `asReport` is the one place they become a
- * `ScanReport`.
+ * The findings are placeholders: a rule reads the few fields set here, never the
+ * rest of the scanner's shape. So the builders return plain records, and
+ * `asReport` is the one place they become a `ScanReport`.
  */
 import { keys, mapValues, times } from "remeda";
 import { countEvidence } from "./coverage-evidence.js";
 import type { HarnessReading } from "./scan-report.js";
 import type { ScanReport } from "./scan.js";
-import type { DeductionId } from "./score-core.js";
+import type { PriceId } from "./rules/prices.js";
 
 /** Part of one harness's reading of a repository, as plain data. */
 export type Fragment = Readonly<
@@ -135,7 +134,7 @@ export const CLEAN_REPORT: Fragment = {
 };
 
 /** One agent carrying `n` issues in one of its issue lists. */
-const agentWith =
+export const agentWith =
   (field: "toolIssues" | "mcpToolIssues" | "disallowedToolIssues") =>
   (n: number): Fragment => ({
     agents: [
@@ -197,80 +196,103 @@ const skills = (
     ...over,
   }));
 
-/** `n` empty placeholders in one list. */
-const blanks =
+/** `n` findings in one list, each in a file of its own. */
+const listed =
   (field: keyof ScanReport) =>
-  (n: number): Fragment => ({ [field]: times(n, () => ({})) });
+  (n: number): Fragment => ({
+    [field]: times(n, (i) => {
+      const path = `${field}/${String(i)}.md`;
+      return {
+        path,
+        configFile: path,
+        message: `${field} ${String(i)}`,
+        missing: ["description"],
+        event: `Event${String(i)}`,
+        suggestion: null,
+        kind: "wrong-field",
+        scriptPath: null,
+      };
+    }),
+  });
 
 /** `n` skills that hold the trifecta only where the session lets them: shown, never charged. */
 export const SHOWN_TRIFECTA: (n: number) => Fragment = trifecta("session");
 
-/** One builder per graded deduction: `n` findings of that kind. */
-export const FINDINGS: Readonly<Record<DeductionId, (n: number) => Fragment>> =
-  {
-    "trifecta-unit": trifecta("unit"),
-    "missing-hook": (n) => ({
-      hooks: times(n, (i) => ({
-        script: `h${String(i)}.sh`,
-        status: "missing",
+/** `n` pairs of alike skills: a finding of a group that is never graded. */
+export const alikePairs = (n: number): Fragment => ({
+  descriptionOverlaps: times(n, (i) => ({
+    a: `a${String(i)}`,
+    b: "b",
+    paths: [`skills/a${String(i)}`, "skills/b"],
+    message: `a${String(i)} and b read alike`,
+  })),
+});
+
+/** `n` near-miss names of a sibling skill: shown, never charged. */
+export const nearMissSkillNames = (n: number): Fragment => ({
+  skillRefIssues: times(n, (i) => ({ message: `a names b${String(i)}` })),
+});
+
+/** One builder per price: `n` findings that carry it. */
+export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
+  "trifecta-unit": trifecta("unit"),
+  "missing-hook": (n) => ({
+    hooks: times(n, (i) => ({
+      script: `h${String(i)}.sh`,
+      status: "missing",
+    })),
+  }),
+  "hook-event": listed("hookEventIssues"),
+  import: (n) => ({
+    instructionImportIssues: times(n, (i) => ({
+      path: `missing-${String(i)}.md`,
+      from: "CLAUDE.md",
+      line: i + 1,
+      token: `@missing-${String(i)}.md`,
+      resolution: { kind: "missing" },
+      seenIn: "committed",
+    })),
+  }),
+  "skill-left-out": (n) => ({
+    skills: skills(n, {
+      leftOut: { lacks: "description", harnesses: [FIXTURE_HARNESS] },
+    }),
+  }),
+  "dead-tool": agentWith("toolIssues"),
+  "disallowed-typo": agentWith("disallowedToolIssues"),
+  "allowed-tools-typo": (n) => ({
+    skills: skills(1, {
+      allowedTools: times(n, () => ({
+        tool: "Raed",
+        resolution: { kind: "unknown", nearest: "Read" },
       })),
     }),
-    "hook-event": blanks("hookEventIssues"),
-    import: (n) => ({
-      instructionImportIssues: times(n, (i) => ({
-        path: `missing-${String(i)}.md`,
-        seenIn: "committed",
-      })),
-    }),
-    "skill-ref": (n) => ({
-      skillRefIssues: times(n, (i) => ({
-        message: `a names b${String(i)}`,
-      })),
-    }),
-    "skill-left-out": (n) => ({
-      skills: skills(n, {
-        leftOut: { lacks: "description", harnesses: [FIXTURE_HARNESS] },
-      }),
-    }),
-    overlap: (n) => ({
-      descriptionOverlaps: times(n, (i) => ({
-        a: `a${String(i)}`,
-        b: "b",
-        paths: [`skills/a${String(i)}`, "skills/b"],
-      })),
-    }),
-    "dead-tool": agentWith("toolIssues"),
-    "disallowed-typo": agentWith("disallowedToolIssues"),
-    "allowed-tools-typo": (n) => ({
-      skills: skills(1, {
-        allowedTools: times(n, () => ({
-          tool: "Raed",
-          resolution: { kind: "unknown", nearest: "Read" },
-        })),
-      }),
-    }),
-    frontmatter: blanks("frontmatterIssues"),
-    "frontmatter-value": blanks("frontmatterValueIssues"),
-    "mcp-server": blanks("mcpIssues"),
-    "mcp-hook": blanks("mcpHookIssues"),
-    fence: (n) => ({ skills: skills(n, { fenceIssue: {} }) }),
-    "plugin-layout": (n) => ({
-      pluginLayoutIssues: times(n, (i) => ({
-        dir: `d${String(i)}`,
-        message: "m",
-      })),
-    }),
-    "hook-block": blanks("hookBlockFindings"),
-    "dead-matcher": (n) => ({
-      hookMatcherFindings: times(n, (i) => ({
-        event: "PreToolUse",
-        matcher: `m${String(i)}(`,
-        kind: "invalid-regex",
-        message: `matcher ${String(i)}`,
-        at: { path: "hooks.json", line: { kind: "line", line: i + 1 } },
-      })),
-    }),
-  };
+  }),
+  frontmatter: listed("frontmatterIssues"),
+  "frontmatter-value": listed("frontmatterValueIssues"),
+  "mcp-server": listed("mcpIssues"),
+  "mcp-hook": listed("mcpHookIssues"),
+  fence: (n) => ({
+    skills: skills(n, { fenceIssue: { line: 1, message: "no `---`" } }),
+  }),
+  "plugin-layout": (n) => ({
+    pluginLayoutIssues: times(n, (i) => ({
+      dir: `d${String(i)}`,
+      path: `d${String(i)}`,
+      message: "m",
+    })),
+  }),
+  "hook-block": listed("hookBlockFindings"),
+  "dead-matcher": (n) => ({
+    hookMatcherFindings: times(n, (i) => ({
+      event: "PreToolUse",
+      matcher: `m${String(i)}(`,
+      kind: "invalid-regex",
+      message: `matcher ${String(i)}`,
+      at: { path: "hooks.json", line: { kind: "line", line: i + 1 } },
+    })),
+  }),
+};
 
 /** `n` folders of skills no agent testbud knows reads: shown, never charged. */
 export const unknownFolders = (n: number): Fragment => ({

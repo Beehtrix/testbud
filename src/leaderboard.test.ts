@@ -7,15 +7,18 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  scoreReport,
-  rankPlugins,
+  rankPlugins as rankWith,
   formatLeaderboard,
   formatLeaderboardMarkdown,
-  reportDeductions,
-  computeIntegrityScore,
 } from "./leaderboard.js";
-import { auditScore } from "./audit-score.js";
-import { W_TRIFECTA } from "./score-core.js";
+import { RULE_SET } from "./rules/index.js";
+import { PRICES } from "./rules/prices.js";
+import { computeIntegrityScore } from "./score-core.js";
+import {
+  auditScore,
+  reportDeductions,
+  scoreReport,
+} from "./testing/graded.test-support.js";
 import {
   FINDINGS,
   reportWith,
@@ -50,12 +53,13 @@ function wiredHook(
   };
 }
 
+const rankPlugins = (dirs: readonly string[]) =>
+  rankWith(dirs, diskView, RULE_SET);
+
 const report = (over: Partial<HarnessScan> = {}): ScanReport =>
   oneHarnessReport({ dir: "x", ...over });
 
 test("a leaderboard never charges an import seen only on this machine (seenIn: effective)", () => {
-  // A leaderboard ranks a raw scan — it does not go through `applyRules` — so
-  // the committed-view rule has to hold at the scoring boundary itself.
   const clean: Partial<HarnessScan> = {
     skills: [
       {
@@ -236,10 +240,6 @@ test("the NEW non-advisory detectors are scored (not ranked A/100 while printing
     hookBlock !== null && hookBlock < 100,
     "an ineffective hook must drag the score",
   );
-  // The opposite for an UNGRADED group's rule cannot be written here any
-  // more: its findings live only on the filtered scan's `ungraded`, which a
-  // scorer's `GradedView` type refuses (core/apply-rules.ts); the "score does
-  // not move" half is pinned in audit-report.test.ts.
 });
 
 test("a lethal trifecta costs points only where it runs with nobody asked", () => {
@@ -257,7 +257,7 @@ test("a lethal trifecta costs points only where it runs with nobody asked", () =
         commands: 1,
       }),
     );
-  assert.equal(scored(true).score, 100 - W_TRIFECTA);
+  assert.equal(scored(true).score, 100 - PRICES["trifecta-unit"].points);
   // Guards: the deduction charged without a line saying what it is.
   assert.equal(scored(true).issues.length, 1);
   // Guards: the leaderboard charging what the audit only shows.
@@ -467,7 +467,7 @@ test("rankPlugins orders healthy above broken, with grades", () => {
     }),
   });
 
-  const ranked = rankPlugins([broken, healthy], diskView);
+  const ranked = rankPlugins([broken, healthy]);
   assert.equal(ranked[0].name, "healthy");
   assert.equal(ranked[0].grade, "A");
   assert.ok((ranked[0].score ?? 0) > (ranked[1].score ?? 100));
@@ -476,7 +476,7 @@ test("rankPlugins orders healthy above broken, with grades", () => {
 });
 
 test("formatLeaderboard renders the mode header, ranks, grades, and reasons", () => {
-  const scores = rankPlugins([], diskView); // empty is fine for the header path
+  const scores = rankPlugins([]); // empty is fine for the header path
   assert.ok(
     formatLeaderboard(scores).includes("0 plugins detected → leaderboard mode"),
   );
@@ -594,7 +594,7 @@ test("rankPlugins labels a plugin by its manifest name, not the dir basename", (
     join(sub, "skills", "ok", "SKILL.md"),
     "---\nname: ok\ndescription: A healthy skill with a usable long description\n---\n#ok\n",
   );
-  const ranked = rankPlugins([sub], diskView);
+  const ranked = rankPlugins([sub]);
   assert.equal(ranked[0].name, "cool-plugin"); // not "plugin@abc123"
   cleanupTmpDir(dir);
 });
@@ -617,7 +617,7 @@ test("rankPlugins detects the harness PER DIRECTORY, so a Codex plugin is really
   // and finds nothing there. One surface, visible under exactly one layout.
   writeFileSync(join(codex, "prompts", "go.md"), "# do a thing\n");
 
-  const [scored] = rankPlugins([codex], diskView);
+  const [scored] = rankPlugins([codex]);
   assert.equal(
     scored.report.commands,
     1,
@@ -636,7 +636,7 @@ test("…and a real Claude Code plugin is scored exactly as it was before", () =
     "wshobson-accessibility@cf6059d",
   ]) {
     const dir = join(vendor, name);
-    const [ranked] = rankPlugins([dir], diskView);
+    const [ranked] = rankPlugins([dir]);
     const direct = scoreReport(
       scanOne(diskView(dir), {
         layout: claudeCodeLayout,

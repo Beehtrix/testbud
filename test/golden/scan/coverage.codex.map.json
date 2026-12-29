@@ -336,8 +336,8 @@
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": 70,
-      "grade": "C",
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
@@ -347,11 +347,9 @@
         },
         {
           "key": "Triggering",
-          "score": 70,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "6 near-identical skill descriptions (wrong one fires)"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
@@ -391,108 +389,16 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "Four fixes away from a B.",
-      "headline": "Four fixes away from a B.",
-      "detail": null,
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
       "lead": null,
-      "grade": "C",
-      "pointsToNextGrade": 10,
-      "fixesToNextGrade": 4,
-      "perRecommendation": [
-        {
-          "index": 0,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 1,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 2,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 3,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 4,
-          "pointsIfFixed": 0
-        },
-        {
-          "index": 5,
-          "pointsIfFixed": 0
-        }
-      ]
+      "grade": "A",
+      "pointsToNextGrade": null,
+      "fixesToNextGrade": null,
+      "perRecommendation": []
     },
-    "recommendations": [
-      {
-        "surface": "\"beta\" (.agents/skills/beta/SKILL.md) ↔ \"delta\" (.agents/skills/delta/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (85% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"beta\" (.agents/skills/beta/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) (0.85 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "codex"
-        ]
-      },
-      {
-        "surface": "\"alpha\" (.agents/skills/alpha/SKILL.md) ↔ \"beta\" (.agents/skills/beta/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"beta\" (.agents/skills/beta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"alpha\" (.agents/skills/alpha/SKILL.md) and \"beta\" (.agents/skills/beta/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "codex"
-        ]
-      },
-      {
-        "surface": "\"alpha\" (.agents/skills/alpha/SKILL.md) ↔ \"delta\" (.agents/skills/delta/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"alpha\" (.agents/skills/alpha/SKILL.md) and \"delta\" (.agents/skills/delta/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "codex"
-        ]
-      },
-      {
-        "surface": "\"alpha\" (.agents/skills/alpha/SKILL.md) ↔ \"gamma\" (.agents/skills/gamma/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"alpha\" (.agents/skills/alpha/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"alpha\" (.agents/skills/alpha/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "codex"
-        ]
-      },
-      {
-        "surface": "\"beta\" (.agents/skills/beta/SKILL.md) ↔ \"gamma\" (.agents/skills/gamma/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"beta\" (.agents/skills/beta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"beta\" (.agents/skills/beta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "codex"
-        ]
-      },
-      {
-        "surface": "\"delta\" (.agents/skills/delta/SKILL.md) ↔ \"gamma\" (.agents/skills/gamma/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"delta\" (.agents/skills/delta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) have near-identical descriptions (84% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"delta\" (.agents/skills/delta/SKILL.md) and \"gamma\" (.agents/skills/gamma/SKILL.md) (0.84 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
+    "recommendations": [],
     "inventory": {
       "skills": 4,
       "agents": 0,

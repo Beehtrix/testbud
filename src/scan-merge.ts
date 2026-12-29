@@ -6,7 +6,9 @@
  * so a skill two harnesses share, by a link or by an identical copy, counts
  * once.
  */
-import { map, pick, sortBy } from "remeda";
+import { relative, resolve } from "node:path";
+
+import { map, pick, sortBy, unique } from "remeda";
 
 import type { SkippedFile } from "./checked-files.js";
 import type { NonEmpty } from "./core/harness-evidence.js";
@@ -14,7 +16,7 @@ import type { Held } from "./core/held.js";
 import type { DocumentedCommands } from "./core/rule.js";
 import { once } from "./core/once.js";
 import { NOTHING_LOADED } from "./plugin-loader.js";
-import { summarizePurity } from "./scan-core.js";
+import { registrationsNeeding, summarizePurity } from "./scan-core.js";
 import { countsOf } from "./scan-counts.js";
 import type { SurfaceEntry } from "./core/surface-source.js";
 import { mergeCounted } from "./scan-merge-counts.js";
@@ -29,7 +31,7 @@ import {
 import { mergeAgents, mergeSkills } from "./scan-merge-units.js";
 import type { HarnessReading, ListField, ScanReport } from "./scan-report.js";
 import type { HarnessScan } from "./scan.js";
-import { gradedForSafety } from "./score-core.js";
+import { gradedForSafety } from "./score-report.js";
 import { unreadByAll } from "./unread-surfaces.js";
 
 /** Each harness's scan, by the harness's name. */
@@ -177,6 +179,20 @@ function mergedCommands(files: RealFiles, scans: Scans): DocumentedCommands {
   };
 }
 
+/** Where things are written, for a rule that names the file to fix. */
+const placesOf = (
+  dir: string,
+  hookInventory: ScanReport["hookInventory"],
+): Pick<ScanReport, "repoPath" | "configsWiring"> => ({
+  repoPath: (path) => relative(resolve(dir), resolve(dir, path)),
+  configsWiring: (script) =>
+    unique(
+      registrationsNeeding(script, hookInventory, resolve(dir)).map(
+        (line) => line.file,
+      ),
+    ),
+});
+
 /**
  * The scans as one report; one scan gives the same facts it carries. They are
  * read in name order, so the order a repository names its harnesses in decides
@@ -194,11 +210,14 @@ export function mergeScans(files: RealFiles, given: Scans): ScanReport {
       each(scans, (s) => s.deadReferences()),
       DEAD_REFERENCE,
     );
+  const lists = listsOf(files, scans);
+  const { dir } = scans[0].item;
   return {
-    dir: scans[0].item.dir,
+    dir,
     harnesses: map(scans, readingOf),
     ...countsOf(mergeCounted(files, counted)),
-    ...trueOfAll(files, scans, listsOf(files, scans)),
+    ...trueOfAll(files, scans, lists),
+    ...placesOf(dir, lists.hookInventory),
     ...unitsOf(files, scans),
     ...leftOut(files, scans),
     ...presenceOf(scans),

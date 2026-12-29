@@ -22,6 +22,8 @@ import {
   rankPlugins,
   formatLeaderboardMarkdown,
 } from "../../dist/leaderboard.js";
+import { diskView } from "../../dist/host/disk-view.io.js";
+import { RULE_SET } from "../../dist/rules/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const corpus = JSON.parse(readFileSync(join(here, "corpus.json"), "utf-8"));
@@ -56,7 +58,7 @@ for (const repo of corpus.repos) {
   console.error(`${repo}@${sha} — ${String(found.length)} plugin(s)`);
 }
 
-const scores = rankPlugins(pluginDirs);
+const scores = rankPlugins(pluginDirs, diskView, RULE_SET);
 
 // Grade distribution (the headline: how healthy is the ecosystem slice?).
 const dist = { A: 0, B: 0, C: 0, D: 0, F: 0 };

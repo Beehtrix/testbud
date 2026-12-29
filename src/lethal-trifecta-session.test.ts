@@ -34,29 +34,32 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { projectHome } from "./core/layout-lists.js";
 import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
-import { sessionShare } from "./core/trifecta-fix.js";
-import {
-  W_TRIFECTA_MAX,
-  trifectaExposure,
-  trifectaPenalty,
-} from "./score-core.js";
+import { sharedBySession } from "./core/trifecta-fix.js";
+import { CLASS_MAX } from "./core/price.js";
+import { lethalTrifecta } from "./rules/lethal-trifecta.js";
+import { PRICES } from "./rules/prices.js";
+import { reportDeductions } from "./testing/graded.test-support.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { ADAPTERS } from "./adapter-registry.js";
-import { applyRules } from "./core/apply-rules.js";
-import { defaultSeverities, type ScanInput } from "./core/rule.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
+import { type ScanInput } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { declaring } from "./testing/harness-list.test-support.js";
+import { RULE_SET } from "./rules/index.js";
+import { byDefaults } from "./overrides.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
-const shown = <S extends ScanInput>(scan: S) =>
-  applyRules(RULES, RULE_GROUPS, ruleResolver(defaultSeverities(RULES)), scan);
+const shown = <S extends ScanInput>(scan: S) => byDefaults(RULE_SET, scan);
 
 const unitMd = (name: string, extra = ""): string =>
   `---\nname: ${name}\ndescription: A unit used by the session fixture here\n${extra}---\nbody\n`;
+
+/** What the units that can leak cost, and how many are charged. */
+function exposure(r: ScanReport): { penalty: number; exposed: number } {
+  const row = reportDeductions(r).find((d) => d.id === "trifecta-unit");
+  return { penalty: row?.cost ?? 0, exposed: row?.count ?? 0 };
+}
 
 /** The skills below whose own file lets the three legs run unasked: the charged ones. */
 const CHARGED = ["shell", "shellempty", "shellhalf"];
@@ -195,12 +198,10 @@ for (const a of ADAPTERS.filter(fenced)) {
   test(`only a skill that lets the legs run unasked costs points (#392, ${a.name})`, () => {
     const dir = put(fixtureFiles(a));
     const r = scan(dir);
-    const e = trifectaExposure(r);
+    const e = exposure(r);
     const unasked = r.trifectaFindings.filter((t) => t.finding.unasked);
     assert.deepEqual(new Set(unasked.map((t) => t.name)), new Set(CHARGED));
     assert.equal(e.exposed, CHARGED.length);
-    // Guards: a finding that is neither charged nor counted as shown.
-    assert.equal(e.exposed + e.unscored, r.trifectaFindings.length);
     cleanupTmpDir(dir);
   });
 
@@ -210,14 +211,14 @@ for (const a of ADAPTERS.filter(fenced)) {
     const r = scan(dir);
     // Guards: a clean repository graded down for what every session allows.
     assert.ok(r.trifectaFindings.length > 0, "precondition: units are found");
-    assert.equal(trifectaExposure(r).penalty, 0);
+    assert.equal(exposure(r).penalty, 0);
     cleanupTmpDir(dir);
   });
 
   test(`taking tools away never costs a point (${a.name})`, () => {
     const penalty = (fm: string): number => {
       const dir = put(fixtureFiles(a, { one: [fm, ""] }));
-      const p = trifectaExposure(scan(dir)).penalty;
+      const p = exposure(scan(dir)).penalty;
       cleanupTmpDir(dir);
       return p;
     };
@@ -265,7 +266,7 @@ const lintNamesUnits = (a: HarnessAdapter): void => {
       cwd: dir,
       encoding: "utf-8",
     }).stdout;
-    const start = out.indexOf("Data-leak check (");
+    const start = out.indexOf(`${lethalTrifecta.id}:`);
     assert.ok(start >= 0, out);
     const section = out.slice(start).split(/\n\s*\n(?=\S)/)[0] ?? "";
     for (const [name, cause] of Object.entries(expectedCauses(a)))
@@ -306,14 +307,9 @@ const lintAnnotates = (a: HarnessAdapter): void => {
       assert.equal(at(t), 1, `${t.name}\n${out}`);
     for (const t of r.trifectaFindings.filter(inherits))
       assert.equal(at(t), 0, `${t.name}\n${out}`);
-    const share = sessionShare(
-      r.trifectaFindings.map((t) => ({
-        name: t.name,
-        cause: t.finding.cause,
-        edit: t.finding.edit,
-      })),
-    );
-    assert.ok(share, "the fixture has units that only inherit");
+    const inheriting = r.trifectaFindings.filter(inherits);
+    assert.ok(inheriting.length > 0, "the fixture has units that only inherit");
+    const share = sharedBySession(inheriting.map((t) => t.finding.edit));
     const shared = notes.filter((l) => l.includes(share.problem));
     assert.equal(shared.length, 1, out);
     assert.doesNotMatch(shared[0] ?? "", /file=/);
@@ -331,14 +327,13 @@ for (const a of ADAPTERS.filter(fenced))
 
 test("one more exposed unit never lowers the trifecta penalty, which stays in 1..max", () => {
   for (const assessable of range(1, 61)) {
-    const penalties = range(0, assessable + 1).map((n) =>
-      trifectaPenalty(n, assessable),
+    const penalties = range(1, assessable + 1).map((n) =>
+      PRICES["trifecta-unit"].total(n, assessable),
     );
-    assert.equal(penalties[0], 0);
-    for (const [i, p] of penalties.slice(1).entries()) {
+    for (const [i, p] of penalties.entries()) {
       const at = `${String(i + 1)}/${String(assessable)}`;
-      assert.ok(p >= (penalties[i] ?? 0), at);
-      assert.ok(p >= 1 && p <= W_TRIFECTA_MAX, at);
+      assert.ok(p >= (penalties[i - 1] ?? 0), at);
+      assert.ok(p >= 1 && p <= CLASS_MAX, at);
     }
   }
 });

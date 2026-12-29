@@ -9,18 +9,23 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
-import { computeVerdict } from "./audit-verdict.js";
-import { auditScore } from "./audit-score.js";
-import { optimize } from "./optimize.js";
+import {
+  auditScore,
+  computeVerdict,
+  optimize,
+} from "./testing/graded.test-support.js";
 import type { HarnessScan, ScanReport } from "./scan.js";
 import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
 import {
+  agentWith,
   FINDINGS,
   reportWith,
   SHOWN_TRIFECTA,
 } from "./score-fixtures.test-support.js";
-import { pluralizeLabel, TRIFECTA_LABEL } from "./score-core.js";
-import type { Recommendation } from "./optimize.js";
+import { CONFIDENT_BREAKAGE_CAP, pluralizeLabel } from "./score-core.js";
+import { PRICES } from "./rules/prices.js";
+
+const LEAKS = PRICES["trifecta-unit"].label;
 
 /** A clean, loaded report; override fields per test. */
 const makeReport = (over: Partial<HarnessScan> = {}): ScanReport =>
@@ -29,11 +34,7 @@ const makeReport = (over: Partial<HarnessScan> = {}): ScanReport =>
 
 /** The verdict computed from a report's REAL score + recommendations. */
 function verdictFor(report: ScanReport) {
-  return computeVerdict({
-    report,
-    score: auditScore(report),
-    recommendations: optimize(report).recommendations,
-  });
+  return computeVerdict({ report, score: auditScore(report) });
 }
 
 /** N skills their harness leaves out (each a −10 finding + a rec). */
@@ -70,8 +71,6 @@ describe("computeVerdict", () => {
     // still registers, it just ignores the value — so it dents without capping,
     // which is exactly the line the cap is drawn on
     // (score-core.ts::confidentBreakages).
-    // (A description overlap was tried first and rejected: it IS a recommendation,
-    // which would have changed what this test asserts.)
     const report = makeReport({
       frontmatterValueIssues: [
         {
@@ -91,26 +90,17 @@ describe("computeVerdict", () => {
   });
 
   it("names the fix COUNT + target grade when fixing recs raises the grade (one fix)", () => {
-    // Two alike pairs → 100 − 2×8 = 84 (B). Removing ONE reaches 92 (A). A skill
-    // left out would not do: it caps the grade at 89 for as long as one is left.
-    const report = makeReport({
-      descriptionOverlaps: ["alpha", "beta"].map((a) => ({
-        a,
-        b: "gamma",
-        paths: [a, "gamma"] as const,
-        message: `${a} and gamma read alike`,
-        similarity: 0.9,
-        ncd: 0.1,
-      })),
-    });
-    expect(auditScore(report).overall).toBe(84);
+    // One skill left out: −10, and the grade is held at 89 while it is. Without
+    // it, nothing is left to charge.
+    const report = makeReport({ skills: leftOutSkills(["alpha"]) });
+    expect(auditScore(report).overall).toBe(CONFIDENT_BREAKAGE_CAP);
 
     const v = verdictFor(report);
     expect(v.grade).toBe("B");
-    expect(v.pointsToNextGrade).toBe(6);
+    expect(v.pointsToNextGrade).toBe(1);
     expect(v.fixesToNextGrade).toBe(1);
     expect(v.sentence).toBe("One fix away from an A.");
-    expect(v.perRecommendation).toHaveLength(2);
+    expect(v.perRecommendation).toHaveLength(1);
   });
 
   it("names the fix COUNT (two) when a single fix is NOT enough to cross the band", () => {
@@ -125,19 +115,19 @@ describe("computeVerdict", () => {
         toolIssues: [
           {
             tool: "Reed",
-            kind: "unknown",
+            verdict: "unrecognised",
             suggestion: "Read",
             message: 'tool "Reed" is not available',
           },
           {
             tool: "Wrote",
-            kind: "unknown",
+            verdict: "unrecognised",
             suggestion: "Write",
             message: 'tool "Wrote" is not available',
           },
           {
             tool: "Bosh",
-            kind: "unknown",
+            verdict: "unrecognised",
             suggestion: "Bash",
             message: 'tool "Bosh" is not available',
           },
@@ -195,7 +185,6 @@ describe("computeVerdict", () => {
       computeVerdict({
         report,
         score: auditScore(report, { hasOtherSetups }),
-        recommendations: [],
       }).sentence;
     // Guards: "no harness surface" over a list of folders that have one.
     expect(said(true)).toContain("at its root");
@@ -203,16 +192,22 @@ describe("computeVerdict", () => {
   });
 
   it("an unscored audit says no fix moves a number", () => {
-    // An LSP-only plugin has no grade; recommendations from a scored one ride along.
-    const report = makeReport({ commands: 0, lsp: true });
-    const recommendations = optimize(
-      makeReport({ skills: leftOutSkills(["alpha", "beta"]) }),
-    ).recommendations;
-    const v = computeVerdict({
-      report,
-      score: auditScore(report),
-      recommendations,
+    // An LSP-only plugin has no grade, whatever its hooks file says.
+    const report = makeReport({
+      commands: 0,
+      lsp: true,
+      hookEventIssues: [
+        {
+          event: "PreTool",
+          suggestion: "PreToolUse",
+          configFile: "hooks/hooks.json",
+          message: "no such event",
+        },
+      ] as unknown as HarnessScan["hookEventIssues"],
     });
+    const { recommendations } = optimize(report);
+    expect(recommendations).toHaveLength(1);
+    const v = verdictFor(report);
     expect(v.grade).toBeNull();
     // Guards: points promised toward a grade that does not exist (#1098).
     expect(v.perRecommendation).toEqual(
@@ -223,11 +218,7 @@ describe("computeVerdict", () => {
   it("index-aligns perRecommendation to the input recommendations array", () => {
     const report = makeReport({ skills: leftOutSkills(["alpha", "beta"]) });
     const recommendations = optimize(report).recommendations;
-    const v = computeVerdict({
-      report,
-      score: auditScore(report),
-      recommendations,
-    });
+    const v = verdictFor(report);
     expect(v.perRecommendation.map((p) => p.index)).toEqual(
       recommendations.map((_, i) => i),
     );
@@ -235,7 +226,7 @@ describe("computeVerdict", () => {
 
   it("leads with the dominant finding when the fix list can't close the gap", () => {
     // A trifecta that runs unasked is a −10 graded penalty with NO recommendation
-    // (it's not in explainScore). Two units → 100 − 20 = 80 (B); nothing in the fix
+    // (its rule offers no fix). Two units → 100 − 20 = 80 (B); nothing in the fix
     // list can reach A, so fixesToNextGrade is null and the verdict is issue-forward.
     const trifectaFindings = [
       {
@@ -260,9 +251,9 @@ describe("computeVerdict", () => {
     expect(v.pointsToNextGrade).toBe(10);
     expect(v.fixesToNextGrade).toBeNull();
     expect(v.perRecommendation).toEqual([]);
-    expect(
-      v.sentence.startsWith(`B: 2 ${pluralizeLabel(2, TRIFECTA_LABEL)}`),
-    ).toBe(true);
+    expect(v.sentence.startsWith(`B: 2 ${pluralizeLabel(2, LEAKS)}`)).toBe(
+      true,
+    );
     // Guards: "fixing everything testbud can fix" said with nothing on the fix
     // list, beside findings that each say they have no fix; the gap is named.
     expect(v.sentence).not.toMatch(/fixing everything/);
@@ -270,22 +261,10 @@ describe("computeVerdict", () => {
   });
 
   it("with fixes on the list that fall short, says fixing them all is not enough", () => {
-    const report = reportWith([FINDINGS["trifecta-unit"](2)]);
-    // A fix the re-score cannot map to a finding: on the list, worth 0 points.
-    const noop: Recommendation = {
-      surface: "x",
-      action: "fix",
-      rationale: "r",
-      fix: "f",
-      detector: "no-such-detector",
-      confidence: "likely",
-      harnesses: ["h"],
-    };
-    const v = computeVerdict({
-      report,
-      score: auditScore(report),
-      recommendations: [noop],
-    });
+    // An undeclared MCP server: on the list, worth 0 points.
+    const v = verdictFor(
+      reportWith([FINDINGS["trifecta-unit"](2), agentWith("mcpToolIssues")(1)]),
+    );
     expect(v.fixesToNextGrade).toBeNull();
     // Guards: the two blocked shapes collapsing into one sentence again.
     expect(v.sentence).toMatch(/fixing everything/);
@@ -311,7 +290,7 @@ describe("the verdict beside units that are shown and not charged", () => {
       reportWith([SHOWN_TRIFECTA(6), FINDINGS["trifecta-unit"](2)]),
     );
     // Guards: the headline blaming the grade on units that cost no points.
-    expect(v.sentence).toContain(`2 ${pluralizeLabel(2, TRIFECTA_LABEL)}`);
+    expect(v.sentence).toContain(`2 ${pluralizeLabel(2, LEAKS)}`);
   });
 
   it("says nothing about them on a clean A", () => {

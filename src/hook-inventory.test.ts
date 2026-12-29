@@ -21,7 +21,6 @@ import type { HookInventory } from "./scan-core.js";
 import { findUntestedSurfaces } from "./test-coverage.js";
 import { buildAuditReport } from "./audit-report.js";
 import { applyRules } from "./core/apply-rules.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import {
   hookGateRef,
@@ -36,6 +35,7 @@ import { diskView } from "./host/disk-view.io.js";
 import { PLUGIN_MANIFEST } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { committedSettings } from "./testing/layout-files.test-support.js";
+import { RULE_SET } from "./rules/index.js";
 
 type Files = Readonly<Record<string, string>>;
 
@@ -247,7 +247,7 @@ describe.each(
       // The compiled line needs three files (runtime, program, stamp); the
       // count is still one per line.
       expect(r.hooks.length).toBe(3);
-      const audit = buildAuditReport(applyRules(RULES, RULE_GROUPS, allOn, r), {
+      const audit = buildAuditReport(applyRules(RULE_SET, allOn, r), {
         testbudVersion: "0.0.0",
       });
       expect(audit.inventory.hooks).toBe(r.hookInventory.length);
@@ -344,10 +344,9 @@ describe.each(PAIRS)(
         expect(asSet(lines(disk.scan.hookInventory))).toEqual(
           asSet(repo.expected),
         );
-        const audit = buildAuditReport(
-          applyRules(RULES, RULE_GROUPS, allOn, disk.scan),
-          { testbudVersion: "0.0.0" },
-        );
+        const audit = buildAuditReport(applyRules(RULE_SET, allOn, disk.scan), {
+          testbudVersion: "0.0.0",
+        });
         expect(audit.inventory.hooks).toBe(2);
         expect(
           disk.coverage.untested

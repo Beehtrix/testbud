@@ -31,7 +31,7 @@ import { bucketCeiling, configDefault, initPolicyOf } from "../core/rule.js";
 import * as hookApi from "../entries/hook.js";
 import * as specApi from "../core/spec.js";
 import * as testApi from "../entries/index.js";
-import { RULES, RULE_GROUPS } from "./index.js";
+import { PRICES, RULES, RULE_GROUPS } from "./index.js";
 
 const REPO = join(import.meta.dirname, "..", "..");
 const RULES_DOC_DIR = join(REPO, "docs", "rules");
@@ -217,14 +217,12 @@ describe("presets and init derive from the groups", () => {
         expect(rule.defaultSeverity, rule.id).not.toBe("off");
   });
 
-  // A rule MODULE reports through `findings`, which the scorers do not read
-  // (testbud#390 moves them there). Until then a module in a graded group names
-  // the scan field it is scored from, so `applyRules` can empty that field when
-  // the rule is off — else an off rule would still move the grade.
-  it("every rule module in a graded group declares the scan field it is scored from, until #390", () => {
-    for (const rule of RULES)
-      if ("findings" in rule && RULE_GROUPS[rule.group].graded)
-        expect("scored" in rule, rule.id).toBe(true);
+  it("every price of the table is one some rule may charge", () => {
+    const charged = new Set<string>(
+      RULES.flatMap((r) => (r.prices === "free" ? [] : r.prices)),
+    );
+    // Guards: a price left behind by the rule that charged it.
+    expect(Object.keys(PRICES).filter((id) => !charged.has(id))).toEqual([]);
   });
 });
 

@@ -19,7 +19,6 @@
  *
  * Pure: the report, the scan and the alerts in, text out.
  */
-import { sort } from "remeda";
 import type { AuditReport } from "./audit-report.js";
 import {
   bandTone,
@@ -31,16 +30,14 @@ import {
 } from "./audit-score.js";
 import { fixFirst, fixSlots } from "./audit-fix-first.js";
 import { slotLines, WIDTH } from "./audit-fix-lines.js";
-import type { FixScan, RuleIds } from "./audit-fix-source.js";
 import {
-  byCost,
+  costliestFirst,
   GRADED_RINGS,
-  notScoredLine,
   pluralizeLabel,
   ringDeductions,
-  trifectaExposure,
   type Deduction,
 } from "./score-core.js";
+import { notScoredLine, reportedTrifecta } from "./score-report.js";
 import { uncheckedHooks, wiringResolved } from "./audit-wiring-claim.js";
 import * as row from "./audit-ring-row.js";
 import type { AuditAlert, ScanReport } from "./scan.js";
@@ -138,7 +135,8 @@ function allClear(p: GradedPrinted, ctx: RowContext): string {
 
 /** What an uncharged Safety ring may claim, given what the scan still saw. */
 function safetyClear(scan: GradedView<ScanReport>): string {
-  if (trifectaExposure(scan).unscored > 0) return row.SAFETY_NOTHING_UNASKED;
+  if (reportedTrifecta(scan).some((t) => !t.finding.unasked))
+    return row.SAFETY_NOTHING_UNASKED;
   return uncheckedHooks(scan) === null
     ? row.SAFETY_ALL_CLEAR
     : row.SAFETY_ALL_CLEAR_CHECKED;
@@ -161,7 +159,7 @@ function chargedStatus(
   if (top === undefined) return `${paint("good", "✓")} ${allClear(p, ctx)}`;
   const ok = (printedBandScore(p) ?? 0) >= 70;
   const glyph = paint(ok ? "warn" : "bad", ok ? "⚠" : "✗");
-  return `${glyph} ${row.rowPhrase(top.id, top.charges.length)}`;
+  return `${glyph} ${row.phraseText(top.row, top.count)}`;
 }
 
 /** A graded ring's status phrase: n/a, clean, or its costliest problem. */
@@ -171,11 +169,10 @@ function gradedStatus(p: GradedPrinted, ctx: RowContext): string {
   if (p.score === null)
     return ctx.paint("muted", p.members[0]?.findings[0] ?? "nothing to assess");
   const rings = ringDeductions(ctx.scan);
-  const charged = sort(
+  const charged = costliestFirst(
     GRADED_RINGS.filter((k) => p.members.some((c) => c.key === k)).flatMap(
-      (k) => rings[k].filter((d) => d.charges.length > 0),
+      (k) => rings[k],
     ),
-    byCost,
   );
   return chargedStatus(p, charged[0], ctx);
 }
@@ -256,9 +253,7 @@ export interface FirstScreenInput {
   /** The audited directory's name, for the title line. */
   readonly name: string;
   readonly report: Pick<AuditReport, "score" | "inventory">;
-  readonly scan: FixScan;
-  /** The rule set, so a fix names the rule that found it (`fixSlots`). */
-  readonly rules: RuleIds;
+  readonly scan: GradedView<ScanReport>;
   /** The scan's alerts (`auditAlertList`): severe ones as lines, the rest counted. */
   readonly alerts: readonly AuditAlert[];
   /** Where the full report is written, for the footer; `null` when none is. */
@@ -289,7 +284,7 @@ export function formatFirstScreen(
     "",
     ...fixFirstLines(
       {
-        slots: fixSlots(scan, report.score, input.rules),
+        slots: fixSlots(scan, report.score),
         fullReport: input.fullReport,
         coverage: coverageOf(report.score.grade !== null, scan),
       },

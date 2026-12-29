@@ -6,16 +6,18 @@
 import { unique } from "remeda";
 import { unitNoun } from "./audit-fix-brief.js";
 import type { FixSlot } from "./audit-fix-first.js";
-import type { FixScan } from "./audit-fix-source.js";
 import type { Paint } from "./term-render.js";
 import { uncheckedHooks } from "./audit-wiring-claim.js";
+import type { GradedView } from "./core/apply-rules.js";
 import { pluralizeLabel } from "./score-core.js";
+import { reportedTrifecta } from "./score-report.js";
 import { checkedCoverage } from "./checked-files.js";
 import { coverageLines } from "./coverage-lines.js";
 import {
   dropsFrontmatter,
   unverifiedInstructions,
   type AuditAlert,
+  type ScanReport,
 } from "./scan.js";
 
 /**
@@ -29,7 +31,7 @@ import {
 export type Coverage = "unscored" | "dropped" | "partial" | "full";
 
 /** How much an all-clear may cover, from the grade and the instruction file. */
-export function coverageOf(graded: boolean, scan: FixScan): Coverage {
+export function coverageOf(graded: boolean, scan: GradedView<ScanReport>): Coverage {
   if (!graded) return "unscored";
   if (dropsFrontmatter(scan)) return "dropped";
   return unverifiedInstructions(scan).length > 0 ||
@@ -59,7 +61,7 @@ export function allClearLines(
 }
 
 /** The hook lines no ring speaks for, and how to check them. */
-function uncheckedHookLines(scan: FixScan, paint: Paint): readonly string[] {
+function uncheckedHookLines(scan: GradedView<ScanReport>, paint: Paint): readonly string[] {
   const unchecked = uncheckedHooks(scan);
   return unchecked === null
     ? []
@@ -70,11 +72,11 @@ function uncheckedHookLines(scan: FixScan, paint: Paint): readonly string[] {
 }
 
 /** The hook events of the repository testbud does not know, each once. */
-const unknownEvents = (scan: FixScan): readonly string[] =>
+const unknownEvents = (scan: GradedView<ScanReport>): readonly string[] =>
   unique(scan.vocabularyNotes.flatMap((n) => n.unknownEvent ?? []));
 
 /** The hook events testbud does not know: newer than it, or never fired. */
-function unknownEventLines(scan: FixScan, paint: Paint): readonly string[] {
+function unknownEventLines(scan: GradedView<ScanReport>, paint: Paint): readonly string[] {
   const events = unknownEvents(scan);
   return events.length === 0
     ? []
@@ -87,14 +89,14 @@ function unknownEventLines(scan: FixScan, paint: Paint): readonly string[] {
       ];
 }
 
-const hookLines = (scan: FixScan, paint: Paint): readonly string[] => [
+const hookLines = (scan: GradedView<ScanReport>, paint: Paint): readonly string[] => [
   ...uncheckedHookLines(scan, paint),
   ...unknownEventLines(scan, paint),
 ];
 
 /** The units that hold the trifecta only where the session lets them: no fix, no charge. */
-function sessionTrifectaLines(scan: FixScan, paint: Paint): readonly string[] {
-  const units = scan.trifectaFindings.filter((t) => !t.finding.unasked);
+function sessionTrifectaLines(scan: GradedView<ScanReport>, paint: Paint): readonly string[] {
+  const units = reportedTrifecta(scan).filter((t) => !t.finding.unasked);
   const agents = units.filter((t) => t.kind === "subagent").length;
   return units.length === 0
     ? []
@@ -110,7 +112,7 @@ function sessionTrifectaLines(scan: FixScan, paint: Paint): readonly string[] {
  * are exposed only where the session lets them, then the severe alerts one line each and the rest counted on one line naming `--verbose`.
  */
 export function underRingLines(
-  scan: FixScan,
+  scan: GradedView<ScanReport>,
   alerts: readonly AuditAlert[],
   paint: Paint,
 ): readonly string[] {
@@ -136,7 +138,7 @@ export function underRingLines(
 }
 
 /** What was skipped, when something was; a run that skipped nothing says so under `--verbose`. */
-function skippedLines(scan: FixScan): readonly string[] {
+function skippedLines(scan: GradedView<ScanReport>): readonly string[] {
   const coverage = checkedCoverage(scan);
   return coverage.skipped.length === 0 ? [] : coverageLines(coverage);
 }

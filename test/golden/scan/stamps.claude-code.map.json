@@ -441,7 +441,7 @@
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": 92,
+      "overall": 100,
       "grade": "A",
       "categories": [
         {
@@ -452,11 +452,9 @@
         },
         {
           "key": "Triggering",
-          "score": 92,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "1 near-identical skill description (wrong one fires)"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
@@ -513,33 +511,16 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: nothing blocks the grade, and one deterministic fix would harden it further.",
+      "sentence": "A: nothing blocks the grade.",
       "headline": "Nothing blocks the grade.",
-      "detail": "One deterministic fix would harden it further.",
+      "detail": null,
       "lead": null,
       "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
-      "perRecommendation": [
-        {
-          "index": 0,
-          "pointsIfFixed": 8
-        }
-      ]
+      "perRecommendation": []
     },
-    "recommendations": [
-      {
-        "surface": "\"s\" (skills/s/SKILL.md) ↔ \"t\" (skills/t/SKILL.md)",
-        "action": "differentiate",
-        "rationale": "skills \"s\" (skills/s/SKILL.md) and \"t\" (skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-        "fix": "Differentiate the descriptions of \"s\" (skills/s/SKILL.md) and \"t\" (skills/t/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-        "detector": "description-overlap",
-        "confidence": "possible",
-        "harnesses": [
-          "claude-code"
-        ]
-      }
-    ],
+    "recommendations": [],
     "inventory": {
       "skills": 2,
       "agents": 2,
@@ -555,6 +536,33 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "lethal-trifecta",
+        "priced": true,
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "skills/s/SKILL.md",
+            "subject": "s",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "skills/t/SKILL.md",
+            "subject": "t",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ],
+        "assessed": 4
+      }
+    ],
     "contextCost": [
       {
         "harness": "claude-code",

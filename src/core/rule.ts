@@ -31,7 +31,13 @@ import type { DocumentedCommand } from "./documented-commands.js";
 import type { HookSwitchState } from "./hook-status.js";
 import type { ProjectFacts } from "./project-facts.js";
 import type { Held } from "./held.js";
+import type { NonEmpty } from "./harness-evidence.js";
+import type { ClassCost, PriceTable } from "./price.js";
 import type { UnclaimedSurfaceFinding } from "./surface-discovery.js";
+import type { SkillLack } from "./skill-load.js";
+import type { SourceLocation } from "./matcher-location.js";
+import type { HookMatcherKind } from "./hook-matcher.js";
+import type { TermVerdict } from "./vocabulary.js";
 
 /**
  * The decidability class of a defect — the single fact that sets its ceiling.
@@ -69,7 +75,11 @@ export function bucketCeiling(bucket: RuleBucket): "error" | "warn" {
   }
 }
 
-/** The artifact surface a rule reads (coarse; a rule may span several). */
+/**
+ * The artifact surface a rule reads (coarse; a rule may span several). The
+ * first is the one it needs: where no harness of the run has it, the rule does
+ * not apply.
+ */
 export type RuleSurface =
   | "instruction"
   | "skill"
@@ -99,22 +109,63 @@ export type RuleCure =
  * they cannot drift on what a finding says. It names the harnesses it is true
  * for: a repository two harnesses read is one report, and a finding can hold for
  * one of them only.
+ *
+ * `P` is the prices it may carry: none unless the rule declares them
+ * ({@link RuleSpec.prices}), so a rule cannot charge what it does not declare.
  */
-export type Finding = Held<{
+export type Finding<P extends string = never> = Held<{
   /**
    * `finding` — what the rule reports (`✗`/`⚠`, counted at the rule's
    * severity); `note` — informational, never counted, so it never fails CI.
    */
   readonly kind: "finding" | "note";
-  /** The file the finding is in, relative to the scanned directory. */
+  /** The ONE file to fix, relative to the scanned directory. */
   readonly path: string;
   /** 1-based line in that file, when the rule knows it. */
   readonly line?: number;
+  /** Which entry of `path`, when one file holds several. */
+  readonly id?: string;
+  /** Other files that explain it: the second skill of a pair, the config behind a script. */
+  readonly related?: readonly FindingPlace[];
   /** The surface the finding is about (a skill's name). */
   readonly subject: string;
   /** What is wrong and, for a note, how to cure it — one sentence. */
   readonly message: string;
+  /** What it costs the grade: a key of the price table. Absent: nothing. */
+  readonly price?: P;
+  /** What the findings of ONE mistake share, for a price that counts mistakes. */
+  readonly mistake?: string;
+  /**
+   * The unit inherits the problem from the session it runs in, and this is what
+   * would end it there. `lint` says all of a rule's such findings in one line
+   * ({@link RuleSpec.inherited}): the risk is the session's (#539).
+   */
+  readonly inherited?: { readonly edit: string };
+  /** The fix `audit` and `optimize` recommend; absent when they recommend none. */
+  readonly fix?: FindingFix;
+  /** The finding and its edit in a few words, for the first screen. */
+  readonly brief?: { readonly problem: string; readonly edit: string | null };
 }>;
+
+/** A finding of any rule, whatever its prices. */
+export type AnyFinding = Finding<string>;
+
+/** A file, and which entry of it. */
+export interface FindingPlace {
+  readonly path: string;
+  readonly id?: string;
+}
+
+/** A recommended fix. */
+export interface FindingFix {
+  /** What to fix: a skill, a subagent, a hook event, a script. */
+  readonly surface: string;
+  /** Why, in words that stand without the finding's file. */
+  readonly cause: string;
+  readonly edit: string;
+  /** `likely`: a certain dead end; `possible`: it may be fine where it runs. */
+  readonly confidence: "likely" | "possible";
+}
 
 /**
  * What a rule module reads off a scan — the part of the loaded harness that
@@ -134,6 +185,11 @@ export interface ScanInput {
     readonly resourceIssues: readonly Held<SkillResourceFinding>[];
     /** Its `allowed-tools:` entries, resolved against the harness's catalog. */
     readonly allowedTools: readonly Held<AllowedToolEntry>[];
+    readonly id?: string;
+    /** A header with no opening `---` line, or null. */
+    readonly fenceIssue: Issue<{ readonly line: number }> | null;
+    /** What the file lacks, and the harnesses that leave the skill out for it. */
+    readonly leftOut: Held<{ readonly lacks: SkillLack }> | null;
   }>[];
   /** Every `@path` import a loaded instruction file names that does not resolve. */
   readonly instructionImportIssues: readonly Held<UnresolvedImport>[];
@@ -160,7 +216,115 @@ export interface ScanInput {
     readonly file: string;
     readonly switched: HookSwitchState;
   }[];
+  /** A full path on this machine, as the report writes a path of the repository. */
+  readonly repoPath: (path: string) => string;
+  /** The config files with a compiled hook line that needs this file, once each. */
+  readonly configsWiring: (script: string) => readonly string[];
+  /** The harnesses of the run, each with how many units it loads that could leak data. */
+  readonly harnesses: NonEmpty<{
+    readonly name: string;
+    readonly safetyUnits: number;
+  }>;
+  // The shared detectors' findings, as the scan carries them, each in the
+  // fields its rule reads. TODO(#390): carry the model and let the rule call
+  // the detector.
+  readonly agents: readonly Held<
+    FindingPlace & {
+      readonly name: string;
+      readonly toolIssues: readonly Held<ToolNameIssue>[];
+      readonly disallowedToolIssues: readonly Held<Issue>[];
+      readonly mcpToolIssues: readonly Held<
+        Issue<{ readonly tool: string; readonly server: string }>
+      >[];
+    }
+  >[];
+  /** The files compiled hook lines need, by their full path. */
+  readonly hooks: readonly Held<{
+    readonly script: string;
+    readonly status: "ok" | "missing" | "not-observable";
+  }>[];
+  readonly staleHooks: readonly Held<{
+    readonly file: string;
+    readonly event: string;
+    readonly command: string;
+    readonly ref: string;
+  }>[];
+  readonly hookEventIssues: readonly Held<
+    ConfigIssue<{
+      readonly event: string;
+      readonly suggestion: string | null;
+    }>
+  >[];
+  readonly hookBlockFindings: readonly Held<
+    ConfigIssue<{
+      readonly event: string;
+      readonly kind: "wrong-event" | "wrong-field";
+      readonly scriptPath: string | null;
+    }>
+  >[];
+  readonly hookMatcherFindings: readonly Held<
+    Issue<{
+      readonly kind: HookMatcherKind;
+      readonly event: string;
+      readonly matcher: string;
+      readonly suggestion?: string;
+      readonly at: SourceLocation;
+    }>
+  >[];
+  readonly mcpIssues: readonly Held<
+    ConfigIssue<{ readonly server?: string }>
+  >[];
+  readonly mcpHookIssues: readonly Held<
+    ConfigIssue<{ readonly server: string | null }>
+  >[];
+  /** A subagent file with no `name` or no `description`. */
+  readonly frontmatterIssues: readonly Held<MissingFields>[];
+  readonly frontmatterValueIssues: readonly Held<
+    Issue<FindingPlace & { readonly value: string }>
+  >[];
+  /** A SKILL.md with no `name` or no `description`. */
+  readonly skillMetaIssues: readonly Held<MissingFields>[];
+  readonly pluginLayoutIssues: readonly Held<
+    Issue<FindingPlace & { readonly dir: string }>
+  >[];
+  readonly descriptionOverlaps: readonly Held<
+    Issue<{
+      readonly a: string;
+      readonly b: string;
+      readonly paths: readonly [string, string];
+      readonly ids?: readonly [string | undefined, string | undefined];
+    }>
+  >[];
+  /** Every unit whose tools can leak data, and whether its own file asks nobody. */
+  readonly trifectaFindings: readonly Held<
+    FindingPlace & {
+      readonly name: string;
+      readonly finding: Issue<{
+        readonly cause: "session" | "fence" | "unit";
+        readonly unasked: boolean;
+        readonly edit: string;
+      }>;
+    }
+  >[];
 }
+
+/** What a detector says, beside the fields a rule reads. */
+type Issue<T = unknown> = { readonly message: string } & T;
+
+/** An issue in the hooks or MCP config, with the file it is written in. */
+type ConfigIssue<T> = Issue<T & { readonly configFile: string }>;
+
+type MissingFields = Issue<
+  FindingPlace & { readonly missing: readonly ("name" | "description")[] }
+>;
+
+/** A tool name a subagent lists that does not reach it. */
+export type ToolNameIssue = Issue<{
+  readonly tool: string;
+  readonly verdict: TermVerdict["kind"];
+  readonly suggestion: string | null;
+  readonly replacedBy?: string;
+}>;
 
 /** The commands the prose tells the agent to run, and the project they run in. */
 export interface DocumentedCommands {
@@ -206,11 +370,35 @@ export interface RuleSpec {
    */
   readonly options?: z.ZodType;
   /**
+   * What the rule's findings may cost: the keys of the price table it may put
+   * on one, or `"free"`. Required, so a rule never costs nothing by accident.
+   * A rule whose group is not graded is always free (`src/rules/index.ts`
+   * holds both, and that every key exists, by type).
+   */
+  readonly prices: "free" | NonEmpty<string>;
+  /**
    * A migrated rule's findings, read off the scan (`ScanInput`) and phrased
    * the way every surface prints them. `applyRules` calls it for a rule that is
-   * on; `lint` counts what it returns at each finding's own severity.
+   * on; `lint` counts what it returns at each finding's own severity. A price
+   * on a finding is what the grade charges: nothing else can cost a point.
    */
-  readonly findings?: (scan: ScanInput) => readonly Finding[];
+  readonly findings?: (scan: ScanInput) => readonly AnyFinding[];
+  /**
+   * For a price that depends on how much was looked at (`Price.total`): the
+   * findings to charge, of those the rule fires on, and how many units they
+   * are out of. Runs after `overrides`, so what is off is never counted;
+   * `costOf` is what the table charges, for a rule that picks the worst case.
+   */
+  readonly assess?: (
+    found: readonly AnyFinding[],
+    scan: ScanInput,
+    costOf: ClassCost,
+  ) => {
+    readonly findings: readonly AnyFinding[];
+    readonly assessed: number;
+  };
+  /** The one line for all its findings that are {@link Finding.inherited}. */
+  readonly inherited?: (found: NonEmpty<AnyFinding>) => string;
   /**
    * For a rule not yet migrated to a module: the scan field its findings sit
    * in, so `applyRules` can blank them when the rule is off. Only a field that
@@ -218,29 +406,19 @@ export interface RuleSpec {
    */
   readonly legacy?: { readonly scanField: string };
   /**
+   * The scan fields a report shows beside this rule's findings, cut to the
+   * paths it fires at. Never for the grade, which reads findings alone.
+   */
+  readonly shown?: (
+    scan: ScanInput,
+    firesAt: (path: string) => boolean,
+  ) => Readonly<Partial<ScanInput>>;
+  /**
    * The rule tells the reader something testbud cannot judge: its findings are
    * printed with `⚠` and never counted as a structural issue. `lint` is not
    * affected, the rule's severity decides there.
    */
   readonly advisory?: true;
-  /**
-   * For a rule MODULE in a GRADED group: how to narrow the scan fields the
-   * scorers count its findings from (until testbud#390 moves them onto rule
-   * results) to what the rule fires on. `applyRules` calls it with the config's
-   * per-path answer (`firesAt`: false everywhere when the rule is off, false
-   * under an override that turns it off for a folder), so neither an off rule
-   * nor an overridden path moves the grade. It may narrow by more than the
-   * path (an import written in one machine's file is never scored); what it
-   * drops for that reason still prints, because `findings` reads the scan
-   * before the narrow. `src/rules/index.test.ts` requires it of every graded
-   * module.
-   */
-  readonly scored?: {
-    readonly narrow: (
-      scan: ScanInput,
-      firesAt: (path: string) => boolean,
-    ) => Readonly<Partial<ScanInput>>;
-  };
 }
 
 /**
@@ -277,12 +455,31 @@ export interface RuleGroupSpec {
 /** A group record, as the root hands it in. */
 export type RuleGroups = Readonly<Record<string, RuleGroupSpec>>;
 
+/** The prices a rule declares; `never` for a free one. */
+type DeclaredPrice<S extends RuleSpec> =
+  S["prices"] extends readonly (infer P)[] ? P & string : never;
+
+/** What a rule may return: findings with no price it did not declare. */
+interface DeclaredFindings<S extends RuleSpec> {
+  readonly findings?: (scan: ScanInput) => readonly Finding<DeclaredPrice<S>>[];
+}
+
 /**
  * Declare a rule, keeping its literal types (the id, the options schema) so the
- * set's precise config type can be derived from it.
+ * set's precise config type can be derived from it. A finding with a price the
+ * rule does not declare does not compile.
  */
-export function defineRule<const S extends RuleSpec>(spec: S): S {
+export function defineRule<const S extends RuleSpec>(
+  spec: S & DeclaredFindings<S>,
+): S {
   return spec;
+}
+
+/** A rule set as the root hands it to core: the rules, their groups, the prices. */
+export interface RuleSet {
+  readonly rules: readonly RuleSpec[];
+  readonly groups: RuleGroups;
+  readonly prices: PriceTable;
 }
 
 /** The ids of a rule set, as a union. */

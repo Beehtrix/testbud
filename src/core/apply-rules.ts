@@ -20,28 +20,22 @@
  * `ungraded` — so handing one the filtered scan is a tsc error, not a coin
  * flip moving the grade.
  *
- * GRADED RULE MODULES. A module in a graded group is SCORED from scan fields it
- * narrows itself (`RuleSpec.scored.narrow`) — the scorers still read named
- * fields until testbud#390 moves them onto rule results — to the paths the
- * rule fires at, so an off rule, or one an override turns off for a folder,
- * never moves the grade. Its own `findings` (each with a file and a line) go
- * to `findings`, which every renderer prints and the JSON carries: the field
- * scores, the findings locate, and both come from the same detector output.
- * The findings are read off the scan BEFORE the narrow, because a narrow may
- * score less than the rule shows (an import written in one machine's file is
- * linted, never scored); only the per-path answer silences a finding.
+ * THE GRADE READS RESULTS, NOT THE SCAN. A finding of a graded rule carries the
+ * price it costs (`Finding.price`, a key of the set's table), and
+ * {@link Scored} is all a scorer takes: the findings and the prices. So a
+ * number the scan carries cannot reach the grade without a rule that reports
+ * it with a file, and an off rule, or one an override turns off for a folder,
+ * costs nothing. `resolver` is asked at each finding's own path, the same
+ * per-path answer `lint` asks. What an off PRICED rule leaves out is named in
+ * `notCounted`, so switching a rule off never reads as a silent A.
  *
- * PER PATH, LIKE `lint`. Every rule module's findings — graded and ungraded —
- * keep only those whose path the rule fires at (`RuleSwitch.firesAt`), the
- * same per-path answer `lint` asks, so an `overrides` entry that turns a rule
- * off for a folder silences `audit` too.
- *
- * ⚠️ SCOPE, stated: only fields that are SHOWN and never scored are blanked
- * today. Blanking a graded field when its rule is off would change a repo's
- * audit score — a product decision, not a refactor — so a rule whose findings
- * feed a ring declares no `scanField` yet.
+ * SCOPE: a rule that is not a module yet has no findings here. If it is only
+ * shown, it names the scan field to blank (`RuleSpec.legacy.scanField`).
  */
-import type { Finding, RuleGroups, RuleSpec, ScanInput } from "./rule.js";
+import { pickBy } from "remeda";
+
+import { classCostOf, type ClassCost, type PriceTable } from "./price.js";
+import type { AnyFinding, RuleSet, RuleSpec, ScanInput } from "./rule.js";
 
 /** The part of a rule resolver this needs: whether a rule can fire anywhere. */
 export interface RuleSwitch {
@@ -61,7 +55,27 @@ export interface RuleResult {
   readonly rule: string;
   /** The rule's own `advisory`: shown with `⚠`, never a structural issue. */
   readonly advisory?: true;
-  readonly findings: readonly Finding[];
+  /** The rule may cost points: a finding of it with no `price` is free. */
+  readonly priced?: true;
+  readonly findings: readonly AnyFinding[];
+  /** How many units they are out of, for a price that asks ({@link RuleSpec.assess}). */
+  readonly assessed?: number;
+}
+
+/** What a scorer reads: every graded rule's findings, and what each price means. */
+export interface Scored {
+  readonly findings: readonly RuleResult[];
+  /** Only the prices some rule that is on may charge. */
+  readonly prices: PriceTable;
+}
+
+/** A rule whose findings would cost points, and the config leaves some out. */
+export interface NotCounted {
+  readonly rule: string;
+  /** Off everywhere, or by an `overrides` entry for the findings' paths. */
+  readonly how: "off" | "overridden";
+  /** How many findings that would cost points are left out. */
+  readonly findings: number;
 }
 
 /** An ungraded group's block: its label and the rules of it that are on. */
@@ -80,12 +94,13 @@ export type FilteredScan<S extends object> = S & {
   readonly [FILTERED]: true;
   /** Only a renderer reads this (`no-restricted-syntax` in the scorers). */
   readonly ungraded: readonly UngradedGroup[];
-  /** The graded groups' rule modules that are on, and what each found. */
-  readonly findings: readonly RuleResult[];
-};
+  /** The priced rules this config leaves out, all or in part. */
+  readonly notCounted: readonly NotCounted[];
+} & Scored;
 
-/** What a scorer takes: a scan that carries no ungraded findings. */
-export type GradedView<S extends object> = S & { readonly ungraded?: never };
+/** A scan with its {@link Scored} part, and no ungraded findings. */
+export type GradedView<S extends object> = S &
+  Scored & { readonly ungraded?: never };
 
 /** `scan` with `field` emptied, when that field is a list. */
 function blank<S extends object>(scan: S, field: string): S {
@@ -96,8 +111,7 @@ function blank<S extends object>(scan: S, field: string): S {
 
 /** The ungraded groups' blocks: each group that has a rule on, in order. */
 function ungradedOf(
-  rules: readonly RuleSpec[],
-  groups: RuleGroups,
+  { rules, groups }: RuleSet,
   resultOf: (rule: RuleSpec) => RuleResult,
 ): readonly UngradedGroup[] {
   return Object.entries(groups)
@@ -111,38 +125,88 @@ function ungradedOf(
     .filter((g) => g.rules.length > 0);
 }
 
+/** `rule`'s findings, of those `resolver` lets fire; `found` is every one of them. */
+function resultOf(
+  rule: RuleSpec,
+  o: {
+    readonly found: readonly AnyFinding[];
+    readonly scan: ScanInput;
+    readonly costOf: ClassCost;
+  },
+): RuleResult {
+  return {
+    rule: rule.id,
+    ...(rule.advisory === undefined ? {} : { advisory: rule.advisory }),
+    ...(rule.prices === "free" ? {} : { priced: true as const }),
+    ...(rule.assess?.(o.found, o.scan, o.costOf) ?? { findings: o.found }),
+  };
+}
+
+/** What a rule's findings would have cost, had the config not left them out. */
+function leftOutOf(
+  rule: RuleSpec,
+  o: { readonly on: boolean; readonly silenced: readonly AnyFinding[] },
+): readonly NotCounted[] {
+  const findings = o.silenced.filter((f) => f.price !== undefined).length;
+  if (rule.prices === "free" || (o.on && findings === 0)) return [];
+  return [{ rule: rule.id, how: o.on ? "overridden" : "off", findings }];
+}
+
 /**
- * Apply the resolved config to a scan: every rule that cannot fire anywhere
- * has the scan field it declares emptied, and the ungraded groups' rules that
- * are on report into `ungraded`. Pure; the scan is not mutated.
+ * Apply the resolved config to a scan: every rule reports, what the config
+ * turns off (everywhere, or at a finding's path) is taken out, an off
+ * unmigrated rule has the scan field it declares emptied, and the ungraded
+ * groups' rules that are on report into `ungraded`. Pure; the scan is not
+ * mutated.
  */
 export function applyRules<S extends ScanInput>(
-  rules: readonly RuleSpec[],
-  groups: RuleGroups,
+  set: RuleSet,
   resolver: RuleSwitch,
   scan: S,
 ): FilteredScan<S> {
-  const on = rules.filter((r) => resolver.mayFire(r.id));
-  const firesAt =
-    (r: RuleSpec) =>
-    (path: string): boolean =>
-      on.includes(r) && resolver.firesAt(r.id, path);
-  const shownScan = blankOff(rules, on, scan);
-  const narrowed = narrowScored(rules, firesAt, shownScan);
-  // Findings read the scan BEFORE the scoring narrow: a narrow may score less
-  // than the rule prints (an import in one machine's file is shown, never
-  // scored), and only the per-path answer below may silence a finding.
-  const resultOf = (r: RuleSpec): RuleResult => ({
-    rule: r.id,
-    ...(r.advisory === undefined ? {} : { advisory: r.advisory }),
-    findings: (r.findings?.(shownScan) ?? []).filter((f) => firesAt(r)(f.path)),
-  });
+  const isOn = (r: RuleSpec): boolean => resolver.mayFire(r.id);
+  const firesAt = (r: RuleSpec, path: string): boolean =>
+    isOn(r) && resolver.firesAt(r.id, path);
+  const graded = (r: RuleSpec): boolean => set.groups[r.group]?.graded === true;
+  // An off rule is asked only when it is priced: a free one may be costly to run.
+  const asked = set.rules
+    .filter((r) => isOn(r) || r.prices !== "free")
+    .map((rule) => {
+      const all = rule.findings?.(scan) ?? [];
+      const fires = (f: AnyFinding): boolean => firesAt(rule, f.path);
+      return {
+        rule,
+        found: all.filter(fires),
+        silenced: all.filter((f) => !fires(f)),
+      };
+    });
+  const on = asked.filter(({ rule }) => isOn(rule));
+  const shown = (rule: RuleSpec): RuleResult =>
+    resultOf(rule, {
+      found: on.find((o) => o.rule === rule)?.found ?? [],
+      scan,
+      costOf: classCostOf(set.prices),
+    });
   return {
-    ...narrowed,
-    ungraded: ungradedOf(on, groups, resultOf),
+    ...set.rules.reduce(
+      (acc, r) =>
+        r.shown === undefined
+          ? acc
+          : { ...acc, ...r.shown(acc, (path) => firesAt(r, path)) },
+      blankOff(set.rules, isOn, scan),
+    ),
+    // A filter of the table, so its key order (which breaks ties) is kept.
+    prices: pickBy(set.prices, (_, id) =>
+      on.some(({ rule }) => rule.prices.includes(id)),
+    ),
+    ungraded: ungradedOf({ ...set, rules: on.map((o) => o.rule) }, shown),
     findings: on
-      .filter((r) => groups[r.group]?.graded && r.findings !== undefined)
-      .map(resultOf),
+      .map((o) => o.rule)
+      .filter((r) => graded(r) && r.findings !== undefined)
+      .map(shown),
+    notCounted: asked.flatMap(({ rule, silenced }) =>
+      leftOutOf(rule, { on: isOn(rule), silenced }),
+    ),
     [FILTERED]: true as const,
   };
 }
@@ -150,30 +214,15 @@ export function applyRules<S extends ScanInput>(
 /** `scan` with every off rule's legacy scan field emptied. */
 function blankOff<S extends object>(
   rules: readonly RuleSpec[],
-  on: readonly RuleSpec[],
+  isOn: (rule: RuleSpec) => boolean,
   scan: S,
 ): S {
   return rules
-    .filter((r) => !on.includes(r))
+    .filter((r) => !isOn(r))
     .reduce(
       (acc, r) => (r.legacy ? blank(acc, r.legacy.scanField) : acc),
       scan,
     );
-}
-
-/** `scan` with each graded module's scored fields narrowed to where it fires. */
-function narrowScored<S extends ScanInput>(
-  rules: readonly RuleSpec[],
-  firesAt: (r: RuleSpec) => (path: string) => boolean,
-  scan: S,
-): S {
-  return rules.reduce(
-    (acc, r) =>
-      r.scored === undefined
-        ? acc
-        : { ...acc, ...r.scored.narrow(acc, firesAt(r)) },
-    scan,
-  );
 }
 
 /** The scan a scorer may read: `ungraded` dropped, everything else as is. */

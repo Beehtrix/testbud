@@ -32,7 +32,7 @@ import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
 import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
 import { codexLayout } from "./adapters/codex/layout.js";
 import { codexDialect } from "./adapters/codex/dialect.js";
-import { auditScore } from "./audit-score.js";
+import { auditScore } from "./testing/graded.test-support.js";
 import { ADAPTERS } from "./adapter-registry.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { mapView } from "./core/map-view.js";
@@ -47,14 +47,14 @@ import {
 } from "./core/hook-command.js";
 import { withRoleExit } from "./core/hook-program.js";
 import { applyRules, gradedView } from "./core/apply-rules.js";
-import { defaultSeverities, type ScanInput } from "./core/rule.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
+import { type ScanInput } from "./core/rule.js";
 import { diskView } from "./host/disk-view.io.js";
 import { loadFrontmatter } from "./core/frontmatter-read.js";
 import { scanHarnesses } from "./scan-harnesses.js";
 import { factsOf } from "./testing/shared-repo.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { RULE_SET } from "./rules/index.js";
+import { byDefaults } from "./overrides.js";
 
 const CC = { layout: claudeCodeLayout, dialect: claudeCodeDialect };
 
@@ -65,8 +65,7 @@ const agentsHome = (layout: PluginLayout): string | undefined =>
   undefined;
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
-const shown = <S extends ScanInput>(scan: S) =>
-  applyRules(RULES, RULE_GROUPS, ruleResolver(defaultSeverities(RULES)), scan);
+const shown = <S extends ScanInput>(scan: S) => byDefaults(RULE_SET, scan);
 
 function write(dir: string, rel: string, content: string): void {
   const abs = join(dir, rel);
@@ -277,12 +276,7 @@ for (const adapter of ADAPTERS) {
       // when the run turned the rule on, and then in the group's own block.
       assert.doesNotMatch(formatScanReport(shown(r)), /scripts\/gone\.py/);
       const text = formatScanReport(
-        applyRules(
-          RULES,
-          RULE_GROUPS,
-          { mayFire: () => true, firesAt: () => true },
-          r,
-        ),
+        applyRules(RULE_SET, { mayFire: () => true, firesAt: () => true }, r),
       );
       assert.match(text, /Experimental: doesn't change your grade:/);
       assert.match(
@@ -519,12 +513,7 @@ test("scanPlugin lists every hand-written hook (a compiled one, by identity, exc
   // Each one surfaces in the report by name, linking the guide — when the rule
   // that names them is on (it is off by default; every rule is on here).
   const out = formatScanReport(
-    applyRules(
-      RULES,
-      RULE_GROUPS,
-      { mayFire: () => true, firesAt: () => true },
-      r,
-    ),
+    applyRules(RULE_SET, { mayFire: () => true, firesAt: () => true }, r),
   );
   assert.match(
     out,
@@ -716,7 +705,6 @@ test("scanPlugin flags a typo'd hook event, suppresses a framework/custom event"
   const r = scanOne(diskView(dir), CC);
   assert.equal(r.hookEventIssues.length, 1);
   assert.equal(r.hookEventIssues[0].event, "PreToolUSe");
-  assert.match(formatScanReport(shown(r)), /Hook events/);
   assert.match(formatScanReport(shown(r)), /Did you mean "PreToolUse"\?/);
   cleanupTmpDir(dir);
 });
@@ -764,7 +752,7 @@ test("subagent-frontmatter flags a prose-only AGENT, but NOT a frontmatter-less 
     ),
     "a prose-only agent is missing both required fields",
   );
-  assert.match(formatScanReport(shown(r)), /Frontmatter/);
+  assert.match(formatScanReport(shown(r)), /✗ agents\/proseonly\.md: /);
   cleanupTmpDir(dir);
 });
 
@@ -789,7 +777,10 @@ test("scanPlugin recommends explicit skill frontmatter (skillMetaIssues), but it
   assert.deepEqual(r.skillMetaIssues[0].missing, ["name"]);
   // It's a recommendation, NOT a structural issue — must not flip the verdict.
   assert.match(formatScanReport(shown(r)), /no structural issues found/);
-  assert.match(formatScanReport(shown(r)), /lack an explicit frontmatter/);
+  assert.match(
+    formatScanReport(shown(r)),
+    /⚠ skills\/foo\/SKILL\.md: .*no explicit frontmatter name/,
+  );
   cleanupTmpDir(dir);
 });
 
@@ -812,7 +803,7 @@ test("scanPlugin flags an MCP server that can't start (no command/url)", () => {
     r.mcpIssues.map((i) => [i.kind, "server" in i ? i.server : i.file]),
     [["server", "broken"]],
   );
-  assert.match(formatScanReport(shown(r)), /MCP config/);
+  assert.match(formatScanReport(shown(r)), /✗ \.mcp\.json: broken: /);
   cleanupTmpDir(dir);
 });
 
@@ -954,7 +945,13 @@ test("scanPlugin flags near-duplicate model-invocable skill descriptions, skips 
     [r.descriptionOverlaps[0].a, r.descriptionOverlaps[0].b].sort(),
     ['"a" (skills/a/SKILL.md)', '"b" (skills/b/SKILL.md)'],
   );
-  assert.match(formatScanReport(shown(r)), /near-identical/);
+  // Guards: a fuzzy match nobody measured printed under the defaults (#1453).
+  assert.doesNotMatch(formatScanReport(shown(r)), /near-identical/);
+  const everyRule = { mayFire: () => true, firesAt: () => true };
+  assert.match(
+    formatScanReport(applyRules(RULE_SET, everyRule, r)),
+    /near-identical/,
+  );
   cleanupTmpDir(dir);
 });
 
@@ -1035,7 +1032,7 @@ test("scanPlugin flags a mcp_tool hook targeting an undeclared server + an incom
     ),
   );
   assert.ok(r.mcpHookIssues.some((i) => i.kind === "incomplete"));
-  assert.match(formatScanReport(shown(r)), /MCP hook targets/);
+  assert.match(formatScanReport(shown(r)), /✗ .*plugin\.json: linear: /);
   cleanupTmpDir(dir);
 });
 
@@ -1976,12 +1973,7 @@ test("scanPlugin flags a SKILL.md body referencing a missing bundled resource", 
   assert.equal(pdf.resourceIssues[0].ref, "references/api.md");
   // The printed report carries it when the rule is on.
   const on = formatScanReport(
-    applyRules(
-      RULES,
-      RULE_GROUPS,
-      { mayFire: () => true, firesAt: () => true },
-      r,
-    ),
+    applyRules(RULE_SET, { mayFire: () => true, firesAt: () => true }, r),
   );
   assert.match(
     on,

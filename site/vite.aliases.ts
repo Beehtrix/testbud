@@ -74,9 +74,8 @@ export const ENGINE_MODULES = [
   "core/instruction-imports",
   // The rule set and the one place a scan meets it: the demo is a composition
   // root like the CLI, so it hands the shipped rules (at their defaults — the
-  // browser has no config) to `applyRules` before rendering.
+  // browser has no config) to the engine before rendering.
   "rules/index",
-  "core/rule",
   "core/apply-rules",
   "overrides",
   // The CLI's own text printers: the demo prints the audit the way the

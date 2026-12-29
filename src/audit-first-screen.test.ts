@@ -16,20 +16,10 @@ import { formatFirstScreen } from "./audit-first-screen.js";
 import { wiringChecked } from "./audit-wiring-claim.js";
 import { fixFirst, fixSlots } from "./audit-fix-first.js";
 import { buildAuditReport } from "./audit-report.js";
-import {
-  auditScore,
-  formatAuditScore,
-  gradeDerivation,
-} from "./audit-score.js";
-import {
-  applyRules,
-  gradedView,
-  type FilteredScan,
-} from "./core/apply-rules.js";
-import { defaultSeverities } from "./core/rule.js";
+import { formatAuditScore, gradeDerivation } from "./audit-score.js";
+import { auditScore, graded } from "./testing/graded.test-support.js";
+import { gradedView, type FilteredScan } from "./core/apply-rules.js";
 import { diskView } from "./host/disk-view.io.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
 import { auditAlertList, type AuditAlert, type ScanReport } from "./scan.js";
 import {
   FINDINGS,
@@ -40,6 +30,8 @@ import { PRINTED_COVERAGE, PRINTED_RINGS } from "./score-core.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
 import { projectHome } from "./core/layout-lists.js";
+import { RULE_SET } from "./rules/index.js";
+import { byDefaults } from "./overrides.js";
 
 /** One MCP server at a key path of a config file. */
 const serverUnder = (key: readonly string[]): Record<string, unknown> =>
@@ -68,10 +60,8 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
         .forEach(({ path, key, codec }) => {
           write(path, codec.render(serverUnder(key)));
         });
-      const scan = applyRules(
-        RULES,
-        RULE_GROUPS,
-        ruleResolver(defaultSeverities(RULES)),
+      const scan = byDefaults(
+        RULE_SET,
         scanOne(diskView(dir), { layout, dialect }),
       );
       const out = formatFirstScreen({
@@ -80,7 +70,6 @@ sharedSuite("the first screen keeps every alert", (adapter) => {
           testbudVersion: "0.0.0-test",
         }),
         scan: gradedView(scan),
-        rules: RULES,
         alerts: auditAlertList(scan),
         fullReport: null,
       });
@@ -135,8 +124,7 @@ function screenOf(
         unevaluated: 0,
       },
     },
-    scan: { ...r, findings: [] },
-    rules: RULES,
+    scan: graded(r),
     alerts,
     fullReport: null,
   });
@@ -203,11 +191,11 @@ it("the footer counts the fixes left out and names where they are", () => {
   const r = reportWith([
     FINDINGS["trifecta-unit"](1),
     FINDINGS["dead-tool"](1),
-    FINDINGS.overlap(1),
+    FINDINGS["disallowed-typo"](1),
     FINDINGS["missing-hook"](1),
   ]);
   const score = auditScore(r);
-  const { more } = fixFirst(fixSlots({ ...r, findings: [] }, score, RULES));
+  const { more } = fixFirst(fixSlots(graded(r), score));
   expect(more).toBeGreaterThan(0);
   const out = formatFirstScreen({
     name: "repo",
@@ -224,8 +212,7 @@ it("the footer counts the fixes left out and names where they are", () => {
         unevaluated: 0,
       },
     },
-    scan: { ...r, findings: [] },
-    rules: RULES,
+    scan: graded(r),
     alerts: [],
     fullReport: "out/report.html",
   });
@@ -257,8 +244,7 @@ it("the Tests & evals row never invents a denominator and never reads as failing
         unevaluated: 2,
       },
     },
-    scan: { ...r, findings: [] },
-    rules: RULES,
+    scan: graded(r),
     alerts: [],
     fullReport: null,
   });
@@ -279,7 +265,7 @@ it("the Tests & evals row keeps the placement-only caveat when no run is on reco
     untested: 0,
     untestedHarness: 0,
   };
-  const row = (scan: typeof base & { coverageEvidence?: unknown }) =>
+  const row = (scan: ScanReport) =>
     formatFirstScreen({
       name: "repo",
       report: {
@@ -295,8 +281,7 @@ it("the Tests & evals row keeps the placement-only caveat when no run is on reco
           unevaluated: 0,
         },
       },
-      scan: { ...scan, findings: [] },
-      rules: RULES,
+      scan: graded(scan),
       alerts: [],
       fullReport: null,
     })
@@ -328,10 +313,8 @@ function scannedScreen(
       mkdirSync(dirname(join(dir, rel)), { recursive: true });
       writeFileSync(join(dir, rel), text);
     }
-    const scan = applyRules(
-      RULES,
-      RULE_GROUPS,
-      ruleResolver(defaultSeverities(RULES)),
+    const scan = byDefaults(
+      RULE_SET,
       scanOne(diskView(dir), { layout, dialect }),
     );
     const out = formatFirstScreen({
@@ -340,11 +323,10 @@ function scannedScreen(
         testbudVersion: "0.0.0-test",
       }),
       scan: gradedView(scan),
-      rules: RULES,
       alerts: auditAlertList(scan),
       fullReport: null,
     });
-    return { out, checked: wiringChecked(scan) };
+    return { out, checked: wiringChecked(gradedView(scan)) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -420,8 +402,7 @@ const widestCoverageScreen = (
   return formatFirstScreen({
     name: "repo",
     report,
-    scan: gradedView(wide),
-    rules: RULES,
+    scan: graded(wide),
     alerts: [],
     fullReport: null,
   });
@@ -444,10 +425,8 @@ sharedSuite("every ring row fits the first screen", (adapter) => {
         join(skillDir, "SKILL.md"),
         "---\nname: notes\ndescription: Summarise the meeting notes in this folder when asked for a recap.\nallowed-tools: Read\ndisallowed-tools: WebFetch, WebSearch, Bash\n---\n\nRead the notes.\n",
       );
-      const scan = applyRules(
-        RULES,
-        RULE_GROUPS,
-        ruleResolver(defaultSeverities(RULES)),
+      const scan = byDefaults(
+        RULE_SET,
         scanOne(diskView(dir), { layout, dialect }),
       );
       // Tests found only by placement and evals measured, at the widest count of
@@ -479,10 +458,8 @@ sharedSuite(
       const dir = mkdtempSync(join(tmpdir(), "testbud-unverified-"));
       try {
         writeFileSync(join(dir, layout.instructionFile), text);
-        const scan = applyRules(
-          RULES,
-          RULE_GROUPS,
-          ruleResolver(defaultSeverities(RULES)),
+        const scan = byDefaults(
+          RULE_SET,
           scanOne(diskView(dir), { layout, dialect }),
         );
         return auditAlertList(scan);

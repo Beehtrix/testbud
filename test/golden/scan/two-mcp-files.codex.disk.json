@@ -261,6 +261,24 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "mcp-config",
+        "priced": true,
+        "findings": [
+          {
+            "kind": "finding",
+            "path": ".codex/config.toml",
+            "subject": "db",
+            "message": "MCP server \"db\" is not a config object.",
+            "price": "mcp-server",
+            "harnesses": [
+              "codex"
+            ]
+          }
+        ]
+      }
+    ],
     "contextCost": [
       {
         "harness": "codex",

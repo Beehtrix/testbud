@@ -12,7 +12,6 @@ import type {
   TrifectaFixOf,
   TrifectaLegs,
 } from "./core/trifecta-fix.js";
-import type { ToolIssue } from "./core/tool-contract.js";
 import type { VocabularyNoteTerm } from "./scan.js";
 
 /** A fix as the first screen says it: the problem, the edit, the units it lists. */
@@ -235,39 +234,5 @@ export function termBrief(g: TermGroup): Brief {
     problem: `${who} ${one ? "asks" : "ask"} for "${g.term.tool}", ${why}`,
     edit,
     names: one ? [] : units,
-  };
-}
-
-/** Why a listed tool name does not reach the agent, and the edit, by verdict; null when the verdict is not a dead name. */
-function deadToolSays(t: ToolIssue): Says | null {
-  switch (t.verdict) {
-    case "unrecognised":
-      return {
-        why: "which is not a real tool",
-        edit: t.suggestion === null ? "remove it" : `use "${t.suggestion}"`,
-      };
-    case "withheld":
-      return { why: "which an agent never gets", edit: "remove it" };
-    case "retired":
-      return retiredSays(t.replacedBy);
-    case "available":
-    case "conditional":
-      return null;
-  }
-}
-
-/**
- * A graded tool name an agent lists but never gets, as the first screen says
- * it: the agent, the name, the edit. Null when the issue is not a dead name,
- * so the caller keeps the full text.
- */
-export function deadToolBrief(unit: string, t: ToolIssue): Brief | null {
-  const says = deadToolSays(t);
-  if (says === null) return null;
-  const [who] = bareNames([unit]);
-  return {
-    problem: `subagent ${who ?? unit} asks for "${t.tool}", ${says.why}`,
-    edit: says.edit,
-    names: [],
   };
 }

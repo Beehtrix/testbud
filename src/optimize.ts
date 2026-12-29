@@ -11,11 +11,11 @@
  * subscription, costs tokens); this v0 ships the deterministic HALF — the free
  * pre-filter that runs on every commit with no model.
  *
- * It answers "what should I fix in my harness, and why" using only the cross-ref
- * findings the linter already computes: it reuses `scoreReport` for the headline
- * structural-health score and `explainScore` for the per-surface cause + one-line
- * fix (one-detector-no-drift — it never re-detects). The result is a prioritized,
- * typed action list — the spine the measured A/B (the behavioral delta) stacks on.
+ * It answers "what should I fix in my harness, and why" using only the findings
+ * of the lint rules: each carries its own cause and edit (`Finding.fix`), so a
+ * recommendation is a finding read aloud and nothing here re-detects. The result
+ * is a prioritized, typed action list — the spine the measured A/B (the
+ * behavioral delta) stacks on.
  *
  * This is the "linting as a free pre-filter to measurement" thesis made a command:
  * clear the structural dead-ends a model can't help with FIRST (free, certain),
@@ -27,28 +27,22 @@
  * optimization framing. See research/measurement-authority.md (A2) + roadmap §P1.
  */
 import { uncheckedHooks } from "./audit-wiring-claim.js";
+import { sortBy } from "remeda";
+
+import type { AnyFinding, FindingFix } from "./core/rule.js";
+import { gradeFor, headlineDerivation } from "./score-core.js";
 import {
-  gradeFor,
-  headlineDerivation,
   isEmptyMachine,
   scoreReport,
   type PluginScore,
-} from "./score-core.js";
-import {
-  explainScore,
-  type ScoreExplanation,
-  type ExplanationConfidence,
-} from "./score-explainer.js";
+} from "./score-report.js";
 import type { Held } from "./core/held.js";
 import type { ScanReport } from "./scan.js";
-import type { GradedView } from "./core/apply-rules.js";
+import type { GradedView, Scored } from "./core/apply-rules.js";
 
 /**
- * The action a recommendation asks for. The deterministic detectors yield two:
- * `"differentiate"` (a description-overlap PAIR — make the two distinct so the
- * selector can disambiguate) and `"fix"` (every other structural dead-end —
- * correct/add/remove the offending bit). The richer add/drop/swap vocabulary
- * belongs to the MEASURED layer, once a behavioral delta ranks the alternatives.
+ * The action a recommendation asks for. Every rule says `"fix"`;
+ * `"differentiate"` stays readable because reports of schema v8 carry it.
  */
 export type OptimizeAction = "fix" | "differentiate";
 
@@ -62,7 +56,7 @@ export type Recommendation = Held<{
   readonly fix: string;
   /** The lint rule that found it (open `docs/rules/<detector>.md`). */
   readonly detector: string;
-  readonly confidence: ExplanationConfidence;
+  readonly confidence: FindingFix["confidence"];
 }>;
 
 export interface OptimizeReport {
@@ -75,7 +69,7 @@ export interface OptimizeReport {
   readonly grade: PluginScore["grade"];
   /** The line under the grade showing its arithmetic, as `audit` prints it. */
   readonly derivation: string | null;
-  /** The free deterministic fixes, `likely` dead-ends first (explainScore's order). */
+  /** The free deterministic fixes, `likely` dead-ends first. */
   readonly recommendations: readonly Recommendation[];
   /**
    * No loadable surface at all (not a plugin, or a broken load) — distinct from a
@@ -87,26 +81,41 @@ export interface OptimizeReport {
   readonly unchecked: string | null;
 }
 
-function actionFor(e: ScoreExplanation): OptimizeAction {
-  return e.symptom === "wrong-skill-fires" ? "differentiate" : "fix";
+/** A finding that carries its own fix, and the rule that reports it. */
+export interface Fixable {
+  readonly rule: string;
+  readonly finding: AnyFinding & { readonly fix: FindingFix };
 }
+
+const hasFix = (f: AnyFinding): f is Fixable["finding"] => f.fix !== undefined;
+
+/** Every finding with a fix, the certain dead ends before the possible ones. */
+export const fixableFindings = (r: Scored): readonly Fixable[] =>
+  sortBy(
+    r.findings.flatMap(({ rule, findings }) =>
+      findings.filter(hasFix).map((finding) => ({ rule, finding })),
+    ),
+    ({ finding }) => (finding.fix.confidence === "likely" ? 0 : 1),
+  );
+
+const recommend = ({ rule, finding }: Fixable): Recommendation => ({
+  surface: finding.fix.surface,
+  action: "fix",
+  rationale: finding.fix.cause,
+  fix: finding.fix.edit,
+  detector: rule,
+  confidence: finding.fix.confidence,
+  harnesses: finding.harnesses,
+});
 
 /**
  * Turn a scan report into a prioritized optimization plan: the structural-health
- * score + a typed recommendation per deterministic finding (`likely` dead-ends
- * before `possible` proxies, via explainScore's own ordering). Pure over the report.
+ * score + a typed recommendation per finding that carries a fix. Pure over the
+ * report.
  */
 export function optimize(report: GradedView<ScanReport>): OptimizeReport {
   const { score } = scoreReport(report);
-  const recommendations: Recommendation[] = explainScore(report).map((e) => ({
-    surface: e.surface,
-    action: actionFor(e),
-    rationale: e.cause,
-    fix: e.fix,
-    detector: e.detector,
-    confidence: e.confidence,
-    harnesses: e.harnesses,
-  }));
+  const recommendations = fixableFindings(report).map(recommend);
   return {
     dir: report.dir,
     score,

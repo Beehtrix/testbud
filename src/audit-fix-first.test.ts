@@ -23,19 +23,13 @@ import {
   fixSlots,
   type FixSlot,
 } from "./audit-fix-first.js";
-import { ruleOf, type FixScan } from "./audit-fix-source.js";
 import { auditScore } from "./audit-score.js";
-import { applyRules, gradedView } from "./core/apply-rules.js";
-import { defaultSeverities } from "./core/rule.js";
+import type { GradedView } from "./core/apply-rules.js";
 import { diskView } from "./host/disk-view.io.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
+import type { PriceId } from "./rules/prices.js";
 import { type ScanReport } from "./scan.js";
-import {
-  GRADED_RINGS,
-  installedSkillsLine,
-  ringDeductions,
-} from "./score-core.js";
+import { GRADED_RINGS, ringDeductions } from "./score-core.js";
+import { installedSkillsLine } from "./score-report.js";
 import {
   CLEAN_REPORT,
   FINDINGS,
@@ -48,20 +42,17 @@ import type { HarnessAdapter } from "./core/adapter.js";
 import { projectFolder } from "./testing/layout-files.test-support.js";
 import { fixtureDir } from "./testing/plugin-dir.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
+import { RULES } from "./rules/index.js";
+import { graded } from "./testing/graded.test-support.js";
 
-const slotsOf = (r: ScanReport): readonly FixSlot[] =>
-  fixSlots({ ...r, findings: [] }, auditScore(r), RULES);
+const slotsOf = (raw: ScanReport): readonly FixSlot[] => {
+  const r = graded(raw);
+  return fixSlots(r, auditScore(r));
+};
 
 /** A real scan of `dir`, with the rule set's default severities applied. */
-function scanOf(dir: string, adapter: HarnessAdapter): FixScan {
-  return gradedView(
-    applyRules(
-      RULES,
-      RULE_GROUPS,
-      ruleResolver(defaultSeverities(RULES)),
-      scanOne(diskView(dir), adapter),
-    ),
-  );
+function scanOf(dir: string, adapter: HarnessAdapter): GradedView<ScanReport> {
+  return graded(scanOne(diskView(dir), adapter));
 }
 
 /** The rule ids a user can configure: each has its own page in docs/rules/. */
@@ -69,10 +60,13 @@ const DOCS_RULES = resolve(import.meta.dirname, "..", "docs", "rules");
 const documented = (id: string): boolean =>
   existsSync(join(DOCS_RULES, `${id}.md`));
 
-/** The id of the one rule a detector belongs to (the test spells no rule id). */
-function idOf(detector: string): string {
-  const owner = ruleOf(RULES, detector);
-  if (owner.kind !== "rule") throw new Error(`no one rule owns ${detector}`);
+/** The id of the one rule that may charge a price (the test spells no rule id). */
+function idOf(price: PriceId): string {
+  const [owner, ...others] = RULES.filter(({ prices }) =>
+    [prices].flat().includes(price),
+  );
+  if (owner === undefined || others.length > 0)
+    throw new Error(`no one rule charges ${price}`);
   return owner.id;
 }
 
@@ -85,26 +79,17 @@ function placeOf(s: FixSlot | undefined): string {
   if (s?.source.kind !== "finding") return "no finding";
   const { at } = s.source;
   if (at === null) return "no place";
-  return at.line.kind === "line"
-    ? `${at.path}:${String(at.line.line)}`
-    : at.path;
+  return at.line === undefined ? at.path : `${at.path}:${String(at.line)}`;
 }
 
-/** The rule id a slot names, or the reason it names none. */
-function ruleNamed(s: FixSlot | undefined): string {
-  return s?.source.kind === "finding" && s.source.rule.kind === "rule"
-    ? s.source.rule.id
-    : "none";
-}
+/** The rule id a slot names. */
+const ruleNamed = (s: FixSlot | undefined): string =>
+  s?.source.kind === "finding" ? s.source.rule : "none";
 
 /** The ids of every graded row that charged something. */
 const chargedIds = (r: ScanReport): ReadonlySet<string> => {
-  const rings = ringDeductions(r);
-  return new Set(
-    GRADED_RINGS.flatMap((k) =>
-      rings[k].filter((d) => d.charges.length > 0).map((d) => d.id),
-    ),
-  );
+  const rings = ringDeductions(graded(r));
+  return new Set(GRADED_RINGS.flatMap((k) => rings[k].map((d) => d.id)));
 };
 
 /** The rows a list of slots names, in order. */
@@ -120,8 +105,10 @@ describe("Fix first never drops a finding", () => {
     expect(shown.length).toBeLessThanOrEqual(FIX_FIRST_SHOWN);
     // Guards: a row charged in the grade but never named as a fix.
     expect(new Set(rowsOf(slots))).toEqual(chargedIds(report));
-    // Guards: two slots saying the same thing spend the screen twice.
-    const said = slots.map((s) => JSON.stringify([s.problem, s.edit]));
+    // Guards: two slots saying the same thing of one file spend the screen twice.
+    const said = slots.map((s) =>
+      JSON.stringify([s.problem, s.edit, placeOf(s)]),
+    );
     expect(new Set(said).size).toBe(said.length);
     // Guards: a slot naming a rule with no page to open (a row id, a guess).
     const named = slots.map(ruleNamed).filter((id) => id !== "none");
@@ -159,13 +146,13 @@ sharedSuite(
         mkdirSync(dirname(join(dir, file)), { recursive: true });
         writeFileSync(join(dir, file), DEAD_HOOKS);
         const r = scanOf(dir, adapter);
-        const slot = slotOf(fixSlots(r, auditScore(r), RULES), "dead-matcher");
+        const slot = slotOf(fixSlots(r, auditScore(r)), "dead-matcher");
         const line =
           DEAD_HOOKS.split("\n").findIndex((l) => l.includes("Write(")) + 1;
         // Guards: a plugin's hooks file reported as a settings file (or as nothing).
         expect(placeOf(slot)).toBe(`${file}:${String(line)}`);
         // Guards: a row id printed as a rule id, a page that does not exist.
-        expect(ruleNamed(slot)).toBe(idOf("hookMatcherIssues"));
+        expect(ruleNamed(slot)).toBe(idOf("dead-matcher"));
         expect(documented(ruleNamed(slot))).toBe(true);
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -207,7 +194,7 @@ sharedSuite("skills graded in their own package are not a fix", (adapter) => {
       // Guards: the case is real on this harness: an own skill beside a linked one.
       expect(said).toHaveLength(1);
       // Guards: a clean repo told to fix something that needs no fix.
-      expect(fixSlots(r, score, RULES)).toEqual([]);
+      expect(fixSlots(r, score)).toEqual([]);
       // Guards: the linked skills dropped silently instead of moved to --verbose.
       expect(score.categories.flatMap((c) => c.advisoryFindings ?? [])).toEqual(
         expect.arrayContaining([...said]),
@@ -228,16 +215,16 @@ describe("where a slot says its finding is", () => {
       "lint-mixed-findings",
     );
     const r = scanOf(fixture, readerOf("CLAUDE.md"));
-    const slots = fixSlots(r, auditScore(r), RULES);
+    const slots = fixSlots(r, auditScore(r));
     const matcher = slotOf(slots, "dead-matcher");
     const imported = slotOf(slots, "import");
     const settings = r.hookMatcherFindings[0]?.at.path;
     // Guards: the matcher's slot drops its file and line for a count.
     expect(placeOf(matcher)).toBe(`${settings ?? "?"}:4`);
-    expect(ruleNamed(matcher)).toBe(idOf("hookMatcherIssues"));
+    expect(ruleNamed(matcher)).toBe(idOf("dead-matcher"));
     // Guards: the import's slot drops its file and line for a count.
     expect(placeOf(imported)).toBe("CLAUDE.md:5");
-    expect(ruleNamed(imported)).toBe(idOf("unresolvedImports"));
+    expect(ruleNamed(imported)).toBe(idOf("import"));
     // Guards: the fixture's two located findings are both shown first.
     expect(fixFirst(slots).shown).toEqual(
       expect.arrayContaining([matcher, imported]),
@@ -261,7 +248,7 @@ describe("where a slot says its finding is", () => {
   });
 });
 
-// Charged and never reported: read only from the committed tree.
+// Charged, and read only by a fresh checkout.
 const committedOnly = {
   path: "gone.md",
   token: "@gone.md",
@@ -271,7 +258,7 @@ const committedOnly = {
   resolution: { kind: "missing" },
   seenIn: "committed",
 } as const;
-// Charged and reported.
+// Charged, and read by both.
 const shown = {
   ...committedOnly,
   path: "seen.md",
@@ -289,38 +276,23 @@ const local = {
   seenIn: "effective",
 } as const;
 
-describe("a charged import the rule module does not report", () => {
-  it("still owns a slot, read from the row's label, naming no place", () => {
-    const r = reportWith([{ instructionImportIssues: [committedOnly] }]);
-    const slot = slotOf(slotsOf(r), "import");
-    // Guards: a charged row that appears nowhere in Fix first (R5).
-    expect(slot).toBeDefined();
-    // Guards: a slot naming a place the shown findings do not hold.
-    expect(slot?.source).toEqual({ kind: "words" });
-  });
-
-  it("names only the imports both charged and reported", () => {
-    const r = reportWith([
-      { instructionImportIssues: [committedOnly, shown, local] },
-    ]);
-    const findings = [
-      {
-        rule: idOf("unresolvedImports"),
-        findings: [shown, local].map((i) => ({
-          kind: "finding" as const,
-          harnesses: ["h"] as const,
-          path: i.from,
-          line: i.line,
-          subject: i.token,
-          message: `imports ${i.path}`,
-        })),
-      },
-    ];
-    const slots = fixSlots({ ...r, findings }, auditScore(r), RULES).filter(
+describe("an import some copies of the repository do not read", () => {
+  const importSlots = (issues: readonly object[]): readonly FixSlot[] =>
+    slotsOf(reportWith([{ instructionImportIssues: issues }])).filter(
       (s) => s.kind === "graded" && s.deduction === "import",
     );
-    // Guards: a slot naming an import the grade did not charge, or one no finding was printed for.
-    expect(slots.map(placeOf)).toEqual(["CLAUDE.md:3"]);
+
+  it("is a fix with its place when only a fresh checkout reads it", () => {
+    // Guards: a charged import that appears nowhere, or with no file to open.
+    expect(importSlots([committedOnly]).map(placeOf)).toEqual(["AGENTS.md:3"]);
+  });
+
+  it("is no fix when only this machine reads it: it costs nothing", () => {
+    // Guards: a slot naming an import the grade did not charge.
+    expect(importSlots([committedOnly, shown, local]).map(placeOf)).toEqual([
+      "AGENTS.md:3",
+      "CLAUDE.md:3",
+    ]);
   });
 });
 
@@ -329,7 +301,7 @@ describe("the order Fix first shows", () => {
     const r = reportWith([
       FINDINGS["trifecta-unit"](13),
       FINDINGS["dead-tool"](2),
-      FINDINGS.overlap(1),
+      FINDINGS["disallowed-typo"](1),
     ]);
     const rows = rowsOf(fixFirst(slotsOf(r)).shown);
     // Guards: one row with many findings filling the screen and hiding the others (R5).

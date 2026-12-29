@@ -31,13 +31,12 @@ import { formatScanReport } from "../../scan.js";
 import { scanFiles } from "../../scan-files.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { makeTmpDir, cleanupTmpDir, REPO_ROOT } from "../../core/test-utils.js";
-import { applyRules } from "../../core/apply-rules.js";
 import { effectSurface, purityViolations } from "../../core/effects.js";
-import { defaultSeverities, type ScanInput } from "../../core/rule.js";
-import { ruleResolver } from "../../overrides.js";
-import { RULES, RULE_GROUPS } from "../../rules/index.js";
+import { type ScanInput } from "../../core/rule.js";
 import { diskView } from "../../host/disk-view.io.js";
 import { scanOne } from "../../testing/scan-one.test-support.js";
+import { RULE_SET } from "../../rules/index.js";
+import { byDefaults } from "../../overrides.js";
 
 const CX = { layout: codexLayout, dialect: codexDialect };
 const SETTINGS =
@@ -45,7 +44,7 @@ const SETTINGS =
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
 const shown = <S extends ScanInput>(scan: S) =>
-  applyRules(RULES, RULE_GROUPS, ruleResolver(defaultSeverities(RULES)), scan);
+  byDefaults(RULE_SET, scan);
 
 test("codexAdapter passes the conformance kit (ports + cross-port invariants)", () => {
   assert.doesNotThrow(() => {

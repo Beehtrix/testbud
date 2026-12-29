@@ -407,6 +407,24 @@
         "configured": 0
       }
     },
+    "findings": [
+      {
+        "rule": "lethal-trifecta",
+        "priced": true,
+        "findings": [
+          {
+            "kind": "finding",
+            "path": "skills/x/SKILL.md",
+            "subject": "x",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "harnesses": [
+              "claude-code"
+            ]
+          }
+        ],
+        "assessed": 1
+      }
+    ],
     "contextCost": [
       {
         "harness": "claude-code",

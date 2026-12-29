@@ -33,6 +33,8 @@
 import { rootGlobMatcher } from "./root-globs.js";
 import type { RuleSeverity, RulesConfig } from "./core/types.js";
 import { ruleSeverity } from "./core/types.js";
+import { applyRules, type FilteredScan } from "./core/apply-rules.js";
+import { defaultSeverities, type RuleSet, type ScanInput } from "./core/rule.js";
 
 /** One `overrides` entry, as parsed: globs and the severities they set. */
 export interface RuleOverride<Id extends string = string> {
@@ -111,3 +113,13 @@ export function overEveryPath<Id extends string>(
     mayFire: (rule) => resolver.mayFire(rule),
   };
 }
+
+/**
+ * A scan with every rule at its shipped default: how anything that has no
+ * config of its own is judged, a repository in the browser or a ranked plugin.
+ */
+export const byDefaults = <S extends ScanInput>(
+  set: RuleSet,
+  scan: S,
+): FilteredScan<S> =>
+  applyRules(set, ruleResolver(defaultSeverities(set.rules)), scan);

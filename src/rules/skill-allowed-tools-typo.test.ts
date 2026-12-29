@@ -10,11 +10,12 @@ import { describe, expect, it } from "vitest";
 // eslint-disable-next-line local/harness-scope -- the subject is how a finding reads over one catalog's names; the per-harness scope is pinned over every adapter in ../core/skill-allowed-tools.test.ts
 import { defaultAdapter } from "../adapter-registry.js";
 import type { HarnessDialect } from "../core/dialect.js";
-import type { Finding } from "../core/rule.js";
+import type { AnyFinding } from "../core/rule.js";
 import { resolveAllowedTools } from "../core/allowed-tools.js";
 import { MARKDOWN } from "../core/markdown-surfaces.js";
 import { RULE_GROUPS } from "./groups.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
+import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
 
 const PATH = "skills/release/SKILL.md";
 const KEY = "allowed-tools";
@@ -30,29 +31,26 @@ function skill(allowed: string): string {
 function lint(
   md: string,
   dialect: HarnessDialect = defaultAdapter.dialect,
-): readonly Finding[] {
-  return skillAllowedToolsTypo.findings({
-    instructionImportIssues: [],
-    unclaimedSurfaces: [],
-    declaredHooks: [],
-    deadReferences: () => [],
-    documentedCommands: () => ({ commands: [], project: {} }),
-    skills: [
-      {
-        name: "release",
-        path: PATH,
-        resourceIssues: [],
-        allowedTools: resolveAllowedTools(
-          MARKDOWN.skill(md, dialect).allowedTools ?? [],
-          dialect,
-        ).map((entry) => ({
-          ...entry,
-          harnesses: HOLDS,
-        })),
-        harnesses: ["loads-it", ...HOLDS],
-      },
-    ],
-  });
+): readonly AnyFinding[] {
+  return skillAllowedToolsTypo.findings(
+    ruleInput({
+      skills: [
+        {
+          ...CLEAN_SKILL,
+          name: "release",
+          path: PATH,
+          allowedTools: resolveAllowedTools(
+            MARKDOWN.skill(md, dialect).allowedTools ?? [],
+            dialect,
+          ).map((entry) => ({
+            ...entry,
+            harnesses: HOLDS,
+          })),
+          harnesses: ["loads-it", ...HOLDS],
+        },
+      ],
+    }),
+  );
 }
 
 describe("skill-allowed-tools-typo — declaration", () => {

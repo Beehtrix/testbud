@@ -8,7 +8,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { optimize, formatOptimize } from "./optimize.js";
+import { formatOptimize } from "./optimize.js";
+import { optimize } from "./testing/graded.test-support.js";
 import { printedLabelOf } from "./score-core.js";
 import type { HarnessScan, ScanReport, ScanSkill, ScanAgent } from "./scan.js";
 import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
@@ -74,7 +75,7 @@ test("an empty machine is reported as empty, NOT 'clean'", () => {
   assert.doesNotMatch(out, /structure is clean/);
 });
 
-test("description overlap → a DIFFERENTIATE recommendation (possible)", () => {
+test("two alike skills → no recommendation: nothing says the model mixes them up", () => {
   const plan = optimize(
     report({
       skills: [skill({ name: "caveman" }), skill({ name: "compress" })],
@@ -90,13 +91,9 @@ test("description overlap → a DIFFERENTIATE recommendation (possible)", () => 
       ],
     }),
   );
-  assert.equal(plan.recommendations.length, 1);
-  const r = plan.recommendations[0];
-  assert.equal(r.action, "differentiate");
-  assert.equal(r.detector, "description-overlap");
-  assert.equal(r.confidence, "possible");
-  assert.match(r.surface, /caveman ↔ compress/);
-  assert.match(formatOptimize(plan), /\[DIFFERENTIATE\]/);
+  // Guards: an unmeasured rule moving the grade or the fix list (testbud#1453).
+  assert.deepEqual(plan.recommendations, []);
+  assert.equal(plan.score, 100);
 });
 
 test("a dropped tool → a FIX recommendation (likely) with the swap", () => {
@@ -128,18 +125,16 @@ test("a dropped tool → a FIX recommendation (likely) with the swap", () => {
   assert.match(r.fix, /Read/);
 });
 
-test("likely dead-ends are ordered before possible proxies", () => {
+test("likely dead-ends are ordered before possible ones", () => {
   const plan = optimize(
     report({
-      // a `possible` overlap …
-      descriptionOverlaps: [
-        {
-          a: "x",
-          b: "y",
-          paths: ["skills/x/SKILL.md", "skills/y/SKILL.md"],
-          similarity: 0.9,
-          message: "near-identical descriptions",
-        },
+      // a `possible` dead end: the server may come from the user's config …
+      agents: [
+        agent({
+          mcpToolIssues: [
+            { tool: "mcp__ctx__get", server: "ctx", message: "not declared" },
+          ],
+        }),
       ],
       // … and a `likely` skill left out
       skills: [skill({ name: "z", leftOut: { lacks: "no-description" } })],

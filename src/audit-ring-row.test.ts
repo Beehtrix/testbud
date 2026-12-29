@@ -1,23 +1,22 @@
 /**
  * A ring row of the plain `audit` first screen (`src/audit-ring-row.ts`) fits
- * the screen's width for EVERY deduction it can name, at a worst-case count,
+ * the screen's width for EVERY price it can name, at a worst-case count,
  * in both numbers, with the longest ring name. The
- * whole table is walked, so a new deduction's words are held to the width the
+ * whole table is walked, so a new price's words are held to the width the
  * day they are written.
  */
 import { expect, it } from "vitest";
 import {
   ADVISORY_NUMBER,
-  ROW_PHRASE,
   ROW_WIDTH,
   phraseText,
   ringRow,
-  rowPhrase,
   SAFETY_ALL_CLEAR,
 } from "./audit-ring-row.js";
+import { PRICES } from "./rules/prices.js";
 import { PRINTED_GRADED_RINGS, PRINTED_RINGS } from "./score-core.js";
 
-/** The longest graded ring name: the rows that carry a deduction's words. */
+/** The longest graded ring name: the rows that carry a price's words. */
 const LONGEST_LABEL = PRINTED_GRADED_RINGS.map((r) => r.label).reduce(
   (a, b) => (b.length > a.length ? b : a),
   "",
@@ -34,9 +33,9 @@ const everyRow = PRINTED_RINGS.map((r) => ({
 const widest = (status: string): string =>
   ringRow(LONGEST_LABEL, HUNDRED, `⚠ ${status}`);
 
-const rows = Object.entries(ROW_PHRASE);
+const rows = Object.entries(PRICES).map(([id, p]) => [id, p.row] as const);
 
-it("walks a table that holds every deduction", () => {
+it("walks a table that holds every price", () => {
   // Guards: an empty table passing the width check below by checking nothing.
   expect(rows.length).toBeGreaterThan(0);
 });
@@ -71,6 +70,6 @@ it("every printed ring's number ends in one column and its status starts in one"
 
 it("a phrase agrees with its count", () => {
   // Guards: `1 hooks never fire` or `2 hook never fires`.
-  expect(rowPhrase("dead-matcher", 1)).toBe("1 hook never fires");
-  expect(rowPhrase("dead-matcher", 2)).toBe("2 hooks never fire");
+  expect(phraseText(PRICES["dead-matcher"].row, 1)).toBe("1 hook never fires");
+  expect(phraseText(PRICES["dead-matcher"].row, 2)).toBe("2 hooks never fire");
 });

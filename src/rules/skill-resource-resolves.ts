@@ -52,5 +52,6 @@ export const skillResourceResolves = defineRule({
   cure: "edit",
   summary: "A SKILL.md's bundled-file reference exists under the skill dir.",
   detector: "skillResourceIssues",
+  prices: "free",
   findings,
 });

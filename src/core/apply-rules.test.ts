@@ -1,282 +1,271 @@
 /**
- * `applyRules` — the one place a scan meets the resolved config. Fixture rules
- * and groups, not shipped ones: what is under test is the machinery, and a test
- * of generic code that names a real rule is a test of that rule.
+ * `applyRules` — the one place a scan meets the resolved config. Fixture rules,
+ * groups and prices, not shipped ones: what is under test is the machinery, and
+ * a test of generic code that names a real rule is a test of that rule.
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
 import { applyRules, gradedView } from "./apply-rules.js";
-import { defineRule, type RuleGroups, type ScanInput } from "./rule.js";
+import type { ClassCost, Price } from "./price.js";
+import {
+  defineRule,
+  type AnyFinding,
+  type RuleGroups,
+  type RuleSet,
+  type RuleSpec,
+  type ScanInput,
+} from "./rule.js";
 
-const listed = defineRule({
-  id: "fixture-listed",
-  group: "graded",
-  bucket: "heuristic-behavioral",
-  surface: ["hook"],
-  defaultSeverity: "off",
-  cure: "edit",
-  summary: "a rule whose findings sit in a scan list",
-  detector: "fixture",
-  legacy: { scanField: "items" },
+const price = (points: number): Price => ({
+  ring: "Structure",
+  points,
+  caps: false,
+  repeats: "each",
+  label: "thing(s)",
+  row: { one: "thing", many: "things" },
+  resolves: null,
+  evidence: { known: "fact", because: "a fixture" },
 });
-const scored = defineRule({
-  id: "fixture-scored",
-  group: "graded",
-  bucket: "structural-closed",
-  surface: ["hook"],
-  defaultSeverity: "warn",
-  cure: "edit",
-  summary: "a rule that declares no scan field",
-  detector: "fixture",
-});
-const module = defineRule({
-  id: "fixture-module",
-  group: "shown",
-  bucket: "external-decidable",
-  surface: ["skill"],
-  defaultSeverity: "off",
-  cure: "edit",
-  summary: "a rule module in an ungraded group",
-  detector: "fixture",
-  findings: (scan: ScanInput) =>
-    scan.skills.map((s) => ({
-      kind: "finding" as const,
-      harnesses: s.harnesses,
-      path: s.path,
-      subject: s.name,
-      message: "found",
-    })),
-});
-const RULES = [listed, scored, module];
+const PRICES = { cheap: price(5), dear: price(10) };
 const GROUPS: RuleGroups = {
   graded: { graded: true, label: "Graded" },
   shown: { graded: false, label: "Shown — not graded", blurb: "Never scored." },
 };
-const SCAN = {
-  skills: [
-    {
-      name: "alpha",
-      path: "skills/alpha/SKILL.md",
-      resourceIssues: [],
-      allowedTools: [],
-      harnesses: ["h"] as const,
-    },
-  ],
-  items: ["a", "b"],
-  graded: ["x"],
-  count: 2,
-  instructionImportIssues: [],
-  unclaimedSurfaces: [],
-  declaredHooks: [],
-  instructionImportsChecked: 0,
-  deadReferences: () => [],
-  documentedCommands: () => ({ commands: [], project: {} }),
-};
-const switchOf = (on: readonly string[]) => ({
-  mayFire: (id: string) => on.includes(id),
-  firesAt: (id: string) => on.includes(id),
+const setOf = (...rules: readonly RuleSpec[]): RuleSet => ({
+  rules,
+  groups: GROUPS,
+  prices: PRICES,
 });
+
+const fixture = {
+  bucket: "external-decidable",
+  surface: ["skill"],
+  defaultSeverity: "warn",
+  cure: "edit",
+  summary: "a fixture",
+  detector: "fixture",
+} as const;
+
+const found = (s: ScanInput["skills"][number]) => ({
+  kind: "finding" as const,
+  harnesses: s.harnesses,
+  path: s.path,
+  line: 3,
+  subject: s.name,
+  message: "found",
+});
+const listed = defineRule({
+  ...fixture,
+  id: "fixture-listed",
+  group: "graded",
+  prices: "free",
+  legacy: { scanField: "items" },
+});
+const rowOnly = defineRule({
+  ...fixture,
+  id: "fixture-row",
+  group: "graded",
+  prices: "free",
+});
+const ungraded = defineRule({
+  ...fixture,
+  id: "fixture-ungraded",
+  group: "shown",
+  prices: "free",
+  findings: (scan: ScanInput) => scan.skills.map(found),
+});
+const priced = defineRule({
+  ...fixture,
+  id: "fixture-priced",
+  group: "graded",
+  prices: ["cheap"],
+  findings: (scan: ScanInput) =>
+    scan.skills.map((s) => ({ ...found(s), price: "cheap" as const })),
+  shown: (scan: ScanInput, firesAt: (path: string) => boolean) => ({
+    skills: scan.skills.filter((s) => firesAt(s.path)),
+  }),
+});
+const SET = setOf(listed, rowOnly, ungraded, priced);
+
+const ALPHA = { ...CLEAN_SKILL, name: "alpha", path: "skills/alpha/SKILL.md" };
+const BETA = { ...CLEAN_SKILL, name: "beta", path: "legacy/beta/SKILL.md" };
+const SCAN = {
+  ...ruleInput({ skills: [ALPHA] }),
+  items: ["a", "b"],
+  counted: ["x"],
+};
+const TWO = { ...SCAN, skills: [ALPHA, BETA] };
+const switchOf = (...on: readonly RuleSpec[]) => {
+  const ids = on.map((r) => r.id);
+  return {
+    mayFire: (id: string) => ids.includes(id),
+    firesAt: (id: string) => ids.includes(id),
+  };
+};
+/** Every rule on, and off for `legacy/`. */
+const NOT_IN_LEGACY = {
+  mayFire: () => true,
+  firesAt: (_rule: string, path: string) => !path.startsWith("legacy/"),
+};
 
 describe("applyRules — an off rule's scan field", () => {
   it("is emptied when the rule cannot fire", () => {
-    expect(applyRules(RULES, GROUPS, switchOf([]), SCAN).items).toEqual([]);
+    expect(applyRules(SET, switchOf(), SCAN).items).toEqual([]);
   });
 
   it("is kept when the rule can fire anywhere", () => {
-    const out = applyRules(RULES, GROUPS, switchOf([listed.id]), SCAN);
-    expect(out.items).toEqual(["a", "b"]);
+    expect(applyRules(SET, switchOf(listed), SCAN).items).toEqual(["a", "b"]);
   });
 
-  it("a field no rule declares stays as scanned (a graded field never moves)", () => {
-    const out = applyRules(RULES, GROUPS, switchOf([]), SCAN);
-    expect(out.graded).toEqual(["x"]);
-    expect(out.count).toBe(2);
+  it("a field no rule declares stays as scanned", () => {
+    expect(applyRules(SET, switchOf(), SCAN).counted).toEqual(["x"]);
   });
 
   it("a declared field that is not a list is left alone", () => {
     const odd = { ...SCAN, items: "not a list" };
-    expect(applyRules(RULES, GROUPS, switchOf([]), odd).items).toBe(
-      "not a list",
-    );
+    expect(applyRules(SET, switchOf(), odd).items).toBe("not a list");
   });
 
   it("the scan it was handed is not mutated", () => {
-    applyRules(RULES, GROUPS, switchOf([]), SCAN);
+    applyRules(SET, switchOf(), SCAN);
     expect(SCAN.items).toEqual(["a", "b"]);
   });
 });
 
 describe("applyRules — ungraded groups", () => {
   it("an ungraded group's rule that is on reports in its group's block, under the group's label", () => {
-    const out = applyRules(RULES, GROUPS, switchOf([module.id]), SCAN);
+    const out = applyRules(SET, switchOf(ungraded), SCAN);
     expect(out.ungraded).toEqual([
       {
         group: "shown",
         label: "Shown — not graded",
         blurb: "Never scored.",
-        rules: [
-          {
-            rule: module.id,
-            findings: [
-              {
-                kind: "finding",
-                harnesses: ["h"],
-                path: "skills/alpha/SKILL.md",
-                subject: "alpha",
-                message: "found",
-              },
-            ],
-          },
-        ],
+        rules: [{ rule: ungraded.id, findings: [found(ALPHA)] }],
       },
     ]);
+    // Guards: an ungraded finding reaching what a scorer reads.
+    expect(out.findings).toEqual([]);
+    expect("ungraded" in gradedView(out)).toBe(false);
   });
 
   it("a rule that is on and found nothing is still listed, so the reader sees it ran", () => {
-    const empty = { ...SCAN, skills: [] };
-    const out = applyRules(RULES, GROUPS, switchOf([module.id]), empty);
+    const out = applyRules(SET, switchOf(ungraded), ruleInput());
     expect(out.ungraded).toEqual([
-      expect.objectContaining({ rules: [{ rule: module.id, findings: [] }] }),
+      expect.objectContaining({
+        rules: [{ rule: ungraded.id, findings: [] }],
+      }),
     ]);
   });
 
   it("no block at all when no rule of an ungraded group is on", () => {
-    const out = applyRules(RULES, GROUPS, switchOf([scored.id]), SCAN);
-    expect(out.ungraded).toEqual([]);
-  });
-
-  it("the graded view a scorer takes carries no ungraded findings", () => {
-    const out = applyRules(RULES, GROUPS, switchOf([module.id]), SCAN);
-    expect("ungraded" in gradedView(out)).toBe(false);
-    expect(gradedView(out).graded).toEqual(["x"]);
+    expect(applyRules(SET, switchOf(rowOnly), SCAN).ungraded).toEqual([]);
   });
 });
 
-const graded = defineRule({
-  id: "fixture-graded-module",
-  group: "graded",
-  bucket: "external-decidable",
-  surface: ["instruction"],
-  defaultSeverity: "warn",
-  cure: "edit",
-  summary: "a graded rule module scored from a scan field it narrows",
-  detector: "fixture",
-  scored: {
-    narrow: (scan, firesAt) => ({
-      skills: scan.skills.filter((s) => firesAt(s.path)),
-    }),
-  },
-  findings: (scan: ScanInput) =>
-    scan.skills.map((s) => ({
-      kind: "finding" as const,
-      harnesses: s.harnesses,
-      path: s.path,
-      line: 3,
-      subject: s.name,
-      message: "found",
-    })),
-});
-const SET = [graded];
-const TWO = {
-  ...SCAN,
-  skills: [
-    ...SCAN.skills,
-    {
-      name: "beta",
-      path: "legacy/beta/SKILL.md",
-      resourceIssues: [],
-      allowedTools: [],
-      harnesses: ["h"] as const,
-    },
-  ],
-};
-
-describe("applyRules — a rule module in a GRADED group", () => {
-  it("on: its located findings are in `findings`, and the field it is scored from stays", () => {
-    const out = applyRules(SET, GROUPS, switchOf([graded.id]), SCAN);
+describe("applyRules — a priced rule", () => {
+  it("on: the scorer gets its findings and the price they carry", () => {
+    const out = applyRules(SET, switchOf(priced), SCAN);
     expect(out.findings).toEqual([
       {
-        rule: graded.id,
-        findings: [
-          expect.objectContaining({ path: "skills/alpha/SKILL.md", line: 3 }),
-        ],
+        rule: priced.id,
+        priced: true,
+        findings: [{ ...found(ALPHA), price: "cheap" }],
       },
     ]);
-    expect(out.skills).toEqual(SCAN.skills);
-    expect(out.ungraded).toEqual([]);
+    // Guards: a price no rule of the run may charge reported as checked.
+    expect(Object.keys(out.prices)).toEqual(["cheap"]);
+    expect(out.notCounted).toEqual([]);
   });
 
-  it("off: the field it is scored from is emptied and it reports nothing", () => {
-    const out = applyRules(SET, GROUPS, switchOf([]), SCAN);
+  it("off: the scorer gets nothing, and the report is told what it leaves out", () => {
+    const out = applyRules(SET, switchOf(), TWO);
+    expect(out.findings).toEqual([]);
+    expect(out.prices).toEqual({});
     expect(out.skills).toEqual([]);
-    expect(out.findings).toEqual([]);
+    // Guards: a priced rule switched off reading as a silent A.
+    expect(out.notCounted).toEqual([
+      { rule: priced.id, how: "off", findings: 2 },
+    ]);
   });
 
-  it("an ungraded group's module never lands in `findings`", () => {
-    const out = applyRules(RULES, GROUPS, switchOf([module.id]), SCAN);
-    expect(out.findings).toEqual([]);
-  });
-});
-
-describe("applyRules — what scores is not what prints", () => {
-  // A graded module may narrow its scored field by MORE than the path — the
-  // instruction-import rule drops an import written in one machine's file
-  // (never scored) — and that must not hide the finding: the field scores,
-  // the findings locate, and only the per-path answer silences a finding.
-  const scoresAlphaOnly = defineRule({
-    ...graded,
-    id: "fixture-scores-less-than-it-prints",
-    scored: {
-      narrow: (scan, firesAt) => ({
-        skills: scan.skills.filter(
-          (s) => firesAt(s.path) && s.name === "alpha",
-        ),
-      }),
-    },
+  it("off with nothing to find is still named, for the points it could not take", () => {
+    expect(applyRules(SET, switchOf(), ruleInput()).notCounted).toEqual([
+      { rule: priced.id, how: "off", findings: 0 },
+    ]);
   });
 
-  it("a finding its narrow leaves out of the score is still in `findings`", () => {
-    const out = applyRules(
-      [scoresAlphaOnly],
-      GROUPS,
-      switchOf([scoresAlphaOnly.id]),
-      TWO,
-    );
-    expect(out.skills.map((s) => s.name)).toEqual(["alpha"]);
-    expect(
-      out.findings.flatMap((r) => r.findings.map((f) => f.subject)),
-    ).toEqual(["alpha", "beta"]);
-  });
-});
-
-describe("applyRules — per path", () => {
-  it("off at one path (an override): that path leaves both the scored field and the findings", () => {
-    const out = applyRules(
-      SET,
-      GROUPS,
-      {
-        mayFire: () => true,
-        firesAt: (_rule, path) => !path.startsWith("legacy/"),
-      },
-      TWO,
-    );
-    expect(out.skills.map((s) => s.name)).toEqual(["alpha"]);
+  it("off at one path (an override): that path's finding is out, and counted as left out", () => {
+    const out = applyRules(setOf(priced), NOT_IN_LEGACY, TWO);
     expect(out.findings.flatMap((r) => r.findings.map((f) => f.path))).toEqual([
-      "skills/alpha/SKILL.md",
+      ALPHA.path,
+    ]);
+    // Guards: a report that shows what the override silenced.
+    expect(out.skills.map((s) => s.name)).toEqual(["alpha"]);
+    expect(out.notCounted).toEqual([
+      { rule: priced.id, how: "overridden", findings: 1 },
+    ]);
+  });
+
+  it("a free rule that is off is never named", () => {
+    const out = applyRules(setOf(rowOnly, ungraded), switchOf(), SCAN);
+    expect(out.notCounted).toEqual([]);
+  });
+});
+
+describe("applyRules — the prices of a run", () => {
+  it("keep the table's order, whatever order the rules are in", () => {
+    const dear = defineRule({
+      ...fixture,
+      id: "fixture-dear",
+      group: "graded",
+      prices: ["dear"],
+    });
+    const out = applyRules(setOf(dear, priced), switchOf(dear, priced), SCAN);
+    // Guards: the order of rows of equal cost following the rule list.
+    expect(Object.keys(out.prices)).toEqual(Object.keys(PRICES));
+  });
+});
+
+describe("applyRules — a rule that says how many units it assessed", () => {
+  const share = defineRule({
+    ...fixture,
+    id: "fixture-share",
+    group: "graded",
+    prices: ["cheap", "dear"],
+    findings: (scan: ScanInput) =>
+      scan.skills.map((s) => ({ ...found(s), price: "dear" as const })),
+    assess: (
+      all: readonly AnyFinding[],
+      scan: ScanInput,
+      costOf: ClassCost,
+    ) => ({
+      findings: all.slice(0, costOf("dear", 1, 1) / 10),
+      assessed: scan.skills.length,
+    }),
+  });
+
+  it("is asked after the overrides, with the table's own cost", () => {
+    const out = applyRules(setOf(share), NOT_IN_LEGACY, {
+      ...TWO,
+      skills: [BETA, ALPHA],
+    });
+    // Guards: a silenced finding chosen as the one to charge.
+    expect(out.findings).toEqual([
+      expect.objectContaining({
+        assessed: 2,
+        findings: [expect.objectContaining({ path: ALPHA.path })],
+      }),
     ]);
   });
 });
 
 describe("applyRules — a lazy detector", () => {
   const reader = defineRule({
+    ...fixture,
     id: "fixture-lazy",
     group: "shown",
-    bucket: "external-decidable",
-    surface: ["instruction"],
-    defaultSeverity: "off",
-    cure: "edit",
-    summary: "a rule module that reads a detector the scan carries as a thunk",
-    detector: "fixture",
+    prices: "free",
     findings: (scan: ScanInput) =>
       scan.deadReferences().map((d) => ({
         kind: "finding" as const,
@@ -287,13 +276,13 @@ describe("applyRules — a lazy detector", () => {
       })),
   });
 
-  it("an off rule never runs the detector; an on rule runs it", () => {
+  it("an off free rule never runs the detector; an on rule runs it once", () => {
     const detector = vi.fn(() => []);
     const scan = { ...SCAN, deadReferences: detector };
-    applyRules([reader], GROUPS, switchOf([]), scan);
+    applyRules(setOf(reader), switchOf(), scan);
     // Guards: with the rule off the detector is never invoked (no parse, no walk).
     expect(detector).toHaveBeenCalledTimes(0);
-    applyRules([reader], GROUPS, switchOf([reader.id]), scan);
+    applyRules(setOf(reader), switchOf(reader), scan);
     expect(detector).toHaveBeenCalledTimes(1);
   });
 });

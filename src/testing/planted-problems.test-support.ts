@@ -12,8 +12,14 @@ import { sessionCheckCommand } from "../core/hook-command.js";
 import type { PluginLayout } from "../core/layout.js";
 import { projectHome } from "../core/layout-lists.js";
 import { tomlSettingsCodec } from "../core/settings-codec.js";
-import type { DeductionId } from "../score-core.js";
+import type { PriceId } from "../rules/prices.js";
 import type { Files } from "./setup-files.test-support.js";
+
+/** A problem some rule reports and no rule may charge: its precision is not measured. */
+export type FreeProblem = "overlap" | "skill-ref";
+
+/** A row of the table: every price, and the free problems beside them. */
+export type Row = PriceId | FreeProblem;
 
 /** The files a problem adds to {@link healthyRepo}, or replaces in it. */
 export type Plant = (adapter: HarnessAdapter) => Files;
@@ -143,8 +149,8 @@ const besideManifest: Plant = ({ layout: { manifests, name } }) => {
   };
 };
 
-/** The problem each row is there to charge. A new row does not compile without one. */
-export const PLANTS: Readonly<Record<DeductionId, Plant>> = {
+/** The problem each row is about. A new price does not compile without one. */
+export const PLANTS: Readonly<Record<Row, Plant>> = {
   "trifecta-unit": skill(
     `description: ${USE}`,
     "allowed-tools: Read, WebFetch, Bash",

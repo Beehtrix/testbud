@@ -18,15 +18,14 @@ import {
   oneHarnessReport,
 } from "./testing/one-harness-report.test-support.js";
 import type { MarketplaceInfo } from "./marketplace.js";
-import type { PluginScore } from "./score-core.js";
+import type { PluginScore } from "./score-report.js";
 import { applyRules, type FilteredScan } from "./core/apply-rules.js";
-import { defaultSeverities, defineRule, type ScanInput } from "./core/rule.js";
-import { ruleResolver } from "./overrides.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
+import { defineRule, type RuleSet, type ScanInput } from "./core/rule.js";
+import { RULE_SET } from "./rules/index.js";
+import { byDefaults } from "./overrides.js";
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
-const shown = <S extends ScanInput>(scan: S) =>
-  applyRules(RULES, RULE_GROUPS, ruleResolver(defaultSeverities(RULES)), scan);
+const shown = <S extends ScanInput>(scan: S) => byDefaults(RULE_SET, scan);
 
 const makeReport = (
   over: Partial<HarnessScan> = {},
@@ -145,7 +144,9 @@ describe("buildAuditReport", () => {
         {
           name: "rev",
           tools: ["Reed"],
-          toolIssues: [{ tool: "Reed", suggestion: "Read" }],
+          toolIssues: [
+            { tool: "Reed", suggestion: "Read", verdict: "unrecognised" },
+          ],
           mcpToolIssues: [],
           disallowedToolIssues: [],
         },
@@ -207,7 +208,9 @@ describe("buildAuditReport", () => {
           {
             name: "a",
             tools: ["X"],
-            toolIssues: [{ tool: "X", suggestion: "Y" }],
+            toolIssues: [
+              { tool: "X", suggestion: "Y", verdict: "unrecognised" },
+            ],
             mcpToolIssues: [],
             disallowedToolIssues: [],
           },
@@ -217,6 +220,7 @@ describe("buildAuditReport", () => {
     );
     expect(Object.keys(r).sort()).toEqual([
       "coverage",
+      "findings",
       "inventory",
       "meta",
       "recommendations",
@@ -394,6 +398,7 @@ describe("buildAuditReport — ungraded group findings", () => {
     cure: "edit",
     summary: "flags every skill",
     detector: "fixture",
+    prices: "free",
     findings: () => [
       {
         kind: "finding" as const,
@@ -404,28 +409,23 @@ describe("buildAuditReport — ungraded group findings", () => {
       },
     ],
   });
-  const groups = { shown: { graded: false, label: "Shown", blurb: "Never." } };
+  const set: RuleSet = {
+    rules: [flagged],
+    groups: { shown: { graded: false, label: "Shown", blurb: "Never." } },
+    prices: {},
+  };
   const scan = makeReport();
   const opts = { testbudVersion: "1.0.0" };
   const sw = (on: boolean) => ({ mayFire: () => on, firesAt: () => on });
 
   it("is absent when no rule of the group is on", () => {
-    const r = buildAuditReport(
-      applyRules([flagged], groups, sw(false), scan),
-      opts,
-    );
+    const r = buildAuditReport(applyRules(set, sw(false), scan), opts);
     expect(r.ungraded).toBeUndefined();
   });
 
   it("is a separate block when on — and the score, verdict and fixes do not move", () => {
-    const on = buildAuditReport(
-      applyRules([flagged], groups, sw(true), scan),
-      opts,
-    );
-    const off = buildAuditReport(
-      applyRules([flagged], groups, sw(false), scan),
-      opts,
-    );
+    const on = buildAuditReport(applyRules(set, sw(true), scan), opts);
+    const off = buildAuditReport(applyRules(set, sw(false), scan), opts);
     expect(on.ungraded).toEqual([
       {
         group: "shown",

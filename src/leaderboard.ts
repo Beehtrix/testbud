@@ -21,26 +21,11 @@ import { withoutRoots, type DeclaredHarness } from "./adapter-registry.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import { mapNonEmpty, type NonEmpty } from "./core/harness-evidence.js";
 import { readersAt } from "./repository-readers.js";
-// The pure, node-free scoring core lives in ./score-core.js (extracted so the
-// in-browser audit's report builder can import scoring WITHOUT this module's
-// node-only scanPlugin/pluginLabel → scan.ts → @ast-grep/napi chain). Re-exported
-// here so every existing `from "./leaderboard.js"` consumer keeps working.
-import { type PluginScore, scoreReport, withGrade } from "./score-core.js";
-export {
-  type PluginScore,
-  type Deduction,
-  W_MISSING_HOOK,
-  W_DEAD_UNIT,
-  W_DANGLING_REF,
-  W_OVERLAP,
-  W_NO_CONTRACT,
-  W_TRIFECTA,
-  gradeFor,
-  reportDeductions,
-  isEmptyMachine,
-  computeIntegrityScore,
-  scoreReport,
-} from "./score-core.js";
+import { gradedView } from "./core/apply-rules.js";
+import type { RuleSet } from "./core/rule.js";
+import { byDefaults } from "./overrides.js";
+import { withGrade } from "./score-core.js";
+import { type PluginScore, scoreReport } from "./score-report.js";
 
 // TODO(#1563): read the manifests the layout lists.
 /** The plugin's declared name (`.claude-plugin/plugin.json`), for a real label in
@@ -93,12 +78,15 @@ const scanUnderEvery = (
  * as all of them, and one with files of none as every harness it could be for.
  *
  * `viewOf` is how a directory is read: the root passes the disk view.
+ * `rules` is the set the root hands in, applied at its DEFAULTS: the config here
+ * is that of the repository a person stands in, not of the ranked one.
  * `listedBy` is the harness whose marketplace listed these directories: its
  * members are that harness's plugins, so they are read under it and no other.
  */
 export function rankPlugins(
   dirs: readonly string[],
   viewOf: ViewOf,
+  rules: RuleSet,
   listedBy?: HarnessAdapter,
 ): PluginScore[] {
   const scored = dirs.map((dir) => {
@@ -109,7 +97,9 @@ export function rankPlugins(
         : [withoutRoots(listedBy)],
       dir,
     );
-    const { score, issues } = scoreReport(report);
+    const { score, issues } = scoreReport(
+      gradedView(byDefaults(rules, report)),
+    );
     return { dir, name: pluginLabel(dir), issues, report, ...withGrade(score) };
   });
   // Not scored ranks below every score: it is no grade, not a low one.
