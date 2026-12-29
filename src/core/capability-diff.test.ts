@@ -108,3 +108,30 @@ test("a loosening is told over another harness's tightening", () => {
     assert.deepEqual(d.removed, ["Write"]);
   }
 });
+
+/**
+ * The paragraph is a contract, not wording: the GitHub Action reads it from the
+ * output of whatever testbud version a repo pins (action.yml, `capability-diff`).
+ */
+test("the paragraph keeps the form the GitHub Action reads", () => {
+  const narrowed = formatCapabilityDiff(lost);
+  const widened = formatCapabilityDiff(gained);
+  const same = formatCapabilityDiff(quiet);
+  for (const text of [same, narrowed, widened]) {
+    // Guards: the Action finds the paragraph by its first line and stops at a blank one.
+    assert.match(text, /^[^A-Za-z]*Capability surface /);
+    assert.doesNotMatch(text, /\n\s*\n/);
+  }
+  // Guards: one word tells a widening, one tells no change, and neither leaks.
+  assert.deepEqual(
+    [same, narrowed, widened].map((t) => [
+      t.includes("unchanged"),
+      t.includes("WIDENED"),
+    ]),
+    [
+      [true, false],
+      [false, false],
+      [false, true],
+    ],
+  );
+});
