@@ -102,11 +102,11 @@ describe("several surfaces in one JSON file", () => {
   });
 
   it("the header checks judge each entry and name it", () => {
-    expect(report.skillMetaIssues.map((i) => i.message)).toEqual([
-      expect.stringContaining(`${FILE}#bare`),
+    expect(report.skillMetaIssues.map((i) => [i.path, i.id])).toEqual([
+      [FILE, "bare"],
     ]);
-    expect(report.frontmatterIssues.map((i) => i.message)).toEqual([
-      expect.stringContaining(`${FILE}#nameless`),
+    expect(report.frontmatterIssues.map((i) => [i.path, i.id])).toEqual([
+      [FILE, "nameless"],
     ]);
     expect(report.frontmatterValueIssues.map((i) => i.suggestion)).toEqual([
       "sonnet",

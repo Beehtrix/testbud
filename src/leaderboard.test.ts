@@ -54,7 +54,7 @@ function wiredHook(
 }
 
 const rankPlugins = (dirs: readonly string[]) =>
-  rankWith(dirs, diskView, RULE_SET);
+  rankWith(dirs, { viewOf: diskView, rules: RULE_SET });
 
 const report = (over: Partial<HarnessScan> = {}): ScanReport =>
   oneHarnessReport({ dir: "x", ...over });

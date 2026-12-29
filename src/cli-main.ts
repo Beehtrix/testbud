@@ -92,15 +92,17 @@ import {
   ruleResolver,
   type RuleResolver as AnyRuleResolver,
 } from "./overrides.js";
-import { configFor } from "./core/config-schema.js";
+import { TestbudConfigError, configFor } from "./core/config-schema.js";
 import {
   initPolicyOf,
   type AnyFinding,
   type RuleSpec,
   type RuleSurface,
 } from "./core/rule.js";
+import { findingText } from "./core/finding.js";
 import {
   applyRules,
+  findingsOf,
   gradedView,
   type FilteredScan,
 } from "./core/apply-rules.js";
@@ -3231,7 +3233,7 @@ interface BundleCheck {
    * one harness of several. A scan that throws ends the run with its error: a
    * check that read nothing must not pass.
    */
-  scan(): ScanReport;
+  readonly scan: () => ScanReport;
 }
 
 /** The part of {@link BundleCheck} that is the same for every bundle of a run. */
@@ -3815,6 +3817,25 @@ const declaredForTarget = (target: string, project: Declared): Declared =>
   declaredFor(target, project, (dir) =>
     existsSync(join(dir, TESTBUDRC)) ? loadConfig(dir).harnesses : undefined,
   );
+
+/**
+ * The rules as a ranked directory's own config sets them; null when it has no
+ * config, or one that does not load: its owner's to fix, and no reason to stop
+ * a ranking that scores at the default settings anyway.
+ */
+function ownRules(dir: string): RuleResolver | null {
+  if (!existsSync(join(dir, TESTBUDRC))) return null;
+  try {
+    const { rules, overrides } = loadConfig(dir);
+    return ruleResolver(rules ?? DEFAULT_CONFIG.rules, overrides);
+  } catch (e) {
+    if (!(e instanceof TestbudConfigError)) throw e;
+    console.warn(
+      `⚠ ${join(dir, TESTBUDRC)} does not load, so the rules it turns off are not listed.`,
+    );
+    return null;
+  }
+}
 
 /**
  * The harnesses `lint` reads the repository as. It never asks and never goes by
@@ -8455,7 +8476,7 @@ function ruleFindings(
   const found = graded<AnyFinding>(
     ctx.rules,
     rule.id,
-    rule.findings(ctx.scan()),
+    findingsOf(rule, ctx.scan()),
     (f) => ctx.bundle.scanned(f.path),
   );
   if (found.length > 0 && !ctx.silent) console.log(`\n${rule.id}:\n`);
@@ -8494,7 +8515,7 @@ function findingLine(ctx: BundleCheck, f: AnyFinding): string {
   const at = f.line === undefined ? "" : `:${String(f.line)}`;
   const related = (f.related ?? []).map((r) => ctx.bundle.scanned(r.path));
   const also = related.length === 0 ? "" : ` (see also ${related.join(", ")})`;
-  return `${ctx.bundle.scanned(f.path)}${at}: ${f.subject}: ${f.message}${also}`;
+  return `${ctx.bundle.scanned(f.path)}${at}: ${findingText(f)}${also}`;
 }
 
 /**
@@ -8505,7 +8526,7 @@ function findingLine(ctx: BundleCheck, f: AnyFinding): string {
 function reportFinding(ctx: BundleCheck, f: Graded<AnyFinding>): boolean {
   const { silent } = ctx;
   const path = ctx.bundle.scanned(f.path);
-  const msg = `${f.subject}: ${f.message}`;
+  const msg = findingText(f);
   const line = findingLine(ctx, f);
   if (f.kind === "note") {
     if (silent) return false;
@@ -12359,12 +12380,12 @@ async function runVerb(argv: readonly string[]): Promise<void> {
             `⚠ --out is ignored here: ${String(chosen.dirs.length)} bundles → leaderboard mode, ` +
               `which produces no per-bundle report. Run audit per directory to write one.`,
           );
-        const scores = rankPlugins(
-          chosen.dirs,
-          diskView,
-          RULE_SET,
-          chosen.listedBy,
-        );
+        const scores = rankPlugins(chosen.dirs, {
+          viewOf: diskView,
+          rules: RULE_SET,
+          ownRules,
+          listedBy: chosen.listedBy,
+        });
         const command = chosen.hasOwnProject
           ? `${auditCommand(dirs[0])} --single`
           : undefined;

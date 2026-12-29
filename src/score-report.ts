@@ -6,7 +6,7 @@
  */
 import { identity, sortBy, unique } from "remeda";
 
-import type { GradedView, Scored } from "./core/apply-rules.js";
+import type { GradedView, NotCounted, Scored } from "./core/apply-rules.js";
 import type { AnyFinding } from "./core/rule.js";
 import type { MergedSkill, ScanReport } from "./scan-report.js";
 import type { ScanSkill } from "./scan.js";
@@ -37,6 +37,12 @@ export type PluginScore = ScoreAndGrade & {
   /** Human-readable deductions, worst first. */
   readonly issues: readonly string[];
   readonly report: ScanReport;
+  /**
+   * The rules that cost points and that the directory's own config leaves out.
+   * The ranking counts them anyway: every directory is scored at the default
+   * settings. Absent when its config leaves none out.
+   */
+  readonly notCountedThere?: readonly NotCounted[];
 };
 
 /**
@@ -116,9 +122,7 @@ export const isTrifecta = (r: ScanReport, f: AnyFinding): boolean =>
 export function reportedTrifecta(
   r: ScanReport & Scored,
 ): readonly TrifectaUnit[] {
-  const said = new Set(
-    r.findings.flatMap((res) => res.findings.map(aboutKey)),
-  );
+  const said = new Set(r.findings.flatMap((res) => res.findings.map(aboutKey)));
   return r.trifectaFindings.filter((t) => said.has(unitKey(t)));
 }
 

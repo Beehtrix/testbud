@@ -179,12 +179,21 @@ function mergedCommands(files: RealFiles, scans: Scans): DocumentedCommands {
   };
 }
 
+/** The dead references of every harness, each once with the harnesses that read it. */
+const mergedReferences = (files: RealFiles, scans: Scans) =>
+  mergeList(
+    files,
+    each(scans, (s) => s.deadReferences()),
+    DEAD_REFERENCE,
+  );
+
 /** Where things are written, for a rule that names the file to fix. */
 const placesOf = (
-  dir: string,
+  { dir, spokenFrom }: { readonly dir: string; readonly spokenFrom: string },
   hookInventory: ScanReport["hookInventory"],
-): Pick<ScanReport, "repoPath" | "configsWiring"> => ({
+): Pick<ScanReport, "repoPath" | "spokenPath" | "configsWiring"> => ({
   repoPath: (path) => relative(resolve(dir), resolve(dir, path)),
+  spokenPath: (path) => relative(resolve(spokenFrom), resolve(dir, path)),
   configsWiring: (script) =>
     unique(
       registrationsNeeding(script, hookInventory, resolve(dir)).map(
@@ -196,20 +205,19 @@ const placesOf = (
 /**
  * The scans as one report; one scan gives the same facts it carries. They are
  * read in name order, so the order a repository names its harnesses in decides
- * nothing, the order of a list included.
+ * nothing, the order of a list included. `spokenFrom` is the directory a
+ * sentence names its paths from: the scanned one, unless the run started above.
  */
-export function mergeScans(files: RealFiles, given: Scans): ScanReport {
+export function mergeScans(
+  files: RealFiles,
+  given: Scans,
+  spokenFrom?: string,
+): ScanReport {
   const scans = sortBy(given, (s) => s.harness);
   const counted = map(scans, ({ harness, item }) => ({
     harness,
     item: item.counted,
   }));
-  const deadReferences = () =>
-    mergeList(
-      files,
-      each(scans, (s) => s.deadReferences()),
-      DEAD_REFERENCE,
-    );
   const lists = listsOf(files, scans);
   const { dir } = scans[0].item;
   return {
@@ -217,11 +225,11 @@ export function mergeScans(files: RealFiles, given: Scans): ScanReport {
     harnesses: map(scans, readingOf),
     ...countsOf(mergeCounted(files, counted)),
     ...trueOfAll(files, scans, lists),
-    ...placesOf(dir, lists.hookInventory),
+    ...placesOf({ dir, spokenFrom: spokenFrom ?? dir }, lists.hookInventory),
     ...unitsOf(files, scans),
     ...leftOut(files, scans),
     ...presenceOf(scans),
-    deadReferences: once(deadReferences),
+    deadReferences: once(() => mergedReferences(files, scans)),
     documentedCommands: once(() => mergedCommands(files, scans)),
   };
 }

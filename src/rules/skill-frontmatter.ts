@@ -38,7 +38,7 @@ function recommended(
   { skills }: ScanInput,
   issue: ScanInput["skillMetaIssues"][number],
 ): readonly Said[] {
-  const { path, id, missing } = issue;
+  const { path, id } = issue;
   const skill = skills.find((s) => s.path === path && s.id === id);
   const leftOutBy: readonly string[] = skill?.leftOut?.harnesses ?? [];
   const harnesses = issue.harnesses.filter((h) => !leftOutBy.includes(h));
@@ -49,7 +49,8 @@ function recommended(
       path,
       ...(id === undefined ? {} : { id }),
       subject: skill?.name ?? path,
-      message: `no explicit frontmatter ${missing.join(" / ")}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
+      message: `${issue.message}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
+      advisory: true,
       harnesses,
     },
   ];
@@ -63,7 +64,7 @@ export const skillFrontmatter = defineRule({
   defaultSeverity: "warn",
   cure: "edit",
   summary:
-    "A SKILL.md declares an explicit name + description (reliable trigger).",
+    "A skill file declares an explicit name + description (reliable trigger).",
   detector: "skillMetaIssuesFor",
   upstreamPrevention: "skill() compiler emits name + description",
   prices: ["skill-left-out"],

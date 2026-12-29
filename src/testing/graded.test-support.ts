@@ -17,6 +17,7 @@ import type { ScanReport } from "../scan.js";
 /** What a scan read back from JSON has lost: its functions. */
 const NO_DISK = {
   repoPath: String,
+  spokenPath: String,
   configsWiring: () => [],
   deadReferences: () => [],
   documentedCommands: () => ({ commands: [], project: {} }),

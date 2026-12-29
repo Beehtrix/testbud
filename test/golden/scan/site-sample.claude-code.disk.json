@@ -596,7 +596,6 @@
     "findings": [
       {
         "rule": "subagent-tool-contract",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",
@@ -612,13 +611,13 @@
       },
       {
         "rule": "lethal-trifecta",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",
             "path": "skills/deploy/SKILL.md",
             "subject": "deploy",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -628,6 +627,7 @@
             "path": "skills/release/SKILL.md",
             "subject": "release",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]

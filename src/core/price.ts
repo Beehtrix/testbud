@@ -89,8 +89,8 @@ export type ClassCost = (
 export const classCostOf =
   (prices: PriceTable): ClassCost =>
   (id, found, assessed) => {
+    if (found === 0 || !(id in prices)) return 0;
     const price = prices[id];
-    if (price === undefined || found === 0) return 0;
     const all = price.total?.(found, assessed) ?? found * price.points;
     return Math.min(all, CLASS_MAX);
   };

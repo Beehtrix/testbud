@@ -204,7 +204,7 @@ test("`lint`: a fail-open compiled hook whose runner is not installed is an ERRO
       env: humanCliEnv(process.env),
     });
     assert.notEqual(r.status, 0, r.stdout);
-    assert.match(r.stdout, /Hook-script existence check:/);
+    assert.match(r.stdout, /^hook-script-exists:$/m);
     assert.match(
       r.stdout,
       /node_modules\/testbud\/dist\/cli\.js" is referenced but not installed/,

@@ -37,7 +37,7 @@ function skillsIn(
     mkdirSync(dirname(join(dir, rel)), { recursive: true });
     writeFileSync(join(dir, rel), text);
   });
-  return rankPlugins([dir], diskView, RULE_SET, listedBy)
+  return rankPlugins([dir], { viewOf: diskView, rules: RULE_SET, listedBy })
     .flatMap((r) => r.report.skills.map((s) => s.name))
     .sort((a, b) => a.localeCompare(b));
 }

@@ -59,7 +59,7 @@ import {
 } from "./core/trigger-rate-route.js";
 import { compileSkill } from "./core/compile.js";
 import { experimental_agent, experimental_skill } from "./core/spec.js";
-import { RULES, RULE_GROUPS } from "./rules/index.js";
+import { RULE_SET } from "./rules/index.js";
 import { ADAPTERS, resolveDeclaredHarnesses } from "./adapter-registry.js";
 import { excludeSet } from "./exclude.js";
 import { surfaceSha, COVERAGE_ARTIFACT_VERSION } from "./coverage-artifact.js";
@@ -77,12 +77,11 @@ import {
   twoMcpFiles,
 } from "./testing/two-sources.test-support.js";
 import { fixtureDir } from "./testing/plugin-dir.test-support.js";
-import { RULE_SET } from "./rules/index.js";
 
 const UPDATE = process.env.UPDATE_SCAN_GOLDEN === "1";
 const GOLDEN_DIR = join(REPO_ROOT, "test", "golden", "scan");
 const VERSION = "0.0.0-scan-golden";
-const CONFIG = configFor(RULES, RULE_GROUPS);
+const CONFIG = configFor(RULE_SET.rules, RULE_SET.groups);
 
 type Mode = "disk" | "map";
 

@@ -750,13 +750,13 @@
     "findings": [
       {
         "rule": "lethal-trifecta",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",
             "path": "agents/code-reviewer.md",
             "subject": "code-reviewer",
             "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -766,6 +766,7 @@
             "path": "agents/critic.md",
             "subject": "critic",
             "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -775,6 +776,7 @@
             "path": "skills/ask/SKILL.md",
             "subject": "ask",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -784,6 +786,7 @@
             "path": "skills/verify/SKILL.md",
             "subject": "verify",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]

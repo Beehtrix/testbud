@@ -23,21 +23,22 @@
  * Harness-agnostic data; no adapter fact.
  */
 import type { z } from "zod";
-import type { SkillResourceFinding } from "./skill-resources.js";
-import type { AllowedToolEntry } from "./allowed-tools.js";
-import type { UnresolvedImport } from "./instruction-imports.js";
-import type { DeadReference } from "./instruction-references.js";
-import type { DocumentedCommand } from "./documented-commands.js";
-import type { HookSwitchState } from "./hook-status.js";
-import type { ProjectFacts } from "./project-facts.js";
-import type { Held } from "./held.js";
 import type { NonEmpty } from "./harness-evidence.js";
 import type { ClassCost, PriceTable } from "./price.js";
-import type { UnclaimedSurfaceFinding } from "./surface-discovery.js";
-import type { SkillLack } from "./skill-load.js";
-import type { SourceLocation } from "./matcher-location.js";
-import type { HookMatcherKind } from "./hook-matcher.js";
-import type { TermVerdict } from "./vocabulary.js";
+import type { AnyFinding, Finding } from "./finding.js";
+import type { ScanInput } from "./scan-input.js";
+
+export type {
+  AnyFinding,
+  Finding,
+  FindingFix,
+  FindingPlace,
+} from "./finding.js";
+export type {
+  DocumentedCommands,
+  ScanInput,
+  ToolNameIssue,
+} from "./scan-input.js";
 
 /**
  * The decidability class of a defect — the single fact that sets its ceiling.
@@ -102,235 +103,6 @@ export type RuleCure =
   | "edit"
   | { readonly cli: "compile" | "init" }
   | { readonly export: string };
-
-/**
- * One finding as every surface prints it — `lint`'s line, `audit`'s terminal
- * block, the `AuditReport` JSON and the HTML report all read this one shape, so
- * they cannot drift on what a finding says. It names the harnesses it is true
- * for: a repository two harnesses read is one report, and a finding can hold for
- * one of them only.
- *
- * `P` is the prices it may carry: none unless the rule declares them
- * ({@link RuleSpec.prices}), so a rule cannot charge what it does not declare.
- */
-export type Finding<P extends string = never> = Held<{
-  /**
-   * `finding` — what the rule reports (`✗`/`⚠`, counted at the rule's
-   * severity); `note` — informational, never counted, so it never fails CI.
-   */
-  readonly kind: "finding" | "note";
-  /** The ONE file to fix, relative to the scanned directory. */
-  readonly path: string;
-  /** 1-based line in that file, when the rule knows it. */
-  readonly line?: number;
-  /** Which entry of `path`, when one file holds several. */
-  readonly id?: string;
-  /** Other files that explain it: the second skill of a pair, the config behind a script. */
-  readonly related?: readonly FindingPlace[];
-  /** The surface the finding is about (a skill's name). */
-  readonly subject: string;
-  /** What is wrong and, for a note, how to cure it — one sentence. */
-  readonly message: string;
-  /** What it costs the grade: a key of the price table. Absent: nothing. */
-  readonly price?: P;
-  /** What the findings of ONE mistake share, for a price that counts mistakes. */
-  readonly mistake?: string;
-  /**
-   * The unit inherits the problem from the session it runs in, and this is what
-   * would end it there. `lint` says all of a rule's such findings in one line
-   * ({@link RuleSpec.inherited}): the risk is the session's (#539).
-   */
-  readonly inherited?: { readonly edit: string };
-  /** The fix `audit` and `optimize` recommend; absent when they recommend none. */
-  readonly fix?: FindingFix;
-  /** The finding and its edit in a few words, for the first screen. */
-  readonly brief?: { readonly problem: string; readonly edit: string | null };
-}>;
-
-/** A finding of any rule, whatever its prices. */
-export type AnyFinding = Finding<string>;
-
-/** A file, and which entry of it. */
-export interface FindingPlace {
-  readonly path: string;
-  readonly id?: string;
-}
-
-/** A recommended fix. */
-export interface FindingFix {
-  /** What to fix: a skill, a subagent, a hook event, a script. */
-  readonly surface: string;
-  /** Why, in words that stand without the finding's file. */
-  readonly cause: string;
-  readonly edit: string;
-  /** `likely`: a certain dead end; `possible`: it may be fine where it runs. */
-  readonly confidence: "likely" | "possible";
-}
-
-/**
- * What a rule module reads off a scan — the part of the loaded harness that
- * migrated rules need, typed HERE so a rule module never imports the app's
- * `ScanReport` (`boundaries` refuses rule → app, type imports included). It
- * grows as rules migrate (testbud#390), only ever by what the loaded plugin
- * already carries, never by a field named after one rule: it carries FACTS (a
- * model a rule judges by calling core's detector), and `eslint.config.mjs`
- * lets it import types only from the model modules in `RULE_PORT_MODELS`.
- */
-export interface ScanInput {
-  readonly skills: readonly Held<{
-    readonly name: string;
-    /** Repo-relative path of the SKILL.md. */
-    readonly path: string;
-    /** Every bundled-resource reference in its body that is not beside it. */
-    readonly resourceIssues: readonly Held<SkillResourceFinding>[];
-    /** Its `allowed-tools:` entries, resolved against the harness's catalog. */
-    readonly allowedTools: readonly Held<AllowedToolEntry>[];
-    readonly id?: string;
-    /** A header with no opening `---` line, or null. */
-    readonly fenceIssue: Issue<{ readonly line: number }> | null;
-    /** What the file lacks, and the harnesses that leave the skill out for it. */
-    readonly leftOut: Held<{ readonly lacks: SkillLack }> | null;
-  }>[];
-  /** Every `@path` import a loaded instruction file names that does not resolve. */
-  readonly instructionImportIssues: readonly Held<UnresolvedImport>[];
-  /**
-   * Every path the prose of an instruction file, skill, subagent or command
-   * names that no base resolves (`deadReferences`). A thunk: the detector
-   * parses every source and may walk the whole tree, so it runs only when a
-   * rule that reads it is on, and at most once per scan (`./once.ts`).
-   */
-  readonly deadReferences: () => readonly Held<DeadReference>[];
-  /**
-   * The commands the code of an instruction file, skill or subagent tells the
-   * agent to run, and what each directory they may run from declares (its
-   * scripts, Makefile targets, project files). A thunk, like
-   * `deadReferences`: it parses every source as shell.
-   */
-  readonly documentedCommands: () => DocumentedCommands;
-  /** Every folder of skills, subagents or commands no harness of the run reads. */
-  readonly unclaimedSurfaces: readonly Held<UnclaimedSurfaceFinding>[];
-  /** Every hook the repository declares, whatever it runs, and whether one of its files switches it off. */
-  readonly declaredHooks: readonly {
-    readonly harness: { readonly name: string };
-    /** Repo-relative path of the file it is declared in. */
-    readonly file: string;
-    readonly switched: HookSwitchState;
-  }[];
-  /** A full path on this machine, as the report writes a path of the repository. */
-  readonly repoPath: (path: string) => string;
-  /** The config files with a compiled hook line that needs this file, once each. */
-  readonly configsWiring: (script: string) => readonly string[];
-  /** The harnesses of the run, each with how many units it loads that could leak data. */
-  readonly harnesses: NonEmpty<{
-    readonly name: string;
-    readonly safetyUnits: number;
-  }>;
-  // The shared detectors' findings, as the scan carries them, each in the
-  // fields its rule reads. TODO(#390): carry the model and let the rule call
-  // the detector.
-  readonly agents: readonly Held<
-    FindingPlace & {
-      readonly name: string;
-      readonly toolIssues: readonly Held<ToolNameIssue>[];
-      readonly disallowedToolIssues: readonly Held<Issue>[];
-      readonly mcpToolIssues: readonly Held<
-        Issue<{ readonly tool: string; readonly server: string }>
-      >[];
-    }
-  >[];
-  /** The files compiled hook lines need, by their full path. */
-  readonly hooks: readonly Held<{
-    readonly script: string;
-    readonly status: "ok" | "missing" | "not-observable";
-  }>[];
-  readonly staleHooks: readonly Held<{
-    readonly file: string;
-    readonly event: string;
-    readonly command: string;
-    readonly ref: string;
-  }>[];
-  readonly hookEventIssues: readonly Held<
-    ConfigIssue<{
-      readonly event: string;
-      readonly suggestion: string | null;
-    }>
-  >[];
-  readonly hookBlockFindings: readonly Held<
-    ConfigIssue<{
-      readonly event: string;
-      readonly kind: "wrong-event" | "wrong-field";
-      readonly scriptPath: string | null;
-    }>
-  >[];
-  readonly hookMatcherFindings: readonly Held<
-    Issue<{
-      readonly kind: HookMatcherKind;
-      readonly event: string;
-      readonly matcher: string;
-      readonly suggestion?: string;
-      readonly at: SourceLocation;
-    }>
-  >[];
-  readonly mcpIssues: readonly Held<
-    ConfigIssue<{ readonly server?: string }>
-  >[];
-  readonly mcpHookIssues: readonly Held<
-    ConfigIssue<{ readonly server: string | null }>
-  >[];
-  /** A subagent file with no `name` or no `description`. */
-  readonly frontmatterIssues: readonly Held<MissingFields>[];
-  readonly frontmatterValueIssues: readonly Held<
-    Issue<FindingPlace & { readonly value: string }>
-  >[];
-  /** A SKILL.md with no `name` or no `description`. */
-  readonly skillMetaIssues: readonly Held<MissingFields>[];
-  readonly pluginLayoutIssues: readonly Held<
-    Issue<FindingPlace & { readonly dir: string }>
-  >[];
-  readonly descriptionOverlaps: readonly Held<
-    Issue<{
-      readonly a: string;
-      readonly b: string;
-      readonly paths: readonly [string, string];
-      readonly ids?: readonly [string | undefined, string | undefined];
-    }>
-  >[];
-  /** Every unit whose tools can leak data, and whether its own file asks nobody. */
-  readonly trifectaFindings: readonly Held<
-    FindingPlace & {
-      readonly name: string;
-      readonly finding: Issue<{
-        readonly cause: "session" | "fence" | "unit";
-        readonly unasked: boolean;
-        readonly edit: string;
-      }>;
-    }
-  >[];
-}
-
-/** What a detector says, beside the fields a rule reads. */
-type Issue<T = unknown> = { readonly message: string } & T;
-
-/** An issue in the hooks or MCP config, with the file it is written in. */
-type ConfigIssue<T> = Issue<T & { readonly configFile: string }>;
-
-type MissingFields = Issue<
-  FindingPlace & { readonly missing: readonly ("name" | "description")[] }
->;
-
-/** A tool name a subagent lists that does not reach it. */
-export type ToolNameIssue = Issue<{
-  readonly tool: string;
-  readonly verdict: TermVerdict["kind"];
-  readonly suggestion: string | null;
-  readonly replacedBy?: string;
-}>;
-
-/** The commands the prose tells the agent to run, and the project they run in. */
-export interface DocumentedCommands {
-  readonly commands: readonly Held<DocumentedCommand>[];
-  readonly project: ProjectFacts;
-}
 
 /**
  * A lint rule, declared — the ESLint `meta` pattern, one module per rule.

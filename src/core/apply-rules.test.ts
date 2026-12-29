@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
-import { applyRules, gradedView } from "./apply-rules.js";
+import { applyRules, gradedView, type Scored } from "./apply-rules.js";
 import type { ClassCost, Price } from "./price.js";
 import {
   defineRule,
@@ -37,6 +37,10 @@ const setOf = (...rules: readonly RuleSpec[]): RuleSet => ({
   groups: GROUPS,
   prices: PRICES,
 });
+
+/** Where every finding of the graded rules is. */
+const pathsOf = ({ findings }: Pick<Scored, "findings">): readonly string[] =>
+  findings.flatMap((r) => r.findings).map((f) => f.path);
 
 const fixture = {
   bucket: "external-decidable",
@@ -169,7 +173,6 @@ describe("applyRules — a priced rule", () => {
     expect(out.findings).toEqual([
       {
         rule: priced.id,
-        priced: true,
         findings: [{ ...found(ALPHA), price: "cheap" }],
       },
     ]);
@@ -197,9 +200,7 @@ describe("applyRules — a priced rule", () => {
 
   it("off at one path (an override): that path's finding is out, and counted as left out", () => {
     const out = applyRules(setOf(priced), NOT_IN_LEGACY, TWO);
-    expect(out.findings.flatMap((r) => r.findings.map((f) => f.path))).toEqual([
-      ALPHA.path,
-    ]);
+    expect(pathsOf(out)).toEqual([ALPHA.path]);
     // Guards: a report that shows what the override silenced.
     expect(out.skills.map((s) => s.name)).toEqual(["alpha"]);
     expect(out.notCounted).toEqual([

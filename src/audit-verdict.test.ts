@@ -18,6 +18,7 @@ import type { HarnessScan, ScanReport } from "./scan.js";
 import { oneHarnessReport } from "./testing/one-harness-report.test-support.js";
 import {
   agentWith,
+  CLEAN_REPORT,
   FINDINGS,
   reportWith,
   SHOWN_TRIFECTA,
@@ -37,20 +38,9 @@ function verdictFor(report: ScanReport) {
   return computeVerdict({ report, score: auditScore(report) });
 }
 
-/** N skills their harness leaves out (each a −10 finding + a rec). */
-function leftOutSkills(names: readonly string[]): ScanReport["skills"] {
-  return names.map((name) => ({
-    name,
-    path: `skills/${name}/SKILL.md`,
-    hasDescription: false,
-    userInvoked: false,
-    resourceIssues: [],
-    allowedTools: [],
-    trifecta: null,
-    leftOut: { lacks: "description" },
-    fenceIssue: null,
-  })) as unknown as ScanReport["skills"];
-}
+/** A report with `n` skills their harness leaves out (each a −10 finding + a rec). */
+const leftOut = (n: number): ScanReport =>
+  reportWith([FINDINGS["skill-left-out"](n)]);
 
 describe("computeVerdict", () => {
   it("a clean report reads A: nothing blocking", () => {
@@ -92,7 +82,7 @@ describe("computeVerdict", () => {
   it("names the fix COUNT + target grade when fixing recs raises the grade (one fix)", () => {
     // One skill left out: −10, and the grade is held at 89 while it is. Without
     // it, nothing is left to charge.
-    const report = makeReport({ skills: leftOutSkills(["alpha"]) });
+    const report = leftOut(1);
     expect(auditScore(report).overall).toBe(CONFIDENT_BREAKAGE_CAP);
 
     const v = verdictFor(report);
@@ -107,49 +97,10 @@ describe("computeVerdict", () => {
     // One agent with three dead tools (−8 each) + an invalid model (−5, NOT a rec):
     // 100 − 24 − 5 = 71 (C). Reaching B (80) needs +9 → one −8 fix (→79) is short,
     // two (→87) cross. So the count must be 2, proven by cumulative re-score.
-    const agents = [
-      {
-        name: "planner",
-        path: "agents/planner.md",
-        tools: ["Reed", "Wrote", "Bosh"],
-        toolIssues: [
-          {
-            tool: "Reed",
-            verdict: "unrecognised",
-            suggestion: "Read",
-            message: 'tool "Reed" is not available',
-          },
-          {
-            tool: "Wrote",
-            verdict: "unrecognised",
-            suggestion: "Write",
-            message: 'tool "Wrote" is not available',
-          },
-          {
-            tool: "Bosh",
-            verdict: "unrecognised",
-            suggestion: "Bash",
-            message: 'tool "Bosh" is not available',
-          },
-        ],
-        mcpToolIssues: [],
-        disallowedToolIssues: [],
-        purity: "unrestricted" as const,
-        effectBuckets: { readOnly: [], sideEffecting: [], unknown: [] },
-        trifecta: null,
-      },
-    ] as unknown as ScanReport["agents"];
-    const frontmatterValueIssues = [
-      {
-        path: "agents/planner.md",
-        field: "model",
-        value: "sonet",
-        suggestion: "sonnet",
-        message: 'agent has model "sonet" — silently falls back',
-      },
-    ] as unknown as ScanReport["frontmatterValueIssues"];
-
-    const report = makeReport({ agents, frontmatterValueIssues });
+    const report = reportWith([
+      agentWith("toolIssues")(3),
+      FINDINGS["frontmatter-value"](1),
+    ]);
     expect(auditScore(report).overall).toBe(71);
 
     const v = verdictFor(report);
@@ -162,9 +113,7 @@ describe("computeVerdict", () => {
   });
 
   it("pointsIfFixed is non-negative and sums no more than the gap to 100", () => {
-    const report = makeReport({
-      skills: leftOutSkills(["alpha", "beta", "gamma"]),
-    });
+    const report = leftOut(3);
     const base = auditScore(report).overall ?? 100; // 100 − 30 = 70
     const v = verdictFor(report);
 
@@ -193,17 +142,11 @@ describe("computeVerdict", () => {
 
   it("an unscored audit says no fix moves a number", () => {
     // An LSP-only plugin has no grade, whatever its hooks file says.
-    const report = makeReport({
+    const report = reportWith([FINDINGS["hook-event"](1)], {
+      ...CLEAN_REPORT,
+      skills: [],
       commands: 0,
       lsp: true,
-      hookEventIssues: [
-        {
-          event: "PreTool",
-          suggestion: "PreToolUse",
-          configFile: "hooks/hooks.json",
-          message: "no such event",
-        },
-      ] as unknown as HarnessScan["hookEventIssues"],
     });
     const { recommendations } = optimize(report);
     expect(recommendations).toHaveLength(1);
@@ -216,7 +159,7 @@ describe("computeVerdict", () => {
   });
 
   it("index-aligns perRecommendation to the input recommendations array", () => {
-    const report = makeReport({ skills: leftOutSkills(["alpha", "beta"]) });
+    const report = leftOut(2);
     const recommendations = optimize(report).recommendations;
     const v = verdictFor(report);
     expect(v.perRecommendation.map((p) => p.index)).toEqual(
@@ -228,22 +171,7 @@ describe("computeVerdict", () => {
     // A trifecta that runs unasked is a −10 graded penalty with NO recommendation
     // (its rule offers no fix). Two units → 100 − 20 = 80 (B); nothing in the fix
     // list can reach A, so fixesToNextGrade is null and the verdict is issue-forward.
-    const trifectaFindings = [
-      {
-        path: "agents/exfil-bot.md",
-        kind: "subagent",
-        name: "exfil-bot",
-        finding: { severity: "advisory", unasked: true },
-      },
-      {
-        path: "agents/exfil-bot-2.md",
-        kind: "subagent",
-        name: "exfil-bot-2",
-        finding: { severity: "advisory", unasked: true },
-      },
-    ] as unknown as ScanReport["trifectaFindings"];
-
-    const report = makeReport({ trifectaFindings });
+    const report = reportWith([FINDINGS["trifecta-unit"](2)]);
     expect(auditScore(report).overall).toBe(80);
 
     const v = verdictFor(report);

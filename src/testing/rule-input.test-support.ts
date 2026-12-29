@@ -24,6 +24,7 @@ export const ruleInput = (over: Partial<ScanInput> = {}): ScanInput => ({
   unclaimedSurfaces: [],
   declaredHooks: [],
   repoPath: (path) => path,
+  spokenPath: (path) => path,
   configsWiring: () => [],
   harnesses: [{ name: "reads-it", safetyUnits: 0 }],
   agents: [],

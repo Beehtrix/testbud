@@ -16,7 +16,7 @@ import {
   type SwitchedOffHooks,
 } from "./core/switched-off-hooks.js";
 import { checkedCoverage, type CheckedCoverage } from "./checked-files.js";
-import { hasAtLeast, map, omit } from "remeda";
+import { hasAtLeast, map, omit, pickBy } from "remeda";
 import {
   auditScore,
   type AuditScore,
@@ -522,29 +522,27 @@ function contextCostOf({
   alwaysLoaded: loaded,
 }: HarnessReading): readonly ContextCostReport[] {
   if (weight === null || loaded === undefined) return [];
-  const files = weight.files
+  const parts = [
+    {
+      part: "instructions",
+      kind: "counted",
+      total: loaded.instructions,
+      files: repoFiles(weight),
+    } as const,
+    loadedPartReport("output-style", loaded.outputStyle),
+    loadedPartReport("skill-listing", loaded.skillListing),
+  ];
+  const { unit, total } = loaded;
+  return [{ harness: name, alwaysLoaded: { unit, total, parts } }];
+}
+
+/** The repository's own instruction files, each with its size. */
+const repoFiles = ({
+  files,
+}: NonNullable<HarnessReading["instructionWeight"]>) =>
+  files
     .filter((f) => f.scope === "repo")
     .map((f) => ({ path: f.path, size: f.size }));
-  return [
-    {
-      harness: name,
-      alwaysLoaded: {
-        unit: loaded.unit,
-        total: loaded.total,
-        parts: [
-          {
-            part: "instructions",
-            kind: "counted",
-            total: loaded.instructions,
-            files,
-          },
-          loadedPartReport("output-style", loaded.outputStyle),
-          loadedPartReport("skill-listing", loaded.skillListing),
-        ],
-      },
-    },
-  ];
-}
 
 /** A finding as the JSON carries it: without the words the CLI prints beside it. */
 export type ReportedFinding = Omit<
@@ -564,9 +562,7 @@ export type ReportedGroup = Omit<UngradedGroup, "rules"> & {
 
 const reported = (result: RuleResult): ReportedResult => ({
   ...result,
-  findings: result.findings.map(
-    omit(["fix", "brief", "mistake", "inherited"]),
-  ),
+  findings: result.findings.map(omit(["fix", "brief", "mistake", "inherited"])),
 });
 
 /**
@@ -583,25 +579,21 @@ function scanFindingLists(
   | "findings"
   | "notCounted"
 > {
-  const found = report.findings.filter((r) => r.findings.length > 0);
-  const off = switchedOffHooks(report.declaredHooks);
-  return {
-    ...(off.length > 0 ? { switchedOffHooks: off } : {}),
-    ...(report.ungraded.length > 0 ? {
-          ungraded: report.ungraded.map((g) => ({
-            ...g,
-            rules: g.rules.map(reported),
-          })),
-        }
-      : {}),
-    ...(found.length > 0 ? { findings: found.map(reported) } : {}),
-    ...(report.notCounted.length > 0
-      ? { notCounted: report.notCounted }
-      : {}),
-    ...(report.deprecatedKeyFiles.length > 0
-      ? { deprecatedKeyFiles: report.deprecatedKeyFiles }
-      : {}),
-  };
+  return pickBy(
+    {
+      switchedOffHooks: switchedOffHooks(report.declaredHooks),
+      ungraded: report.ungraded.map((g) => ({
+        ...g,
+        rules: g.rules.map(reported),
+      })),
+      findings: report.findings
+        .filter((r) => r.findings.length > 0)
+        .map(reported),
+      notCounted: report.notCounted,
+      deprecatedKeyFiles: report.deprecatedKeyFiles,
+    },
+    (list) => list.length > 0,
+  );
 }
 
 /**
@@ -669,13 +661,20 @@ export function buildAuditReport(
     ...(opts.rulesInventory && opts.rulesInventory.length
       ? { rulesInventory: opts.rulesInventory }
       : {}),
-    ...(opts.ruleRouting &&
-    (opts.ruleRouting.segmented > 0 ||
-      opts.ruleRouting.possible.length > 0 ||
-      opts.ruleRouting.skipped.length > 0)
-      ? { ruleRouting: opts.ruleRouting }
-      : {}),
+    ...ruleRoutingField(opts.ruleRouting),
   };
+}
+
+/** The routed rules, when the instruction file held anything to route. */
+function ruleRoutingField(
+  routing: BuildAuditReportOptions["ruleRouting"],
+): Pick<AuditReport, "ruleRouting"> {
+  const isEmpty =
+    routing === undefined ||
+    (routing.segmented === 0 &&
+      routing.possible.length === 0 &&
+      routing.skipped.length === 0);
+  return isEmpty ? {} : { ruleRouting: routing };
 }
 
 /**

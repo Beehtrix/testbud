@@ -745,13 +745,13 @@
     "findings": [
       {
         "rule": "lethal-trifecta",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",
             "path": "skills/alpha/SKILL.md",
             "subject": "alpha",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -761,6 +761,7 @@
             "path": "skills/beta/SKILL.md",
             "subject": "beta",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -770,6 +771,7 @@
             "path": "skills/delta/SKILL.md",
             "subject": "delta",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -779,6 +781,7 @@
             "path": "skills/gamma/SKILL.md",
             "subject": "gamma",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]

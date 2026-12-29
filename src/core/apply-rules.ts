@@ -35,6 +35,7 @@
 import { pickBy } from "remeda";
 
 import { classCostOf, type ClassCost, type PriceTable } from "./price.js";
+import { failureText } from "./failure-text.js";
 import type { AnyFinding, RuleSet, RuleSpec, ScanInput } from "./rule.js";
 
 /** The part of a rule resolver this needs: whether a rule can fire anywhere. */
@@ -55,8 +56,6 @@ export interface RuleResult {
   readonly rule: string;
   /** The rule's own `advisory`: shown with `⚠`, never a structural issue. */
   readonly advisory?: true;
-  /** The rule may cost points: a finding of it with no `price` is free. */
-  readonly priced?: true;
   readonly findings: readonly AnyFinding[];
   /** How many units they are out of, for a price that asks ({@link RuleSpec.assess}). */
   readonly assessed?: number;
@@ -100,7 +99,34 @@ export type FilteredScan<S extends object> = S & {
 
 /** A scan with its {@link Scored} part, and no ungraded findings. */
 export type GradedView<S extends object> = S &
-  Scored & { readonly ungraded?: never };
+  Scored &
+  Pick<FilteredScan<S>, "notCounted"> & { readonly ungraded?: never };
+
+/** The rules whose findings the config keeps out of the grade. */
+export const uncountedIn = ({
+  notCounted,
+}: Pick<FilteredScan<object>, "notCounted">): readonly NotCounted[] =>
+  notCounted.filter(({ findings }) => findings > 0);
+
+/** A rule that threw, by name. Its silence would read as a clean repository. */
+export class RuleFailedError extends Error {
+  override readonly name = "RuleFailedError";
+  constructor(rule: string, cause: unknown) {
+    super(`rule \`${rule}\` could not run: ${failureText(cause)}`, { cause });
+  }
+}
+
+/** What `rule` finds in `scan`; a rule that throws ends the run, by its name. */
+export function findingsOf(
+  rule: Pick<RuleSpec, "id" | "findings">,
+  scan: ScanInput,
+): readonly AnyFinding[] {
+  try {
+    return rule.findings?.(scan) ?? [];
+  } catch (cause) {
+    throw new RuleFailedError(rule.id, cause);
+  }
+}
 
 /** `scan` with `field` emptied, when that field is a list. */
 function blank<S extends object>(scan: S, field: string): S {
@@ -137,7 +163,6 @@ function resultOf(
   return {
     rule: rule.id,
     ...(rule.advisory === undefined ? {} : { advisory: rule.advisory }),
-    ...(rule.prices === "free" ? {} : { priced: true as const }),
     ...(rule.assess?.(o.found, o.scan, o.costOf) ?? { findings: o.found }),
   };
 }
@@ -167,12 +192,12 @@ export function applyRules<S extends ScanInput>(
   const isOn = (r: RuleSpec): boolean => resolver.mayFire(r.id);
   const firesAt = (r: RuleSpec, path: string): boolean =>
     isOn(r) && resolver.firesAt(r.id, path);
-  const graded = (r: RuleSpec): boolean => set.groups[r.group]?.graded === true;
+  const graded = (r: RuleSpec): boolean => set.groups[r.group]?.graded ?? false;
   // An off rule is asked only when it is priced: a free one may be costly to run.
   const asked = set.rules
     .filter((r) => isOn(r) || r.prices !== "free")
     .map((rule) => {
-      const all = rule.findings?.(scan) ?? [];
+      const all = findingsOf(rule, scan);
       const fires = (f: AnyFinding): boolean => firesAt(rule, f.path);
       return {
         rule,

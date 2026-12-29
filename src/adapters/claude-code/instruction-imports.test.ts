@@ -162,7 +162,10 @@ const located = z.object({
     .array(
       z.object({
         rule: z.string(),
-        findings: z.array(z.object({ path: z.string(), line: z.number() })),
+        findings: z.array(
+          // A finding about a whole file has no line.
+          z.object({ path: z.string(), line: z.number().optional() }),
+        ),
       }),
     )
     .optional(),

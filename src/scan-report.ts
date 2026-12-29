@@ -89,6 +89,7 @@ interface Reshaped extends ScanCounts {
   /** Lazy and computed once: see `ScanInput` in `core/rule.ts`. */
   readonly documentedCommands: () => DocumentedCommands;
   readonly repoPath: ScanInput["repoPath"];
+  readonly spokenPath: ScanInput["spokenPath"];
   readonly configsWiring: ScanInput["configsWiring"];
   readonly mcp: boolean;
   readonly lsp: boolean;

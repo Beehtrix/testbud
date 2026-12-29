@@ -264,7 +264,6 @@
     "findings": [
       {
         "rule": "mcp-config",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",

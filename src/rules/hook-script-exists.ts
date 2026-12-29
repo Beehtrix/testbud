@@ -31,9 +31,11 @@ function missingMessage(script: string): string {
 }
 
 function missing(scan: ScanInput, hook: ScanInput["hooks"][number]): Said {
-  const script = scan.repoPath(hook.script);
+  const script = scan.spokenPath(hook.script);
   // A report built by hand carries no hook lines: the script itself is the file.
-  const [path = script, ...rest] = scan.configsWiring(hook.script);
+  const [path = scan.repoPath(hook.script), ...rest] = scan.configsWiring(
+    hook.script,
+  );
   return {
     kind: "finding",
     path,
@@ -64,6 +66,8 @@ const findings = (scan: ScanInput): readonly Said[] => [
         `${h.event} hook \`${h.command}\` wires ${h.ref} but is not the ` +
         "line `testbud compile` writes for it — its command or its failure policy " +
         "(`onFailure`): edited or stale. Recompile (`testbud compile`).",
+      // The hook still runs.
+      advisory: true,
       harnesses: h.harnesses,
     }),
   ),

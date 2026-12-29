@@ -164,7 +164,9 @@ const overallWithout = (
   report: GradedView<ScanReport>,
   fixes: readonly Fixable[],
 ): number =>
-  overallOf(fixes.reduce((r, { finding }) => withoutFinding(r, finding), report));
+  overallOf(
+    fixes.reduce((r, { finding }) => withoutFinding(r, finding), report),
+  );
 
 /**
  * The headline of a report re-scored with findings removed. Removing a finding
@@ -437,14 +439,12 @@ function scoredVerdict(input: ScoredInput): Verdict {
   const { report, score, fixes } = input;
   const base = score.overall;
 
-  const perRecommendation: RecommendationPoints[] = fixes.map(
-    (fix, index) => {
-      const after = overallWithout(report, [fix]);
-      // Removing a penalty can only raise or hold the score; clamp negatives to 0
-      // to defend against any future non-monotonic scorer change.
-      return { index, pointsIfFixed: Math.max(0, after - base) };
-    },
-  );
+  const perRecommendation: RecommendationPoints[] = fixes.map((fix, index) => {
+    const after = overallWithout(report, [fix]);
+    // Removing a penalty can only raise or hold the score; clamp negatives to 0
+    // to defend against any future non-monotonic scorer change.
+    return { index, pointsIfFixed: Math.max(0, after - base) };
+  });
 
   const nextFloor = nextGradeFloor(base);
   const pointsToNextGrade = nextFloor === null ? null : nextFloor - base;

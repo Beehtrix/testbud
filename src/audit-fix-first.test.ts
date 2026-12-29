@@ -6,6 +6,7 @@
  * A slot names the file, line and rule of its finding only where the finding
  * carries them: the file the harness read, never one the layout suggests.
  */
+import { hasAtLeast } from "remeda";
 import { describe, expect, it } from "vitest";
 import {
   existsSync,
@@ -62,12 +63,10 @@ const documented = (id: string): boolean =>
 
 /** The id of the one rule that may charge a price (the test spells no rule id). */
 function idOf(price: PriceId): string {
-  const [owner, ...others] = RULES.filter(({ prices }) =>
-    [prices].flat().includes(price),
-  );
-  if (owner === undefined || others.length > 0)
+  const owners = RULES.filter(({ prices }) => [prices].flat().includes(price));
+  if (!hasAtLeast(owners, 1) || owners.length > 1)
     throw new Error(`no one rule charges ${price}`);
-  return owner.id;
+  return owners[0].id;
 }
 
 /** The first slot of a row. */

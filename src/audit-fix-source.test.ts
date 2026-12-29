@@ -28,10 +28,10 @@ describe("a slot read from a finding", () => {
     });
   });
 
-  it("names the unit unless the sentence already does", () => {
+  it("names the unit unless the sentence already quotes it", () => {
     expect(body().names).toEqual(["greeter"]);
     // Guards: the same name printed twice in one slot.
-    expect(body({ message: "greeter does nothing" }).names).toEqual([]);
+    expect(body({ message: "`greeter` does nothing" }).names).toEqual([]);
   });
 
   it("says the recommended fix, and the short form on the first screen", () => {

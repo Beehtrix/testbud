@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { coverageOf, underRingLines } from "./audit-all-clear.js";
+import { wiringResolved } from "./audit-wiring-claim.js";
 import { fixSlots } from "./audit-fix-first.js";
 import { auditScore } from "./audit-score.js";
 import type { HarnessAdapter } from "./core/adapter.js";
@@ -77,5 +78,25 @@ sharedSuite("a hook event testbud does not know", (adapter) => {
   it("is not claimed of an event testbud knows", () => {
     const r = scanWith(adapter, ["SessionStart"]);
     expect(underRings(r)).not.toContain("does not know");
+  });
+});
+
+sharedSuite("a finding the config keeps out of the grade", (adapter) => {
+  const clean = scanWith(adapter, []);
+  const leftOut = (findings: number): GradedView<ScanReport> => ({
+    ...clean,
+    notCounted: [{ rule: "some-rule", how: "overridden", findings }],
+  });
+
+  // Guards: an A earned by a switch, with nothing on the screen to say so.
+  it("is named under the rings, and no row claims everything resolves", () => {
+    expect(underRings(leftOut(2))).toContain("some-rule: 2");
+    expect(coverageOf(true, leftOut(2))).toBe("partial");
+    expect(wiringResolved(leftOut(2))).not.toContain("all resolve");
+  });
+
+  it("says nothing of a rule that is off and would find nothing", () => {
+    expect(underRings(leftOut(0))).toBe(underRings(clean));
+    expect(wiringResolved(leftOut(0))).toBe(wiringResolved(clean));
   });
 });

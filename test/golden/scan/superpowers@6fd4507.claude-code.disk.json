@@ -632,13 +632,13 @@
     "findings": [
       {
         "rule": "lethal-trifecta",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",
             "path": "skills/systematic-debugging/SKILL.md",
             "subject": "systematic-debugging",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]
@@ -648,6 +648,7 @@
             "path": "skills/test-driven-development/SKILL.md",
             "subject": "test-driven-development",
             "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]

@@ -111,9 +111,7 @@ function chargedRows(
   const rank = rankOf(r);
   const rows = sortBy(
     PRINTED_GRADED_RINGS.flatMap((p) =>
-      p.keys.flatMap((k) =>
-        rings[k].map((d) => ({ ring: p.label, d })),
-      ),
+      p.keys.flatMap((k) => rings[k].map((d) => ({ ring: p.label, d }))),
     ),
     (x) => rank.get(x.d.id) ?? 0,
   );

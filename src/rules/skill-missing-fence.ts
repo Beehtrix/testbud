@@ -44,7 +44,7 @@ export const skillMissingFence = defineRule({
   defaultSeverity: "warn",
   cure: "edit",
   summary:
-    "A SKILL.md opens with a --- line (else its header is read as text).",
+    "A skill file opens with a --- line (else its header is read as text).",
   detector: "skillMissingFence",
   upstreamPrevention: "skill() compiler always emits the fence",
   prices: ["skill-left-out", "fence"],

@@ -43,8 +43,7 @@ const SETTINGS =
   settingsTarget(codexLayout)?.path ?? assert.fail("codex has no settings");
 
 /** A scan as `audit` shows it under the shipped defaults (`applyRules`). */
-const shown = <S extends ScanInput>(scan: S) =>
-  byDefaults(RULE_SET, scan);
+const shown = <S extends ScanInput>(scan: S) => byDefaults(RULE_SET, scan);
 
 test("codexAdapter passes the conformance kit (ports + cross-port invariants)", () => {
   assert.doesNotThrow(() => {

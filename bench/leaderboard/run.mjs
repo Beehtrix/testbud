@@ -58,7 +58,7 @@ for (const repo of corpus.repos) {
   console.error(`${repo}@${sha} — ${String(found.length)} plugin(s)`);
 }
 
-const scores = rankPlugins(pluginDirs, diskView, RULE_SET);
+const scores = rankPlugins(pluginDirs, { viewOf: diskView, rules: RULE_SET });
 
 // Grade distribution (the headline: how healthy is the ecosystem slice?).
 const dist = { A: 0, B: 0, C: 0, D: 0, F: 0 };

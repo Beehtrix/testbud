@@ -11,12 +11,8 @@
 import { sortBy, uniqueBy } from "remeda";
 
 import type { RuleResult, Scored } from "./core/apply-rules.js";
-import {
-  classCostOf,
-  type GradedRingKey,
-  type Price,
-} from "./core/price.js";
-import type { AnyFinding } from "./core/rule.js";
+import { classCostOf, type GradedRingKey, type Price } from "./core/price.js";
+import type { AnyFinding } from "./core/finding.js";
 
 export type { GradedRingKey };
 

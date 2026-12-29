@@ -16,6 +16,7 @@ const gone = (configs: readonly string[], script = "/x/gate.mjs") =>
         { script: "/x/there.mjs", status: "ok", harnesses: READS },
       ],
       repoPath: (path) => path.replace("/x/", ""),
+      spokenPath: (path) => path.replace("/x/", ""),
       configsWiring: () => configs,
     }),
   );

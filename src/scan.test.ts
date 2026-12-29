@@ -803,7 +803,7 @@ test("scanPlugin flags an MCP server that can't start (no command/url)", () => {
     r.mcpIssues.map((i) => [i.kind, "server" in i ? i.server : i.file]),
     [["server", "broken"]],
   );
-  assert.match(formatScanReport(shown(r)), /✗ \.mcp\.json: broken: /);
+  assert.match(formatScanReport(shown(r)), /✗ \.mcp\.json: .*"broken"/);
   cleanupTmpDir(dir);
 });
 
@@ -1032,7 +1032,7 @@ test("scanPlugin flags a mcp_tool hook targeting an undeclared server + an incom
     ),
   );
   assert.ok(r.mcpHookIssues.some((i) => i.kind === "incomplete"));
-  assert.match(formatScanReport(shown(r)), /✗ .*plugin\.json: linear: /);
+  assert.match(formatScanReport(shown(r)), /✗ .*plugin\.json: .*"linear"/);
   cleanupTmpDir(dir);
 });
 

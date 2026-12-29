@@ -91,7 +91,11 @@ export function readDirToMap(view: FileView): Readonly<Record<string, string>> {
 /** A report with its lazy detector read: JSON keeps a value, never a function. */
 export type Settled = Omit<
   ScanReport,
-  "deadReferences" | "documentedCommands" | "repoPath" | "configsWiring"
+  | "deadReferences"
+  | "documentedCommands"
+  | "repoPath"
+  | "spokenPath"
+  | "configsWiring"
 > & {
   readonly deadReferences: ReturnType<ScanReport["deadReferences"]>;
   readonly documentedCommands: ReturnType<ScanReport["documentedCommands"]>;
@@ -100,6 +104,7 @@ export type Settled = Omit<
 /** The report with its dead-reference thunk read, so two reports compare what it computes. */
 export const settled = ({
   repoPath: _repoPath,
+  spokenPath: _spokenPath,
   configsWiring: _configsWiring,
   ...report
 }: ScanReport): Settled => ({

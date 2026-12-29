@@ -4,12 +4,21 @@
  * a `model:`/`color:` value one slip from a real one, which it ignores. The
  * second still runs, so it costs less. See docs/rules/subagent-frontmatter.md.
  */
-import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
+import {
+  defineRule,
+  type Finding,
+  type FindingPlace,
+  type ScanInput,
+} from "../core/rule.js";
 
 type Said = Finding<"frontmatter" | "frontmatter-value">;
 
+/** The file, and which entry of it. */
+const labelOf = ({ path, id }: FindingPlace): string =>
+  id === undefined ? path : `${path}#${id}`;
+
 /** Its entry's name, or the file's own: a missing name is the defect here. */
-const subjectOf = ({ path, id }: { path: string; id?: string }): string =>
+const subjectOf = ({ path, id }: FindingPlace): string =>
   id ?? path.split("/").at(-1) ?? path;
 
 /**
@@ -22,7 +31,7 @@ function fixOf(f: ScanInput["frontmatterIssues"][number]): Pick<Said, "fix"> {
   return {
     fix: {
       surface: f.path,
-      cause: f.message,
+      cause: `agent ${labelOf(f)} is ${f.message}`,
       edit: `Add the missing ${f.missing.join(" + ")} to "${f.path}". A subagent without it won't register, so it can never be dispatched.`,
       confidence: "likely",
     },

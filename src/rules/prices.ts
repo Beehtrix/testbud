@@ -6,8 +6,8 @@
  * class may cost in all. A price absent here does not compile (`./index.ts`).
  *
  * `evidence` is required and says how we know the finding is worth its points.
- * `todo` is the honest answer until someone measures it: never write `fact` or
- * `rate` for a price nobody checked.
+ * Until someone measures it the honest answer is the issue that will
+ * (`UNMEASURED`): never write `fact` or `rate` for a price nobody checked.
  *
  * The KEY ORDER breaks ties between rows of equal cost, in every report.
  */
@@ -219,7 +219,7 @@ export const PRICES = {
     caps: true,
     repeats: "each",
     label:
-      "folder(s) inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
+      "folder(s) inside the plugin's manifest folder, which the harness never loads",
     row: {
       one: "folder is in the wrong place",
       many: "folders are in the wrong place",

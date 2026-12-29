@@ -47,5 +47,6 @@ export function scanHarnesses(
       harness: layout.name,
       item: scanPlugin(view, layout, dialect, { ...opts, ...own, run }),
     })),
+    opts.stampRoot,
   );
 }

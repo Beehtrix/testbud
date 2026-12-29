@@ -34,7 +34,11 @@ import { rootGlobMatcher } from "./root-globs.js";
 import type { RuleSeverity, RulesConfig } from "./core/types.js";
 import { ruleSeverity } from "./core/types.js";
 import { applyRules, type FilteredScan } from "./core/apply-rules.js";
-import { defaultSeverities, type RuleSet, type ScanInput } from "./core/rule.js";
+import {
+  defaultSeverities,
+  type RuleSet,
+  type ScanInput,
+} from "./core/rule.js";
 
 /** One `overrides` entry, as parsed: globs and the severities they set. */
 export interface RuleOverride<Id extends string = string> {

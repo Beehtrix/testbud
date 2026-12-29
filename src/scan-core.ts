@@ -1007,24 +1007,6 @@ function repoRef(word: string, root: string): string {
 }
 
 /**
- * The `hook-script-exists` finding text. It names WHY nobody noticed, because
- * that is the part the author cannot see: a hook wired fail-open turns "cannot
- * load" into the same silence as "nothing to say". `compile` wires every
- * reminder to fail open on purpose (`|| exit 0` on a harness with no failure
- * key, `onFailure: "continue"` on Claude Code); a hand-written line may end
- * `|| true`, which does the same. A missing file under
- * `node_modules/` is a dependency that is not installed, so the cure differs.
- */
-export function hookScriptMissingMessage(script: string): string {
-  const silent =
-    "a fail-open ending (`|| exit 0`, `|| true`) makes a hook that cannot load " +
-    "look like one with nothing to say";
-  return isDependencyPath(script)
-    ? `hook runner "${script}" is referenced but not installed: every hook it starts fails to load, and ${silent}. Install dependencies (npm ci), or point the hook at a runner that exists.`
-    : `hook script "${script}" is referenced but missing: the hook never runs, and ${silent}.`;
-}
-
-/**
  * A hook line testbud did not write: no line `compile` would write, so testbud
  * cannot tell what it runs or whether it swallows its own failure.
  */
@@ -1060,15 +1042,6 @@ export function handWrittenHookMessage(hook: HandWrittenHook): string {
     "`testbud test` (`runHook`) checks it by running it, and " +
     "`<!-- testbud:file <path> -->` beside a rule that relies on its script " +
     "fails `lint` when the script is gone."
-  );
-}
-
-/** The `hook-script-exists` finding for a compiled line that is no longer the planned one. */
-export function staleHookMessage(hook: StaleHook): string {
-  return (
-    `${hook.event} hook \`${hook.command}\` wires ${hook.ref} but is not the ` +
-    "line `testbud compile` writes for it — its command or its failure policy " +
-    "(`onFailure`): edited or stale. Recompile (`testbud compile`)."
   );
 }
 
@@ -1193,16 +1166,16 @@ export function isDependencyPath(absPath: string): boolean {
  * What a harness does with an agent file missing a required field. A file with
  * a `name` and no `description` is skipped. A file with no `name` that reached
  * this check is one the harness loads (the dialect's documentation files were
- * removed from `cls` before), under its file name (#1101).
+ * removed from `cls` before), under its file name (#1101). The file is not named
+ * here: whoever prints it knows which directory a path is read from.
  */
 function agentIssue(
-  path: string,
   missing: readonly ("name" | "description")[],
   loadedAs: string,
 ): string {
   return missing.includes("name")
-    ? `agent ${path} has no \`name\` in its frontmatter, so it loads under its file name, as \`${loadedAs}\`; name and describe it, or move it out of the agents directory if it is documentation.`
-    : `agent ${path} is missing required frontmatter: ${missing.join(", ")}, so it won't register.`;
+    ? `no \`name\` in its frontmatter, so it loads under its file name, as \`${loadedAs}\`; name and describe it, or move it out of the agents directory if it is documentation.`
+    : `missing required frontmatter: ${missing.join(", ")}, so it won't register.`;
 }
 
 export function frontmatterIssuesFor(
@@ -1221,7 +1194,7 @@ export function frontmatterIssuesFor(
       ...idField(agent),
       kind: "agent",
       missing,
-      message: agentIssue(labelOf(agent), missing, agent.loadedAs),
+      message: agentIssue(missing, agent.loadedAs),
     });
   }
   return out.sort((a, b) => a.path.localeCompare(b.path));
@@ -1278,7 +1251,6 @@ export function frontmatterValueIssuesFor(
   const out: FrontmatterValueIssue[] = [];
   for (const agent of found) {
     const { key: path, record: fm } = agent;
-    const label = labelOf(agent);
     // A model id with a digit/hyphen is an explicit form, not an alias typo.
     if (fm.model && !/[0-9-]/.test(fm.model)) {
       const near = closeCandidate(fm.model, MODEL_ALIASES);
@@ -1289,7 +1261,7 @@ export function frontmatterValueIssuesFor(
           field: "model",
           value: fm.model,
           suggestion: near,
-          message: `agent ${label} has model "${fm.model}", not a known alias, so it silently falls back. Did you mean "${near}"?`,
+          message: `model "${fm.model}" is not a known alias, so it silently falls back. Did you mean "${near}"?`,
         });
       }
     }
@@ -1302,7 +1274,7 @@ export function frontmatterValueIssuesFor(
           field: "color",
           value: fm.color,
           suggestion: near,
-          message: `agent ${label} has color "${fm.color}", not a valid color, so it's ignored. Did you mean "${near}"?`,
+          message: `color "${fm.color}" is not a valid color, so it's ignored. Did you mean "${near}"?`,
         });
       }
     }
@@ -1410,7 +1382,7 @@ export function skillMetaIssuesFor(
       ...idField(skill),
       kind: "skill",
       missing,
-      message: `skill ${labelOf(skill)} has no explicit frontmatter ${missing.join(" / ")}; recommended for a reliable trigger surface (it still loads via the dir-name / first-paragraph fallback).`,
+      message: `no explicit frontmatter ${missing.join(" / ")}`,
     });
   }
   return out.sort((a, b) => a.path.localeCompare(b.path));

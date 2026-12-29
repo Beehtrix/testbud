@@ -257,6 +257,7 @@ import type {
   RuleResult,
   UngradedGroup,
 } from "./core/apply-rules.js";
+import { findingText } from "./core/finding.js";
 import type { AnyFinding } from "./core/rule.js";
 import type { Held } from "./core/held.js";
 import type {
@@ -2206,9 +2207,7 @@ export function formatScanReport(
   /** Colour for a terminal (`terminalPaint`); none by default. */
   paint: Paint = plain,
 ): string {
-  return [...gradedReportLines(r, paint), ...ungradedLines(r)].join(
-    "\n",
-  );
+  return [...gradedReportLines(r, paint), ...ungradedLines(r)].join("\n");
 }
 
 /**
@@ -2562,13 +2561,12 @@ const brokenCount = (r: FilteredScan<ScanReport>): number =>
   ).length;
 
 /**
- * `✗` is a defect, `ℹ` a note, `⚠` what costs nothing though its rule can: an
- * advisory rule's finding, or one a priced rule reports free.
+ * `✗` is a defect, whether or not it costs points; `ℹ` a note; `⚠` what is not
+ * broken: an advisory rule's finding, or an advisory one.
  */
 function markOf(res: RuleResult, f: AnyFinding): "✗" | "⚠" | "ℹ" {
   if (f.kind === "note") return "ℹ";
-  const isFree = res.priced === true && f.price === undefined;
-  return isFree || res.advisory === true ? "⚠" : "✗";
+  return res.advisory === true || f.advisory === true ? "⚠" : "✗";
 }
 
 /** `path:line`, or the path when the line is not known. */
@@ -2586,7 +2584,7 @@ function findingLines(r: ScanReport, res: RuleResult): readonly string[] {
   return Object.values(groupBy(res.findings, said)).flatMap(([f, ...rest]) =>
     rest.length === 0
       ? [
-          `${markOf(res, f)} ${placeText(f)}: ${f.subject}: ${f.message}${heldLabel(r, f)}`,
+          `${markOf(res, f)} ${placeText(f)}: ${findingText(f)}${heldLabel(r, f)}`,
         ]
       : [
           `${said(f)} (${String(rest.length + 1)})`,
@@ -2600,9 +2598,7 @@ function findingLines(r: ScanReport, res: RuleResult): readonly string[] {
  * that found nothing prints nothing here; the verdict line says so. The units
  * that can leak data have a section of their own.
  */
-const ruleFindingLines = (
-  r: FilteredScan<ScanReport>,
-): readonly string[] =>
+const ruleFindingLines = (r: FilteredScan<ScanReport>): readonly string[] =>
   r.findings
     .filter((res) => !res.findings.every((f) => isTrifecta(r, f)))
     .flatMap((res) => [

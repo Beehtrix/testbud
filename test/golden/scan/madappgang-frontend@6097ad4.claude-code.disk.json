@@ -587,7 +587,6 @@
     "findings": [
       {
         "rule": "subagent-tool-contract",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",
@@ -603,13 +602,13 @@
       },
       {
         "rule": "lethal-trifecta",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",
             "path": "agents/tester.md",
             "subject": "tester",
             "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out",
+            "advisory": true,
             "harnesses": [
               "claude-code"
             ]

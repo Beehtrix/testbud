@@ -3,13 +3,10 @@
  * resolve, derived from the checks themselves so the sentence never names a
  * reference no check reads (a prose path, an npm script).
  */
-import type { GradedView } from "./core/apply-rules.js";
+import { uncountedIn, type GradedView } from "./core/apply-rules.js";
 import type { ScanReport } from "./scan.js";
 import { unmeasuredHookLines } from "./coverage-evidence.js";
-import {
-  PRINTED_GRADED_RINGS,
-  pluralizeLabel,
-} from "./score-core.js";
+import { PRINTED_GRADED_RINGS, pluralizeLabel } from "./score-core.js";
 
 /**
  * `2 hand-written hook lines not checked`, or `null` when the audit left none:
@@ -40,9 +37,7 @@ export function uncheckedHooksFinding(
 }
 
 /** The kinds of named reference the Integrity rings resolved on this scan, deduplicated. */
-export function wiringChecked(
-  scan: GradedView<ScanReport>,
-): readonly string[] {
+export function wiringChecked(scan: GradedView<ScanReport>): readonly string[] {
   const keys = PRINTED_GRADED_RINGS.find((r) => r.label === "Integrity")?.keys;
   const kinds = Object.values(scan.prices)
     .filter((p) => keys?.includes(p.ring) === true)
@@ -57,13 +52,12 @@ export function wiringChecked(
 /**
  * The Integrity all-clear: `a, b and c all resolve`. It names the kinds of
  * reference only; whether the skills can trigger is the ring's number, and
- * `--verbose` prints the Triggering ring on its own line.
+ * `--verbose` prints the Triggering ring on its own line. A finding the config
+ * keeps out of the grade may be one that does not resolve.
  */
-export function wiringResolved(
-  scan: GradedView<ScanReport>,
-): string {
+export function wiringResolved(scan: GradedView<ScanReport>): string {
   const kinds = wiringChecked(scan);
-  return kinds.length === 0
+  return kinds.length === 0 || uncountedIn(scan).length > 0
     ? "nothing broken in what was checked"
     : `${andList(kinds)} all resolve`;
 }

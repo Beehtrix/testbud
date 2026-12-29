@@ -15,7 +15,10 @@ import {
 } from "../core/rule.js";
 
 /** Why the name does not reach the agent, and the edit, by verdict. */
-function says(t: ToolNameIssue): { why: string; edit: string } {
+function says(t: ToolNameIssue): {
+  readonly why: string;
+  readonly edit: string;
+} {
   switch (t.verdict) {
     case "withheld":
       return { why: "which an agent never gets", edit: "remove it" };
@@ -43,32 +46,36 @@ const editOf = (agent: string, t: ToolNameIssue): string =>
 /** `plugin:agent` as a sentence names it: the last part. */
 const bareName = (name: string): string => name.split(":").at(-1) ?? name;
 
+type Agent = ScanInput["agents"][number];
+
+/** The one finding of a name in this agent's list. */
+function deadName(
+  { name, path, id }: Agent,
+  t: Agent["toolIssues"][number],
+): Finding<"dead-tool"> {
+  const { why, edit } = says(t);
+  const problem = `subagent ${bareName(name)} asks for "${t.tool}", ${why}`;
+  return {
+    kind: "finding",
+    path,
+    ...(id === undefined ? {} : { id }),
+    subject: name,
+    message: t.message,
+    price: "dead-tool",
+    mistake: t.tool,
+    fix: {
+      surface: name,
+      cause: t.message,
+      edit: editOf(name, t),
+      confidence: "likely",
+    },
+    brief: { problem, edit },
+    harnesses: t.harnesses,
+  };
+}
+
 const findings = (scan: ScanInput): readonly Finding<"dead-tool">[] =>
-  scan.agents.flatMap(({ name, path, id, toolIssues }) =>
-    toolIssues.map((t) => {
-      const { why, edit } = says(t);
-      return {
-        kind: "finding" as const,
-        path,
-        ...(id === undefined ? {} : { id }),
-        subject: name,
-        message: t.message,
-        price: "dead-tool" as const,
-        mistake: t.tool,
-        fix: {
-          surface: name,
-          cause: t.message,
-          edit: editOf(name, t),
-          confidence: "likely" as const,
-        },
-        brief: {
-          problem: `subagent ${bareName(name)} asks for "${t.tool}", ${why}`,
-          edit,
-        },
-        harnesses: t.harnesses,
-      };
-    }),
-  );
+  scan.agents.flatMap((a) => a.toolIssues.map((t) => deadName(a, t)));
 
 export const subagentToolContract = defineRule({
   id: "subagent-tool-contract",

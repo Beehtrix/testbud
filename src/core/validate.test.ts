@@ -629,7 +629,7 @@ const SHIPPED_RULE_DEFAULTS = {
   [RULES.find((r) => r.detector === "unresolvedImports")?.id ?? ""]: "warn",
   "hand-written-hook": false,
   "disallowed-tools-contract": "warn",
-  "description-overlap": "warn",
+  "description-overlap": false,
   [RULES.find((r) => r.detector === "allowedToolTypos")?.id ?? ""]: "warn",
   "skill-description-budget": "warn",
   // "error" through testbud:recommended (#350); the rule's own default stays warn.

@@ -15,7 +15,7 @@
  * in the first. {@link assess} prices the harness it is worst under. See
  * docs/rules/lethal-trifecta.md.
  */
-import { sortBy } from "remeda";
+import { omit, sortBy } from "remeda";
 
 import { namesLine } from "../core/finding-groups.js";
 import type { NonEmpty } from "../core/harness-evidence.js";
@@ -35,7 +35,10 @@ const findings = (scan: ScanInput): readonly Finding<"trifecta-unit">[] =>
     ...(id === undefined ? {} : { id }),
     subject: name,
     message: finding.message,
-    ...(finding.unasked ? { price: "trifecta-unit" as const } : {}),
+    // What the session leaves open is the reader's to weigh: free, and no defect.
+    ...(finding.unasked
+      ? { price: "trifecta-unit" as const }
+      : { advisory: true as const }),
     ...(finding.cause === "session"
       ? { inherited: { edit: finding.edit } }
       : {}),
@@ -82,16 +85,18 @@ function assess(
   found: readonly AnyFinding[],
   scan: ScanInput,
   costOf: ClassCost,
-): { findings: readonly AnyFinding[]; assessed: number } {
+): {
+  readonly findings: readonly AnyFinding[];
+  readonly assessed: number;
+} {
   const [worst] = worstFirst(
     scan.harnesses.map((h) => exposureUnder(found, h)),
     costOf,
   );
   return {
     findings: found.map((f): AnyFinding => {
-      if (worst?.priced.includes(f) === true) return f;
-      const { price: _elsewhere, ...shown } = f;
-      return shown;
+      if (worst?.priced.includes(f)) return f;
+      return omit(f, ["price"]);
     }),
     assessed: worst?.assessed ?? 0,
   };

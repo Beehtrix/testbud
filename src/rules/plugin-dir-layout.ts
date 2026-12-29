@@ -9,9 +9,13 @@ const findings = (scan: ScanInput): readonly Finding<"plugin-layout">[] =>
   scan.pluginLayoutIssues.map((p) => ({
     kind: "finding",
     path: p.path,
-    subject: p.dir,
+    subject: `${p.dir}/`,
     message: p.message,
     price: "plugin-layout",
+    brief: {
+      problem: `the harness never loads \`${p.path}\``,
+      edit: `move \`${p.dir}/\` to the plugin root`,
+    },
     harnesses: p.harnesses,
   }));
 

@@ -7,6 +7,7 @@
  * Pure: a finding in, a slot body out.
  */
 import type { Brief } from "./audit-fix-brief.js";
+import { unsaidSubject } from "./core/finding.js";
 import type { AnyFinding } from "./core/rule.js";
 import type { PricedFinding } from "./score-core.js";
 
@@ -37,17 +38,13 @@ export interface SlotBody {
   readonly source: SlotSource;
 }
 
-/** What it is about, unless the sentence already says so. */
-const unsaid = (text: string, { subject }: AnyFinding): readonly string[] =>
-  text.includes(subject) ? [] : [subject];
-
 /** One finding as a slot: its own words, its file and its rule. */
 export function findingBody({ rule, finding: f }: PricedFinding): SlotBody {
   const problem = f.fix?.cause ?? f.message;
   const said = {
     problem,
     edit: f.fix?.edit ?? null,
-    names: unsaid(problem, f),
+    names: unsaidSubject(f, problem),
   };
   return {
     ...said,

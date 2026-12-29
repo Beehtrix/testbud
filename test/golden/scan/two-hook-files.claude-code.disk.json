@@ -431,7 +431,6 @@
     "findings": [
       {
         "rule": "hook-events",
-        "priced": true,
         "findings": [
           {
             "kind": "finding",

@@ -36,7 +36,6 @@ import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { sharedBySession } from "./core/trifecta-fix.js";
 import { CLASS_MAX } from "./core/price.js";
-import { lethalTrifecta } from "./rules/lethal-trifecta.js";
 import { PRICES } from "./rules/prices.js";
 import { reportDeductions } from "./testing/graded.test-support.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
@@ -49,6 +48,11 @@ import { RULE_SET } from "./rules/index.js";
 import { byDefaults } from "./overrides.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
+
+/** The rule that charges a unit that can leak. */
+const [TRIFECTA_RULE] = RULE_SET.rules
+  .filter(({ prices }) => [prices].flat().some((p) => p === "trifecta-unit"))
+  .map((r) => r.id);
 
 const shown = <S extends ScanInput>(scan: S) => byDefaults(RULE_SET, scan);
 
@@ -266,7 +270,7 @@ const lintNamesUnits = (a: HarnessAdapter): void => {
       cwd: dir,
       encoding: "utf-8",
     }).stdout;
-    const start = out.indexOf(`${lethalTrifecta.id}:`);
+    const start = out.indexOf(`${TRIFECTA_RULE}:`);
     assert.ok(start >= 0, out);
     const section = out.slice(start).split(/\n\s*\n(?=\S)/)[0] ?? "";
     for (const [name, cause] of Object.entries(expectedCauses(a)))
