@@ -22,10 +22,8 @@ import { format } from "prettier";
 
 import { scanFiles } from "../../dist/scan-files.js";
 import { buildAuditReport } from "../../dist/audit-report.js";
-import { applyRules } from "../../dist/core/apply-rules.js";
-import { defaultSeverities } from "../../dist/core/rule.js";
-import { ruleResolver } from "../../dist/overrides.js";
-import { RULES, RULE_GROUPS } from "../../dist/rules/index.js";
+import { byDefaults } from "../../dist/overrides.js";
+import { RULE_SET } from "../../dist/rules/index.js";
 
 const SLUG = "acme/widgets";
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
@@ -39,12 +37,7 @@ const files = JSON.parse(
 
 const report = scanFiles(files);
 // The same rule set at its defaults that runAudit hands the engine.
-const shown = applyRules(
-  RULES,
-  RULE_GROUPS,
-  ruleResolver(defaultSeverities(RULES)),
-  report,
-);
+const shown = byDefaults(RULE_SET, report);
 const audit = buildAuditReport(shown, {
   testbudVersion: "live",
 });

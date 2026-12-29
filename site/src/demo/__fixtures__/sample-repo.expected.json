@@ -20,7 +20,7 @@
     "dir": "acme/widgets"
   },
   "score": {
-    "overall": 84,
+    "overall": 89,
     "grade": "B",
     "categories": [
       {
@@ -31,9 +31,9 @@
       },
       {
         "key": "Triggering",
-        "score": 92,
+        "score": 100,
         "weight": 1,
-        "findings": ["1 near-identical skill description (wrong one fires)"]
+        "findings": []
       },
       {
         "key": "Structure",
@@ -87,7 +87,11 @@
       }
     ],
     "empty": false,
-    "instructionsOnly": false
+    "instructionsOnly": false,
+    "cap": {
+      "summed": 92,
+      "at": 89
+    }
   },
   "verdict": {
     "sentence": "One fix away from an A.",
@@ -95,16 +99,12 @@
     "detail": null,
     "lead": null,
     "grade": "B",
-    "pointsToNextGrade": 6,
+    "pointsToNextGrade": 1,
     "fixesToNextGrade": 1,
     "perRecommendation": [
       {
         "index": 0,
-        "pointsIfFixed": 8
-      },
-      {
-        "index": 1,
-        "pointsIfFixed": 5
+        "pointsIfFixed": 11
       }
     ]
   },
@@ -116,15 +116,6 @@
       "fix": "In \"reviewer\", change the tool \"Grepp\" to \"Grep\". As written it isn't a real tool, so it's dropped and the agent can't use it.",
       "detector": "subagent-tool-contract",
       "confidence": "likely",
-      "harnesses": ["claude-code"]
-    },
-    {
-      "surface": "\"deploy\" (skills/deploy/SKILL.md) ↔ \"release\" (skills/release/SKILL.md)",
-      "action": "differentiate",
-      "rationale": "skills \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
-      "fix": "Differentiate the descriptions of \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) (1 similar). The selector picks by description, so near-identical text makes it fire the wrong one.",
-      "detector": "description-overlap",
-      "confidence": "possible",
       "harnesses": ["claude-code"]
     }
   ],
@@ -143,6 +134,43 @@
       "configured": 0
     }
   },
+  "findings": [
+    {
+      "rule": "subagent-tool-contract",
+      "findings": [
+        {
+          "kind": "finding",
+          "path": "agents/reviewer.md",
+          "subject": "reviewer",
+          "message": "Tool \"Grepp\" matches no known name: the subagent never gets it. Did you mean \"Grep\"?",
+          "price": "dead-tool",
+          "harnesses": ["claude-code"]
+        }
+      ]
+    },
+    {
+      "rule": "lethal-trifecta",
+      "findings": [
+        {
+          "kind": "finding",
+          "path": "skills/deploy/SKILL.md",
+          "subject": "deploy",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": "skills/release/SKILL.md",
+          "subject": "release",
+          "message": "no `disallowed-tools:` line, so every session tool is inherited → add `disallowed-tools: WebFetch, WebSearch, Bash` to close untrusted intake",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        }
+      ],
+      "assessed": 3
+    }
+  ],
   "contextCost": [
     {
       "harness": "claude-code",

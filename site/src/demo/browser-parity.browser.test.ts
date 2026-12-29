@@ -22,6 +22,7 @@
  * test can fail. See site/vite.engine-stamp.ts.
  */
 import { beforeAll, describe, it, expect } from "vitest";
+import { scanFiles } from "@engine/scan-files";
 import { runAudit } from "./runAudit";
 import { loadShellParser } from "@/lib/module-shim";
 import files from "@fixtures/sample-repo.files.json";
@@ -64,8 +65,15 @@ describe("browser audit parity (browser === Node)", () => {
     expect(screen).not.toContain("adapter failed");
   });
 
-  it("the sample actually exercises the NCD overlap path (non-A grade)", () => {
-    // Guards the guard: a fixture that graded a clean A wouldn't test overlap.
+  it("measures how alike two descriptions are, as Node does", () => {
+    // Guards: the compression shim. The report leaves the pair out, because the
+    // rule about it is off by default, so the scan is asked.
+    const { descriptionOverlaps } = scanFiles(files);
+    expect(descriptionOverlaps.map((o) => o.similarity)).toEqual([1]);
+  });
+
+  it("the sample has something to grade (non-A grade)", () => {
+    // Guards the guard: a fixture that graded a clean A would compare little.
     expect(expected.score.grade).not.toBe("A");
     expect(expected.recommendations.length).toBeGreaterThan(0);
   });

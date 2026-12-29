@@ -43,7 +43,7 @@
         "score": 90,
         "weight": 1,
         "findings": [
-          "1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
+          "1 folder inside the plugin's manifest folder, which the harness never loads",
           "6 agent(s) inherit all tools (no contract) (advisory)"
         ],
         "advisoryFindings": [
@@ -119,10 +119,10 @@
     }
   },
   "verdict": {
-    "sentence": "B: 1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there); nothing on testbud's fix list applies, and an A is 1 point away.",
-    "headline": "1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
+    "sentence": "B: 1 folder inside the plugin's manifest folder, which the harness never loads; nothing on testbud's fix list applies, and an A is 1 point away.",
+    "headline": "1 folder inside the plugin's manifest folder, which the harness never loads",
     "detail": "Nothing on testbud's fix list applies, and an A is 1 point away.",
-    "lead": "1 folder inside `.claude-plugin/` the harness never loads (only `plugin.json` belongs there)",
+    "lead": "1 folder inside the plugin's manifest folder, which the harness never loads",
     "grade": "B",
     "pointsToNextGrade": 1,
     "fixesToNextGrade": null,
@@ -144,6 +144,91 @@
       "configured": 0
     }
   },
+  "findings": [
+    {
+      "rule": "lethal-trifecta",
+      "findings": [
+        {
+          "kind": "finding",
+          "path": ".claude/agents/agent-expert.md",
+          "subject": "agent-expert",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": ".claude/agents/blog-writer.md",
+          "subject": "blog-writer",
+          "message": "reads (Read +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": ".claude/agents/catalog-generator.md",
+          "subject": "catalog-generator",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": ".claude/agents/command-expert.md",
+          "subject": "command-expert",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": ".claude/agents/component-researcher.md",
+          "subject": "component-researcher",
+          "message": "reads (Read), takes untrusted (WebSearch +1), sends out (WebFetch) → remove one of those tools, usually the untrusted input",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": ".claude/agents/deployer.md",
+          "subject": "deployer",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": ".claude/agents/linear-tracker.md",
+          "subject": "linear-tracker",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        },
+        {
+          "kind": "finding",
+          "path": ".claude/agents/mcp-expert.md",
+          "subject": "mcp-expert",
+          "message": "no `tools:` line, so every session tool is inherited → list only the tools it needs in `tools:`, so it cannot do all three",
+          "advisory": true,
+          "harnesses": ["claude-code"]
+        }
+      ],
+      "assessed": 15
+    },
+    {
+      "rule": "plugin-dir-layout",
+      "findings": [
+        {
+          "kind": "finding",
+          "path": ".claude-plugin/skills",
+          "subject": "skills/",
+          "message": "`skills/` lives inside the `.claude-plugin/` manifest directory where the harness can't see it — only `plugin.json` belongs there; move `skills/` to the plugin root.",
+          "price": "plugin-layout",
+          "harnesses": ["claude-code"]
+        }
+      ]
+    }
+  ],
   "contextCost": [
     {
       "harness": "claude-code",

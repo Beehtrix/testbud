@@ -135,7 +135,8 @@ export const ROWS: readonly ComparisonRow[] = [
   {
     zone: "config",
     what: "Two skills describe themselves almost identically",
-    gloss: "The model cannot tell them apart, so the wrong one fires.",
+    gloss:
+      "The model cannot tell them apart, so the wrong one fires. In testbud this check is experimental: off until you turn it on.",
     slug: "description-overlap",
     probeCase: "skill-description-overlap",
     group: "The model picks the wrong one",
