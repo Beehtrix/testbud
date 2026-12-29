@@ -130,7 +130,7 @@ export {
   CLAUDE_PERMISSION_MODES,
   CLAUDE_TOOL_NAMES,
 };
-import { defaultAdapter } from "./adapter-registry.js";
+import { defaultHarnessTestAdapter } from "./adapter-registry.js";
 import { planStyleRun, styleReached } from "./core/output-style.js";
 import { scrubbedRunEnv } from "./core/run-env.js";
 import type { ConfineRequest, ConfineResult } from "./core/confine.js";
@@ -317,9 +317,14 @@ function toHookFire(evt: Record<string, unknown>): HookFire {
         ? { reported: false }
         : { reported: true, code: exitCode },
     blocked: stoppedAction(
-      { event, exitCode: exitCode ?? 0, stdout: text(evt.stdout) },
+      {
+        event,
+        exitCode: exitCode ?? 0,
+        stdout: text(evt.stdout),
+        stderr: text(evt.stderr),
+      },
       // The stream parsed here is the default adapter's (`hook_response`).
-      defaultAdapter.hookProtocol,
+      defaultHarnessTestAdapter.hookProtocol,
     ),
     output: text(evt.output),
   };

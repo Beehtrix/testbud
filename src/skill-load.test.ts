@@ -81,7 +81,7 @@ const wouldCharge =
   (charged: readonly CaseName[]) =>
   (prototype: HarnessAdapter): void => {
     it(`${prototype.name} would be charged for these files and no other`, () => {
-      const agent = { ...prototype, roots: [] };
+      const agent = { ...prototype, answerEffect: undefined, roots: [] };
       const { file } = skillAt(agent, "s");
       const grades = mapValues(
         FILES,

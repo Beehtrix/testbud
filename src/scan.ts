@@ -112,6 +112,7 @@ import {
   keyFilesCost,
   keyFilesFix,
 } from "./core/keyfiles.js";
+import type { HookAnswerReader } from "./core/hook-answer-effect.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import type { ForkReading, SkillFileOnDisk } from "./core/skill-fence.js";
 import type { ToolIssue } from "./core/tool-contract.js";
@@ -893,6 +894,8 @@ function ownTestSignalIn(view: FileView, disk: HookReads): boolean {
 export interface ScanHarness {
   readonly layout: PluginLayout;
   readonly dialect: HarnessDialect;
+  /** How it reads a hook's answer; undefined when its adapter does not say. */
+  readonly answerEffect: HookAnswerReader | undefined;
   readonly roots: readonly string[];
 }
 
@@ -1328,6 +1331,10 @@ function locatedMatchers(
   }));
 }
 
+/** Whether anything is known of a block this harness drops. */
+const knowsDroppedBlocks = ({ dialect, answerEffect }: ScanHarness): boolean =>
+  blockIneffectiveEventsOf(dialect).length > 0 || answerEffect !== undefined;
+
 /** Scan a plugin/repo directory and report its surfaces + structural issues. */
 export function scanPlugin(
   view: FileView,
@@ -1340,6 +1347,8 @@ export function scanPlugin(
      * to `view.root`. Only the label: every read goes through `view`.
      */
     dirAsNamed?: string;
+    /** How the harness reads a hook's answer, for the hooks it would drop. */
+    answerEffect?: HookAnswerReader;
     /**
      * What the view holds: the working tree (the default), whose recorded runs
      * count, or a snapshot of files, which carries no record of a run.
@@ -1406,7 +1415,12 @@ export function scanPlugin(
 ): HarnessScan {
   const dir = opts.dirAsNamed ?? view.root;
   const lay = layout;
-  const own: ScanHarness = { layout: lay, dialect, roots: opts.roots ?? [] };
+  const own: ScanHarness = {
+    layout: lay,
+    dialect,
+    answerEffect: opts.answerEffect,
+    roots: opts.roots ?? [],
+  };
   const surfaces = makeUnionClassifier([lay]);
   const reading = readingOf(opts.source);
   const { loaded, warningsWithout } = loadForScan(
@@ -1659,21 +1673,21 @@ export function scanPlugin(
       ).map((i) => ({ ...i, path: `${manifestDir}/${i.dir}` })),
     ),
     delegationRisks: collectDelegationTrifecta(agents, dialect),
-    hookBlockFindings:
-      blockIneffectiveEventsOf(dialect).length > 0
-        ? inEachHooksFile((written) =>
-            hookBlockIssues(
-              collectHookBlockEntries(normalizeHooks(written), hookScan),
-              {
-                noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
-                permissionDecisionEvents: new Set(
-                  permissionDecisionEventsOf(dialect),
-                ),
-                readFileSync: hookDisk.read,
-              },
-            ),
-          )
-        : [],
+    hookBlockFindings: knowsDroppedBlocks(own)
+      ? inEachHooksFile((written) =>
+          hookBlockIssues(
+            collectHookBlockEntries(normalizeHooks(written), hookScan),
+            {
+              noEffectEvents: new Set(blockIneffectiveEventsOf(dialect)),
+              permissionDecisionEvents: new Set(
+                permissionDecisionEventsOf(dialect),
+              ),
+              answerEffect: opts.answerEffect,
+              readFileSync: hookDisk.read,
+            },
+          ),
+        )
+      : [],
     hookMatcherFindings: locatedMatchers(
       view,
       hookMatcherIssues(

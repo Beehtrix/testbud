@@ -38,7 +38,9 @@
  */
 import type { EventCapabilityTable, HookChannel } from "./event-capability.js";
 import { capabilityOf } from "./event-capability.js";
-import { seal } from "./future.js";
+import { seal, type Known } from "./future.js";
+import type { HookAnswerReader, HookEffect } from "./hook-answer-effect.js";
+import { knownEffect } from "./hook-answer-read.js";
 
 /**
  * A route by which hook text reached the model. A minor release may add one, which `"~future"` stands for: keep a `default`.
@@ -120,6 +122,11 @@ export interface DeliveryFacts {
   /** The protocol's halt-the-turn field, if it has one. */
   readonly haltsTurnField?: string;
   /**
+   * How the harness reads an answer, when its adapter says: it knows which
+   * answers are dropped whole, with the text in them.
+   */
+  readonly answerEffect?: HookAnswerReader;
+  /**
    * The legacy flat list of events honouring `additionalContext` — the fallback
    * for an adapter with no table. Ignored when `table` is present.
    */
@@ -193,6 +200,35 @@ export function stopped(
   );
 }
 
+/** What the harness does with this emission, by its own reader. */
+const effectOf = (e: HookEmission, f: DeliveryFacts): Known<HookEffect> =>
+  knownEffect(f.answerEffect?.(e) ?? { kind: "unknown", why: "no reader" });
+
+/**
+ * Whether the hook stopped something: by the harness's reader, else by the
+ * words and what the event honours.
+ */
+function didStop(
+  e: HookEmission,
+  f: DeliveryFacts,
+  honours: readonly HookChannel[],
+): boolean {
+  const effect = effectOf(e, f);
+  if (effect.kind === "unknown") return stopped(e, f, honours);
+  return (
+    effect.kind === "stopped" || (effect.kind === "acted-on" && effect.endsTurn)
+  );
+}
+
+/** Why the harness reads nothing in this JSON, or undefined when it reads it. */
+function whyDropped(e: HookEmission, f: DeliveryFacts): string | undefined {
+  // Asked as at exit 0: exit 2 has an effect of its own, whatever became of the JSON.
+  const effect = effectOf({ ...e, exitCode: 0, stderr: "" }, f);
+  return effect.kind === "ignored" && effect.dropped === "answer"
+    ? effect.why
+    : undefined;
+}
+
 /** Where a non-empty `additionalContext` goes on this event. */
 function contextDelivery(
   e: HookEmission,
@@ -215,6 +251,8 @@ function jsonParts(
   honours: readonly HookChannel[],
 ): readonly Part[] {
   if (e.json === null) return [];
+  const dropped = whyDropped(e, f);
+  if (dropped !== undefined) return [strand("stdout", e.stdout, dropped)];
   const context = hookSpecific(e.json).additionalContext;
   const contextPart = nonEmpty(context) ? contextDelivery(e, honours) : NONE;
   const decision = e.json.decision;
@@ -306,8 +344,7 @@ function unrecordedEvent(e: HookEmission, f: DeliveryFacts): HookDelivery {
  * 1. nothing printed → `silent` (true on every event, known or not);
  * 2. no table row → `delivered` only on the one fact the legacy list proves,
  *    else `unknown`;
- * 3. a veto on an event that honours one, or a halt on an event that
- *    honours `halt` → `blocked`;
+ * 3. the harness stops the action, or ends the turn over a refusal → `blocked`;
  * 4. otherwise collect every channel that carried text, and every stream that
  *    carried text to no channel; at least one channel → `delivered`. A JSON
  *    object on stdout is applied on any exit code (the host's exit-code table:
@@ -324,7 +361,7 @@ export function hookOutputDelivery(
   const verdict = capabilityOf(f.table, e.event);
   if (verdict.kind === "unknown") return unrecordedEvent(e, f);
   const honours = verdict.capability.honours;
-  if (stopped(e, f, honours)) return { kind: "blocked", stranded: [] };
+  if (didStop(e, f, honours)) return { kind: "blocked", stranded: [] };
   const parts = [
     ...jsonParts(e, f, honours),
     plainStdoutPart(e, honours),

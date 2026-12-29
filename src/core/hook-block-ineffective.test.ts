@@ -256,3 +256,86 @@ describe("the halt-the-turn field", () => {
     assert.equal(findings[0]?.kind, "wrong-field");
   });
 });
+
+// ---------------------------------------------------------------------------
+// The harness's own reader, asked about JSON the script writes out (#1645)
+// ---------------------------------------------------------------------------
+
+/** A harness that stops on exit 2, or on an answer that says "works". */
+const answerEffect: HookBlockOptions["answerEffect"] = (answer) =>
+  answer.exitCode === 2 || answer.stdout.includes("works")
+    ? { kind: "stopped", endsTurn: false }
+    : { kind: "ignored", dropped: "answer", why: "THE WHY" };
+const DEAD = '{"decision":"block","reason":"dead"}';
+const WORKS = '{"decision":"block","reason":"works"}';
+
+const SILENT: readonly (readonly [string, string])[] = [
+  ["the answer works", `echo '${WORKS}'`],
+  ["another answer in the script works", `echo '${DEAD}'; echo '${WORKS}'`],
+  ["the script also exits 2", `echo '${DEAD}'; exit 2`],
+  [
+    "another answer is built, so nobody can read it",
+    `echo '${DEAD}'; echo '{"decision":"block","reason":"'"$WHY"'"}'`,
+  ],
+  [
+    "a variable holds it, and may be given more",
+    `out = ${DEAD}\nout["reason"] = why`,
+  ],
+  ["a variable holds it as text", `out='${DEAD}'\nfix "$out"`],
+  ["a variable holds what is read from it", `out = json.loads('${DEAD}')`],
+  ["a variable holds it on a line of its own", `out = """\n${DEAD}\n"""`],
+  ["a variable holds what a shell printed", `out=$(echo '${DEAD}')`],
+  ["a variable holds a heredoc", `out=$(cat <<EOF\n${DEAD}\nEOF\n)`],
+  ["another program gets it first", `echo '${DEAD}' | jq '.reason = "x"'`],
+  ["a heredoc goes to another program", `cat <<EOF | jq .x\n${DEAD}\nEOF`],
+  ["it goes to stderr", `echo '${DEAD}' >&2`],
+  ["the call adds to it", `print(json.dumps(${DEAD} | more))`],
+  ["it is only in a comment", `# ${DEAD}\ntrue`],
+  [
+    "it names another event",
+    `echo '{"hookSpecificOutput":{"hookEventName":"Stop","permissionDecision":"deny"}}'`,
+  ],
+  ["it refuses nothing", `echo '{"systemMessage":"hi"}'`],
+];
+
+describe("an answer the harness drops", () => {
+  const found = (text: string, event = "PreToolUse") =>
+    hookBlockIssues([{ event, command: "sh guard", scriptPath: "guard" }], {
+      ...withFiles({ guard: text }),
+      answerEffect,
+    });
+
+  it.each([
+    ["printed by a shell", `echo '${DEAD}'`],
+    ["in a heredoc", `cat <<EOF\n${DEAD}\nEOF`],
+    ["over several lines", `cat <<EOF\n${DEAD.replace(",", ",\n  ")}\nEOF`],
+    ["handed to a call", `print(json.dumps(${DEAD}))`],
+    ["with a format", `printf '%s\\n' '${DEAD}'`],
+    ["by printf alone", `printf '${DEAD}\\n' && exit 0`],
+    ["after a test", `[ -f x ] || { echo '${DEAD}'; }`],
+    ["by Python, as text", `print("""${DEAD}""")`],
+    ["by Node", `console.log(JSON.stringify(${DEAD}));`],
+    ["by Node, as text", `process.stdout.write('${DEAD}\\n')`],
+    ["twice", `echo '${DEAD}'; echo '${DEAD}'`],
+  ])("%s: reported with the harness's why", (_how, text) => {
+    const [finding] = found(text);
+    assert.equal(finding?.kind, "wrong-field");
+    assert.match(finding.message, /THE WHY/);
+  });
+
+  // Guards (P0): a working hook called broken.
+  it.each(SILENT)("silent when %s", (_why, text) => {
+    assert.deepEqual(found(text), []);
+  });
+
+  it("silent on an event whose refusals stop nothing anyway", () => {
+    const findings = hookBlockIssues(
+      [{ event: "PostToolUse", command: `echo '${DEAD}'` }],
+      {
+        ...CC_OPTS,
+        answerEffect: () => ({ kind: "acted-on", endsTurn: false }),
+      },
+    );
+    assert.deepEqual(findings, []);
+  });
+});

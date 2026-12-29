@@ -168,6 +168,10 @@ const hookProtocol: HookProtocol = {
   name: "my-harness",
   blockExitCode: 2,
   denyDecisionValues: ["block", "deny"],
+  // Optional: what your harness DOES with an answer. Write it from runs of the
+  // real program. Without it testbud goes by the words alone, and may call an
+  // answer your harness drops a block.
+  // experimental_answerEffect: ({ event, exitCode, stdout, stderr }) => …
   eventEnvVars: [],
   // Events that honor `additionalContext` injection; a shell-hook adapter must
   // declare at least one. Deprecated in favour of `dialect.eventCapabilities`,

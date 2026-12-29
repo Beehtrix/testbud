@@ -91,15 +91,29 @@ type HookLine =
 
 const EVENT = /^[A-Za-z]{1,64}$/;
 
+/** Events whose hook decides whether the agent may stop. */
+const STOP_EVENTS: readonly string[] = ["Stop", "SubagentStop"];
+
+/**
+ * Whether each way a hook can end is a block. `Failed` is a hook that broke or
+ * answered something Codex refuses, and the action goes ahead. `Stopped` is a
+ * `continue: false`: where the hook decides on stopping, it lets the agent stop.
+ */
+const BLOCKED: Readonly<Record<string, (event: string) => boolean>> = {
+  Completed: () => false,
+  Failed: () => false,
+  Blocked: () => true,
+  Stopped: (event) => !STOP_EVENTS.includes(event),
+};
+
 /** Read the text after `hook: `. */
 function readHookLine(rest: string): HookLine | undefined {
   const words = rest.trim().split(" ");
   const [event = "", status = ""] = words;
   if (!EVENT.test(event) || words.length > 2) return undefined;
   if (words.length === 1) return { kind: "start", event };
-  if (status === "Completed" || status === "Blocked")
-    return { kind: "end", event, blocked: status === "Blocked" };
-  return undefined;
+  const blocks = Object.hasOwn(BLOCKED, status) ? BLOCKED[status] : undefined;
+  return blocks && { kind: "end", event, blocked: blocks(event) };
 }
 
 const PREFIX = "hook: ";
@@ -115,7 +129,7 @@ export function readHookLines(stderr: string): readonly HookLine[] | undefined {
     : undefined;
 }
 
-/** A finished hook (`Completed` / `Blocked`) as a fire. Codex reports no exit code. */
+/** A finished hook as a fire. Codex reports no exit code. */
 const fireOf = (line: HookLine): readonly HookFire[] =>
   line.kind === "end"
     ? [

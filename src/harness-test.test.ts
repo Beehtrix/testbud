@@ -1873,7 +1873,7 @@ test("parseHooks: a block counts only on an event that honours it", () => {
         event: "PreToolUse",
       }),
       "PreToolUse continue false",
-      true,
+      false,
     ],
     // An event the capability table has no row for keeps the expressed
     // verdict: the table is partial on purpose, and an unrecorded event is

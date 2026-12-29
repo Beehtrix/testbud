@@ -87,6 +87,7 @@ function hookResult(over: Partial<HookRunResult> = {}): HookRunResult {
     stdout: "",
     stderr: "",
     json: null,
+    effect: { kind: "nothing" },
     blocked: false,
     verdict: "allowed",
     haltsTurn: false,
@@ -611,7 +612,7 @@ test("check.hook over runHook: 126/127 fail both directions under every adapter'
       const allow = runHook("exit 0", PRE_TOOL_INPUT, opts);
       // A deny-all guard: in the sandbox its canary deny leaves it undecided,
       // so the block direction runs on the caller's own opt-out.
-      const block = runHook("exit 2", PRE_TOOL_INPUT, {
+      const block = runHook("echo no >&2; exit 2", PRE_TOOL_INPUT, {
         ...opts,
         sandbox: {
           dangerouslyUnsandboxed: "a deny-all guard; the test reads check.hook",

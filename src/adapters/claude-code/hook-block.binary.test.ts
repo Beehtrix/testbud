@@ -25,8 +25,6 @@ interface Case {
   readonly event: "PreToolUse" | "SessionStart";
   readonly command: string;
   readonly call: Outcome;
-  /** The issue for a call that runs with no word from the audit. */
-  readonly missed?: "#1645";
 }
 
 const says = (answer: object, then = "") =>
@@ -70,7 +68,6 @@ const CASES: Readonly<Record<string, Case>> = {
     event: "PreToolUse",
     command: structured({}),
     call: "runs",
-    missed: "#1645",
   },
   "exits 2 before the first call": {
     event: "SessionStart",
@@ -123,8 +120,6 @@ describe("a Bash call, when a hook", () => {
       expect(await callWith(hook)).toBe(hook.call);
       // Guards (P0): a hook that blocks, called broken (#1641).
       const reported = hook.call === "runs" && hook.command !== "true";
-      expect(reportedOn(hook)).toHaveLength(
-        reported && hook.missed === undefined ? 1 : 0,
-      );
+      expect(reportedOn(hook)).toHaveLength(reported ? 1 : 0);
     });
 });

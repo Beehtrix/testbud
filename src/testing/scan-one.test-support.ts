@@ -13,11 +13,18 @@ import {
 import type { ScanReport } from "../scan.js";
 
 /** What only this harness's scan is told. */
-type OwnOptions = Partial<Omit<HarnessToScan, "layout" | "dialect">>;
+type OwnOptions = Partial<
+  Omit<HarnessToScan, "layout" | "dialect" | "answerEffect">
+>;
 
 export const scanOne = (
   view: FileView,
-  { layout, dialect }: Pick<HarnessAdapter, "layout" | "dialect">,
+  {
+    layout,
+    dialect,
+    hookProtocol,
+  }: Pick<HarnessAdapter, "layout" | "dialect"> &
+    Partial<Pick<HarnessAdapter, "hookProtocol">>,
   {
     roots = [],
     readFork,
@@ -28,6 +35,16 @@ export const scanOne = (
 ): ScanReport =>
   scanHarnesses(
     view,
-    [{ layout, dialect, roots, readFork, onDemand, folderFiles }],
+    [
+      {
+        layout,
+        dialect,
+        answerEffect: hookProtocol?.experimental_answerEffect,
+        roots,
+        readFork,
+        onDemand,
+        folderFiles,
+      },
+    ],
     shared,
   );

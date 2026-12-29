@@ -24,7 +24,7 @@ export type HarnessToScan = ScanHarness & Pick<ScanOptions, HarnessOption>;
 /** What every harness's scan is told alike. */
 export type SharedScanOptions = Omit<
   ScanOptions,
-  HarnessOption | "roots" | "run"
+  HarnessOption | "answerEffect" | "roots" | "run"
 >;
 
 /** `view` read under each of `harnesses`, merged into one report. */

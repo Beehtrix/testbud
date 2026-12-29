@@ -4,7 +4,12 @@
     ".": {
       "ceiling": 28,
       "grandfathered": [],
-      "unnameable": 8
+      "unnameable": 9,
+      "unnameableRaise": {
+        "from": 8,
+        "to": 9,
+        "reason": "HookEffect, which ./harness/kit owns: runHook's result says what the harness did with the answer in the words the adapter's reader uses; a name may be exported from one entry only"
+      }
     },
     "./spec": {
       "ceiling": 12,

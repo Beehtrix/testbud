@@ -1,8 +1,8 @@
 /**
  * codexHookProtocol — Codex's hook wire protocol.
- * Finding: it is essentially IDENTICAL to Claude Code's (exit 2 / `decision:block`
- * / `permissionDecision:deny`) — the thin `HookProtocol` port was the right call.
- * The genuine deltas are the env vars a hook receives + the TOML config format
+ * It speaks Claude Code's words (exit 2 / `decision:block` /
+ * `permissionDecision:deny`) and is stricter about them: `hook-answer.ts`.
+ * The other differences are the env vars a hook receives + the TOML config format
  * (the ENCODING lives in the codec of the settings file; the entry SHAPE is
  * `registration`/`mergeRegistrations` below).
  *
@@ -17,6 +17,7 @@
  * `registration` builds (`writtenHooksDoNotRun`).
  */
 import { codexCanaryTable } from "./canary.js";
+import { codexAnswerEffect } from "./hook-answer.js";
 import type { HookProtocol } from "../../core/hook-protocol.js";
 import { codexInitRows } from "./init-rows.js";
 import { experimental_mergeAsRegistered } from "../../hook-install.js";
@@ -32,6 +33,7 @@ export const codexHookProtocol: HookProtocol = {
   name: "codex",
   blockExitCode: 2,
   canary: codexCanaryTable,
+  experimental_answerEffect: codexAnswerEffect,
   denyDecisionValues: ["block", "deny"],
   // Codex matchers are anchored regexes (`matcher = "^Bash$"`), unlike Claude
   // Code's exact tool name / `A|B` alternation.

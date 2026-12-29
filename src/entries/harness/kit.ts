@@ -97,6 +97,7 @@ export type {
   HookConditionCall,
   HookConditionVerdict,
 } from "../../core/hook-condition.js";
+export type * from "../../core/hook-answer-effect.js";
 export type { AgentRole, HarnessDialect } from "../../core/dialect.js";
 export type {
   FrontmatterLeniency,
@@ -330,10 +331,6 @@ export {
   layoutHelpers as layouts,
   type LayoutHelpers,
 } from "../../core/surface-discovery.js";
-export type {
-  ConformanceKit,
-  ConformanceResult,
-} from "../../adapter-conformance.js";
 // The same for the function a user calls to choose the harness (`harnessOf`).
 export { assertHarness } from "../../harness-value-conformance.js";
 // The capability probes: each key of the adapter's `harnessTest` record proven
@@ -344,6 +341,9 @@ export {
   type CapabilityKey,
   type CapabilityProbeResult,
   type CapabilityRunner,
+  // What `conformance` is, and what each of its checks returns.
+  type ConformanceKit,
+  type ConformanceResult,
 } from "../../adapter-conformance.js";
 
 /**

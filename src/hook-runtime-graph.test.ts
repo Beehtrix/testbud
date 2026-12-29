@@ -427,11 +427,15 @@ export default experimental_defineReact({
     // and `node:path`. It costs 0.6 ms of a 53 ms run. No hook needs it: it is
     // here because `experimental_load` hangs off the layout.
     // TODO(#725): moving it to the adapter takes three modules off this path.
-    // 105 still fails before the 107-module eager tree.
+    //
+    // Raised 105 → 107 on 2026-12-30, measured at 106 (103 on main). Added: how
+    // each of the two harnesses reads a hook's answer
+    // (`adapters/*/hook-answer.js`, Codex in two files), which hang off their
+    // protocols and import no library. 107 still fails on the eager tree.
     expect(
       graph.length,
       `react graph grew to ${graph.length} modules — re-measure and justify before raising the bound`,
-    ).toBeLessThan(105);
+    ).toBeLessThan(107);
   });
 
   // The other direction, because an "is absent" assertion that can never fail is
