@@ -454,12 +454,25 @@ const harnessScopeFences = [
  *
  * Today's sites are grandfathered in eslint-suppressions.json; zero is #390.
  */
+/** The rule port: what a rule declares, and the scan as a rule sees it. */
+const RULE_PORT_FILES = ["src/core/rule.ts", "src/core/scan-input.ts"];
 /**
- * The core modules whose types the rule port (`src/core/rule.ts`) may carry:
- * MODELS, facts about the loaded harness that any rule may judge. A detector's
- * finding type is not one (see the rule-port block below).
+ * The core modules whose types the rule port may carry: MODELS, facts about the
+ * loaded harness that any rule may judge. A detector's finding type is not one
+ * (see the rule-port block below).
  */
 const RULE_PORT_MODELS = [
+  // The port's own vocabulary: what a finding is, what one costs, a list that
+  // is never empty.
+  "finding",
+  "price",
+  "harness-evidence",
+  "scan-input",
+  // Facts of the loaded harness: where a matcher is written, what a harness
+  // makes of a name, and why it leaves a skill out.
+  "matcher-location",
+  "vocabulary",
+  "skill-load",
   "allowed-tools",
   "held",
   "surface-discovery",
@@ -475,7 +488,7 @@ const RULE_PORT_GRANDFATHERED = [
 ];
 
 const RULES_DIR = "src/rules";
-const RULE_SET_FILES = `${RULES_DIR}/{index,groups}.ts`;
+const RULE_SET_FILES = `${RULES_DIR}/{index,groups,prices}.ts`;
 
 /** The ids the string half forbids: every id but the two English words. */
 const RULE_STRING_IDS = RULE_IDS.filter(
@@ -1170,7 +1183,7 @@ export default [
   // verdict imports are named below and leave with testbud#390. Restates the
   // option sets above: flat config replaces a rule's options.
   {
-    files: ["src/core/rule.ts"],
+    files: RULE_PORT_FILES,
     rules: {
       "no-restricted-imports": [
         "error",
@@ -1256,7 +1269,7 @@ export default [
       "src/audit-verdict.ts",
       "src/optimize.ts",
       "src/score-core.ts",
-      "src/score-explainer.ts",
+      "src/score-report.ts",
       "src/leaderboard.ts",
     ],
     rules: {
@@ -1267,6 +1280,35 @@ export default [
           selector: 'MemberExpression[property.name="ungraded"]',
           message:
             "Only a renderer reads `ungraded`; a scorer takes `GradedView` (src/core/apply-rules.ts), so an ungraded group's findings can never move a grade.",
+        },
+      ],
+    },
+  },
+  // I10: the points come from what rules reported. `score-core.ts` is all the
+  // arithmetic of the grade, and it may import only the results a rule produced
+  // and the price of each, so a number the scan carries has no way in. By type a
+  // scorer takes `Scored`; this keeps the scan's type out of its reach.
+  {
+    files: ["src/score-core.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            ...ONE_COLLECTION_LIBRARY,
+            NO_EAGER_TYPESCRIPT,
+            ...NO_SHELL_PARSER.paths,
+          ],
+          patterns: [
+            NO_BARREL_IMPORTS,
+            ...NO_SHELL_PARSER.patterns,
+            NO_DEFAULT_ADAPTER,
+            {
+              regex: "^\\.{1,2}/(?!core/(?:apply-rules|price|finding)\\.js$)",
+              message:
+                "The grade reads rule results and their prices, never the scan. Report the problem from a rule in src/rules/, with a file and a price from src/rules/prices.ts.",
+            },
+          ],
         },
       ],
     },

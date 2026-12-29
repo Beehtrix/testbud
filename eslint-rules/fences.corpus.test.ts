@@ -197,6 +197,34 @@ describe("no-restricted-syntax — a scorer never reads `.ungraded`", () => {
   });
 });
 
+describe("no-restricted-imports — the grade's arithmetic never reads the scan", () => {
+  const importOf = (type: string, from: string): string =>
+    `import type { ${type} } from "${from}";\nexport type T = ${type};\n`;
+
+  it.each([
+    ["ScanReport", "./scan-report.js"],
+    ["ScanReport", "./scan.js"],
+    ["ScanInput", "./core/scan-input.js"],
+  ])("refuses %s from %s in score-core.ts", async (type, from) => {
+    // Guards: a scan field summed into the grade with no finding behind it.
+    expect(await fired("src/score-core.ts", importOf(type, from))).toEqual([
+      expect.stringMatching(/^no-restricted-imports/),
+    ]);
+  });
+
+  it("allows what a rule reported, and its price", async () => {
+    expect(
+      await fired(
+        "src/score-core.ts",
+        importOf("Scored", "./core/apply-rules.js"),
+      ),
+    ).toEqual([]);
+    expect(
+      await fired("src/score-core.ts", importOf("Price", "./core/price.js")),
+    ).toEqual([]);
+  });
+});
+
 describe("boundaries — this repo's config declares the rule layer", () => {
   it("a file in src/rules/ is in the `rule` category, and the set files in `ruleset`", async () => {
     const config = (await eslint.calculateConfigForFile(
@@ -208,7 +236,7 @@ describe("boundaries — this repo's config declares the rule layer", () => {
     expect(config.settings["boundaries/files"]).toContainEqual(
       expect.objectContaining({
         category: "ruleset",
-        pattern: "src/rules/{index,groups}.ts",
+        pattern: "src/rules/{index,groups,prices}.ts",
       }),
     );
   });
@@ -381,19 +409,22 @@ describe("boundaries — a harness adapter imports testbud only through the kit 
 describe("the rule port carries facts, not verdicts", () => {
   const PORT = "src/core/rule.ts";
 
-  it("refuses a detector's finding type in the port", async () => {
-    // Guards: a verdict type in ScanInput is refused at its import.
-    expect(
-      await fired(
-        PORT,
-        'import type { AllowedToolTypo } from "./skill-allowed-tools.js";\nexport type T = AllowedToolTypo;\n',
-      ),
-    ).toEqual([
-      expect.stringMatching(
-        /^no-restricted-imports: '\.\/skill-allowed-tools\.js'/,
-      ),
-    ]);
-  });
+  it.each([PORT, "src/core/scan-input.ts"])(
+    "refuses a detector's finding type in %s",
+    async (file) => {
+      // Guards: a verdict type in ScanInput is refused at its import.
+      expect(
+        await fired(
+          file,
+          'import type { AllowedToolTypo } from "./skill-allowed-tools.js";\nexport type T = AllowedToolTypo;\n',
+        ),
+      ).toEqual([
+        expect.stringMatching(
+          /^no-restricted-imports: '\.\/skill-allowed-tools\.js'/,
+        ),
+      ]);
+    },
+  );
 
   it("refuses a port field named after a rule", async () => {
     // Guards: the port is a contract file, so the identifier half of the id fence covers it.
