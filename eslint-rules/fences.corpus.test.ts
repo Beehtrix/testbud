@@ -24,6 +24,7 @@ const FENCES = new Set([
   "local/frame-mint",
   "local/harness-scope",
   "local/no-first-harness",
+  "local/one-git-door",
   "no-restricted-syntax",
   "no-restricted-imports",
 ]);
@@ -165,6 +166,32 @@ describe("local/no-first-harness — a selection's list is read whole", () => {
 
   it("allowed in the door", async () => {
     expect(await fired("src/single-harness.ts", DOOR)).toEqual([]);
+  });
+});
+
+describe("local/one-git-door — one module starts git", () => {
+  const STARTS =
+    'import { spawnSync } from "node:child_process";\n' +
+    'export const s = spawnSync("git", ["status"]);\n';
+
+  it.each([
+    ["the domain", "src/core/planted.ts"],
+    ["the machine adapter", "src/host/planted.io.ts"],
+    ["a harness adapter", "src/adapters/codex/planted.ts"],
+    ["an app file", "src/planted.ts"],
+    ["the composition root", "src/cli-main.ts"],
+  ])("refused in %s", async (_where, path) => {
+    expect(await fired(path, STARTS)).toContainEqual(
+      expect.stringMatching(/^local\/one-git-door/),
+    );
+  });
+
+  it.each([
+    ["the door", "src/host/git.io.ts"],
+    ["a test", "src/host/planted.io.test.ts"],
+    ["a test's helper", "src/host/planted.test-support.ts"],
+  ])("allowed in %s", async (_where, path) => {
+    expect(await fired(path, STARTS)).toEqual([]);
   });
 });
 

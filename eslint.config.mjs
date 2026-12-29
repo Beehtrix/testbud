@@ -21,6 +21,7 @@ import noSkillFormat from "./eslint-rules/no-skill-format.mjs";
 import noHandRolledResult from "./eslint-rules/no-hand-rolled-result.mjs";
 import noFirstHarness from "./eslint-rules/no-first-harness.mjs";
 import noHandRolledGuard from "./eslint-rules/no-hand-rolled-guard.mjs";
+import oneGitDoor from "./eslint-rules/one-git-door.mjs";
 import growthPromise from "./eslint-rules/growth-promise.mjs";
 import {
   GROUP_NAMES,
@@ -256,6 +257,7 @@ const local = {
     "no-skill-format": noSkillFormat,
     "no-hand-rolled-result": noHandRolledResult,
     "no-hand-rolled-guard": noHandRolledGuard,
+    "one-git-door": oneGitDoor,
     "no-first-harness": noFirstHarness,
     "growth-promise": growthPromise,
   },
@@ -566,15 +568,31 @@ const skillFormatFence = {
   },
 };
 
+/** The one module that starts git, for `local/one-git-door` and the fence below. */
+const GIT_DOOR = "src/host/git.io.ts";
+
+/**
+ * A repository's own config can name programs git starts, and the door sets
+ * them aside (#681). Tests start git in repositories they made.
+ */
+const gitDoorFence = {
+  files: ["src/**/*.ts"],
+  ignores: [TEST_FILES, GIT_DOOR],
+  plugins: { local },
+  rules: { "local/one-git-door": "error" },
+};
+
 /**
  * A program started by bare name runs whatever `PATH` finds first, so shipped
  * code that starts one says where it looks. Old sites are grandfathered in
  * eslint-suppressions.json and only shrink. Tests start `git` and `node` in
- * fixtures of their own.
+ * fixtures of their own. The git door is left out: it runs the user's git, and
+ * `PATH` is how they say which one that is (`audit` narrows it first, in
+ * `src/host/tool-path.io.ts`).
  */
 const toolLookupFence = {
   files: ["src/**/*.ts"],
-  ignores: [TEST_FILES],
+  ignores: [TEST_FILES, GIT_DOOR],
   rules: { "sonarjs/no-os-command-from-path": "error" },
 };
 
@@ -1364,6 +1382,7 @@ export default [
   groupNameFence,
   kitNameFence,
   linterNameFence,
+  gitDoorFence,
   toolLookupFence,
   skillFormatFence,
   resultFence,
