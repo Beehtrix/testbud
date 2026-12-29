@@ -5,9 +5,10 @@
  *
  * Three facts, each a measured bug when the GitHub Action did this in bash:
  *
- * - `git archive`, not a worktree or a checkout: it exports stored blobs with no
- *   smudge/checkout filters, so a filter the runner lacks (git-crypt) cannot
- *   break it, and the harness files land as plain text.
+ * - `git archive`, not a worktree or a checkout: it writes nothing to the
+ *   repository. It runs the smudge filter a file has when the user's own config
+ *   names one (git-lfs), and never one only the repository names
+ *   (`./git.io.ts`): such a file lands as stored.
  * - The checkout's git-IGNORED entries (installed dependencies, build output)
  *   are linked into the copy. They are the environment, not the change; without
  *   them a hook that runs `dist/cli.js` was "missing" in the base only, and the
@@ -27,29 +28,23 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { cleanupTmpDir, makeTmpDir } from "../core/tmp-root.js";
+import { git, inherited, tryGit, type GitArgs } from "./git.io.js";
 
 /** A copy of the base on disk, or why there is none. */
 export type BaseCopy =
   | { readonly kind: "copied"; readonly root: string; readonly sha: string }
   | { readonly kind: "failed"; readonly why: string };
 
-function git(cwd: string, args: readonly string[]): string | undefined {
-  try {
-    return execFileSync("git", args, {
-      cwd,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "pipe"],
-      maxBuffer: 256 * 1024 * 1024,
-    });
-  } catch {
-    return undefined;
-  }
+/** Stdout of a git call that exits 0, else undefined. */
+function gitOut(cwd: string, args: GitArgs): string | undefined {
+  const run = tryGit(inherited(cwd), args);
+  return run.status === 0 ? run.stdout.toString("utf-8") : undefined;
 }
 
 /** Link each git-ignored entry of `top` into `copy`, where the copy has nothing. */
 function linkIgnored(top: string, copy: string): void {
   const listed =
-    git(top, [
+    gitOut(top, [
       "ls-files",
       "-z",
       "--others",
@@ -72,10 +67,11 @@ function linkIgnored(top: string, copy: string): void {
 
 /** Export `ref` of the repository at `cwd` into a new temporary directory. */
 export function copyBaseTree(cwd: string, ref: string): BaseCopy {
-  const top = git(cwd, ["rev-parse", "--show-toplevel"])?.trim();
+  const top = gitOut(cwd, ["rev-parse", "--show-toplevel"])?.trim();
   if (top === undefined)
     return { kind: "failed", why: `${cwd} is not inside a git repository` };
-  const sha = git(top, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  const commit = `${ref}^{commit}`;
+  const sha = gitOut(top, ["rev-parse", "--verify", "--quiet", commit]);
   if (sha === undefined)
     return { kind: "failed", why: `${ref} is not a commit in this clone` };
   const root = makeTmpDir("base");
@@ -97,10 +93,7 @@ export function copyBaseTree(cwd: string, ref: string): BaseCopy {
 export function exportTree(top: string, sha: string, root: string): void {
   const tar = `${root}.tar`;
   try {
-    execFileSync("git", ["archive", "--format=tar", `--output=${tar}`, sha], {
-      cwd: top,
-      stdio: "ignore",
-    });
+    git(inherited(top), ["archive", "--format=tar", `--output=${tar}`, sha]);
     execFileSync("tar", ["-xf", tar, "-C", root], { stdio: "ignore" });
   } finally {
     rmSync(tar, { force: true });
@@ -109,7 +102,7 @@ export function exportTree(top: string, sha: string, root: string): void {
 
 /** Where `dir` sits inside its repository, so the copy is audited at the same place. */
 export function placeInRepo(dir: string): string {
-  const top = git(dir, ["rev-parse", "--show-toplevel"])?.trim();
+  const top = gitOut(dir, ["rev-parse", "--show-toplevel"])?.trim();
   return top === undefined
     ? ""
     : relative(realpathSync(top), realpathSync(dir));

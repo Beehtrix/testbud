@@ -195,6 +195,7 @@ import type { MarketplaceInfo } from "./marketplace.js";
 import { planAudit } from "./audit-plan.js";
 import { isListed } from "./audit-target.js";
 import { auditCommand, setupLines } from "./setup-lines.js";
+import { git, inherited, tryGit, type GitArgs } from "./host/git.io.js";
 import { lookUpToolsOutside, withUserPath } from "./host/tool-path.io.js";
 import {
   formatMcpContractReport,
@@ -9520,18 +9521,8 @@ function recordRunCoverage(
 
 /** Short HEAD of the checkout, or "" when this is not a git repo. */
 function gitHead(cwd: string): string {
-  try {
-    const { spawnSync } =
-      require("node:child_process") as typeof import("node:child_process");
-    const r = spawnSync("git", ["rev-parse", "--short", "HEAD"], {
-      cwd,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return r.status === 0 ? (r.stdout ?? "").trim() : "";
-  } catch {
-    return "";
-  }
+  const r = tryGit(inherited(cwd), ["rev-parse", "--short", "HEAD"]);
+  return r.status === 0 ? r.stdout.toString("utf-8").trim() : "";
 }
 
 /**
@@ -11299,24 +11290,18 @@ function writeAuditHtml(
 /* v8 ignore start — thin git-config read; the parse is unit-tested in share-link.test.ts */
 function readOriginRemote(root: string): string | null {
   try {
-    const { execSync } =
-      require("node:child_process") as typeof import("node:child_process");
-    const git = (cmd: string): string =>
-      execSync(cmd, {
-        cwd: root,
-        encoding: "utf-8",
-        stdio: ["ignore", "pipe", "ignore"],
-      }).trim();
+    const ask = (args: GitArgs): string =>
+      git(inherited(root), args).toString("utf-8").trim();
     // Only share a link when the audited dir IS the git repo ROOT. For a subdir
     // audit (`testbud audit packages/foo` in a monorepo, or a vendored plugin)
     // git walks UP to the enclosing repo, so `origin` names the PARENT owner/repo
     // — the deep-link would rerun a DIFFERENT audit for the recipient and show a
     // different grade. Suppress it there (Codex review); the link carries only
     // owner/repo, so it can't disambiguate a subdirectory anyway.
-    if (resolve(git("git rev-parse --show-toplevel")) !== resolve(root)) {
+    if (resolve(ask(["rev-parse", "--show-toplevel"])) !== resolve(root)) {
       return null;
     }
-    return git("git config --get remote.origin.url") || null;
+    return ask(["config", "--get", "remote.origin.url"]) || null;
   } catch {
     return null;
   }

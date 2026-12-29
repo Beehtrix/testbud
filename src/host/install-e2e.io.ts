@@ -219,6 +219,7 @@ export function scratch(
   fakes.forEach((name) => {
     fakeBin(s, name);
   });
+  // eslint-disable-next-line local/one-git-door -- an empty repository of the install test, made here
   run(s, ["git", "init", "-q", "."]);
   return s;
 }

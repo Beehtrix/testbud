@@ -4,7 +4,6 @@
  * own resolver to make each recorded resolution again from where its importer
  * is now. Read by `src/host/eval-tracked.io.ts`.
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -18,6 +17,7 @@ import {
   projectKey,
   type ImportKind,
 } from "../core/eval-tracked.js";
+import { inherited, tryGit } from "./git.io.js";
 
 /** The prefix of a specifier the lock keeps from the project root instead of as written. */
 const ROOT_MARK = "<root>/";
@@ -69,11 +69,8 @@ function ancestors(dir: string): readonly string[] {
  * nearest directory at or above `dir` holding a `package.json` or a `.git`.
  */
 export function projectRoot(dir: string): string {
-  const git = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-    cwd: dir,
-    encoding: "utf8",
-  });
-  const top = git.status === 0 ? git.stdout.trim() : "";
+  const said = tryGit(inherited(dir), ["rev-parse", "--show-toplevel"]);
+  const top = said.status === 0 ? said.stdout.toString("utf8").trim() : "";
   if (top !== "") return realpathSync(top);
   return (
     ancestors(dir).find(

@@ -100,6 +100,8 @@ Added on 2026-12-28: `src/adapters/claude-code/mcp-loading.binary.test.ts` (34 s
 
 Added on 2026-12-29: `src/planted-problems.test.ts`, one planted problem for each charged row and agent, 114 cases, 36 of them through `testbud audit` in-process, 6 s on a dev container (Linux). It runs in the unit shards.
 
+Added on 2026-12-29 for [#681](https://github.com/zernie/testbud/issues/681): the tests of the one module that starts git, which run real git on small repositories. Measured locally (Linux container, one run each): `src/host/git-submodules.io.test.ts` 11.7 s, `src/host/git.io.test.ts` 7.1 s, `src/host/git-callers.io.test.ts` 1.2 s and `src/host/git-results.io.test.ts` 0.9 s. They land in the test shards; not yet measured on a macOS runner, where starting a process costs more. The new lint rule, `local/one-git-door`, adds about 0.6 s to an ESLint run over `src/`. No new job.
+
 Added on 2026-12-28: `src/core/shell-syntax-oracle.test.ts`, 5,000 generated command lines read by one real `bash` process, and `src/core/bash-effects-fuzz.test.ts`, 3,000 generated commands, 0.9 s together on a dev container (Linux). They run in the unit shards.
 
 Added on 2026-12-28: `src/audit-syscalls.test.ts`, three traced Node starts, 2.5 s on a dev container (Linux). It runs in the unit shards.

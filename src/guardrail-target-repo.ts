@@ -17,6 +17,7 @@
  */
 import { join } from "node:path";
 
+import { GIT_ROUTING_VARS } from "./core/git-vars.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/tmp-root.js";
 import { runOwnCommand } from "./run-script.js";
 
@@ -143,32 +144,10 @@ const FIXTURE_GIT_ENV: Readonly<Record<string, string>> = {
 };
 
 /**
- * The variables that send git to a repository other than its working
- * directory (git's own list: `git rev-parse --local-env-vars`). The spawner
- * MERGES the caller's environment, so setting `cwd` alone does not isolate a
- * fixture: a `GIT_DIR` inherited from a git hook would point every fixture
- * call at the caller's repository and commit there. git's hook documentation
- * says the same of any foreign-repository operation: clear these first.
+ * `env -u` each routing variable: removed, not set empty (both GNU and BSD
+ * `env`). The spawner MERGES the caller's environment, so setting `cwd` alone
+ * would not isolate a fixture from an inherited `GIT_DIR`.
  */
-const GIT_ROUTING_VARS: readonly string[] = [
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_CONFIG",
-  "GIT_CONFIG_PARAMETERS",
-  "GIT_CONFIG_COUNT",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_IMPLICIT_WORK_TREE",
-  "GIT_GRAFT_FILE",
-  "GIT_INDEX_FILE",
-  "GIT_NO_REPLACE_OBJECTS",
-  "GIT_REPLACE_REF_BASE",
-  "GIT_PREFIX",
-  "GIT_SHALLOW_FILE",
-  "GIT_COMMON_DIR",
-];
-
-/** `env -u` each routing variable: removed, not set empty (both GNU and BSD `env`). */
 const UNSET_ROUTING = `env ${GIT_ROUTING_VARS.map((v) => `-u ${v}`).join(" ")}`;
 
 /** POSIX single-quoting, so a directory with spaces stays one word. */
@@ -180,6 +159,7 @@ const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
  */
 function runGit(dir: string, args: readonly string[]): string {
   const line = `${UNSET_ROUTING} git ${args.map(quote).join(" ")}`;
+  // eslint-disable-next-line local/one-git-door -- the battery's own fixture, made here in a temporary folder with the user's config off
   const r = runOwnCommand(line, "", {
     cwd: dir,
     env: { ...FIXTURE_GIT_ENV },

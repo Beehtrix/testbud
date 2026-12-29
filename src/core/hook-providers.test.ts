@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 
 import {
   gatherContext,
+  repoFactsBy,
   lazyContext,
   unknownProviders,
   unsafeInlineProviders,
@@ -35,6 +36,10 @@ function fakeIO(
   store: Record<string, StateEntry> = {},
   now = Date.parse("2026-08-12T12:00:00.000Z"),
 ): ProviderIO {
+  const exec = (command: string): string => {
+    if (command in answers) return answers[command];
+    throw new Error(`fake exec: command failed: ${command}`);
+  };
   return {
     cwd,
     platform,
@@ -43,10 +48,8 @@ function fakeIO(
     // default here ("nothing was ever recorded") is what the provider tests mean.
     readState: (key) => store[key] ?? null,
     now,
-    exec: (command) => {
-      if (command in answers) return answers[command];
-      throw new Error(`fake exec: command failed: ${command}`);
-    },
+    exec,
+    repo: repoFactsBy(exec),
   };
 }
 
@@ -200,13 +203,11 @@ test("every built-in provider command is provably READ-ONLY", () => {
 function countingIO(answers: Record<string, string>) {
   const calls: string[] = [];
   const base = fakeIO(answers);
-  const io: ProviderIO = {
-    ...base,
-    exec: (c) => {
-      calls.push(c);
-      return base.exec(c);
-    },
+  const exec = (c: string): string => {
+    calls.push(c);
+    return base.exec(c);
   };
+  const io: ProviderIO = { ...base, exec, repo: repoFactsBy(exec) };
   return { io, calls };
 }
 
@@ -259,12 +260,10 @@ test("lazyContext: a provider whose exec times out yields its default", () => {
     code: "ETIMEDOUT",
     signal: "SIGTERM",
   });
-  const io: ProviderIO = {
-    ...fakeIO({}),
-    exec: () => {
-      throw timedOut;
-    },
+  const exec = (): never => {
+    throw timedOut;
   };
+  const io: ProviderIO = { ...fakeIO({}), exec, repo: repoFactsBy(exec) };
   const ctx = lazyContext(
     [dangerously("hang", "sleep 30"), "git.branch", "git.isDirty"],
     io,

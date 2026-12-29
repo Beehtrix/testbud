@@ -26,7 +26,8 @@ inputs:
       Empty (the default) runs the testbud THIS repo declares in package.json:
       the installed copy when node_modules has it, else the version in
       package-lock.json, else the declared range — and 'latest' only when the
-      repo does not declare testbud. Use 'local' to run the action's own
+      repo does not declare testbud. A package.json that is not valid JSON then
+      stops the run, unless this input is set. Use 'local' to run the action's own
       checkout — for dogfooding via `uses: ./` in this repo's CI.
     required: false
     default: ""
@@ -109,8 +110,10 @@ inputs:
     description: >
       On pull_request events, compare the agent's capability surface (the
       subagents' tool/effect blast radius) against the PR base and fold the diff
-      into the sticky comment (maps to `audit --capability-diff`). Requires
-      `fetch-depth: 0` on checkout so the base commit is present. 'true' or 'false'.
+      into the sticky comment (maps to `audit --capability-diff`). The base
+      commit is fetched when the checkout lacks it; `fetch-depth: 0` on checkout
+      saves that fetch. When the comparison cannot run, the comment says
+      "Capability diff NOT evaluated" and why. 'true' or 'false'.
     required: false
     default: "false"
   audit-summary:
@@ -126,7 +129,12 @@ inputs:
     required: false
     default: "true"
   fail-on-widen:
-    description: "With capability-diff, fail the run when the PR WIDENS the blast radius (maps to the CLI's --fail-on-widen). 'true' or 'false'."
+    description: >
+      Fail the run when the PR WIDENS the blast radius, or when it could not be
+      compared with its base (maps to the CLI's --fail-on-widen). Turns
+      `capability-diff` on by itself. Compares on pull_request only: any other
+      event has no base, so the run passes with a notice (a warning on
+      pull_request_target). 'true' or 'false'.
     required: false
     default: "false"
   github-token:
@@ -287,15 +295,17 @@ runs:
         else
           declared="$(node -e '
             const fs = require("fs");
-            const read = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
-            const pkg = read("package.json") ?? {};
+            // npm accepts a byte-order mark, JSON.parse does not.
+            const parse = (f) => JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
+            const read = (f) => { try { return parse(f); } catch { return null; } };
+            const pkg = (fs.existsSync("package.json") ? parse("package.json") : null) ?? {};
             const spec = pkg.devDependencies?.testbud ?? pkg.dependencies?.testbud;
             if (typeof spec !== "string") { console.log("none"); process.exit(0); }
             if (fs.existsSync("node_modules/.bin/testbud")) { console.log("installed"); process.exit(0); }
             const lock = read("package-lock.json") ?? {};
             const locked = lock.packages?.["node_modules/testbud"]?.version ?? lock.dependencies?.testbud?.version;
             console.log(typeof locked === "string" ? "lock " + locked : "range " + spec);
-          ' 2>/dev/null || echo none)"
+          ' 2>/dev/null || echo unreadable)"
           case "$declared" in
             installed)
               runner=(npx --no-install testbud)
@@ -306,9 +316,12 @@ runs:
             "range "*)
               runner=(npx --yes "testbud@${declared#range }")
               from="the range package.json declares" ;;
-            *)
+            none)
               runner=(npx --yes "testbud@latest")
               from="latest (this repo does not declare testbud)" ;;
+            *)
+              echo "::error::testbud: package.json could not be read as JSON, so the testbud version it declares is unknown. Fix it, or set the version input"
+              exit 2 ;;
           esac
         fi
 
@@ -322,48 +335,79 @@ runs:
         set -e
 
         # Capability diff (moat #2): did this PR WIDEN the agent's blast radius?
-        # Runs orthogonally to the main command — it's an additive PR-comment
-        # section, so it works whatever `command` gated above. The BEFORE tree is
-        # a detached worktree of the PR base; the AFTER tree is this checkout.
-        capdiff=""       # markdown appended to the sticky comment
+        # It runs beside the main command, whatever `command` is. The BEFORE tree
+        # is a copy of the PR base, the AFTER tree is this checkout. It ends as:
+        #   not asked       nothing runs, nothing is said
+        #   not applicable  not a pull_request event, so there is no base: green
+        #   compared        capdiff holds the CLI's paragraph
+        #   not evaluated   capwhy says why; red under fail-on-widen (#1087)
+        # This stays here, not in the CLI, because the Action runs whatever
+        # testbud version the repo pins.
+        gate="${TESTBUD_FAIL_ON_WIDEN:-false}"
+        event="${GITHUB_EVENT_NAME:-}"
+        capdiff=""
+        capwhy=""
         capstatus=0
-        if [[ "${TESTBUD_CAPABILITY_DIFF:-false}" == "true" \
-              && "${GITHUB_EVENT_NAME:-}" == "pull_request" ]]; then
-          base_sha="$(jq -r '.pull_request.base.sha // empty' "${GITHUB_EVENT_PATH:-/dev/null}")"
+        if [[ "$gate" == "true" && "$event" != "pull_request" ]]; then
+          # On pull_request_target the user may believe the gate holds.
+          level="notice"; [[ "$event" != "pull_request_target" ]] || level="warning"
+          echo "::${level}::fail-on-widen checks nothing on a ${event:-non-GitHub} event: it compares on pull_request only"
+        elif [[ "$event" == "pull_request" && ( "$gate" == "true" || "${TESTBUD_CAPABILITY_DIFF:-false}" == "true" ) ]]; then
+          base_sha="$(jq -r '.pull_request.base.sha // empty' "${GITHUB_EVENT_PATH:-/dev/null}" || true)"
+          # Having the commit is what counts, not the fetch's exit code. Fetched
+          # only when absent: --depth=1 would make a full checkout shallow.
+          has_base() { git cat-file -e "${base_sha}^{commit}" 2>/dev/null; }
+          if [[ -n "$base_sha" ]] && ! has_base; then
+            git fetch --no-tags --depth=1 origin "$base_sha" \
+              || git fetch --no-tags origin "$base_sha" || true
+          fi
+          captmp="$(mktemp -d)"; mkdir "$captmp/base" "$captmp/attrs"
+          # `git archive` exports the stored files WITHOUT running checkout
+          # filters, so one the runner lacks (git-crypt) cannot break it. The
+          # work tree with its own attributes puts back what the root
+          # .gitattributes marks export-ignore: missing from the base, it would
+          # read as gained. Being outside the checkout, it also exports the whole
+          # tree when this step runs in a subfolder.
+          echo '* -export-ignore -export-subst' > "$captmp/attrs/.gitattributes"
+          export_base() {
+            local gitdir; gitdir="$(git rev-parse --absolute-git-dir)"
+            git -C "$captmp/attrs" --git-dir="$gitdir" --work-tree=. \
+              archive --worktree-attributes "$base_sha" | tar -x -C "$captmp/base"
+          }
           if [[ -z "$base_sha" ]]; then
-            echo "::warning::capability-diff: no PR base sha in the event payload"
+            capwhy="the event payload has no pull_request.base.sha"
+          elif ! has_base; then
+            capwhy="the PR base commit ${base_sha} is not in the checkout and could not be fetched (set \`fetch-depth: 0\` on actions/checkout)"
+          elif ! export_base; then
+            capwhy="the files of the PR base ${base_sha} could not be read (set \`fetch-depth: 0\` on actions/checkout)"
           else
-            # A shallow checkout may not carry the base commit — fetch it first.
-            git fetch --no-tags --depth=1 origin "$base_sha" >/dev/null 2>&1 \
-              || git fetch --no-tags origin "$base_sha" >/dev/null 2>&1 || true
-            base_dir="$(mktemp -d)"
-            # Materialize the base tree with `git archive` (NOT a worktree): it
-            # exports stored blobs WITHOUT running checkout/smudge filters, so it's
-            # light and can't trip a required filter (e.g. git-crypt) the runner
-            # lacks. The agent surface (unencrypted) lands as plaintext to diff.
-            if git archive "$base_sha" 2>/dev/null | tar -x -C "$base_dir" 2>/dev/null; then
-              # Diff the SAME relative dir in both trees (support a subdir working-directory).
-              rel="$(git rev-parse --show-prefix 2>/dev/null || echo '')"
-              before="${base_dir%/}/${rel}"; before="${before%/}"
-              capout="$(mktemp)"
-              fail_flag=(); [[ "${TESTBUD_FAIL_ON_WIDEN:-false}" == "true" ]] && fail_flag=(--fail-on-widen)
-              # --no-html --no-json: this run is for the diff only, so skip the
-              # report artifacts. --verbose: the full audit (every finding, the
-              # inventory) still streams to the CI log; only the capability-diff
-              # paragraph is extracted for the sticky comment.
-              set +e
-              "${runner[@]}" audit . --capability-diff="$before" --no-html --no-json --verbose ${fail_flag[@]+"${fail_flag[@]}"} ${harness[@]+"${harness[@]}"} 2>&1 | tee "$capout"
-              capstatus="${PIPESTATUS[0]}"
-              set -e
-              # Pull out just the "Capability surface …" paragraph (a self-contained
-              # block with no internal blank lines), then drop the no-change case
-              # so a PR that touches nothing capability-relevant gets no section.
-              capdiff="$(awk '/Capability surface/{f=1} f&&NF{print} f&&!NF{exit}' "$capout")"
-              case "$capdiff" in *"unchanged"*) capdiff="" ;; esac
-            else
-              echo "::warning::capability-diff: could not materialize PR base ${base_sha} (need fetch-depth: 0?)"
-            fi
-            rm -rf "$base_dir" 2>/dev/null || true
+            # The SAME folder in both trees; one the PR adds is empty in the base.
+            before="$captmp/base/$(git rev-parse --show-prefix)"; before="${before%/}"
+            mkdir -p "$before"
+            fail_flag=(); [[ "$gate" != "true" ]] || fail_flag=(--fail-on-widen)
+            # --no-html --no-json: no report files. --verbose: the full audit
+            # streams to the CI log; only its last "Capability surface"
+            # paragraph (no blank lines inside) goes to the comment.
+            set +e
+            "${runner[@]}" audit . --capability-diff="$before" --no-html --no-json --verbose ${fail_flag[@]+"${fail_flag[@]}"} ${harness[@]+"${harness[@]}"} 2>&1 | tee "$captmp/out"
+            capexit="${PIPESTATUS[0]}"
+            set -e
+            capdiff="$(awk '/^[^A-Za-z]*Capability surface /{f=1; p=""} !NF{f=0} f{p=p $0 "\n"} END{printf "%s", p}' "$captmp/out")"
+            case "$capdiff" in
+              *"WIDENED"*) [[ "$gate" != "true" ]] || capstatus=1 ;;
+              *) # No verdict, or an error beside one: nothing was proven.
+                if [[ -z "$capdiff" || "$capexit" -ne 0 ]]; then
+                  capdiff=""
+                  capwhy="\`testbud audit --capability-diff\` gave no result (exit ${capexit}); see the job log"
+                fi ;;
+            esac
+            # Nothing changed: no section in the comment.
+            case "$capdiff" in *"unchanged"*) capdiff="" ;; esac
+          fi
+          rm -rf "$captmp" 2>/dev/null || true
+          if [[ -n "$capwhy" ]]; then
+            level="warning"; [[ "$gate" != "true" ]] || { level="error"; capstatus=1; }
+            echo "::${level}::Capability diff NOT evaluated: ${capwhy}"
           fi
         fi
 
@@ -391,19 +435,21 @@ runs:
           fi
         fi
 
-        # A capability WIDENING (fail-on-widen → exit 1) flips an otherwise-green
-        # run to failed, so the gate is visible in the output + PR comment.
+        # The fail-on-widen gate flips an otherwise-green run to failed, and the
+        # result line names the gate, not the command that passed.
+        what="testbud ${cmd}"
         if [[ "$capstatus" -ne 0 && "$status" -eq 0 ]]; then
           status="$capstatus"
+          what="testbud fail-on-widen"
         fi
 
         if [[ "$status" -eq 0 ]]; then
           echo "valid=true" >> "$GITHUB_OUTPUT"
-          headline="✅ \`testbud ${cmd}\` passed"
+          headline="✅ \`${what}\` passed"
         else
           echo "valid=false" >> "$GITHUB_OUTPUT"
-          headline="❌ \`testbud ${cmd}\` failed (exit ${status})"
-          echo "::error::testbud ${cmd} failed (exit ${status})"
+          headline="❌ \`${what}\` failed (exit ${status})"
+          echo "::error::${what} failed (exit ${status})"
         fi
 
         # Build a markdown report. The log tail is capped so the comment stays
@@ -425,6 +471,9 @@ runs:
             echo '```'
             echo "$capdiff"
             echo '```'
+            echo
+          elif [[ -n "$capwhy" ]]; then
+            echo "Capability diff NOT evaluated: ${capwhy}"
             echo
           fi
           echo '<details><summary>Output</summary>'

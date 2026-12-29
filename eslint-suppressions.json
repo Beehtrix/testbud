@@ -1393,7 +1393,7 @@
   },
   "src/cli-main.ts": {
     "@typescript-eslint/consistent-type-assertions": {
-      "count": 20
+      "count": 18
     },
     "complexity": {
       "count": 22
@@ -3672,53 +3672,38 @@
   "src/core/session.test.ts": {
     "max-lines-per-function": {
       "count": 2
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
     }
   },
   "src/core/session.ts": {
     "boundaries/dependencies": {
-      "count": 2
+      "count": 1
     },
     "complexity": {
       "count": 2
     },
     "functional/immutable-data": {
-      "count": 36
-    },
-    "functional/no-let": {
-      "count": 2
+      "count": 34
     },
     "functional/no-loop-statements": {
-      "count": 9
+      "count": 7
     },
     "functional/prefer-immutable-types": {
-      "count": 12
+      "count": 10
     },
     "max-depth": {
       "count": 1
     },
-    "max-lines": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 3
+      "count": 2
     },
     "max-statements": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/cognitive-complexity": {
-      "count": 4
+      "count": 3
     },
     "sonarjs/nested-control-flow": {
       "count": 1
-    },
-    "sonarjs/no-alphabetical-sort": {
-      "count": 1
-    },
-    "sonarjs/no-os-command-from-path": {
-      "count": 2
     },
     "sonarjs/prefer-regexp-exec": {
       "count": 2
@@ -5389,14 +5374,11 @@
       "count": 1
     },
     "sonarjs/no-os-command-from-path": {
-      "count": 3
+      "count": 1
     }
   },
   "src/host/changed-files.io.ts": {
     "max-lines-per-function": {
-      "count": 1
-    },
-    "sonarjs/no-os-command-from-path": {
       "count": 1
     }
   },
@@ -5410,19 +5392,9 @@
       "count": 4
     }
   },
-  "src/host/eval-code-files.io.ts": {
-    "sonarjs/no-os-command-from-path": {
-      "count": 1
-    }
-  },
   "src/host/eval-kit-machine.io.ts": {
     "local/no-hand-rolled-guard": {
       "count": 1
-    }
-  },
-  "src/host/eval-reads.io.ts": {
-    "sonarjs/no-os-command-from-path": {
-      "count": 2
     }
   },
   "src/host/eval-tracked.io.ts": {
@@ -5442,17 +5414,7 @@
   },
   "src/host/installs.io.ts": {
     "sonarjs/no-os-command-from-path": {
-      "count": 3
-    }
-  },
-  "src/host/kit-workspace.io.ts": {
-    "sonarjs/no-os-command-from-path": {
       "count": 1
-    }
-  },
-  "src/host/repo-copy.io.ts": {
-    "sonarjs/no-os-command-from-path": {
-      "count": 4
     }
   },
   "src/host/rule-proof.io.test.ts": {
@@ -5461,11 +5423,6 @@
     },
     "max-lines-per-function": {
       "count": 6
-    }
-  },
-  "src/host/snapshot-git.io.ts": {
-    "sonarjs/no-os-command-from-path": {
-      "count": 1
     }
   },
   "src/instruction-sources.ts": {
@@ -5762,9 +5719,6 @@
     },
     "sonarjs/cognitive-complexity": {
       "count": 1
-    },
-    "sonarjs/no-os-command-from-path": {
-      "count": 2
     }
   },
   "src/local-files.test.ts": {
