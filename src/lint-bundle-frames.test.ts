@@ -9,7 +9,7 @@
  * file that does not exist from the repo root — and the hook checks printed an
  * absolute machine path.
  *
- * Three properties, each with its planted-defect proof recorded beside it:
+ * Five properties, each with its planted-defect proof recorded beside it:
  *   1. every `file=` names a file that EXISTS from the repo root (a check that
  *      annotates in its bundle's frame, or with an absolute path, fails here);
  *   2. every nested finding is annotated UNDER `plugins/p/` — including a skill
@@ -17,7 +17,8 @@
  *      root's real file and property 1 alone stays green;
  *   3. a finding with no file names its bundle, so two identical messages from
  *      two bundles can be told apart;
- *   4. a path inside a rule's sentence is in the repo's frame too, or not there:
+ *   4. the line printed for a finding names the file its annotation is at;
+ *   5. a path inside a rule's sentence is in the repo's frame too, or not there:
  *      a reader opens what the sentence names.
  */
 import { afterAll, beforeAll, describe, it } from "vitest";
@@ -25,6 +26,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { identity, sortBy } from "remeda";
 
 import { cleanupTmpDir } from "./core/test-utils.js";
 import { declaringMd } from "./testing/harness-list.test-support.js";
@@ -138,6 +140,20 @@ function annotations(): { file?: string; msg: string }[] {
   ].map((m) => ({ file: m[1], msg: m[2] ?? "" }));
 }
 
+/** `[rule] file` for every finding of a rule module that is at a file. */
+const annotated = (): readonly string[] =>
+  annotations().flatMap(({ file, msg }) =>
+    file !== undefined && isFromModule(msg)
+      ? [`${msg.slice(0, msg.indexOf("]") + 1)} ${file}`]
+      : [],
+  );
+
+/** The same, read from the lines a person sees: `⚠ [rule] file:line: …`. */
+const printed = (): readonly string[] =>
+  [...out.matchAll(/^ *[✗⚠] (\[[a-z-]+\]) ([^\s:]+)(?::\d+)?: /gm)]
+    .map(([, rule, file]) => `${rule} ${file}`)
+    .filter(isFromModule);
+
 beforeAll(() => {
   dir = makePluginDir("lint-bundle-frames");
   put(
@@ -200,6 +216,16 @@ describe("lint under bundles: all — one frame for every printed path (#281)", 
         file?.startsWith("plugins/p/"),
         `root frame for ${String(file)}`,
       );
+  });
+
+  // Guards: a line on the terminal that names a file the repository does not
+  // have, or another bundle's, while the annotation beside it is right.
+  it("the printed line names the file its annotation is at", () => {
+    assert.ok(annotated().length >= 8, out);
+    assert.deepEqual(
+      sortBy(printed(), identity()),
+      sortBy(annotated(), identity()),
+    );
   });
 
   it("a skill name both bundles share is annotated once at EACH real path", () => {
