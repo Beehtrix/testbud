@@ -319,6 +319,8 @@ export interface RuleFinding {
   message: string;
   /** What it costs the grade, by name; absent when it costs nothing. */
   price?: string;
+  /** A recommendation, or a thing that still works: shown with `⚠`. */
+  advisory?: true;
   /** The harnesses the finding holds for, one name or more. */
   harnesses: string[];
 }
@@ -328,8 +330,6 @@ export interface RuleResult {
   rule: string;
   /** Shown with `⚠`, never counted as a structural issue. */
   advisory?: true;
-  /** The rule may cost points: a finding of it with no `price` is free. */
-  priced?: true;
   findings: RuleFinding[];
   /** How many units the findings are out of, when the price is a share of them. */
   assessed?: number;

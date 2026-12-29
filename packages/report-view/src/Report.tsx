@@ -330,9 +330,9 @@ function TodoList({
   );
 }
 
-/** `✗` costs points, `⚠` does not: an advisory rule's finding, or a free one. */
+/** `✗` is a defect, `⚠` is not broken: an advisory rule's finding, or an advisory one. */
 const markOf = (res: RuleResult, f: RuleFinding): string =>
-  res.advisory || (res.priced && f.price === undefined) ? "⚠" : "✗";
+  res.advisory || f.advisory ? "⚠" : "✗";
 
 /** How many places one line names before it counts the rest. */
 const PLACES_SHOWN = 5;
@@ -341,7 +341,7 @@ const PLACES_SHOWN = 5;
 function sameWords(res: RuleResult): RuleFinding[][] {
   const groups = new Map<string, RuleFinding[]>();
   for (const f of res.findings) {
-    const key = JSON.stringify([f.message, f.price, f.harnesses]);
+    const key = JSON.stringify([markOf(res, f), f.message, f.harnesses]);
     groups.set(key, [...(groups.get(key) ?? []), f]);
   }
   return [...groups.values()];
@@ -375,8 +375,8 @@ function NotCountedNote({ left }: { left: NotCounted[] }) {
 }
 
 /** The graded rules' findings: each where it is written (`path:line`), so a
- * reader can open the file at the line. What the rings above count is marked
- * `✗`. */
+ * reader can open the file at the line. A finding that fails is marked `✗`, a
+ * suggestion `⚠`. */
 function FindingsBlock({
   results,
   read,

@@ -30,13 +30,13 @@ export const SAMPLE: AuditReport = {
     // empty nor the instructions-only qualifier applies (see AuditScore).
     instructionsOnly: false,
     categories: [
-      { key: "Truthfulness", score: 100, weight: 1, findings: [] },
       {
-        key: "Triggering",
+        key: "Truthfulness",
         score: 92,
         weight: 1,
-        findings: ["1 near-identical skill description (wrong one fires)"],
+        findings: ["1 instruction import naming a file that is not there"],
       },
+      { key: "Triggering", score: 100, weight: 1, findings: [] },
       {
         key: "Structure",
         score: 92,
@@ -99,13 +99,13 @@ export const SAMPLE: AuditReport = {
       harnesses: ["claude-code"],
     },
     {
-      surface: "deploy ↔ ship",
-      action: "differentiate",
+      surface: "CLAUDE.md",
+      action: "fix",
       rationale:
-        "Near-identical descriptions (0.92 similar) — the selector can't tell them apart.",
-      fix: "differentiate the descriptions of deploy and ship",
-      detector: "description-overlap",
-      confidence: "possible",
+        "imports docs/style.md, which does not exist, so the harness loads nothing for it.",
+      fix: "add docs/style.md, or remove the import",
+      detector: "instruction-import-resolves",
+      confidence: "likely",
       harnesses: ["claude-code"],
     },
   ],
