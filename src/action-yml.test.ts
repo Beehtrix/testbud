@@ -700,11 +700,13 @@ describe("action.yml — the audit summary on a pull request", () => {
  * only for a new input's mapping; anything that DECIDES is a CLI feature.
  */
 describe("action.yml — the step stays a thin wrapper", () => {
-  it("has at most 206 lines of bash, comments and blanks aside", () => {
+  it("has at most 238 lines of bash, comments and blanks aside", () => {
     const code = script
       .split("\n")
       .filter((l) => l.trim() !== "" && !l.trim().startsWith("#"));
-    // 202 + the `harness` input's mapping (#1025).
-    assert.ok(code.length <= 206, `${String(code.length)} lines`);
+    // 202 + the `harness` input's mapping (#1025), + the capability gate's
+    // states (#1087): the step owns them because the testbud it runs may be
+    // older than it. They leave with the CLI choosing the base itself.
+    assert.ok(code.length <= 238, `${String(code.length)} lines`);
   });
 });
