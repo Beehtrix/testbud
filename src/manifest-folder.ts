@@ -7,8 +7,8 @@
 import type { FileView } from "./core/file-view.js";
 import type { PluginLayout } from "./core/layout.js";
 import { strandedFolders } from "./core/stranded-folders.js";
-import { namesFile } from "./manifest-surfaces.js";
 import { offeredPlugins } from "./marketplace.js";
+import { filesListedBy } from "./plugin-loader.js";
 import { join, relative } from "./posix-path.js";
 
 /** What is asked about one manifest folder. */
@@ -28,18 +28,18 @@ export function strandedIn(
 ): readonly string[] {
   const { root } = view;
   const offered = offeredPlugins(view, layout);
-  const listings = offered
+  const listed = offered
     .filter((plugin) => plugin.dir === root)
-    .map(({ entry }) => namesFile(layout, { listing: entry, root }));
-  const isNamed = (file: string): boolean =>
-    listings.some((names) => names(join(root, file)));
+    .flatMap((plugin) =>
+      filesListedBy(plugin, layout, { view, excluded: isExcluded }),
+    );
   const files = view
     .glob(`${dir}/**/*`, { cwd: root, dot: true, nodir: true })
     .filter((file) => !isExcluded(join(root, file)));
   return strandedFolders(layout, {
     dir,
     files,
-    loaded: [...loaded, ...files.filter(isNamed)],
+    loaded: [...loaded, ...listed.map((file) => relative(root, file))],
     pluginRoots: offered.map((plugin) => relative(root, plugin.dir)),
   });
 }

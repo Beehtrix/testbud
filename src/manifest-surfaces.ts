@@ -12,12 +12,15 @@
  */
 import {
   SURFACE_KINDS,
+  sessionSkillDirs,
+  skillDiscoveryOf,
   type ManifestSurfaceKey,
   type PluginLayout,
   type SurfaceKind,
 } from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
 import { foldersOf, suffixesOf } from "./core/layout-lists.js";
+import { isLoadable } from "./core/surface-files.js";
 import { basename, join, normalize, relative } from "./posix-path.js";
 
 /**
@@ -280,58 +283,59 @@ export function manifestOverlays<F>(
   const manifestPath = layout.manifests
     .map(({ path }) => join(r.root, path))
     .find((path) => r.kindOf(path) !== "missing");
-  if (manifestPath === undefined) return [];
+  return manifestPath === undefined
+    ? []
+    : overlaysOf(layout, {
+        listing: manifest ?? {},
+        writtenIn: manifestPath,
+        r,
+      });
+}
+
+/** Something that lists a plugin's files: a manifest, or a marketplace's entry, which takes the same keys. */
+interface ListedBy<F> {
+  readonly listing: Readonly<Record<string, unknown>>;
+  /** The file it is written in, the origin of text it holds itself. */
+  readonly writtenIn: string;
+  readonly r: OverlayReaders<F>;
+}
+
+function overlaysOf<F>(
+  layout: PluginLayout,
+  { listing, writtenIn, r }: ListedBy<F>,
+): readonly ManifestOverlay<F>[] {
   return SURFACE_KINDS.flatMap((kind) => {
     const key = layout.manifestSurfaces?.[kind];
     const folder = overlaidFolder(layout, kind);
-    const value = key === undefined ? undefined : manifest?.[key.key];
+    const value = key === undefined ? undefined : listing[key.key];
     if (key === undefined || folder === undefined || value === undefined)
       return [];
     const tree = overlayOf(
       { r, kind, suffix: suffixesOf(folder).at(0) ?? "", key },
       parseListing(value, key),
-      manifestPath,
+      writtenIn,
     );
     return [{ kind, folder, combine: key.combine, tree }];
   });
 }
 
-/** The paths one key lists, whichever form it takes. */
-const pathsIn = (listing: Listing): readonly string[] =>
-  listing.kind === "paths"
-    ? listing.paths
-    : listing.entries.flatMap((e) => ("source" in e ? [e.source] : []));
-
-/** A manifest, or a marketplace's entry for the plugin at `root`: it takes the same keys. */
-export interface PluginListing {
-  readonly listing: Readonly<Record<string, unknown>>;
-  /** The plugin's root, absolute. */
-  readonly root: string;
-}
-
-/** Whether what `key` lists is the file at an absolute path, or a folder it is in. */
-const keyNames =
-  ({ listing, root }: PluginListing, key: ManifestSurfaceKey) =>
-  (file: string): boolean =>
-    pathsIn(parseListing(listing[key.key], key)).some((entry) => {
-      const at = resolveListed({ root, key }, entry);
-      if ("problem" in at) return false;
-      const within = relative(at.path, file);
-      return (
-        within === "" || (key.entries !== "file" && !within.startsWith(".."))
-      );
-    });
-
 /**
- * Whether a listing names the file at an absolute path, or, where the key takes
- * folders, one it is in. A path the harness would refuse names nothing.
+ * The files, by absolute path, that a session has because `by` lists them: what
+ * each key loads from the paths it names, not all that lies under them. A
+ * `skills` entry finds no agents there, nor a skill a folder too deep.
  */
-export function namesFile(
-  { manifestSurfaces = {} }: PluginLayout,
-  listing: PluginListing,
-): (file: string) => boolean {
-  const named = Object.values(manifestSurfaces).map((k) =>
-    keyNames(listing, k),
+export function listedFiles<F>(
+  layout: PluginLayout,
+  by: ListedBy<F>,
+): readonly string[] {
+  const discovery = skillDiscoveryOf(layout);
+  return overlaysOf(layout, by).flatMap(({ kind, folder, tree }) =>
+    Object.entries(tree.origin)
+      .filter(([rel]) =>
+        kind === "skill"
+          ? sessionSkillDirs(rel, discovery) !== null
+          : isLoadable(kind, folder, rel),
+      )
+      .map(([, path]) => path),
   );
-  return (file) => named.some((names) => names(file));
 }

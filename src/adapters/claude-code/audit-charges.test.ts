@@ -238,6 +238,27 @@ const FOLDERS: Readonly<Record<string, ChargeCase>> = {
     },
     charged: false,
   },
+  // Guards: a listed folder taken for all that lies under it, though each key
+  // loads one kind, from one depth (`manifest-folder.binary.test.ts`).
+  "a marketplace entry lists the whole folder as skills, which loads none of it":
+    {
+      files: {
+        ...PLUGIN,
+        ...INSIDE,
+        ...listing({ source: "./", skills: [`./${DIR}`] }),
+      },
+      charged: true,
+      says: `${DIR}/`,
+    },
+  "a marketplace entry lists the whole folder as commands, which loads it all":
+    {
+      files: {
+        ...PLUGIN,
+        ...INSIDE,
+        ...listing({ source: "./", commands: [`./${DIR}`] }),
+      },
+      charged: false,
+    },
   "a hook at the root runs a script in there": {
     files: {
       ...PLUGIN,

@@ -161,6 +161,37 @@ const SHAPES: Readonly<Record<string, Shape>> = {
     loads: [AGENT, COMMAND, SKILL],
     stranded: ["hooks"],
   },
+  "a marketplace entry lists the whole folder as skills": {
+    files: (log) => ({
+      ...inside(log),
+      ...manifest(),
+      ...listing({ source: "./", skills: ["./.claude-plugin"] }),
+    }),
+    installed: true,
+    loads: [],
+    stranded: ALL,
+  },
+  "a marketplace entry lists the skills folder": {
+    files: (log) => ({
+      ...inside(log),
+      ...manifest(),
+      ...listing({ source: "./", skills: ["./.claude-plugin/skills"] }),
+    }),
+    installed: true,
+    loads: [SKILL],
+    stranded: ["agents", "commands", "hooks"],
+  },
+  // The agent's file and the skill's are commands then.
+  "a marketplace entry lists the whole folder as commands": {
+    files: (log) => ({
+      ...inside(log),
+      ...manifest(),
+      ...listing({ source: "./", commands: ["./.claude-plugin"] }),
+    }),
+    installed: true,
+    loads: [AGENT, COMMAND, SKILL],
+    stranded: ["hooks"],
+  },
   "a root hook runs a script in it": {
     files: (log) => ({
       ...manifest(),
@@ -198,7 +229,9 @@ async function loadedIn(
     names.some((n) => n.endsWith(`:${end}`));
   const ran = readFileSync(log, "utf8").split("\n");
   return [
-    ...(ends(session.agents, "digger") ? [AGENT] : []),
+    ...(ends([...session.agents, ...session.commands], "digger")
+      ? [AGENT]
+      : []),
     ...(ends(session.commands, "look") ? [COMMAND] : []),
     ...[HOOKS, SCRIPT].filter((file) => ran.includes(file)),
     ...(ends(session.skills, "dig") ? [SKILL] : []),

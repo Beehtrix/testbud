@@ -191,6 +191,8 @@ export function upToRepository(view: FileView, dir: string): readonly string[] {
 export interface OfferedPlugin {
   /** Its root, absolute. */
   readonly dir: string;
+  /** The marketplace file, absolute. */
+  readonly path: string;
   readonly entry: MarketplaceMember["entry"];
 }
 
@@ -206,10 +208,12 @@ export function offeredPlugins(
   return upToRepository(view, view.root).flatMap((root) => {
     const above = { ...view, root };
     const dirOf = memberDir(above);
-    const members = firstMarketplace(above, marketplaces)?.members ?? [];
-    return members.flatMap((member) => {
+    const found = firstMarketplace(above, marketplaces);
+    if (found === undefined) return [];
+    const path = join(root, found.by);
+    return found.members.flatMap((member) => {
       const dir = dirOf(member);
-      return dir === undefined ? [] : [{ dir, entry: member.entry }];
+      return dir === undefined ? [] : [{ dir, path, entry: member.entry }];
     });
   });
 }
