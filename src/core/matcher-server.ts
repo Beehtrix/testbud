@@ -6,6 +6,7 @@
  * a built-in server and for a name that does not say its server.
  */
 import type { HarnessDialect } from "./dialect.js";
+import { formOf } from "./matcher-reach.js";
 import {
   literalHead,
   nameIn,
@@ -38,6 +39,12 @@ interface Pinned {
   readonly matcher: string;
   readonly server: string;
   readonly prefix: string;
+}
+
+/** Which servers run, by the names their tools carry. */
+interface Running {
+  readonly dialect: HarnessDialect;
+  readonly runs: (server: string) => boolean;
 }
 
 /** The matcher pins a declared server by a name its tools do not carry. */
@@ -76,22 +83,26 @@ function findingOf(
 }
 
 /**
- * Whether a pattern leaves room for another server that runs: `mcp__good__.*`
- * reaches the tools of `good__other` as well as those of `good`.
+ * Whether a pattern reaches another server that runs. A name is compared whole;
+ * a pattern matches anywhere in a tool's name unless it is anchored, so
+ * `mcp__good__.*` reaches `good__other`, and `other_mcp__good` too, whose tools
+ * hold `mcp__good__` further in.
  */
 function reachesAnother(
-  matcher: string,
+  { matcher, server }: Omit<Pinned, "prefix">,
   spelling: Spelling,
-  verdictOn: (server: string) => McpServerVerdict,
+  { dialect, runs }: Running,
 ): boolean {
+  if (formOf(matcher, dialect).kind === "names") return false;
   const head = literalHead(matcher);
-  return (
-    head !== matcher &&
-    spelling.servers.some(
-      (server) =>
-        nameIn(spelling, server, "").startsWith(head) &&
-        verdictOn(server).kind === "runs",
-    )
+  const own = nameIn(spelling, server, "");
+  const isReached = (start: string): boolean =>
+    matcher.startsWith("^")
+      ? start.startsWith(head)
+      : start.includes(head) || start.endsWith(own);
+  return spelling.servers.some(
+    (other) =>
+      other !== server && isReached(nameIn(spelling, other, "")) && runs(other),
   );
 }
 
@@ -104,7 +115,9 @@ export function mcpServerFinding(
   if (server == null || declaresNone(declared)) return null;
   const verdictOn = (written: string): McpServerVerdict =>
     mcpServerVerdict({ written, as: "tool-name", by }, declared, dialect);
-  if (reachesAnother(matcher, spelling, verdictOn)) return null;
+  const runs = (other: string): boolean => verdictOn(other).kind === "runs";
+  if (reachesAnother({ matcher, server }, spelling, { dialect, runs }))
+    return null;
   const { prefix } = spelling;
   return findingOf({ matcher, server, prefix }, verdictOn(server));
 }

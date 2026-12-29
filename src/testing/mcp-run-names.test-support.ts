@@ -11,8 +11,11 @@ import * as fc from "fast-check";
 import { partition, unique, uniqueBy } from "remeda";
 import { expect } from "vitest";
 
+import { mcpServerFinding } from "../core/matcher-server.js";
+import { spellingOf } from "../core/mcp-matcher.js";
 import type { HarnessDialect } from "../core/dialect.js";
 import {
+  mcpServersInToolNames,
   mcpServerVerdict,
   type DeclaredMcpNames,
   type McpServerMention,
@@ -95,15 +98,20 @@ export interface RunNamesCase {
   readonly undeclared: readonly string[];
 }
 
-/** Few letters and every separator, so names often start alike or differ by one character. */
+/**
+ * Few letters and every separator, so names often start alike or differ by one
+ * character; `mcp__a` puts one tool name inside another, where a pattern finds it.
+ */
 export const serverName = fc
-  .array(fc.constantFrom("a", "b", "_", "__", "-", ".", " "), { maxLength: 3 })
+  .array(fc.constantFrom("a", "b", "_", "__", "-", ".", " ", "mcp__a"), {
+    maxLength: 3,
+  })
   .map((parts) => `a${parts.join("")}b`);
 
 /**
  * A case of generated names, each written every way it can be, with testbud's
  * verdicts as what is expected: the program decides whether they are right. No
- * two names share a spelling, and none starts another's, so one hook reaches one.
+ * two names share a spelling, and none is inside another's, so one hook reaches one.
  * `starts` leaves out a name whose server the program does not start.
  */
 export async function generatedCase(
@@ -123,7 +131,9 @@ export async function generatedCase(
       all.every(
         (other) =>
           other === n ||
-          !names.inToolName(other).startsWith(`${names.inToolName(n)}__`),
+          !`mcp__${names.inToolName(other)}__`.includes(
+            `mcp__${names.inToolName(n)}__`,
+          ),
       ),
     )
     .slice(0, 20);
@@ -199,6 +209,36 @@ export function expectRunNames(
   expect(decided.map(({ name, says }) => ({ name, says }))).toEqual(
     decided.map(({ name, does }) => ({ name, says: does })),
   );
+}
+
+const OUTER = "other_mcp__good";
+
+/** One server, whose tools hold `mcp__good__` further into their names. */
+export const NAME_INSIDE_ANOTHER: RunNamesCase = {
+  by: "project",
+  declared: { project: [OUTER] },
+  servers: {},
+  inMatcher: { good: true, [OUTER]: true },
+  undeclared: [],
+};
+
+/** Holds the program and testbud to one thing: a pattern matches inside a name. */
+export function expectMatchInside(
+  ran: readonly string[],
+  dialect: HarnessDialect,
+): void {
+  const { by, declared, inMatcher } = NAME_INSIDE_ANOTHER;
+  const matchers = Object.keys(inMatcher).map((n) => toolsOf(dialect, n));
+  expect(ran).toEqual(matchers.map((m) => `matcher ${m}`));
+  const spelling = spellingOf(
+    dialect,
+    mcpServersInToolNames(declared, dialect),
+  );
+  if (spelling === null) throw new Error("the dialect's tools have no prefix");
+  const findings = matchers.map((m) =>
+    mcpServerFinding(m, spelling, { dialect, around: { by, declared } }),
+  );
+  expect(findings).toEqual(matchers.map(() => null));
 }
 
 /** The matcher for every tool of the server written `name`. */

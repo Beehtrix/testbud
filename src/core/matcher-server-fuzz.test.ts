@@ -10,6 +10,7 @@ import { expect, test } from "vitest";
 import { sharedSuite } from "../testing/harnesses.test-support.js";
 import { serverName } from "../testing/mcp-run-names.test-support.js";
 import type { HarnessDialect } from "./dialect.js";
+import { hookMatcherReach } from "./matcher-reach.js";
 import { mcpServerFinding } from "./matcher-server.js";
 import { nameIn, REGEX_META, spellingOf } from "./mcp-matcher.js";
 import {
@@ -90,7 +91,7 @@ function chargedWrongly(dialect: HarnessDialect, h: Hook, tool: string) {
   );
   return saidOfEach(dialect, h, tool)
     .filter(({ matcher }) =>
-      tools.some((t) => new RegExp(`^(?:${matcher})$`).test(t)),
+      tools.some((t) => hookMatcherReach(matcher, t, dialect) === "selects"),
     )
     .filter(({ said }) => said !== null);
 }
@@ -106,7 +107,7 @@ sharedSuite(
     // Guards: points taken for a hook that runs.
     test("a matcher that reaches a tool of a running server is not charged", async () => {
       await fc.assert(
-        fc.property(hook, fc.constantFrom(".*", "ping"), (h, tool) => {
+        fc.property(hook, fc.constantFrom(".*", "ping", "p.*"), (h, tool) => {
           expect(chargedWrongly(dialect, h, tool)).toEqual([]);
         }),
         params,
