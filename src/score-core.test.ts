@@ -222,6 +222,13 @@ describe("the trifecta of a repository several harnesses read", () => {
       for (const order of ordersOf([mild, worst, clean]))
         expect(charged(order)).toEqual(charged([worst]));
     });
+});
+
+describe("the files the trifecta row names", () => {
+  let dir = "";
+  afterEach(() => {
+    cleanupTmpDir(dir);
+  });
 
   for (const h of REGISTERED.filter(fences))
     it(`names the files of the harness it charges, and no other's, under ${h.layout.name}'s rules`, () => {
