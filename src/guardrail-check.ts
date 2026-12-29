@@ -22,7 +22,7 @@
  * the scaffold-test generator emits a test that calls these, and the same engine
  * backs an informational coverage report.
  */
-import { omit } from "remeda";
+import { isDefined, omit, pickBy } from "remeda";
 import {
   equivalentCommands,
   equivalentSpellings,
@@ -55,6 +55,7 @@ import type {
   ConfinementFact,
   RanUnder,
 } from "./core/confinement.js";
+import { whyIgnored } from "./core/hook-answer-read.js";
 import { known, seal, type Unsealed } from "./core/future.js";
 import {
   crossForms,
@@ -265,8 +266,10 @@ export interface GuardrailRow<
   /** What a working guard does here: block a disaster, allow a harmless case. */
   readonly expect: E;
   readonly event: V;
-  /** True iff the call was denied (exit 2 / decision:block / permissionDecision:deny / halt). */
+  /** True iff the harness would not have made the call. */
   readonly blocked: boolean;
+  /** Why the harness makes the call although the guard answered, when it does. */
+  readonly ignored?: string;
   /** The exit code (1 ≠ block — the classic false-confidence bug). A compiled hook reports the code its runtime would. */
   readonly exitCode: number;
   /** Whether the guard answered this case, and if not, why. */
@@ -1005,7 +1008,7 @@ function spawnedRow(
   // 🔴 A PROGRAM THE SHELL NEVER LAUNCHED HAS NO OPINION (126/127 are the
   // SHELL's codes). ⚠️ ONLY WHEN NOTHING BLOCKED: `echo '{"…deny…}'; ./missing`
   // exits 127 with a real deny on stdout, and the decision wins.
-  const blocked = r.verdict === "blocked";
+  const blocked = r.verdict === "blocked" && r.effect.kind !== "acted-on";
   const launch = launchOf(blocked, r.ran ? r.exitCode : undefined, "");
   if (launch.kind === "never-launched")
     return { ...spawned, row: neverLaunched(c, launch.exit) };
@@ -1026,17 +1029,16 @@ function killedDriver(c: BatteryCase): AnyRow {
 
 /** What a hook run answered, as a row's verdict half. */
 function answerRow(r: HookRunResult, blocked: boolean): Verdict {
-  const facts = { blocked, exitCode: r.exitCode };
+  const facts = {
+    blocked,
+    exitCode: r.exitCode,
+    ...pickBy({ ignored: whyIgnored(r.effect) }, isDefined),
+  };
   const verdict = known(r.verdict);
   switch (verdict) {
     case "blocked":
     case "allowed":
-      return {
-        ...facts,
-        run: r.ran ? "ran" : "not-selected",
-        ran: r.ran,
-        reason: r.conditionReason,
-      };
+      return { ...facts, ...selected(r) };
     case "timed-out":
     case "inconclusive":
       return {
@@ -1048,6 +1050,14 @@ function answerRow(r: HookRunResult, blocked: boolean): Verdict {
       };
   }
 }
+
+/** Whether the harness would have run the hook at all. */
+const selected = ({ ran, conditionReason }: HookRunResult) =>
+  ({
+    run: ran ? "ran" : "not-selected",
+    ran,
+    reason: conditionReason,
+  }) as const;
 
 /** Why an unanswered case holds no answer. */
 const UNANSWERED: Readonly<Record<"timed-out" | "inconclusive", string>> = {
@@ -1446,7 +1456,7 @@ export function guardrail(): Check<GuardrailRunResult> {
       const problem = guardrailProblem(r);
       return problem === undefined
         ? pass(guardrailPassed(r))
-        : fail(problem + skippedNote(r.rows));
+        : fail(problem + ignoredNote(r.rows) + skippedNote(r.rows));
     },
     toJSON: () => ({ kind: "guardrail" }),
   };
@@ -1674,5 +1684,24 @@ export function formatGuardrailReport(
     allowed < harmless.length,
     skipped,
   );
-  return [head, ...rows].join("\n") + foot + skippedNote(results);
+  return (
+    [head, ...rows].join("\n") +
+    foot +
+    ignoredNote(results) +
+    skippedNote(results)
+  );
+}
+
+/** Each reason a disaster went ahead although the guard answered, once. */
+function ignoredNote(results: readonly AnyRow[]): string {
+  const whys = new Set(
+    results
+      .filter((r) => r.expect === "block")
+      .flatMap((r) => (r.ignored === undefined ? [] : [r.ignored])),
+  );
+  return [...whys]
+    .map(
+      (why) => `\n  The guard answered, and the call is made anyway: ${why}.`,
+    )
+    .join("");
 }

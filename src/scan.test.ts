@@ -2719,6 +2719,7 @@ test("exclude beats a declared harness root — no grade AND no finding", () => 
     const cc = (roots: readonly string[]) => ({
       layout: claudeCodeLayout,
       dialect: claudeCodeDialect,
+      answerEffect: undefined,
       roots,
     });
     const declaredOnly = scanHarnesses(view, [cc([".ai"])]);
@@ -2787,9 +2788,15 @@ test("#240: both halves are read, and the declaration ORDER does not decide whic
     const cc = {
       layout: claudeCodeLayout,
       dialect: claudeCodeDialect,
+      answerEffect: undefined,
       roots: [".ai"],
     };
-    const codex = { layout: codexLayout, dialect: codexDialect, roots: [] };
+    const codex = {
+      layout: codexLayout,
+      dialect: codexDialect,
+      answerEffect: undefined,
+      roots: [],
+    };
 
     const ccFirst = scanHarnesses(view, [cc, codex]);
     const codexFirst = scanHarnesses(view, [codex, cc]);

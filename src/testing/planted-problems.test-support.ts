@@ -82,7 +82,7 @@ const mistypedShell = ({ layout }: HarnessAdapter): string => {
 };
 
 /** The project file the agent reads its hooks from. */
-function hooksPath({ hookFiles, settings }: PluginLayout): string {
+export function hooksPath({ hookFiles, settings }: PluginLayout): string {
   const own = hookFiles?.find((f) => f.scope === "project");
   switch (own?.kind) {
     case "file":

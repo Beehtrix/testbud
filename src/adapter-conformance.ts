@@ -43,6 +43,7 @@ import type { SettingsCodec } from "./core/settings-codec.js";
 import { hookMatcherSubjectProblems } from "./core/matcher-subjects.js";
 import { agentFileRuleProblems } from "./core/agent-files.js";
 import { makeTmpDir } from "./core/tmp-root.js";
+import { answerReaderProblems } from "./core/hook-answer-problems.js";
 import type { HookProtocol, InitHookCommand } from "./core/hook-protocol.js";
 import { normalizeHooks } from "./core/hook-normalize.js";
 import { hookSwitchProblems } from "./core/hook-switch-problems.js";
@@ -561,6 +562,11 @@ export function runAdapterConformance(
       canaryProblems(adapter, adapter.hookProtocol).forEach((problem) => {
         need(false, problem);
       });
+      answerReaderProblems(adapter.dialect, adapter.hookProtocol).forEach(
+        (problem) => {
+          need(false, problem);
+        },
+      );
       initHookProblems(adapter, adapter.hookProtocol).forEach((problem) => {
         need(false, problem);
       });

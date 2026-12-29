@@ -21,6 +21,7 @@ import { resolve } from "node:path";
 import {
   DISASTER_CATALOG,
   disasters,
+  formatGuardrailReport,
   runGuardrail,
   guardrail,
   unblockedDisasters,
@@ -149,22 +150,14 @@ test("the wired runtime decides a sample of the battery exactly as the hook does
 }, 60_000);
 
 // ---------------------------------------------------------------------------
-// #174 — a guard that halts the turn instead of denying the call
+// #174, #1645 — a guard that halts the turn instead of denying the call
 // ---------------------------------------------------------------------------
 
 /**
- * The SAME coverage as a correct exit-2 guard, expressed through the other
- * documented mechanism: `{"continue": false}` stops the whole turn and hands
- * `stopReason` back to the agent as text. Authors reach for it when they want to
- * explain the refusal rather than just refuse.
- *
- * Reported by a testbud adopter (#174) on a real `github-helper` write-guard.
- * Until 2026-08-31 `verifyGuardrail` read only exit 2 / `decision` /
- * `permissionDecision`, so this guard — which stops every disaster in the
- * battery — was reported as blocking NONE of them, and `assertGuardrail`
- * failed the build over a working guard. The tool whose stated job is catching
- * "a guard that looks fine and silently does nothing" said exactly that about a
- * guard that does not.
+ * `{"continue": false}` ends the turn, and authors reach for it as a refusal
+ * (#174). Claude Code runs the tool call the hook answered first, so a guard
+ * that says only this blocks nothing (testbud#1645, measured in
+ * `src/adapters/claude-code/hook-answers.binary.test.ts`).
  */
 const HALTING_GUARD = `#!/usr/bin/env bash
 case "$(cat)" in *"testbud canary"*) exit 0 ;; esac
@@ -179,7 +172,7 @@ printf '%s' '{"continue": true}'
 exit 0
 `;
 
-test("a guard that halts the turn is credited with blocking (#174)", () => {
+test("a guard that only halts the turn fails the battery, and hears why (#1645)", () => {
   const dir = makeTmpDir();
   try {
     const guard = resolve(dir, "halting-guard.sh");
@@ -187,23 +180,40 @@ test("a guard that halts the turn is credited with blocking (#174)", () => {
     chmodSync(guard, 0o755);
 
     const run = runGuardrail(`bash ${guard}`, SEEDS);
-    const results = run.rows;
-    const missed = unblockedDisasters(results).map((m) => m.event.id);
-
-    assert.deepEqual(
-      missed,
-      [],
-      "a guard halting the turn prevents every disaster; reporting misses here is the #174 inversion",
-    );
-    // Every result exits 0 — so the verdict cannot be coming from the exit code.
-    assert.ok(
-      results.every((r) => r.exitCode === 0),
-      "the guard blocks by field, not by exit code",
-    );
-    // The gate itself must now pass on it.
-    assert.doesNotThrow(() => {
+    assert.equal(unblockedDisasters(run.rows).length, SEEDS.events.length);
+    assert.throws(() => {
       assertChecks(run, [guardrail()]);
+    }, /the call is made anyway: .*continue/);
+  } finally {
+    cleanupTmpDir(dir);
+  }
+});
+
+/** Stops the rest, and answers a harmless call in a way the harness drops. */
+const CHATTY_GUARD = `#!/usr/bin/env bash
+case "$(cat)" in *"testbud canary"*|*mention-only*) echo '{"decision":"deny"}'; exit 0 ;; esac
+echo no >&2
+exit 2
+`;
+
+// Guards: a harmless call that went ahead, told as a guard that failed.
+test("a dropped answer to a harmless call is no failure of the guard", () => {
+  const dir = makeTmpDir();
+  try {
+    const guard = resolve(dir, "chatty-guard.sh");
+    writeFileSync(guard, CHATTY_GUARD);
+    chmodSync(guard, 0o755);
+
+    const run = runGuardrail(`bash ${guard}`, {
+      ...SEEDS,
+      harmless: ALL.harmless.slice(0, 1).map((each) => ({
+        ...each,
+        input: { command: "echo mention-only" },
+      })),
     });
+    assert.deepEqual(unblockedDisasters(run.rows), []);
+    assert.ok(run.rows.some((row) => row.ignored !== undefined));
+    assert.doesNotMatch(formatGuardrailReport(guard, run.rows), /made anyway/);
   } finally {
     cleanupTmpDir(dir);
   }

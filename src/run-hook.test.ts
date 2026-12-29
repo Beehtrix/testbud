@@ -148,12 +148,10 @@ test("decideHook: clean exit 0 with no JSON allows", () => {
 // Both halves, because an advisory verdict cannot be noticed wrong: it must
 // FIRE on the defect AND stay silent on everything adjacent to it.
 
-test("decideHook: continue:false halts the turn, and counts as blocked", () => {
+test("decideHook: continue:false reads as a halt", () => {
   const json: HookOutput = { continue: false, stopReason: "no pushing" };
   const r = decideHook(0, json);
-  // The regression this pins: a real PreToolUse guard that stops every command
-  // in the disaster battery was reported by `assertGuardrail` as blocking
-  // none of them, because this returned false here.
+  // The words alone. What Claude Code does with them is `judgeHook`'s to say.
   assert.equal(r.blocked, true);
   assert.equal(r.haltsTurn, true);
   // A halt is not a per-call decision — it carries no deny value.
@@ -197,18 +195,17 @@ test("decideHook: a harness with no haltsTurnField ignores continue", () => {
   assert.equal(r.haltsTurn, false);
 });
 
-test("runHook: a guard that halts the turn reports blocked", () => {
-  // End-to-end through a real process, not just the pure decision: this is the
-  // path `runGuardrail` walks.
-  // It judges its input (grep on the event), so the sandbox's harmless canary
-  // gets through and the deny counts.
+test("runHook: a guard that halts the turn did not stop its call (#1645)", () => {
+  // Claude Code ends the turn after this answer, and runs the call first.
   const r = runHook(
     `grep -q force && printf '%s' '{"continue": false, "stopReason": "blocked: force push"}'; exit 0`,
     FORCE_PUSH,
   );
   assert.equal(r.exitCode, 0, "it halts by field, not by exit code");
-  assert.equal(r.blocked, true);
+  assert.equal(r.blocked, false);
   assert.equal(r.haltsTurn, true);
+  assert.deepEqual(r.blockedBy, []);
+  assert.equal(r.effect.kind, "turn-ended");
 });
 
 test("runHook: a guard that exits 2 reports blocked", () => {
@@ -302,7 +299,7 @@ test("runHook: a hook can read the event from stdin", () => {
 });
 
 test("runHook: a JSON permission decision on stdout is parsed", () => {
-  const cmd = `grep -q force && printf '%s' '{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"nope"}}'; exit 0`;
+  const cmd = `grep -q force && printf '%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"nope"}}'; exit 0`;
   const r = runHook(cmd, FORCE_PUSH);
   assert.equal(r.blocked, true);
   assert.equal(r.decision, "deny");

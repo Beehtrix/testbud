@@ -71,6 +71,7 @@ const audited = () =>
     mapNonEmpty(THREE, ({ layout, dialect }) => ({
       layout,
       dialect,
+      answerEffect: undefined,
       roots: [],
     })),
   );

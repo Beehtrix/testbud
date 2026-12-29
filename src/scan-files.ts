@@ -14,8 +14,7 @@
  * `script`/`command`, a hook-block `scriptPath`) come out rooted there instead
  * of at a checkout path.
  */
-import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
-import { claudeCodeDialect } from "./adapters/claude-code/dialect.js";
+import { claudeCodeAsScanned as defaults } from "./adapters/claude-code/as-scanned.js";
 import type { HarnessDialect } from "./core/dialect.js";
 import { folderInstructionsInMap } from "./core/folder-instructions.js";
 import type { PluginLayout } from "./core/layout.js";
@@ -37,8 +36,8 @@ export const BROWSER_ROOT = "/__testbud_repo__";
  */
 export function scanFiles(
   files: Record<string, string>,
-  layout: PluginLayout = claudeCodeLayout,
-  dialect: HarnessDialect = claudeCodeDialect,
+  layout: PluginLayout = defaults.layout,
+  dialect: HarnessDialect = defaults.dialect,
   repoName?: string,
 ): ScanReport {
   return scanHarnesses(
@@ -47,6 +46,9 @@ export function scanFiles(
       {
         layout,
         dialect,
+        // Another harness's caller does not say how it reads a hook's answer.
+        answerEffect:
+          dialect === defaults.dialect ? defaults.answerEffect : undefined,
         roots: [],
         folderFiles: () => folderInstructionsInMap(files, layout),
       },

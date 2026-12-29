@@ -47,8 +47,8 @@ const setupsIn = (mix: RepoMix, readers: Readers) =>
   repoSetups(mapView(filesOf(mix), "/r"), { layouts: layoutsOf(readers) });
 const scanned = (mix: RepoMix, [first, ...rest]: Readers) =>
   scanHarnesses(mapView(filesOf(mix), "/r"), [
-    { ...first, roots: [] },
-    ...rest.map((r) => ({ ...r, roots: [] })),
+    { ...first, answerEffect: undefined, roots: [] },
+    ...rest.map((r) => ({ ...r, answerEffect: undefined, roots: [] })),
   ]);
 
 const hasOrigin = ({ origins }: OtherSetup, kind: SetupOrigin["kind"]) =>

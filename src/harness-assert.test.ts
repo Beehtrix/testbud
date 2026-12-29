@@ -66,6 +66,7 @@ function fakeHook(blocked: boolean): HookRunResult {
     stdout: "",
     stderr: "",
     json: null,
+    effect: { kind: "nothing" },
     blocked,
     verdict: blocked ? "blocked" : "allowed",
     haltsTurn: false,

@@ -14,12 +14,13 @@ import { readerOf } from "./third-harness.test-support.js";
 
 const REVIEW = "Reviews a pull request for correctness bugs.";
 
+// Two entries every check has the same thing to say about.
+const row = {
+  about: `${REVIEW} ${"Reads every changed line. ".repeat(30)}`,
+  text: "Then run `revew-code`.",
+};
+
 describe("two harnesses that each load another entry of one file", () => {
-  // Two entries every check has the same thing to say about.
-  const row = {
-    about: `${REVIEW} ${"Reads every changed line. ".repeat(30)}`,
-    text: "Then run `revew-code`.",
-  };
   const agent = { model: "sonet", tools: ["Read", "WebFetch", "Bash"] };
   const team = {
     skills: { "review-code": row, "review-docs": row },
@@ -45,6 +46,7 @@ describe("two harnesses that each load another entry of one file", () => {
       name,
     },
     dialect,
+    answerEffect: undefined,
     roots: [],
   });
   const report = scanHarnesses(mapView(files, "/r"), [
@@ -86,6 +88,7 @@ it("two harnesses with different look-alike pairs have two findings", () => {
       name,
     },
     dialect: odd.dialect,
+    answerEffect: undefined,
     roots: [],
   });
   const { descriptionOverlaps } = scanHarnesses(mapView(files, "/r"), [

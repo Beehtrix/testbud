@@ -121,8 +121,8 @@ it("lists a file once when two declared harnesses read it", () => {
 const auditCountsStyles = ({ dialect }: HarnessAdapter): void => {
   it("the audit counts the style when the harness without styles is declared first", () => {
     const r = scanHarnesses(diskView(dir), [
-      { layout: zeta, dialect, roots: [] },
-      { layout: acme, dialect, roots: [] },
+      { layout: zeta, dialect, answerEffect: undefined, roots: [] },
+      { layout: acme, dialect, answerEffect: undefined, roots: [] },
     ]);
     expect(r.outputStyles).toBe(1);
     expect(r.untested).toBe(3);
@@ -130,7 +130,7 @@ const auditCountsStyles = ({ dialect }: HarnessAdapter): void => {
 
   it("says n/a only when no declared harness has output styles", () => {
     const r = scanHarnesses(diskView(dir), [
-      { layout: zeta, dialect, roots: [] },
+      { layout: zeta, dialect, answerEffect: undefined, roots: [] },
     ]);
     expect(r.outputStyles).toBe("not-supported");
   });

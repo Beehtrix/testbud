@@ -38,7 +38,7 @@ const r = runHook("bash hooks/guard.sh", {
 assertChecks(r, [check.hook("PreToolUse", { blocked: true })]);
 ```
 
-Save it as `guard.harness.ts` and run `npx testbud test`. A guard that exits 1 fails it. `check.delivered()` fails when none of the hook's text reached the model. For a safety hook, `runGuardrail` sends seven destructive commands, such as a force-push or `rm -rf`, in many spellings ([the disaster battery](../harness-testing.md#prove-a-guard-actually-blocks-the-disaster-battery)). On Linux, `testbud test` needs `bubblewrap` and `socat` for its sandbox.
+Save it as `guard.harness.ts` and run `npx testbud test`. A guard that exits 1 fails it, and so does one whose answer Claude Code drops: the failure says why. `check.delivered()` fails when none of the hook's text reached the model. For a safety hook, `runGuardrail` sends seven destructive commands, such as a force-push or `rm -rf`, in many spellings ([the disaster battery](../harness-testing.md#prove-a-guard-actually-blocks-the-disaster-battery)). On Linux, `testbud test` needs `bubblewrap` and `socat` for its sandbox.
 
 On Codex, `runHook` works, but the matcher advice from `lint` is wrong today ([what works on Codex](../harnesses.md#what-works-on-codex)).
 

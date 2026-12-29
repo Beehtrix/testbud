@@ -6,7 +6,7 @@ common hook failure reported upstream ([#45427](https://github.com/anthropics/cl
 `2` is required, or the wrong JSON field. The author wires up a guard, the guard
 "runs" without error, but nothing is ever prevented.
 
-Two distinct failure shapes are detected:
+Two failure shapes are detected:
 
 ## What it flags
 
@@ -35,28 +35,32 @@ exit 2
 > feedback, so flagging it would cry wolf on every nudge hook. The don't-cry-wolf line: flag only events where
 > a block does **nothing at all**.
 
-### wrong-field: `"deny"` in the field that knows only `"block"`
+### wrong-field: an answer the agent drops
 
-A `PreToolUse` hook that answers `{"decision":"deny"}`. The top-level `decision`
-field knows `"block"`. Claude Code drops `"deny"` there and runs the call:
+A hook on an event that can block writes a refusal the agent does not act on.
+The call runs. Two common ones on Claude Code:
 
 ```sh
-#!/bin/sh
-echo '{"decision":"deny"}'
+echo '{"decision":"deny","reason":"why"}'
+echo '{"hookSpecificOutput":{"permissionDecision":"deny"}}'
 ```
 
-→ flagged as `wrong-field`. Either of these blocks:
+The first puts `"deny"` in the field that knows only `"block"`. The second has no
+`hookEventName`. The finding quotes the answer, says why the agent drops it, and
+gives one that works. Each of these blocks:
 
 ```sh
 echo '{"decision":"block","reason":"why"}'
-echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}'
+echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"why"}}'
+echo 'why' >&2; exit 2
 ```
 
-Keep `hookEventName`: without it Claude Code drops the answer and runs the call.
-This rule does not report a missing one.
+Agents differ. Codex also drops a block with no `reason`, an `exit 2` that writes
+nothing to stderr, and an answer with a field it does not know.
 
-Each answer was run on Claude Code 2.1.187 and 2.1.358, and a test runs them
-again on every change.
+What each agent does was measured on the real program: Claude Code 2.1.187 and
+2.1.358, Codex 0.153.0 and 0.180.0. A test runs the answers again on every change.
+`runHook` reads a hook's answer by the same rules.
 
 ## FP-safety
 
@@ -66,10 +70,11 @@ The detector is **conservative by design** — default severity is `warn`, never
 - **`exit 2`** is matched with a shell-context regex that requires a separator
   before `exit` and a word boundary after `2` — so `exit 200` and
   `--exit-code 2` as an argument are NOT matched.
-- **JSON patterns** (`"decision":"block"`, `"permissionDecision":"deny"`) are
-  matched as literal substrings — no partial JSON walking.
-- A hook that also blocks in a way that works (`exit 2`, `"decision":"block"`,
-  `permissionDecision`) is never flagged as `wrong-field`.
+- **Only JSON written out whole and printed right there** is judged (`echo`,
+  `printf`, `cat <<EOF`, `print`, `console.log`). An answer the script builds,
+  keeps in a variable or pipes to another program is left alone.
+- A hook with any other refusal in it (`exit 2`, a second answer, one testbud
+  cannot read) is never flagged as `wrong-field`: one of them may work.
 - Only events in the dialect's **no-effect set** (`SessionStart` / `SessionEnd` /
   `Notification` / `Interrupt` / `PostModelSwitch`) are flagged for `wrong-event`; everything else —
   including `PostToolUse` (feedback) and the genuinely-blocking events — is left
