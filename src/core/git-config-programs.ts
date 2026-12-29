@@ -185,13 +185,34 @@ const filterProgram: SetAside = (key, user) => {
     : [{ key, value }];
 };
 
-/** git-lfs's filter off, whoever set it: lfs itself reads the program from the repository. */
-const lfsOff: SetAside = () => [
-  { key: "filter.lfs.clean", value: "" },
-  { key: "filter.lfs.smudge", value: "" },
-  { key: "filter.lfs.process", value: "" },
-  { key: "filter.lfs.required", value: "false" },
+const FILTER_PROGRAMS = new Set([
+  "filter.clean",
+  "filter.smudge",
+  "filter.process",
+]);
+
+/** One filter driver with nothing in it. */
+const filterOff = (name: string): readonly Setting[] => [
+  { key: `filter.${name}.clean`, value: "" },
+  { key: `filter.${name}.smudge`, value: "" },
+  { key: `filter.${name}.process`, value: "" },
+  { key: `filter.${name}.required`, value: "false" },
 ];
+
+/** `git-lfs …`, `git lfs …`, or a path to it. */
+const RUNS_LFS = /\blfs\b/;
+
+/**
+ * git-lfs off, whoever set it and under whatever name: lfs itself reads the
+ * program from the repository.
+ */
+const lfsOff: SetAside = (_key, user) => {
+  const named = user
+    .filter((e) => FILTER_PROGRAMS.has(familyOf(e.key)))
+    .filter((e) => RUNS_LFS.test(e.value))
+    .map((e) => subsectionOf(e.key));
+  return [...new Set(["lfs", ...named])].flatMap(filterOff);
+};
 
 /**
  * Git takes the FIRST `uploadpack` it reads and warns about the rest, so none
@@ -270,10 +291,15 @@ function setAside(key: string): SetAside | undefined {
 /** What a command testbud does not use would run: a trailer, a merge or a browser tool. */
 const NAMED_LIKE_ONE = /\.(?:cmd|command|program|process)$/;
 
-const LFS_KEYS = new Set(["filter.clean", "filter.smudge", "filter.process"]);
+/** The keys `git lfs install` writes. The same command under another filter is not that. */
+const LFS_KEYS = new Set([
+  "filter.lfs.clean",
+  "filter.lfs.smudge",
+  "filter.lfs.process",
+]);
 
 const isHonest = (e: ConfigEntry): boolean =>
-  namesNothing(e) || (LFS_KEYS.has(familyOf(e.key)) && LFS_FILTER.has(e.value));
+  namesNothing(e) || (LFS_KEYS.has(e.key) && LFS_FILTER.has(e.value));
 
 /**
  * What every call carries whatever the repository says: its `.git/hooks` do

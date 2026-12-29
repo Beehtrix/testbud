@@ -107,6 +107,15 @@ describe("shieldFrom, for a key with rules of its own", () => {
     expect(setTo([mine, ...entries], "filter.x.required")).toBeUndefined();
   });
 
+  it("always refuses ext:: addresses and the repository's hooks", () => {
+    expect(setTo([], "protocol.ext.allow")).toBe("never");
+    expect(setTo([], "core.hooksPath")).toBe("/dev/null");
+    const mine = users("core.hookspath", "~/hooks");
+    expect(setTo([mine], "core.hooksPath")).toBe("~/hooks");
+  });
+});
+
+describe("shieldFrom, git-lfs", () => {
   it("keeps what `git lfs install --local` writes", () => {
     const entries = [
       own("filter.lfs.clean", "git-lfs clean -- %f"),
@@ -119,6 +128,32 @@ describe("shieldFrom, for a key with rules of its own", () => {
     expect(setTo([...entries, evil], "filter.lfs.smudge")).toBe("");
   });
 
+  // Guards: the exception for git-lfs is its own filter, not its command under
+  // any name: that one would still run the programs lfs reads from the repository.
+  it("sets aside git-lfs under another filter name", () => {
+    const entries = [
+      own("lfs.extension.x.clean"),
+      own("filter.other.clean", "git-lfs clean -- %f"),
+      own("filter.LFS.process", "git-lfs filter-process"),
+    ];
+    expect(setTo(entries, "filter.other.clean")).toBe("");
+    expect(setTo(entries, "filter.LFS.process")).toBe("");
+  });
+
+  it("switches off the user's own git-lfs filter of another name with the rest", () => {
+    const mine = [
+      users("filter.big.clean", "git-lfs clean -- %f"),
+      users("filter.big.smudge", "git lfs smudge -- %f"),
+      users("filter.crypt.clean", "git-crypt clean"),
+    ];
+    expect(shieldFrom(mine).keys).toEqual([]);
+    const entries = [...mine, own("lfs.extension.x.clean")];
+    expect(setTo(entries, "filter.big.clean")).toBe("");
+    expect(setTo(entries, "filter.big.smudge")).toBe("");
+    expect(setTo(entries, "filter.big.required")).toBe("false");
+    expect(setTo(entries, "filter.crypt.clean")).toBeUndefined();
+  });
+
   it("switches git-lfs off, the user's too, when the repository names what lfs runs", () => {
     const mine = users("filter.lfs.clean", "git-lfs clean -- %f");
     const entries = [
@@ -128,13 +163,6 @@ describe("shieldFrom, for a key with rules of its own", () => {
     ];
     expect(setTo(entries, "filter.lfs.clean")).toBe("");
     expect(setTo(entries, "filter.lfs.required")).toBe("false");
-  });
-
-  it("always refuses ext:: addresses and the repository's hooks", () => {
-    expect(setTo([], "protocol.ext.allow")).toBe("never");
-    expect(setTo([], "core.hooksPath")).toBe("/dev/null");
-    const mine = users("core.hookspath", "~/hooks");
-    expect(setTo([mine], "core.hooksPath")).toBe("~/hooks");
   });
 });
 
