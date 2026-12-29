@@ -17,6 +17,7 @@ import {
   type InstallStep,
   type ManagerFacts,
 } from "../core/package-install.js";
+import { inherited, tryGit } from "./git.io.js";
 
 /** A step that runs something. */
 export type RunnableStep = Exclude<InstallStep, { kind: "none" }>;
@@ -104,31 +105,19 @@ export function lockfileToCreate(
  * ignore it. A repo that ignores its lockfile has none in a checkout, where a
  * frozen install fails.
  */
-export async function hasCommittableLockfile(
+export function hasCommittableLockfile(
   pm: Readonly<PackageManager>,
   dir: string,
 ): Promise<boolean> {
   const found = [pm.lockFile ?? []]
     .flat()
     .filter((n) => existsSync(join(dir, n)));
-  const ignored = await Promise.all(found.map((n) => gitIgnores(dir, n)));
-  return ignored.includes(false);
+  return Promise.resolve(found.some((n) => !gitIgnores(dir, n)));
 }
 
 /** Whether git ignores `path`; outside a repository, or without git, nothing does. */
-async function gitIgnores(dir: string, path: string): Promise<boolean> {
-  const { x } = await import("tinyexec");
-  const args = ["check-ignore", "--quiet", "--", path];
-  try {
-    const run = await x("git", args, {
-      nodePath: false,
-      nodeOptions: { cwd: dir, stdio: "ignore" },
-    });
-    return run.exitCode === 0;
-  } catch {
-    return false;
-  }
-}
+const gitIgnores = (dir: string, path: string): boolean =>
+  tryGit(inherited(dir), ["check-ignore", "--quiet", "--", path]).status === 0;
 
 /** Each lockfile this manager writes, with its text here (null: absent). */
 export function lockfileSnapshot(

@@ -8,7 +8,7 @@
  * rewrites `node_modules/.vite/vitest/<hash>/results.json` in place, so a
  * shared inode is a write into the user's own install.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -23,7 +23,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import type { RepoTemplate } from "../core/workspace.js";
-import { gitEnv } from "./git-env.io.js";
+import { git, testbud, tryGit } from "./git.io.js";
 
 const INSTALL = "node_modules";
 
@@ -64,12 +64,7 @@ function installOrDeeper(
 }
 
 function inTree(top: string, sha: string, rel: string): boolean {
-  return (
-    spawnSync("git", ["cat-file", "-e", `${sha}:${rel}`], {
-      cwd: top,
-      env: gitEnv(),
-    }).status === 0
-  );
+  return tryGit(testbud(top), ["cat-file", "-e", `${sha}:${rel}`]).status === 0;
 }
 
 /**
@@ -139,14 +134,10 @@ const WORLD_FILE_LIMIT = 256 * 1024;
 export function readWorld(
   template: RepoTemplate,
 ): Readonly<Record<string, string>> {
-  const listed = execFileSync("git", ["ls-files", "-z"], {
-    cwd: template.root,
-    encoding: "utf-8",
-    env: gitEnv(),
-    maxBuffer: 256 * 1024 * 1024,
-  });
+  const listed = git(testbud(template.root), ["ls-files", "-z"]);
   return Object.fromEntries(
     listed
+      .toString("utf-8")
       .split("\0")
       .filter((p) => p !== "")
       .map((p) => [p, smallText(template.root, p)]),

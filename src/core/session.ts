@@ -9,91 +9,11 @@
  * Read-only analysis. No commands executed, no files modified.
  */
 
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { iterateSidecars } from "./sidecar.js";
 import type { SidecarManifest } from "./sidecar.js";
-
-// ---------------------------------------------------------------------------
-// Git helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Get files changed since a base ref (commit, branch, or HEAD~N).
- * Returns paths relative to the repo root.
- *
- * Uses execFileSync with an argv array — `baseRef` is passed as a separate
- * argument so shell metacharacters can't escape into command execution.
- * `--no-renames` keeps both source and destination paths visible (without it,
- * `git mv old.ts new.ts` would only report `new.ts`).
- *
- * Throws on git failure (e.g., invalid baseRef) so a typo doesn't silently
- * masquerade as "no changes" and suppress real findings downstream.
- */
-export function gitChangedFiles(basePath: string, baseRef: string): string[] {
-  const exec = (args: string[]): string =>
-    execFileSync("git", args, {
-      cwd: basePath,
-      encoding: "utf-8",
-      stdio: ["pipe", "pipe", "pipe"],
-    }).trim();
-
-  let diffOutput: string;
-  try {
-    diffOutput = exec([
-      "diff",
-      "--name-only",
-      "--no-renames",
-      baseRef,
-      "--",
-      ".",
-    ]);
-  } catch (e) {
-    const detail = e instanceof Error ? e.message : String(e);
-    throw new Error(`git diff failed for baseRef "${baseRef}": ${detail}`, {
-      cause: e,
-    });
-  }
-
-  let untrackedOutput = "";
-  try {
-    untrackedOutput = exec([
-      "ls-files",
-      "--others",
-      "--exclude-standard",
-      "--",
-      ".",
-    ]);
-  } catch {
-    // ls-files failure is non-fatal — diff already succeeded
-  }
-
-  const files = new Set<string>();
-  if (diffOutput) {
-    for (const f of diffOutput.split("\n")) files.add(f);
-  }
-  if (untrackedOutput) {
-    for (const f of untrackedOutput.split("\n")) files.add(f);
-  }
-  return [...files].sort();
-}
-
-/**
- * Get the most recent commit hash. Returns null if not a git repo.
- */
-export function gitHead(basePath: string): string | null {
-  try {
-    return execFileSync("git", ["rev-parse", "HEAD"], {
-      cwd: basePath,
-      encoding: "utf-8",
-      stdio: ["pipe", "pipe", "pipe"],
-    }).trim();
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Find a reasonable base ref for session analysis.
@@ -236,13 +156,15 @@ export interface SessionReport {
 }
 
 /**
- * Analyze a session: compare changed files against spec surface area.
+ * Analyze a session: compare the files changed since `baseRef`
+ * (`gitChangedFiles`, `src/host/session-changes.io.ts`) against spec surface
+ * area.
  */
 export function analyzeSession(
   basePath: string,
   baseRef: string,
+  changedFiles: readonly string[],
 ): SessionReport {
-  const changedFiles = gitChangedFiles(basePath, baseRef);
   const surface = loadSpecSurface(basePath);
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- keyFiles is deprecated, not removed: it still compiles until a future major, and this reads it back until then
   const keyFiles = loadKeyFilesFromSpecs(basePath);
@@ -297,7 +219,7 @@ export function analyzeSession(
 
   return {
     baseRef,
-    changedFiles,
+    changedFiles: [...changedFiles],
     trackedChanges,
     untrackedChanges,
     findings,

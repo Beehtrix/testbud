@@ -209,7 +209,7 @@ const PROVIDER_TIMEOUT_MS = 10_000;
 
 /**
  * Build a gate's DECLARED context (`e.ctx`) — LAZILY. Each declared read-only
- * command runs via execSync in the hook's cwd only when the hook READS its key,
+ * command runs in the hook's cwd only when the hook READS its key,
  * at most once per call, bounded by {@link PROVIDER_TIMEOUT_MS}; a provider that
  * can't resolve or times out yields its default (never throws). The pure
  * registry + resolver live in core/hook-providers.ts — this only injects the
@@ -228,18 +228,13 @@ async function gatherHookContext(
     (n) => typeof n !== "string" && n.kind === "provider-ref",
   );
   const registry = hasRef ? await loadProviderRegistry(root) : {};
-  const { execSync } =
-    require("node:child_process") as typeof import("node:child_process");
+  const { providerCommands } =
+    require("./host/provider-io.io.js") as typeof import("./host/provider-io.io.js");
   const { isCI } = require("ci-info") as { isCI: boolean };
   return lazyContext(
     needs,
     {
-      exec: (command) =>
-        execSync(command, {
-          encoding: "utf-8",
-          stdio: ["ignore", "pipe", "ignore"],
-          timeout: PROVIDER_TIMEOUT_MS,
-        }),
+      ...providerCommands(PROVIDER_TIMEOUT_MS),
       cwd: root,
       platform: process.platform,
       isCI,

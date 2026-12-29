@@ -6,7 +6,6 @@
  * silently — a gitignored file (its contents stay out of a committed lock)
  * and a file outside the root (it has no key that holds on another machine).
  */
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
@@ -21,6 +20,7 @@ import {
   projectKey,
   type RecordedRun,
 } from "../core/eval-tracked.js";
+import { inherited, tryGit } from "./git.io.js";
 
 /** What a lock records of the eval's reads, and the notes about the rest. */
 export interface Reads {
@@ -155,14 +155,12 @@ type CheckIgnore =
   | { readonly kind: "failed" };
 
 function checkIgnore(root: string, paths: readonly string[]): CheckIgnore {
-  const r = spawnSync("git", ["check-ignore", "--stdin", "-z"], {
-    cwd: root,
-    input: paths.join("\0"),
-    encoding: "utf8",
-  });
+  const call = { ...inherited(root), input: paths.join("\0") };
+  const r = tryGit(call, ["check-ignore", "--stdin", "-z"]);
   // 0: some are ignored, 1: none is. Anything else answers for none of them.
   if (r.status !== 0 && r.status !== 1) return { kind: "failed" };
   const ignored = r.stdout
+    .toString("utf8")
     .split("\0")
     .filter(Boolean)
     .map((p) => resolve(root, p));
@@ -170,11 +168,8 @@ function checkIgnore(root: string, paths: readonly string[]): CheckIgnore {
 }
 
 function inWorkTree(root: string): boolean {
-  const r = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  return r.status === 0 && r.stdout.trim() === "true";
+  const r = tryGit(inherited(root), ["rev-parse", "--is-inside-work-tree"]);
+  return r.status === 0 && r.stdout.toString("utf8").trim() === "true";
 }
 
 /** Where `path` really is: through every symlink, its last segment kept when it is absent. */

@@ -27,7 +27,6 @@
  * - `add -A` skips ignored files, so the base record also keeps the ignored
  *   entries present before the agent, and the touched set counts the new ones.
  */
-import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -48,33 +47,29 @@ import {
   type Unstaged,
 } from "../core/workspace.js";
 import { WorkspaceRefusalError } from "../core/world-refusal.js";
-import { gitEnv, IDENTITY } from "./git-env.io.js";
+import { IDENTITY } from "./git-env.io.js";
+import { git, testbud, tryGit, type GitArgs, type GitCall } from "./git.io.js";
 import { copyCommit, SnapshotRefusal } from "./snapshot-git.io.js";
 
-function git(cwd: string, args: readonly string[], input?: string): string {
-  return execFileSync("git", args, {
-    cwd,
-    encoding: "utf-8",
-    env: gitEnv(),
-    input,
-    stdio: ["pipe", "pipe", "pipe"],
-    maxBuffer: 256 * 1024 * 1024,
-  });
-}
+/** Stdout of a git call; throws on a non-zero exit. */
+const gitText = (call: GitCall, args: GitArgs): string =>
+  git(call, args).toString("utf-8");
 
 /** Exit 0 of a git call; its output is not wanted. */
-function gitOk(cwd: string, args: readonly string[], input?: string): boolean {
-  return (
-    spawnSync("git", args, { cwd, env: gitEnv(), input, stdio: "pipe" })
-      .status === 0
-  );
-}
+const gitOk = (call: GitCall, args: GitArgs): boolean =>
+  tryGit(call, args).status === 0;
 
 /** Stdout of a git call that exits 0, else undefined. */
-function gitOut(cwd: string, args: readonly string[]): string | undefined {
-  const r = spawnSync("git", args, { cwd, encoding: "utf-8", env: gitEnv() });
-  return r.status === 0 ? r.stdout : undefined;
+function gitOut(cwd: string, args: GitArgs): string | undefined {
+  const run = tryGit(testbud(cwd), args);
+  return run.status === 0 ? run.stdout.toString("utf-8") : undefined;
 }
+
+/** The parent's own git dir, on the trial's work tree. */
+const shadowOf = (gitDir: string, cwd: string): GitCall => ({
+  ...testbud(cwd),
+  apart: { gitDir, workTree: cwd },
+});
 
 /** Resolve `ref` of the repository at `dir` to a commit SHA, or undefined. */
 export function resolveCommit(dir: string, ref: string): string | undefined {
@@ -132,13 +127,15 @@ export function buildTemplate(opts: {
 
 /** `git init`, apply the patch, one commit; returns its tree id. */
 function commitBaseline(root: string, patch: string | undefined): string {
-  git(root, ["init", "-q"]);
+  const call = testbud(root);
+  git(call, ["init", "-q"]);
   if (patch !== undefined && patch !== "") {
-    git(root, ["apply", "--binary", "--whitespace=nowarn", "-"], patch);
+    const apply = ["apply", "--binary", "--whitespace=nowarn", "-"] as const;
+    git(testbud(root, patch), apply);
   }
-  git(root, ["add", "-A", "-f"]);
-  git(root, ["commit", "-q", "--no-verify", "-m", "baseline"]);
-  return git(root, ["rev-parse", "HEAD^{tree}"]).trim();
+  git(call, ["add", "-A", "-f"]);
+  git(call, ["commit", "-q", "--no-verify", "-m", "baseline"]);
+  return gitText(call, ["rev-parse", "HEAD^{tree}"]).trim();
 }
 
 /**
@@ -147,10 +144,11 @@ function commitBaseline(root: string, patch: string | undefined): string {
  * the clone has no remote.
  */
 export function cloneTemplate(template: RepoTemplate, dest: string): void {
-  git(dest, ["clone", "-q", "--no-hardlinks", template.root, "."]);
-  git(dest, ["remote", "remove", "origin"]);
-  git(dest, ["config", "user.name", IDENTITY.GIT_AUTHOR_NAME]);
-  git(dest, ["config", "user.email", IDENTITY.GIT_AUTHOR_EMAIL]);
+  const call = testbud(dest);
+  git(call, ["clone", "-q", "--no-hardlinks", template.root, "."]);
+  git(call, ["remote", "remove", "origin"]);
+  git(call, ["config", "user.name", IDENTITY.GIT_AUTHOR_NAME]);
+  git(call, ["config", "user.email", IDENTITY.GIT_AUTHOR_EMAIL]);
 }
 
 /**
@@ -171,24 +169,20 @@ export function recordTrialBase(
   },
 ): { readonly baseTree: string; readonly armPaths: readonly string[] } {
   initShadow(at.gitDir, template);
-  const shadow = [`--git-dir=${at.gitDir}`, `--work-tree=${at.cwd}`];
-  git(at.cwd, [...shadow, "read-tree", template.tree]);
-  git(at.cwd, [...shadow, "add", "-A"]);
-  const armPaths = stageArmPaths(shadow, at.cwd, at.armPaths);
-  const baseTree = git(at.cwd, [...shadow, "write-tree"]).trim();
-  recordIgnored(at.gitDir, shadow, at.cwd);
+  const shadow = shadowOf(at.gitDir, at.cwd);
+  git(shadow, ["read-tree", template.tree]);
+  git(shadow, ["add", "-A"]);
+  const armPaths = stageArmPaths(shadow, at.armPaths);
+  const baseTree = gitText(shadow, ["write-tree"]).trim();
+  recordIgnored(at.gitDir, shadow);
   return { baseTree, armPaths };
 }
 
 /** Keep the ignored entries present before the agent, beside the base. */
-function recordIgnored(
-  gitDir: string,
-  shadow: readonly string[],
-  cwd: string,
-): void {
+function recordIgnored(gitDir: string, shadow: GitCall): void {
   writeFileSync(
     join(gitDir, IGNORED_AT_BASE),
-    ignoredEntries(shadow, cwd).join("\0"),
+    ignoredEntries(shadow).join("\0"),
   );
 }
 
@@ -196,12 +190,8 @@ function recordIgnored(
 const IGNORED_AT_BASE = "testbud-ignored-at-base";
 
 /** Ignored untracked entries, a wholly ignored directory as one `dir/` entry. */
-function ignoredEntries(
-  shadow: readonly string[],
-  cwd: string,
-): readonly string[] {
-  const listed = git(cwd, [
-    ...shadow,
+function ignoredEntries(shadow: GitCall): readonly string[] {
+  const listed = gitText(shadow, [
     "ls-files",
     "-z",
     "--others",
@@ -213,16 +203,12 @@ function ignoredEntries(
 }
 
 /** Ignored entries now that were not there at the base (a base without the record counts all). */
-function ignoredNew(
-  base: TrialBase,
-  shadow: readonly string[],
-  cwd: string,
-): readonly string[] {
+function ignoredNew(base: TrialBase, shadow: GitCall): readonly string[] {
   const file = join(base.gitDir, IGNORED_AT_BASE);
   const before = new Set(
     existsSync(file) ? readFileSync(file, "utf-8").split("\0") : [],
   );
-  return ignoredEntries(shadow, cwd).filter((p) => !before.has(p));
+  return ignoredEntries(shadow).filter((p) => !before.has(p));
 }
 
 /**
@@ -254,13 +240,13 @@ function canonicalPath(cwd: string, path: string): string {
  * already staged as deleted by `add -A`, so only what still exists is added.
  */
 function stageArmPaths(
-  shadow: readonly string[],
-  cwd: string,
+  shadow: GitCall,
   paths: readonly string[],
 ): readonly string[] {
+  const { cwd } = shadow;
   const staged = paths.map((p) => physicalPath(cwd, p));
   const present = staged.filter((p) => entryAt(join(cwd, p)));
-  if (present.length > 0) git(cwd, [...shadow, "add", "-f", "--", ...present]);
+  if (present.length > 0) git(shadow, ["add", "-f", "--", ...present]);
   return [...new Set([...staged, ...staged.map((p) => canonicalPath(cwd, p))])];
 }
 
@@ -271,7 +257,7 @@ function entryAt(path: string): boolean {
 
 /** A bare git dir that reads the template's objects through `alternates`. */
 function initShadow(gitDir: string, template: RepoTemplate): void {
-  git(gitDir, ["init", "-q", "--bare", "."]);
+  git(testbud(gitDir), ["init", "-q", "--bare", "."]);
   mkdirSync(join(gitDir, "objects", "info"), { recursive: true });
   writeFileSync(
     join(gitDir, "objects", "info", "alternates"),
@@ -284,17 +270,12 @@ function initShadow(gitDir: string, template: RepoTemplate): void {
  * dir itself is broken (a fault of testbud or the machine, not the agent).
  */
 export function touchedPaths(base: TrialBase, cwd: string): TouchedSet {
-  const shadow = [`--git-dir=${base.gitDir}`, `--work-tree=${cwd}`];
-  const add = spawnSync("git", [...shadow, "add", "-A", "--ignore-errors"], {
-    cwd,
-    encoding: "utf-8",
-    env: gitEnv(),
-  });
+  const shadow = shadowOf(base.gitDir, cwd);
+  const add = tryGit(shadow, ["add", "-A", "--ignore-errors"]);
   if (add.status !== 0) assertShadowHealthy(base, cwd, add.stderr);
   const unstaged: Unstaged =
-    add.status === 0 ? { kind: "none" } : leftUnstaged(shadow, cwd, add.stderr);
-  const raw = git(cwd, [
-    ...shadow,
+    add.status === 0 ? { kind: "none" } : leftUnstaged(shadow, add.stderr);
+  const raw = gitText(shadow, [
     "diff-index",
     "--cached",
     "--no-renames",
@@ -305,7 +286,7 @@ export function touchedPaths(base: TrialBase, cwd: string): TouchedSet {
   return {
     rows: parseRawDiff(raw),
     unstaged,
-    ignoredNew: ignoredNew(base, shadow, cwd),
+    ignoredNew: ignoredNew(base, shadow),
   };
 }
 
@@ -316,13 +297,8 @@ export function touchedPaths(base: TrialBase, cwd: string): TouchedSet {
  * `/`. Judging them is core's (`carryVerdict`), with the same minimatch as
  * the carry, never git pathspec magic.
  */
-function leftUnstaged(
-  shadow: readonly string[],
-  cwd: string,
-  stderr: string,
-): Unstaged {
-  const listed = git(cwd, [
-    ...shadow,
+function leftUnstaged(shadow: GitCall, stderr: string): Unstaged {
+  const listed = gitText(shadow, [
     "ls-files",
     "-z",
     "--others",
@@ -346,12 +322,11 @@ function assertShadowHealthy(
   cwd: string,
   stderr: string,
 ): void {
-  const dir = `--git-dir=${base.gitDir}`;
-  const readable = gitOk(cwd, [dir, "cat-file", "-e", base.baseTree]);
-  const writable = gitOk(cwd, [dir, "hash-object", "-w", "--stdin"], "probe\n");
-  const lockable = gitOk(cwd, [
-    dir,
-    `--work-tree=${cwd}`,
+  const shadow = shadowOf(base.gitDir, cwd);
+  const probe = { ...shadow, input: "probe\n" };
+  const readable = gitOk(shadow, ["cat-file", "-e", base.baseTree]);
+  const writable = gitOk(probe, ["hash-object", "-w", "--stdin"]);
+  const lockable = gitOk(shadow, [
     "update-index",
     "-q",
     "--refresh",

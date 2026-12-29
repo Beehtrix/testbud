@@ -44,6 +44,7 @@ import type { Check, CheckResult } from "./check.js";
 import { recordCheck, recordSurfaceProbe } from "./check-count.js";
 import {
   gatherContext,
+  repoFactsBy,
   needKey,
   type ProviderIO,
   type ProviderName,
@@ -833,8 +834,10 @@ function repoIO(dir: string): ProviderIO {
   const unread = (fact: string): never => {
     throw new Error(`the battery gathers repository facts only, not ${fact}`);
   };
+  const exec = (command: string): string => execIn(dir, command);
   return {
-    exec: (command) => execIn(dir, command),
+    exec,
+    repo: repoFactsBy(exec),
     cwd: dir,
     get platform(): NodeJS.Platform {
       return unread("os.platform");

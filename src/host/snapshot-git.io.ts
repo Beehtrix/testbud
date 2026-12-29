@@ -1,6 +1,7 @@
 /**
  * The git calls of a harness-test snapshot (`./snapshot.io.ts`), and its
- * commit mode. Two environments, never mixed:
+ * commit mode, through the one place that starts git (`./git.io.ts`). Two of
+ * its environments, never mixed:
  *
  * - `user(dir)`: the user's own git with the user's config ON and every
  *   inherited `GIT_*` dropped. Used only to LIST (`ls-files`, `check-attr`):
@@ -13,12 +14,11 @@
  * a filter (LFS) owns stores a pointer, so it is refused rather than handed to
  * the run as content.
  */
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { WorkspaceRefusal } from "../core/world-refusal.js";
-import { gitEnv } from "./git-env.io.js";
+import { git, testbud, user } from "./git.io.js";
 
 /** A refusal raised inside the snapshot, caught at its edge. */
 export class SnapshotRefusal extends Error {
@@ -26,42 +26,6 @@ export class SnapshotRefusal extends Error {
     super(refusal.kind);
   }
 }
-
-/** Where a git process runs, with which environment and stdin. */
-export interface GitCall {
-  readonly cwd: string;
-  readonly env: Readonly<NodeJS.ProcessEnv>;
-  readonly input?: string;
-}
-
-const MAX_BUFFER = 1024 * 1024 * 1024;
-
-/** Run git; its stdout. Throws on a non-zero exit. */
-export function git(call: GitCall, args: readonly string[]): Buffer {
-  return execFileSync("git", args, {
-    cwd: call.cwd,
-    env: call.env,
-    input: call.input,
-    stdio: ["pipe", "pipe", "pipe"],
-    maxBuffer: MAX_BUFFER,
-  });
-}
-
-/** The user's git: their config on, every inherited `GIT_*` dropped. */
-export const user = (cwd: string, input?: string): GitCall => ({
-  cwd,
-  env: Object.fromEntries(
-    Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
-  ),
-  ...(input === undefined ? {} : { input }),
-});
-
-/** testbud's git: the user's global and system config off. */
-export const testbud = (cwd: string, input?: string): GitCall => ({
-  cwd,
-  env: gitEnv(),
-  ...(input === undefined ? {} : { input }),
-});
 
 /** NUL-separated output, empty fields dropped. */
 export const split0 = (b: Buffer): readonly string[] =>

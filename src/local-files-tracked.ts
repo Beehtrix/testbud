@@ -8,11 +8,10 @@
  * rewrite of it. Only the owner can fix that (`git rm --cached`), and changing
  * the index is theirs to decide, so this reports and never acts.
  *
- * CLI-only, by construction: it spawns `git`, and a hook decision must never pay
+ * CLI-only, by construction: it starts `git`, and a hook decision must never pay
  * for a child process. That is why it is a separate module from the ignore half,
  * which hook runtimes import.
  */
-import { spawnSync } from "node:child_process";
 import { posix } from "node:path";
 
 import {
@@ -21,6 +20,7 @@ import {
   TESTBUD_DIR,
   entriesNotInEffect,
 } from "./local-files.js";
+import { inherited, tryGit } from "./host/git.io.js";
 
 /** `.testbud/.gitignore`, repo-relative. */
 const IGNORE_FILE = posix.join(TESTBUD_DIR, LOCAL_GITIGNORE_FILE);
@@ -33,17 +33,12 @@ const IGNORE_FILE = posix.join(TESTBUD_DIR, LOCAL_GITIGNORE_FILE);
  */
 export function trackedLocalFiles(root: string): string[] {
   const specs = LOCAL_FILES.map((f) => posix.join(TESTBUD_DIR, f.name));
-  try {
-    const r = spawnSync("git", ["ls-files", "-z", "--", ...specs], {
-      cwd: root,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    if (r.status !== 0 || typeof r.stdout !== "string") return [];
-    return r.stdout.split("\0").filter((p) => p !== "");
-  } catch {
-    return [];
-  }
+  const r = tryGit(inherited(root), ["ls-files", "-z", "--", ...specs]);
+  if (r.status !== 0) return [];
+  return r.stdout
+    .toString("utf-8")
+    .split("\0")
+    .filter((p) => p !== "");
 }
 
 /**
@@ -63,17 +58,9 @@ export function trackedLocalFiles(root: string): string[] {
  * Silent on every "cannot tell": not in a repo, no `HEAD`, file not committed.
  */
 export function committedIgnoreFileLacksEntries(root: string): boolean {
-  try {
-    const r = spawnSync("git", ["show", `HEAD:./${IGNORE_FILE}`], {
-      cwd: root,
-      encoding: "utf-8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    if (r.status !== 0 || typeof r.stdout !== "string") return false;
-    return entriesNotInEffect(r.stdout).length > 0;
-  } catch {
-    return false;
-  }
+  const r = tryGit(inherited(root), ["show", `HEAD:./${IGNORE_FILE}`]);
+  if (r.status !== 0) return false;
+  return entriesNotInEffect(r.stdout.toString("utf-8")).length > 0;
 }
 
 /**

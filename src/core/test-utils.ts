@@ -72,6 +72,7 @@ export function makeSpec(
 }
 
 function git(cwd: string, cmd: string): string {
+  // eslint-disable-next-line local/one-git-door -- a test's helper, in a repository the test just made
   return execSync(`git ${cmd}`, {
     cwd,
     encoding: "utf-8",

@@ -131,9 +131,9 @@ This job runs `testbud eval --check`, which verifies the committed eval results 
 | `preset`            | _(none)_       | Add a preset for this run, on top of your `.testbudrc.json` (maps to `--preset=`. `lint` only). `experimental` runs the [experimental rules](configuration.md#experimental-rules) at `warn`, so they report and never fail the run.               |
 | `working-directory` | `.`            | Directory to run testbud in.                                                                                                                                                                                                                      |
 | `comment`           | `true`         | On `pull_request` events, post/update a sticky PR comment with the result.                                                                                                                                                                        |
-| `capability-diff`   | `false`        | On `pull_request` events, diff the agent's capability surface (subagents' tool/effect blast radius) vs the PR base and fold it into the sticky comment (maps to `--capability-diff`). Needs `fetch-depth: 0` on checkout.                         |
+| `capability-diff`   | `false`        | On `pull_request` events, diff the agent's capability surface (subagents' tool/effect blast radius) vs the PR base and fold it into the sticky comment ([below](#capability-diff-in-prs), maps to `--capability-diff`).                           |
 | `audit-summary`     | `true`         | Add the audit grade to the job summary and the sticky comment ([below](#audit-grade-in-prs)). On `pull_request`, with each ring's change vs the PR base. Never changes the job's result.                                                          |
-| `fail-on-widen`     | `false`        | With `capability-diff`, fail the run when the PR **widens** the blast radius (maps to `--fail-on-widen`).                                                                                                                                         |
+| `fail-on-widen`     | `false`        | Fail the run when the PR **widens** the blast radius, or [could not be compared](#when-the-comparison-cannot-run) (maps to `--fail-on-widen`). Turns `capability-diff` on by itself.                                                              |
 | `github-token`      | _(auto)_       | Token for the PR comment. Defaults to the workflow token (`${{ github.token }}`).                                                                                                                                                                 |
 
 ## Output channels
@@ -163,19 +163,38 @@ On a fork PR (read-only token) the comment step degrades to a warning, the job s
 
 ## Capability diff in PRs
 
-Set `capability-diff: true` to answer one question on every PR: **did this change widen what your agents can do?** The Action materializes the PR base, computes the [capability diff](cli.md#capability-diff-audit-after---capability-diffbefore) (new side-effecting/unknown tools, a loosened purity floor), and folds a short section into the same sticky comment, only when something actually changed. It's informational by default. Add `fail-on-widen: true` to block a PR that grows the blast radius.
+Set `capability-diff: true` to answer one question on every PR: **did this change widen what your agents can do?** The Action materializes the PR base, computes the [capability diff](cli.md#capability-diff-audit-after---capability-diffbefore) (new side-effecting/unknown tools, a loosened purity floor), and folds a short section into the same sticky comment, only when something actually changed. It's informational by default. Set `fail-on-widen: true` to block a PR that grows the blast radius. It turns the comparison on by itself.
 
 ```yaml
 - uses: actions/checkout@v4
   with:
-    fetch-depth: 0 # required: the base commit must be present to diff against
+    fetch-depth: 0 # the PR base commit comes with the checkout
 - uses: zernie/testbud@v1
   with:
     capability-diff: "true"
     # fail-on-widen: "true"   # optional gate
 ```
 
-`fetch-depth: 0` is required because a shallow checkout (the default) doesn't carry the PR base commit the diff compares against.
+A shallow checkout (the default) doesn't carry the PR base commit. The Action then fetches it from `origin`, which needs the checkout's credentials. `fetch-depth: 0` avoids that second fetch.
+
+### When the comparison cannot run
+
+The gate compares on `pull_request` only, and it never passes a pull request it did not compare:
+
+| what happened                                    | with `fail-on-widen`                          | with `capability-diff` only |
+| ------------------------------------------------ | --------------------------------------------- | --------------------------- |
+| compared, not widened                            | passes                                        | passes                      |
+| compared, widened                                | **fails**                                     | passes, shows the diff      |
+| a pull request that could not be compared        | **fails**                                     | passes with a warning       |
+| `push`, `schedule` or another event with no base | passes with a notice                          | passes                      |
+| `pull_request_target`                            | passes with a warning: this event isn't gated | passes                      |
+
+For a pull request that could not be compared, the comment and the log say
+`Capability diff NOT evaluated:` and the reason:
+
+- **The event payload has no base commit.** Something replaced the payload GitHub wrote.
+- **The base commit is not in the checkout and could not be fetched**, or its files could not be read. Set `fetch-depth: 0` on `actions/checkout`.
+- **`audit --capability-diff` gave no result.** The audit's own output is in the job log. Two known causes: no agent found in the folder (set [`harness`](#inputs)), and a folder that holds a marketplace of several plugins (point `working-directory` at one plugin).
 
 ## Audit grade in PRs
 
@@ -234,7 +253,8 @@ is a thin composite that runs the published `npx testbud@<version>` CLI, so:
   | declares it, no npm lockfile entry                  | the declared range (e.g. `^34.1.0`) |
   | does not declare testbud                            | `latest`                            |
 
-  The log line says which of these it used. Set `version:` to override it: a
+  A `package.json` that is not valid JSON stops the run, because the version it
+  declares is unknown. The log line says which of these it used. Set `version:` to override it: a
   major (`'34'`), an exact release (`'34.1.2'`) or `latest`.
 
 So `uses: zernie/testbud@v1` with no `version:` runs the testbud your repo

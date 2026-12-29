@@ -214,10 +214,33 @@ export type HookCtx<N extends readonly NeedSpec[] = readonly ProviderName[]> = {
   readonly [E in N[number] as NeedName<E>]: NeedValue<E>;
 };
 
+/** What the built-in git facts ask of the repository. Each throws when git cannot say. */
+export interface RepoFacts {
+  /** The branch checked out; empty on a detached HEAD. */
+  readonly branch: () => string;
+  /** Whether the work tree differs from its commit, untracked files included. */
+  readonly isDirty: () => boolean;
+  /** The top of the work tree. */
+  readonly root: () => string;
+}
+
+/** {@link RepoFacts} through a command runner, for a repository the caller made. */
+export const repoFactsBy = (exec: (command: string) => string): RepoFacts => ({
+  branch: () => exec(BUILTIN_PROVIDERS["git.branch"].run ?? "").trim(),
+  isDirty: () => exec(BUILTIN_PROVIDERS["git.isDirty"].run ?? "").trim() !== "",
+  root: () => exec(BUILTIN_PROVIDERS["git.root"].run ?? "").trim(),
+});
+
 /** The read-only capabilities a provider may use to gather its fact. */
 export interface ProviderIO {
   /** Run a read-only command, return stdout (throws on non-zero exit). */
   readonly exec: (command: string) => string;
+  /**
+   * The built-in git facts, apart from `exec`: the repository a session runs in
+   * may name programs in its own git config, and the caller asks git without
+   * starting one.
+   */
+  readonly repo: RepoFacts;
   /** The hook's working directory. */
   readonly cwd: string;
   /** The OS platform (`process.platform`). */
@@ -236,7 +259,7 @@ export interface ProviderIO {
 
 interface ProviderDef<K extends ProviderName> {
   /**
-   * The read-only command the provider runs (for audit + the read-only
+   * The read-only command the fact stands for (for audit + the read-only
    * soundness test). Absent for an ambient fact gathered without a subprocess.
    */
   readonly run?: string;
@@ -244,14 +267,18 @@ interface ProviderDef<K extends ProviderName> {
   readonly gather: (io: ProviderIO) => ProviderResults[K];
 }
 
-/** Run a command and trim, returning "" on any failure (total). */
-function tryExec(io: ProviderIO, command: string): string {
+/** `read()`, or `otherwise` on any failure (total). */
+function attempt<T>(read: () => T, otherwise: T): T {
   try {
-    return io.exec(command).trim();
+    return read();
   } catch {
-    return "";
+    return otherwise;
   }
 }
+
+/** Run a command and trim, returning "" on any failure (total). */
+const tryExec = (io: ProviderIO, command: string): string =>
+  attempt(() => io.exec(command).trim(), "");
 
 /** The closed built-in registry. Each `run` is provably read-only (see the test). */
 export const BUILTIN_PROVIDERS: {
@@ -259,15 +286,15 @@ export const BUILTIN_PROVIDERS: {
 } = {
   "git.branch": {
     run: "git branch --show-current",
-    gather: (io) => tryExec(io, "git branch --show-current"),
+    gather: (io) => attempt(io.repo.branch, ""),
   },
   "git.isDirty": {
     run: "git status --porcelain",
-    gather: (io) => tryExec(io, "git status --porcelain").length > 0,
+    gather: (io) => attempt(io.repo.isDirty, false),
   },
   "git.root": {
     run: "git rev-parse --show-toplevel",
-    gather: (io) => tryExec(io, "git rev-parse --show-toplevel"),
+    gather: (io) => attempt(io.repo.root, ""),
   },
   cwd: {
     gather: (io) => io.cwd,

@@ -483,6 +483,7 @@ Assume a stranger runs testbud on a private repo.
 - Take the least access that works. If a protection is missing, refuse.
 - Every public safety claim has a test or a command that proves it: `src/safety-self-check.test.ts` runs the self-check printed in `docs/guides/is-testbud-safe.md`.
 - A new security check runs in CI, not only in this text.
+- Start git only through `src/host/git.io.ts`: a scanned repository's own config can name programs git runs. The lint rule `local/one-git-door` refuses any other place, and the module's header says how it works.
 
 For example: zizmor for the workflows, CodeQL for the code, OpenSSF Scorecard for the repository, `npm audit` for the dependencies. Use a better tool if there is one. What is done and what is next: [testbud#1515](https://github.com/zernie/testbud/issues/1515).
 
