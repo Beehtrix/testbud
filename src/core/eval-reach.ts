@@ -25,6 +25,7 @@ import {
   type EvalSource,
   type Node,
 } from "./eval-source.js";
+import { textsOf, type EvalTexts } from "./eval-reach-text.js";
 import { ts } from "./typescript-lazy.js";
 import {
   defaultOf,
@@ -38,9 +39,8 @@ import {
   type Unit,
 } from "./eval-units.js";
 
-interface Part {
+interface Part extends EvalTexts {
   readonly kind: "part";
-  readonly text: string;
   /** The modules only the rest of the file names. */
   readonly unreached: ReadonlySet<string>;
 }
@@ -155,31 +155,6 @@ function uncounted(root: Unit, units: Units): Nodes {
   );
 }
 
-/** The text of `unit` with each node of `cut` taken out, and the comma after it. */
-function textOf(unit: Unit, cut: Nodes): string {
-  const { node } = unit;
-  const text = node.getText();
-  const from = node.getStart();
-  const own = [...cut]
-    .filter((c) => c.pos >= from && c.end <= node.end)
-    .sort((a, b) => b.pos - a.pos);
-  const left = own.reduce((out, c) => {
-    const rest = out.slice(c.end - from).replace(/^\s*,/u, "");
-    return out.slice(0, c.pos - from) + rest;
-  }, text);
-  return unit.kind === "import"
-    ? JSON.stringify([ts.SyntaxKind[node.kind], left, importText(node)])
-    : left;
-}
-
-/** Where an import binding comes from, with its attributes. */
-function importText(node: Node): string {
-  const from = ts.findAncestor(node, ts.isImportDeclaration);
-  return from === undefined
-    ? ""
-    : `${from.moduleSpecifier.getText()} ${from.attributes?.getText() ?? ""}`;
-}
-
 /** What the eval called `key` reaches, given that the rest of `units` changes nothing it sees. */
 function partOf(root: Unit, units: Units, cut: Nodes): Found {
   const reached = reachOf([root], units, cut);
@@ -191,11 +166,10 @@ function partOf(root: Unit, units: Units, cut: Nodes): Found {
   const named = new Set(
     [...reached].flatMap((u) => loadedBy(u, cut)).map((m) => m.specifier),
   );
+  const part = units.all.filter((u) => reached.has(u));
   return {
     kind: "part",
-    text: JSON.stringify(
-      units.all.filter((u) => reached.has(u)).map((u) => textOf(u, cut)),
-    ),
+    ...textsOf(part, cut),
     unreached: new Set(
       units.all
         .flatMap((u) => loadedBy(u, NOTHING_CUT))

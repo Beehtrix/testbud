@@ -121,7 +121,7 @@ export interface HarnessDialect {
   /**
    * The subset of `hookEvents` where a block decision (`exit 2` / a deny field)
    * is SILENTLY IGNORED ENTIRELY — no veto AND no model feedback (Claude Code's
-   * SessionStart / SessionEnd / Notification / PreCompact: exit 2 there writes
+   * SessionStart / SessionEnd / Notification: exit 2 there writes
    * stderr only to the user). The basis for the `hook-block-ineffective`
    * "wrong-event" check, which fires ONLY on these (so it stays FP-safe and never
    * cries wolf on a PostToolUse feedback/nudge hook). Optional (additive,
@@ -142,10 +142,10 @@ export interface HarnessDialect {
    */
   readonly noEffectHookEvents?: readonly string[];
   /**
-   * The subset of blocking events whose deny REQUIRES the structured
-   * `permissionDecision` field (e.g. Claude Code's `PreToolUse`), where the
-   * legacy top-level `decision` field is silently ignored. The basis for the
-   * `hook-block-ineffective` "wrong-field" check. Optional (additive).   *
+   * The subset of blocking events with a structured `permissionDecision` field
+   * (e.g. Claude Code's `PreToolUse`), where a top-level `"decision":"deny"` is
+   * dropped. The basis for the `hook-block-ineffective` "wrong-field" check.
+   * Optional (additive).   *
    * @deprecated Superseded by {@link eventCapabilities} (`denyShape:
    * "permission-decision"`), from which this list is derived and against which it
    * is asserted. Kept for third-party adapters; goes in a future major.

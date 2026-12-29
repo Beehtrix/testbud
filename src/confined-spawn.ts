@@ -6,6 +6,7 @@
 import { egressAttempt, type EgressAttempt } from "./sandbox.js";
 import type { ConfineRequest, Confiner } from "./core/confine.js";
 import type { Confinement } from "./core/confinement.js";
+import type { FolderWrites } from "./core/folder-writes.js";
 import { known } from "./core/future.js";
 import type { RunScriptOptions, ScriptSpawnResult } from "./run-script.js";
 
@@ -57,20 +58,31 @@ export function confinedSpawn(
     stdout: r.stdout,
     stderr: r.stderr,
     filesWritten: r.filesWritten,
+    writesElsewhere: elsewhereOf(run.extraWritable, r.writesElsewhere),
     egress: r.egress.map(egressAttempt),
-    egressDropped:
-      c.network.kind === "allow" ? refusedCount(r.egress) : undefined,
+    egressDropped: droppedUnder(c.network, r.egress),
     timedOut: r.timedOut,
     createdDangerous:
       c.writable.kind === "caller-dir" ? r.createdDangerous : undefined,
   };
 }
 
-/** Allowlist mode: how many requests the proxy refused. */
-function refusedCount(egress: ReadonlyArray<Pick<EgressAttempt, "allowed">>): {
-  readonly packets: number;
-  readonly bytes: number;
-} {
+/** What the backend said of the added folders; one that said nothing did not look. */
+function elsewhereOf(
+  dirs: readonly string[],
+  said: readonly FolderWrites[] | undefined,
+): readonly FolderWrites[] | undefined {
+  if (dirs.length === 0) return undefined;
+  const why = "this sandbox does not list the files written in it";
+  return said ?? dirs.map((dir) => ({ kind: "unwatched", dir, why }));
+}
+
+/** Allowlist mode: how many requests the proxy refused; undefined in every other. */
+function droppedUnder(
+  network: Confined["network"],
+  egress: ReadonlyArray<Pick<EgressAttempt, "allowed">>,
+): ScriptSpawnResult["egressDropped"] {
+  if (network.kind !== "allow") return undefined;
   return {
     packets: egress.filter((e) => e.allowed === false).length,
     bytes: 0,

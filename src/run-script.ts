@@ -24,6 +24,7 @@
  * See `src/run-hook.ts` for the hook layer, and `docs/safety.md` for what
  * confinement isolates versus records.
  */
+import type { FolderWrites } from "./core/folder-writes.js";
 import { seal } from "./core/future.js";
 import { spawnSync } from "node:child_process";
 
@@ -182,6 +183,12 @@ export interface ScriptRunResult {
    */
   readonly filesWritten?: readonly string[];
   /**
+   * What the run changed in the folders {@link RunScriptOptions.writable}
+   * added, one entry per folder, or why a folder could not be listed.
+   * `undefined` when none was added.
+   */
+  readonly writesElsewhere?: readonly FolderWrites[];
+  /**
    * How the run was confined, or why it was not. Undefined only for a hook
    * that was never spawned (`ran: false`).
    */
@@ -213,6 +220,8 @@ export interface ScriptSpawnResult {
   readonly egressDropped?: { readonly packets: number; readonly bytes: number };
   /** Files written to the work dir — present only on a CONFINED run. */
   readonly filesWritten?: readonly string[];
+  /** What changed in the folders `writable` added. */
+  readonly writesElsewhere?: readonly FolderWrites[];
   /** The spawn's own timeout stopped it. */
   readonly timedOut?: boolean;
   /** Dangerous paths a confined run created in a caller dir. */
@@ -441,6 +450,7 @@ function assemble(
     // NOT `?? []` — an unconfined spawn records nothing, and flattening that to
     // an empty list would let a write assertion pass having looked at nothing.
     filesWritten: res.filesWritten,
+    writesElsewhere: res.writesElsewhere,
     createdDangerous: res.createdDangerous,
     confinement,
     termination,

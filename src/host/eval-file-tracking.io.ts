@@ -20,6 +20,7 @@ import type {
   RecordedRun,
   TrackedEval,
 } from "../core/eval-tracked.js";
+import type { FileHash } from "../core/eval-file-hash.js";
 import { withoutHooks } from "../core/eval-hook-cut.js";
 import { sha256short } from "../core/hash.js";
 import { nodeResolver, projectRoot } from "./eval-code-files.io.js";
@@ -65,24 +66,37 @@ function partTracking(
   const modules = modulesOf(url, { resolver, isTestbud: isOwnCode });
   const file = { name: entry, text: readFileSync(entry, "utf8") };
   const reach = evalReach(file, key, modules);
-  const part = partHash(reach, entry, key);
+  const ownHash = hashOf(reach, entry, key);
   const at = {
     entry,
     root,
-    hashFile: (path: string): string =>
-      path === entry ? part : sha256short(readFileSync(path)),
+    ownHash: () => ownHash,
     own: (r: RecordedRun) => reachedOnly(r, reach, url),
     notes: reach.kind === "whole" ? [wholeNote(reach.why, key)] : [],
   };
   return { kind: reach.kind, tracking: trackingAt(at, () => resolver) };
 }
 
-/** The hash that stands for the eval file at `entry`: of what its eval reaches, and how. */
-const partHash = (
+/**
+ * What stands for the eval file. Hashed whole, it has no text without hooks:
+ * what an `assert` there can change is not known, so adding one asks again.
+ */
+function hashOf(
   reach: EvalReach,
   entry: string,
   key: string | undefined,
-): string => sha256short(`${reach.kind}\u0000${hashedText(reach, entry, key)}`);
+): Required<FileHash> {
+  const hash = partHash(reach.kind, hashedText(reach, entry, key));
+  return {
+    hash,
+    hookless:
+      reach.kind === "whole" ? hash : partHash(reach.kind, reach.hookless),
+  };
+}
+
+/** The hash that stands for the eval file: of what its eval reaches, and how. */
+const partHash = (kind: EvalReach["kind"], text: string): string =>
+  sha256short(`${kind}\u0000${text}`);
 
 /** The text of `reach` its lock hashes: a file hashed whole for its one eval leaves out the hooks, as one without targets does. */
 const hashedText = (

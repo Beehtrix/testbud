@@ -8,22 +8,21 @@ uses (`verifyHookEvents` / `confidentHookEventIssues` in
 
 ## What it flags (high-precision)
 
-Only a **close typo** of a real event (edit distance ≤ 2, with a did-you-mean):
+Only a **typo** one letter away from a real event:
 
 ```jsonc
 "hooks": { "PreToolUSe": [ … ] }   // ✗ never fires. Did you mean "PreToolUse"?
 ```
 
-A **bare unrecognized** event with no near match is **NOT** flagged. The event
-set is not closed in practice — frameworks extend it (TheBushidoCollective/han
-ships a custom runtime with `TeammateIdle`, `WorktreeRemove`, … in its own
-`hooks.json`), so flagging those would be crying wolf. Only the canonical
+Any other name testbud does not know is **not** flagged here. The harness may be
+newer than testbud, or a framework may run events of its own. `testbud audit`
+names it in one ungraded line under the rings, so check the spelling there. Only the canonical
 object-keyed-by-event shape is checked; a plugin shipping a hooks **array** (a
 non-CC custom format whose events live inside each entry) is skipped entirely.
 
-The real Claude Code events: `PreToolUse`, `PostToolUse`, `UserPromptSubmit`,
-`Notification`, `Stop`, `SubagentStop`, `PreCompact`, `SessionStart`,
-`SessionEnd`.
+The real Claude Code events are the ones in
+[its hooks reference](https://code.claude.com/docs/en/hooks#hook-events), last
+read for testbud on 2026-12-28 (35 events).
 
 ## Configuration
 

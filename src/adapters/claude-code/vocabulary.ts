@@ -4,7 +4,8 @@
  * (`claude --version` on the capture box).
  *
  * Every entry below came from a STRUCTURAL read of the docs, not a prose grep:
- * the hook events are the 31 `<h3>` subsections of the `## Hook events` section
+ * the hook events are the `<h3>` subsections (31 that day; read again on
+ * 2026-12-28, 35) of the `## Hook events` section
  * of https://code.claude.com/docs/en/hooks (2,589,700 bytes as fetched), in
  * document order; the tool statuses are the two filter lists in the
  * "Available tools" section of https://code.claude.com/docs/en/sub-agents
@@ -87,8 +88,12 @@ import type {
 /** The vendor artifact + version both catalogs below were captured from. */
 const CAPTURE = "code.claude.com/docs (claude-code 2.1.233, read 2026-08-17)";
 
+/** The hook events were read again later than the tools. */
+const EVENTS_CAPTURE =
+  "code.claude.com/docs (claude-code 2.1.358, read 2026-12-28)";
+
 /**
- * The Claude Code hook events — the 31 `###` subsections under `## Hook events`
+ * The Claude Code hook events — the `###` subsections under `## Hook events`
  * at https://code.claude.com/docs/en/hooks, in document order.
  *
  * `Setup` is the third. It is a real event with its own `Setup input` and
@@ -101,6 +106,7 @@ export const claudeCodeHookEventNames = [
   "InstructionsLoaded",
   "UserPromptSubmit",
   "UserPromptExpansion",
+  "PreSkillShellCommand",
   "MessageDisplay",
   "PreToolUse",
   "PermissionRequest",
@@ -115,6 +121,7 @@ export const claudeCodeHookEventNames = [
   "TaskCompleted",
   "Stop",
   "StopFailure",
+  "Interrupt",
   "TeammateIdle",
   "ConfigChange",
   "CwdChanged",
@@ -124,6 +131,8 @@ export const claudeCodeHookEventNames = [
   "WorktreeRemove",
   "PreCompact",
   "PostCompact",
+  "PreModelSwitch",
+  "PostModelSwitch",
   "SessionEnd",
   "Elicitation",
   "ElicitationResult",
@@ -305,7 +314,7 @@ export const claudeCodeUnboundedAgentTools = [
 /** The hook-event vocabulary — every documented event, all currently available. */
 export const claudeCodeHookEventVocabulary: HarnessVocabulary = {
   kind: "claude-code hook event",
-  capturedFrom: `${CAPTURE} § hooks / Hook events`,
+  capturedFrom: `${EVENTS_CAPTURE} § hooks / Hook events`,
   terms: claudeCodeHookEventNames.map(
     (name): VocabularyTerm => ({ name, status: "available" }),
   ),

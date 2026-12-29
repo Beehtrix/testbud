@@ -9217,7 +9217,7 @@ function checkDelegationTrifecta(ctx: BundleCheck): {
 /**
  * Apply the `hook-block-ineffective` rule: a hook that LOOKS like it blocks but
  * silently doesn't — a block decision (`exit 2` / `decision` / `permissionDecision`)
- * on a non-blocking event, or the legacy top-level `decision` field on a
+ * on a non-blocking event, or `"deny"` in the top-level `decision` field of a
  * permission-gated event (#19009, the #1 verified hook pain). Reuses `scanPlugin`'s
  * `hookBlockFindings` (one detector, no drift). Warning by default; "error" gates CI.
  */

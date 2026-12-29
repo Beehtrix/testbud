@@ -17,8 +17,8 @@ A hook that never runs is registered under an event Claude Code does not have, o
 ## Why does my PreToolUse hook not block?
 
 - **Exit 1 instead of 2.** The most common hook failure reported upstream ([#45427](https://github.com/anthropics/claude-code/issues/45427), [#24327](https://github.com/anthropics/claude-code/issues/24327)). Only a test sees an exit code.
-- **The legacy field.** On `PreToolUse`, Claude Code ignores a top-level `{"decision":"block"}`. Deny with `{"hookSpecificOutput":{"permissionDecision":"deny"}}`. [`hook-block-ineffective`](../rules/hook-block-ineffective.md)
-- **An event that cannot block.** A block on `SessionStart`, `SessionEnd`, `Notification` or `PreCompact` is ignored. Gate on `PreToolUse`, `UserPromptSubmit`, `Stop` or `SubagentStop`.
+- **The wrong word.** On `PreToolUse`, a top-level `"decision"` blocks with `"block"`, and Claude Code drops `"deny"` there. `"deny"` goes into the structured answer, which needs its event name: `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}`. Without `hookEventName` the call runs. [`hook-block-ineffective`](../rules/hook-block-ineffective.md)
+- **An event that cannot block.** A block on `SessionStart`, `SessionEnd`, `Notification`, `Interrupt` or `PostModelSwitch` is ignored. Gate on `PreToolUse`, `UserPromptSubmit`, `Stop` or `SubagentStop`.
 - **A warning nobody reads.** "Claude never sees stderr from a hook that exits 0", say Claude Code's [hooks docs](https://code.claude.com/docs/en/hooks#exit-code-0). A `PostToolUse` warning on stderr needs exit 2.
 
 `hook-events` fails `lint` under `testbud:recommended`, the preset `init` writes. `hook-matcher` and `hook-block-ineffective` warn and exit 0 until you set them to `"error"` in `.testbudrc.json`.

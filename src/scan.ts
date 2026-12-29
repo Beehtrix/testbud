@@ -404,6 +404,12 @@ export interface VocabularyNote {
    * and on a group of conditional tools.
    */
   readonly term?: VocabularyNoteTerm;
+  /**
+   * The hook event the note is about, when testbud does not know it and no
+   * known name is near: the gap may be testbud's, so there is no edit to
+   * suggest and the note is not something to fix first.
+   */
+  readonly unknownEvent?: string;
 }
 
 /** The tool name a {@link VocabularyNote} is about, and the agent that lists it. */

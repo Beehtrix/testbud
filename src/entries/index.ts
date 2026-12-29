@@ -101,6 +101,8 @@ export type {
 } from "../core/confinement.js";
 // Named in RunScriptOptions.egress.
 export type { EgressAllowlist } from "../core/script-options.js";
+// Named in ScriptRunResult.writesElsewhere.
+export type { FolderWrites } from "../core/folder-writes.js";
 export type { CaBundle, ConfineNetwork } from "../core/confine.js";
 export type { NonEmpty } from "../core/harness-evidence.js";
 export { runHook } from "../run-hook.js";

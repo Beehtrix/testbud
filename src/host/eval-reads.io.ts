@@ -8,7 +8,8 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as R from "remeda";
 
@@ -97,15 +98,45 @@ function readNotes(
       (p) =>
         `read ${key(p)} but did not track it: git could not say whether it ignores it (a submodule, or a path it will not follow), so its contents stay out of a committed lock`,
     ),
-    ...by.outside.map(
-      (p) =>
-        `read ${p} but did not track it: it is outside ${root}, the directory the lock's keys start from`,
-    ),
+    ...outsideNotes(by.outside, root),
     ...by.present.map((p) => `tracks ${key(p)}, a file the eval's code read`),
     ...by.absent.map(
       (p) => `tracks ${key(p)} as absent: the eval's code tried to read it`,
     ),
   ];
+}
+
+/**
+ * One note per read outside the root, but for the files of temporary folders
+ * testbud made (`makeTmpDir`): a run makes them anew each time, with a new
+ * name, so they are counted on one line. Anywhere else a file is an input the
+ * lock misses, and is named.
+ */
+function outsideNotes(
+  outside: readonly string[],
+  root: string,
+): readonly string[] {
+  const [temporary, named] = R.partition(outside, (p) => inOwnTmpDir(p, root));
+  const count = temporary.length;
+  return [
+    ...named.map(
+      (p) =>
+        `read ${p} but did not track it: it is outside ${root}, the directory the lock's keys start from`,
+    ),
+    ...(count > 0
+      ? [
+          `read ${String(count)} ${count === 1 ? "file" : "files"} in temporary folders testbud made (testbud-*), not tracked: a run makes them anew`,
+        ]
+      : []),
+  ];
+}
+
+/** Whether `path` is in a folder of `makeTmpDir`'s, other than one that holds `root`. */
+function inOwnTmpDir(path: string, root: string): boolean {
+  return [tmpdir(), realOf(tmpdir())].some((tmp) => {
+    const [folder = ""] = relative(tmp, path).split(sep);
+    return folder.startsWith("testbud-") && !isInside(root, join(tmp, folder));
+  });
 }
 
 /** Every module file of the run's graph: the loader's own reads of them are not inputs. */

@@ -36,14 +36,27 @@ test("Setup is a real event and draws nothing", () => {
   assert.deepEqual(verifyHookEvents(["Setup"], d), []);
 });
 
-test("EVERY documented hook event is silent — all 31, not just Setup", () => {
+test("EVERY documented hook event is silent, not just Setup", () => {
   // The one-line-fix framing was wrong: 22 of these were missing, and 21 were
   // unreported only because they sat >2 from a name in the old 9-item list.
-  assert.equal(claudeCodeHookEventNames.length, 31);
   const noisy = claudeCodeHookEventNames.filter(
     (e) => verifyHookEvents([e], d).length > 0,
   );
   assert.deepEqual(noisy, []);
+});
+
+test("the events added since the first capture are known", () => {
+  // Guards: a hook on a documented event told that testbud does not know it.
+  const added = [
+    "Interrupt",
+    "PreModelSwitch",
+    "PostModelSwitch",
+    "PreSkillShellCommand",
+  ];
+  assert.deepEqual(
+    added.filter((e) => !d.hookEvents.includes(e)),
+    [],
+  );
 });
 
 test("the events one character from becoming the next Setup are silent", () => {
@@ -71,7 +84,7 @@ test("an invented event is REPORTED, not silently accepted", () => {
 test("an unrecognised event blames testbud's capture, not the repo", () => {
   const [issue] = verifyHookEvents(["OnFileSave"], d);
   assert.match(issue.message, /testbud is out of date, not your config/);
-  assert.match(issue.message, /claude-code 2\.1\.233/);
+  assert.match(issue.message, /claude-code \d+\.\d+/);
 });
 
 test("a close typo still gets its did-you-mean", () => {

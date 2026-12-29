@@ -24,8 +24,6 @@ test("the Claude Code dialect has the expected shape", () => {
   // `Task` is its still-honoured alias. Neither is never-available.
   assert.ok(claudeCodeDialect.builtinAgentTools.includes("Agent"));
   assert.ok(!claudeCodeDialect.neverAvailableTools.includes("Agent"));
-  // All 31 documented hook events, not the 9 this held until 2026-08-17.
-  assert.equal(claudeCodeDialect.hookEvents.length, 31);
   assert.ok(claudeCodeDialect.hookEvents.includes("Setup"));
   assert.deepEqual(
     claudeCodeDialect.mcpTool.read({

@@ -84,17 +84,17 @@ A role reads a specific field out of its event, and not every event carries it. 
 
 That case is not hypothetical: before this check it compiled clean, ran on every tool call, and allowed everything — an absent `prompt` reads as `""`, and every test against `""` is false. Three shapes are refused:
 
-| Refused                                                                                                               | Why                                                    |
-| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| a role whose field the event does not carry (prompt gate on `PreToolUse`, file gate on `Stop`)                        | it decides on an absent field, so it allows everything |
-| a **tool matcher** on an event that carries no tool                                                                   | the matcher can match nothing, so the hook never fires |
-| a gate on an event honouring no veto **and** no feedback (`SessionStart`, `SessionEnd`, `Notification`, `PreCompact`) | the deny is discarded silently                         |
+| Refused                                                                                                                                 | Why                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| a role whose field the event does not carry (prompt gate on `PreToolUse`, file gate on `Stop`)                                          | it decides on an absent field, so it allows everything |
+| a **tool matcher** on an event that carries no tool                                                                                     | the matcher can match nothing, so the hook never fires |
+| a gate on an event honouring no veto **and** no feedback (`SessionStart`, `SessionEnd`, `Notification`, `Interrupt`, `PostModelSwitch`) | the deny is discarded silently                         |
 
 One shape is **warned** about rather than refused — a gate on `PostToolUse`. Its `deny` does reach the model, as feedback after the tool already ran, which is a legitimate nudge channel (testbud ships a hook on it). It simply does not block, so you get a line saying so instead of an error.
 
 A related refusal, same root: a bare `experimental_defineHook` matches `Bash` **by construction**, so passing it a `match` is now an error rather than a silently ignored field. Before, `match: tools("mcp__github__merge_pull_request")` compiled to a matcher of `Bash` — asking on every shell command while the MCP call it was written for went through unguarded.
 
-**Where the check is silent, and why that is deliberate:** Claude Code documents 31 hook events; testbud records the capabilities of nine — the ones a vendor doc or a measurement actually covers. On the other 22 it says nothing. Guessing would turn our gap into your compile error, which is the wrong trade: a false rejection costs more than a missed one.
+**Where the check is silent, and why that is deliberate:** Claude Code documents 35 hook events; testbud records the capabilities of 13, each from a vendor doc or a measurement. On the other 22 it says nothing. Guessing would turn our gap into your compile error, which is the wrong trade: a false rejection costs more than a missed one.
 
 ## The vocabulary
 

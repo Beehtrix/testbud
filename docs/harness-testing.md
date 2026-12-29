@@ -388,13 +388,25 @@ assertChecks(r, [check.writes({ include: [/^dist\//], only: [/^dist\//] })]);
 
 | Side effect          | Seen by the test?                                                                               |
 | -------------------- | ----------------------------------------------------------------------------------------------- |
-| writes a file        | ✅ `check.writes`                                                                               |
+| writes a file        | ✅ `check.writes`, in the start folder and in every `writable` folder                           |
 | calls the network    | ✅ `check.egress`, with `recordEgress: true`; the call is blocked                               |
 | runs another command | ❌ **not yet**, for example `git push` ([#1423](https://github.com/zernie/testbud/issues/1423)) |
 
-So a test cannot assert "this script pushes exactly once" today: nothing records
-the commands a script starts, and you cannot put a fake `git` or `gh` in their
-place. Only an eval can, with
+So no check answers "this script pushes exactly once" yet: nothing records the
+commands a script starts. What works today is a fake you write yourself. Put an
+executable named `git` in a folder, have it append its arguments to a file, and
+put that folder first on `PATH`:
+
+```ts
+const r = runScript("bash scripts/release.sh", {
+  cwd: repoDir,
+  env: { PATH: `${fakeBin}:${process.env.PATH ?? ""}` },
+  sandbox: "strict",
+});
+```
+
+A script that calls `/usr/bin/git` by its full path goes past the fake. An eval
+has this built in:
 [`experimental_stub`](evals.md#stubbing-a-cli-the-agent-calls-experimental_stub).
 
 ## Test a hook in isolation (`runHook`)

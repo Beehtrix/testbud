@@ -174,6 +174,7 @@ the session started, on `Setup` with the flag that ran setup:
 | `Setup`                     | `init`, `maintenance`                                     |
 | `SessionEnd`                | `clear`, `resume`, `logout`, `prompt_input_exit`, `other` |
 | `PreCompact`, `PostCompact` | `manual`, `auto`                                          |
+| `Interrupt`                 | `user`, `session`, `system`                               |
 
 ```jsonc
 { "SessionStart": [{ "matcher": "init" }] } // `init` is a Setup source

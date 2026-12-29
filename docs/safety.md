@@ -568,8 +568,13 @@ file for the next to read.
 **Recording what it wrote.** A confined `runHook` / `runScript` lists the files
 it changed in the folder it started in as `r.filesWritten` (paths relative to
 that folder): the `cwd` you named, or the fresh folder of a foreign hook. A
-`scratch-only` run reports `[]`, and files written in extra `writable` folders
-are not listed. So you can assert it stayed in its lane:
+`scratch-only` run reports `[]`. Files changed in the folders `writable` added
+are in `r.writesElsewhere`, by absolute path, and `check.writes` reads both
+lists. A write by another program during the run counts there too, so give a
+hook a folder of its own. A folder with more than 50,000 entries, or one
+that cannot be read, is not listed:
+the result says so, and a check that needs it cannot tell. So you can assert it
+stayed in its lane:
 
 ```ts
 import { check, assertChecks, runHook } from "testbud";
@@ -959,7 +964,7 @@ isolates and what it only records.
 **Isolated:** writes outside the writable folders, credential files, direct
 network, and (for foreign code, integration tests and evals) your environment
 variables. **Recorded:** files written in the writable folders
-(`r.filesWritten`), dangerous paths created there (`createdDangerous`), and
+(`r.filesWritten`, `r.writesElsewhere`), dangerous paths created there (`createdDangerous`), and
 every request through the proxy (`r.egress`).
 
 **Cost.** A confined `runHook` takes about a third of a second more than a
