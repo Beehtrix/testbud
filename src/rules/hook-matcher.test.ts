@@ -55,10 +55,10 @@ describe("a dead hook matcher names the matcher and its fix", () => {
     if (brief?.edit?.startsWith("use")) expect(brief.edit).toContain('"Write"');
   });
 
-  it("costs nothing where the user may have the server, and says so", () => {
+  it("costs nothing where the author may have meant it", () => {
     expect(said({ kind: "mcp-undeclared" })).not.toHaveProperty("price");
     expect(said({ kind: "mcp-narrow" })).not.toHaveProperty("price");
-    expect(said({ kind: "mcp-misses-declared" })?.price).toBe("dead-matcher");
+    expect(said({ kind: "mcp-misses-declared" })).not.toHaveProperty("price");
     expect(said({ kind: "mcp-other-name" })?.price).toBe("dead-matcher");
   });
 

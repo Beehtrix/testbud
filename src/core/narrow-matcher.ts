@@ -1,10 +1,9 @@
 /**
- * Whether a hook matcher meant for EVERY MCP tool leaves some out. Where the
- * hook's own session starts declared servers, their names decide, and one the
- * pattern misses for its SHAPE (a `-`, a `_`) is a defect; one it leaves out by
- * NAME (`mcp__[^i].*`) is the author's choice. A pattern with an exception in it
- * (`mcp__(?!internal__).*`) is not meant for every tool at all. Where it starts none, nobody knows which servers
- * a session has: names seen in the wild are tried, and a miss is advice.
+ * What a hook matcher for MCP tools in general leaves out. Where the hook's own
+ * session starts declared servers, their names are tried; where it starts none,
+ * names seen in the wild are. Either way a miss is advice: whether the matcher
+ * was MEANT for every server, only its author knows. A pattern with an exception
+ * in it (`mcp__(?!internal__).*`) says it is not, so nothing is said of one.
  */
 import {
   nameIn,
@@ -29,7 +28,7 @@ export interface McpNames {
   readonly declared: readonly string[];
 }
 
-/** The matcher is meant for every MCP tool, and a server declared here is out of its reach. */
+/** A server declared here is out of the reach of a matcher that pins no server. */
 function missesDeclaredFinding(
   matcher: string,
   missed: readonly string[],
@@ -41,7 +40,7 @@ function missesDeclaredFinding(
     matcher,
     kind: "mcp-misses-declared",
     suggestion: wide,
-    message: `Hook matcher "${matcher}" never fires for the tools of ${names}, declared here: the pattern does not match the name. Use "${wide}".`,
+    message: `Hook matcher "${matcher}" never fires for the tools of ${names}, declared here: the pattern does not match the name. If the hook is for every server, use "${wide}".`,
   };
 }
 
@@ -77,30 +76,6 @@ const isGeneric = (
   !namesAnException(matcher) &&
   re.test(simpleProbe(spelling));
 
-const ALPHABET = Array.from({ length: 26 }, (_, i) =>
-  String.fromCodePoint(97 + i),
-);
-
-/** `name` with every letter and digit replaced, and its case, length and punctuation kept. */
-const sameShape = (name: string, letter: string, digit: number): string =>
-  name
-    .replace(/[a-z]/g, letter)
-    .replace(/[A-Z]/g, letter.toUpperCase())
-    .replace(/\d/g, String(digit % 10));
-
-/**
- * Whether the pattern leaves this server out by its name: it reaches another
- * name of the same shape. The pattern is asked, never read.
- */
-const leftOutByName = (
-  server: string,
-  re: Readonly<RegExp>,
-  spelling: Spelling,
-): boolean =>
-  ALPHABET.some((letter, i) =>
-    re.test(nameIn(spelling, sameShape(server, letter, i), "tool")),
-  );
-
 /**
  * What a generic pattern leaves out. A matcher scoped to one server, or to
  * specific tools, is narrow ON PURPOSE: never flagged.
@@ -114,11 +89,7 @@ export function narrowMatcherFinding(
   const [names, say] =
     declared.length > 0
       ? [
-          declared.filter(
-            (s) =>
-              !re.test(nameIn(spelling, s, "tool")) &&
-              !leftOutByName(s, re, spelling),
-          ),
+          declared.filter((s) => !re.test(nameIn(spelling, s, "tool"))),
           missesDeclaredFinding,
         ]
       : [realShapeProbes(spelling).filter((p) => !re.test(p)), narrowFinding];

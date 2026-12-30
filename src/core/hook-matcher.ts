@@ -131,7 +131,7 @@ export type HookMatcherKind =
   | "mcp-form"
   /** It reaches some MCP tools; whether it misses one the user has is not known. */
   | "mcp-narrow"
-  /** It means every MCP tool, and misses those of a server declared here. */
+  /** It pins no server, and misses one declared here; whether on purpose is not known. */
   | "mcp-misses-declared"
   /** A declared server, by a name its tools do not carry. */
   | "mcp-other-name"

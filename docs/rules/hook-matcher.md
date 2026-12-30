@@ -165,20 +165,17 @@ nobody can see from here which servers your sessions have.
 { "matcher": "mcp__\\w+__\\w+" } // `\w` can't cross the `-`
 ```
 
-→ use `mcp__.*__.*`. Where servers are declared, their names are tried instead
-of made-up ones: a pattern that reaches all of them is fine.
+→ use `mcp__.*__.*` if the hook is for every server. Where servers are declared,
+their names are tried instead of made-up ones: a pattern that reaches all of them
+is fine.
 
-A pattern with an exception in it is never a finding. You wrote that it is not
-for every server, and testbud cannot know which others you meant:
+testbud cannot know which servers you meant, so this **costs no points** and is
+[at most a warning](#severity). A pattern with an exception in it says that it is
+not for every server, and is never a finding:
 
 ```jsonc
 { "matcher": "mcp__(?!internal__).*" } // every server but "internal"
 ```
-
-Nor is a server a character class leaves out by name, as `mcp__[^i].*` does to
-`internal`. testbud asks the pattern about a made-up name of the same shape
-(`xxxxxxxx` for `internal`, `xx-xxxxxx` for `my-server`). If it reaches that one,
-the real name is what it leaves out.
 
 ### mcp-other-name: a declared server, by a name its tools do not carry
 
@@ -270,8 +267,8 @@ suggestion, proposing `mcp__.*__.*__.*`, and so on forever.
 | `"warn"` (default) | Prints a warning, exits 0                               |
 | `false`            | Skip the check                                          |
 
-**A server declared nowhere here** stays a warning even at `"error"`: `testbud lint` prints ⚠ and does not
-fail on it. That holds for an `"error"` you wrote yourself too, because by the time
+**`mcp-narrow`, `mcp-misses-declared` and `mcp-undeclared`** stay warnings even at
+`"error"`: `testbud lint` prints ⚠ and does not fail on them. That holds for an `"error"` you wrote yourself too, because by the time
 a rule runs testbud cannot tell yours from the one the `testbud:recommended` preset
 sets. `false` still hides it.
 

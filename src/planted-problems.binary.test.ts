@@ -51,8 +51,6 @@ import {
   importReachesModel,
   MARK_HOOK,
   MARKING_SERVER,
-  PING_SCRIPT,
-  PINGED,
   respell,
   serverStarts,
   withFiles,
@@ -163,34 +161,6 @@ const mistypedMatcher: Proof = {
   ask: hookFires(),
 };
 
-/** A server whose name holds "_", as many real ones do. */
-const REAL_NAME = "Google_Calendar";
-const NARROW = "mcp__[^_]+__.*";
-
-/** The project declares that server: with none declared, a miss is only advice. */
-const declaresIt = withServers({ [REAL_NAME]: PINGED });
-
-/** A matcher for every MCP tool that misses that server's. */
-const narrowMatcher = (session: Session): Proof => ({
-  shape: {
-    title: "a matcher too narrow for a real server's name",
-    from: (repo, adapter) => ({
-      ...respell("echo hi", MARK_HOOK)(
-        respell("Bsah", NARROW)(declaresIt(repo, adapter), adapter),
-        adapter,
-      ),
-      ...PING_SCRIPT,
-    }),
-  },
-  fix: respell(NARROW, "mcp__.*__.*"),
-  ask: commandRuns(async (start) => {
-    const ended = await session(start);
-    // Guards: a server that did not start, whose tool no matcher could meet.
-    expect(JSON.stringify(ended.requests[0])).toContain(REAL_NAME);
-    return ended;
-  }),
-});
-
 const unnamedTool = (
   options: Parameters<typeof hookCallsServer>[0],
 ): Proof => ({
@@ -212,8 +182,6 @@ const noServer = (
   fix: withServers(MARKING_SERVER),
   ask: serverStarts(options),
 });
-
-const claudeServerCall = "mcp__Google_Calendar__ping";
 
 const PROOFS: Readonly<Record<PriceId, (price: PriceId) => void>> = {
   import: (price) => {
@@ -344,25 +312,8 @@ const PROOFS: Readonly<Record<PriceId, (price: PriceId) => void>> = {
   },
   "dead-matcher": (price) => {
     suite(price, {
-      "claude-code": proven(
-        mistypedMatcher,
-        narrowMatcher((start) =>
-          claudeSession({
-            ...start,
-            model: [{ tool: claudeServerCall, input: {} }, { text: "done" }],
-          }),
-        ),
-      )(price),
-      codex: proven(
-        mistypedMatcher,
-        narrowMatcher((start) =>
-          // eslint-disable-next-line local/no-harness-names -- that agent's own way to start it
-          codexSession({
-            ...start,
-            calls: [`mcp__${REAL_NAME}`],
-          }),
-        ),
-      )(price),
+      "claude-code": proven(mistypedMatcher)(price),
+      codex: proven(mistypedMatcher)(price),
     });
   },
 };

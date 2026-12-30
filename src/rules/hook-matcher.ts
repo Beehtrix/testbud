@@ -1,9 +1,9 @@
 /**
  * `hook-matcher` — a hook `matcher` that does not fire as written: a tool-name
- * typo, a pattern that does not compile, an MCP pattern that reaches no tool or
- * misses real server names, or a declared server by a name its tools do not
- * carry. A server declared nowhere is said and costs nothing: the user may have
- * it. See docs/rules/hook-matcher.md.
+ * typo, a pattern that does not compile, an MCP pattern that reaches no tool, or
+ * a declared server by a name its tools do not carry. A pattern that misses some
+ * servers, and a server declared nowhere, are said and cost nothing: it may be
+ * on purpose, and the user may have the server. See docs/rules/hook-matcher.md.
  */
 import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
@@ -67,8 +67,8 @@ const SAYS: {
 const DEAD = { price: "dead-matcher" } as const;
 
 /**
- * What each kind weighs: a server of the user's own cannot be seen from here,
- * so what is said of one is no defect.
+ * What each kind weighs. Which servers a user has, and which of them a pattern
+ * was meant for, cannot be seen from here, so what is said of either is a guess.
  */
 const WEIGHT: WeightByKind<Matcher["kind"], "dead-matcher"> = {
   "tool-typo": DEAD,
@@ -77,7 +77,7 @@ const WEIGHT: WeightByKind<Matcher["kind"], "dead-matcher"> = {
   "no-tool-name": DEAD,
   "mcp-form": DEAD,
   "mcp-narrow": UNSURE,
-  "mcp-misses-declared": DEAD,
+  "mcp-misses-declared": UNSURE,
   "mcp-other-name": DEAD,
   "mcp-undeclared": UNSURE,
   "not-a-source": DEAD,

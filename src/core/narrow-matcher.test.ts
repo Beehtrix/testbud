@@ -69,7 +69,7 @@ const leavingOut = fc.constantFrom(
   (name: string, rest: string) => `mcp__(?=[^_])(?!${name}__)${rest}`,
 );
 
-// Guards: points taken for a server the author left out on purpose, however
+// Guards: a warning about a server the author left out on purpose, however
 // the exception is written and whatever the rest of the pattern can match.
 it("a pattern with an exception in it is never a finding", async () => {
   await fc.assert(
@@ -95,14 +95,6 @@ it("names only servers the pattern misses, and advice reaches them all", async (
       );
     }),
   );
-});
-
-// Guards: a character class that leaves a server out by name, read as a mistake.
-it.each([
-  ["mcp__[^i].*__.*", "internal"],
-  ["mcp__[a-m]\\w*__.*", "public"],
-])("%s leaves %s out by name, and that is no finding", (matcher, server) => {
-  expect(finding(matcher, [server, "good"])).toBeNull();
 });
 
 // Guards: a defect claimed of a server nobody declared.

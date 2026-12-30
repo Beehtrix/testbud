@@ -226,8 +226,7 @@ export const PRICES = {
     points: NEVER_RUNS,
     caps: true,
     repeats: "each",
-    label:
-      "hook matcher(s) not firing as written (dead, or missing a declared MCP server)",
+    label: "hook matcher(s) not firing as written",
     row: { one: "hook never fires", many: "hooks never fire" },
     resolves: "hooks",
     evidence: fact("the hook does not fire for the tool it names"),
