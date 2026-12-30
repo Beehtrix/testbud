@@ -155,7 +155,12 @@ export interface ScanInput {
     }
   >[];
   readonly frontmatterValueIssues: readonly Held<
-    Issue<FindingPlace & { readonly value: string }>
+    Issue<
+      FindingPlace & {
+        readonly field: "model" | "color";
+        readonly value: string;
+      }
+    >
   >[];
   /** A SKILL.md with no `name` or no `description`. */
   readonly skillMetaIssues: readonly Held<MissingFields>[];

@@ -43,6 +43,10 @@ only a **close typo** (≤2 edits) — a full/dated model id (`claude-sonnet-4-5
 an explicit form and left alone, and an unrecognized far-off value is suppressed
 (high-precision, no cry-wolf).
 
+A mistyped `model` costs points: Claude Code sends the name to the provider as
+written, and the agent fails when there is no such model. A mistyped `color` is
+shown and costs nothing, because its effect is only what a person sees.
+
 > **Correction, 2026-09-08.** This read "matches Anthropic's own `claude plugin
 validate` + cclint." **Measured:** `node tools/measure-validate-overlap.mjs`
 > against Claude Code 2.1.263 plants `model: sonnnet` in a subagent and

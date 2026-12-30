@@ -42,14 +42,19 @@ describe("subagent-frontmatter", () => {
     },
   );
 
-  it("a bad value costs less than a missing field: the agent still runs", () => {
+  // Guards: points for a mistyped colour, whose effect no test can see.
+  it.each([
+    ["model", "frontmatter-value"],
+    ["color", undefined],
+  ] as const)("a mistyped %s is said, and costs %s", (field, price) => {
     const [f] = subagentFrontmatter.findings(
       ruleInput({
         frontmatterValueIssues: [
-          { path: "a.md", value: "sonet", message: "m", harnesses: ["h"] },
+          { path: "a.md", field, value: "x", message: "m", harnesses: ["h"] },
         ],
       }),
     );
-    expect(f?.price).toBe("frontmatter-value");
+    expect(f?.message).toBe("m");
+    expect(f?.price).toBe(price);
   });
 });

@@ -13,18 +13,20 @@ export type GradedRingKey =
   | "Structure"
   | "Safety";
 
-/** Why the price is believed: what was checked, or the issue that will check it. */
+/**
+ * Why the price is believed. There is no "not measured yet": a finding nobody
+ * has shown to be true costs nothing (`UNSURE` in `./weight-by-kind.ts`), so a
+ * price without evidence does not compile.
+ */
 export type PriceEvidence =
-  /** The finding is true by construction; `because` says what was read or run. */
+  /** The agent's own program was run on the mistake; `because` says what it did. */
   | { readonly known: "fact"; readonly because: string }
   /** A measured share of true findings on a labelled sample. */
   | {
       readonly known: "rate";
       readonly precision: number;
       readonly sample: string;
-    }
-  /** Nobody has measured it yet. */
-  | { readonly known: "todo"; readonly issue: `testbud#${number}` };
+    };
 
 /** What one class of finding costs, and the words a report says for it. */
 export interface Price {

@@ -1,8 +1,8 @@
 /**
  * `subagent-frontmatter` — two defects of one block: a subagent with no `name`
- * or no `description`, and a `model:`/`color:` value one slip from a real one,
- * which the harness ignores. The second still runs, so it costs less. A
- * subagent the harness loads without the field is said and costs nothing.
+ * or no `description`, and a `model:`/`color:` value one slip from a real one.
+ * A mistyped model fails only when the agent is started, so it costs less; a
+ * mistyped colour costs nothing, nor does a field the harness loads without.
  * See docs/rules/subagent-frontmatter.md.
  */
 import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
@@ -31,6 +31,18 @@ const WEIGHT: WeightByKind<
   "left-out": { price: "frontmatter" },
   loads: UNSURE,
   unknown: UNSURE,
+};
+
+/**
+ * What a mistyped value weighs. What a wrong colour does shows only on a
+ * person's screen, which no test can read: said, and free.
+ */
+const VALUE_WEIGHT: WeightByKind<
+  ScanInput["frontmatterValueIssues"][number]["field"],
+  "frontmatter-value"
+> = {
+  model: { price: "frontmatter-value" },
+  color: UNSURE,
 };
 
 /**
@@ -69,7 +81,7 @@ const findings = (scan: ScanInput): readonly Said[] => [
       ...(f.id === undefined ? {} : { id: f.id }),
       subject: subjectOf(f),
       message: f.message,
-      price: "frontmatter-value",
+      ...VALUE_WEIGHT[f.field],
       harnesses: f.harnesses,
     }),
   ),

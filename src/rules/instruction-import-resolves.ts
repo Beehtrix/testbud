@@ -10,7 +10,8 @@
  * harness decides what is a pointer and what it is relative to; this module is
  * the POLICY around it. `external-decidable`: whether the path exists is a fact
  * of the file system. A file that exists only under another letter case is its
- * own finding — it opens on macOS and fails on Linux and in CI — and so is a
+ * own finding, free because it opens on macOS and fails only on Linux and in
+ * CI; and so is a
  * name that is there but is not a file (a directory, a dangling symlink).
  *
  * Priced from the COMMITTED view, a teammate's checkout: see {@link findings}
@@ -39,7 +40,8 @@ const NOT_LOADED_HERE =
 /** What each verdict weighs: points only for an import that is provably wrong. */
 const WEIGHT: WeightByKind<ImportVerdict["kind"], "import"> = {
   missing: { price: "import" },
-  "case-mismatch": { price: "import" },
+  // Whether it loads is up to the machine's file system.
+  "case-mismatch": UNSURE,
   "not-a-file": { price: "import" },
   "not-checked": UNSURE,
 };

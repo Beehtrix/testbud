@@ -87,16 +87,14 @@ describe("instruction-import-resolves — scope and kinds", () => {
   });
 
   // Guards: a file git ignores costing points, or failing `lint` in CI.
-  it("an import nobody can check is said, free, and at most a warning", () => {
-    const [f] = findingsOf([
-      {
-        ...ISSUE,
-        resolution: { kind: "not-checked", because: "git-ignored" },
-      },
-    ]);
+  it.each<UnresolvedImport["resolution"]>([
+    { kind: "not-checked", because: "git-ignored" },
+    { kind: "case-mismatch", actual: "sub/Notes.md" },
+  ])("$kind is said, free, and at most a warning", (resolution) => {
+    const [f] = findingsOf([{ ...ISSUE, resolution }]);
     expect(f?.price).toBeUndefined();
     expect(f?.ceiling).toBe("warn");
-    expect(f?.message).toContain("not checked");
+    expect(f?.message).toContain(ISSUE.path);
   });
 
   it("an import naming something that is not a file says what it is", () => {

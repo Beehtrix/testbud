@@ -34,7 +34,7 @@ Three reasons, three different fixes:
 - **missing** — nothing in the repository has that path in any letter case.
   Fix the path or delete the line.
 - **wrong letter case** — a file exists under another spelling. It loads on
-  macOS, whose default file system ignores case, and fails on Linux and in CI.
+  macOS, whose default file system ignores case, and fails on Linux and in CI. So it is shown and costs no points.
   Match the file's name exactly.
 - **not a file** — something is at that path, but it is a directory, or a
   symlink that points at nothing. Point the import at a file inside the

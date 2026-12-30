@@ -68,7 +68,7 @@ describe("computeVerdict", () => {
           field: "model",
           value: "sonnet-4",
           suggestion: "sonnet",
-          message: 'model "sonnet-4" is not a known alias — silent fallback',
+          message: 'model "sonnet-4" is not a known alias',
         },
       ],
     });

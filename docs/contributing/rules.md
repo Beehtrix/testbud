@@ -121,6 +121,16 @@ The bar follows the rule's GROUP (its `group` field, `src/rules/groups.ts`), bec
 | another graded group (`nudge`, `workflow`)      | count in the score                                                      | precision ≥ 90% in the labelled sample   |
 | `experimental`, or no measurement, or below bar | the "Experimental: doesn't change your grade" block, never in the score | measured and shown, never counted        |
 
+A rule that counts can still find things nobody has shown to be true. So each KIND of finding is weighed on its own (`WeightByKind`, `src/core/weight-by-kind.ts`):
+
+| the agent's own program, run on the mistake                | what the kind gets                                              |
+| ---------------------------------------------------------- | --------------------------------------------------------------- |
+| does what the finding says, and works with the mistake out | a price                                                         |
+| disproves it                                               | no finding: the check is fixed                                  |
+| cannot show it, or the answer depends on the machine       | `UNSURE`: shown with `⚠`, 0 points, at most a warning in `lint` |
+
+`src/planted-problems.binary.test.ts` holds the first row: it runs each agent on every priced mistake, and a new price does not compile there without its proof.
+
 What the measurement is:
 
 - The rule runs on repositories it was not written against, at pinned commits, in a fresh checkout (`tools/fp-sweep.sh` is the closest shipped harness).

@@ -270,7 +270,7 @@ export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
     }),
   }),
   frontmatter: listed("frontmatterIssues", { load: "left-out" }),
-  "frontmatter-value": listed("frontmatterValueIssues"),
+  "frontmatter-value": listed("frontmatterValueIssues", { field: "model" }),
   "mcp-server": listed("mcpIssues"),
   "mcp-hook": listed("mcpHookIssues", { kind: "incomplete" }),
   fence: (n) => ({
