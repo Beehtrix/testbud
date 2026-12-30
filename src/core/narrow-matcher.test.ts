@@ -39,6 +39,26 @@ it.each([
   },
 );
 
+// Guards: points taken for a server the author left out on purpose.
+it.each([
+  ["^mcp__(?!internal__).*__.*$", "internal"],
+  ["mcp__(?!my-)[\\w-]+__.*", "my-server"],
+  ["mcp__(?!Google_Calendar__).*", "Google_Calendar"],
+  ["mcp__(?!42__).*", "42"],
+])("%s leaves %s out by name, and that is no finding", (matcher, server) => {
+  expect(finding(matcher, [server, "public"])).toBeNull();
+});
+
+// Guards: one server left out on purpose hiding another the pattern cannot match.
+it("a server missed for its shape is still found beside one left out by name", () => {
+  const found = finding("mcp__(?!internal__)\\w+__.*", [
+    "internal",
+    "my-server",
+  ]);
+  expect(found?.message).toContain('"my-server"');
+  expect(found?.message).not.toContain('"internal"');
+});
+
 // Guards: a defect claimed of a server nobody declared.
 it("with nothing declared, a miss is only advice", () => {
   expect(finding("mcp__\\w+__\\w+", [])?.kind).toBe("mcp-narrow");

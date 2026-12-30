@@ -1,7 +1,8 @@
 /**
  * Whether a hook matcher meant for EVERY MCP tool leaves some out. Where the
  * hook's own session starts declared servers, their names decide, and one the
- * pattern misses is a defect. Where it starts none, nobody knows which servers
+ * pattern misses for its SHAPE (a `-`, a `_`) is a defect; one it leaves out by
+ * NAME (`mcp__(?!internal__).*`) is the author's choice. Where it starts none, nobody knows which servers
  * a session has: names seen in the wild are tried, and a miss is advice.
  */
 import {
@@ -72,6 +73,30 @@ const isGeneric = (
 ): boolean =>
   pinnedServer(matcher, spelling) === null && re.test(simpleProbe(spelling));
 
+const ALPHABET = Array.from({ length: 26 }, (_, i) =>
+  String.fromCodePoint(97 + i),
+);
+
+/** `name` with every letter and digit replaced, and its case, length and punctuation kept. */
+const sameShape = (name: string, letter: string, digit: number): string =>
+  name
+    .replace(/[a-z]/g, letter)
+    .replace(/[A-Z]/g, letter.toUpperCase())
+    .replace(/\d/g, String(digit % 10));
+
+/**
+ * Whether the pattern leaves this server out by its name: it reaches another
+ * name of the same shape. The pattern is asked, never read.
+ */
+const leftOutByName = (
+  server: string,
+  re: Readonly<RegExp>,
+  spelling: Spelling,
+): boolean =>
+  ALPHABET.some((letter, i) =>
+    re.test(nameIn(spelling, sameShape(server, letter, i), "tool")),
+  );
+
 /**
  * What a generic pattern leaves out. A matcher scoped to one server, or to
  * specific tools, is narrow ON PURPOSE: never flagged.
@@ -85,7 +110,11 @@ export function narrowMatcherFinding(
   const [names, say] =
     declared.length > 0
       ? [
-          declared.filter((s) => !re.test(nameIn(spelling, s, "tool"))),
+          declared.filter(
+            (s) =>
+              !re.test(nameIn(spelling, s, "tool")) &&
+              !leftOutByName(s, re, spelling),
+          ),
           missesDeclaredFinding,
         ]
       : [realShapeProbes(spelling).filter((p) => !re.test(p)), narrowFinding];

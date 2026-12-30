@@ -168,6 +168,16 @@ nobody can see from here which servers your sessions have.
 → use `mcp__.*__.*`. Where servers are declared, their names are tried instead
 of made-up ones: a pattern that reaches all of them is fine.
 
+A server left out **by name** is your choice, and no finding:
+
+```jsonc
+{ "matcher": "mcp__(?!internal__).*" } // every server but "internal"
+```
+
+testbud tells the two apart by asking the pattern about a made-up name of the same
+shape: `xx-xxxxxx` for `my-server`, `xxxxxxxx` for `internal`. If it reaches that
+one, the real name is what it leaves out.
+
 ### mcp-other-name: a declared server, by a name its tools do not carry
 
 ```jsonc
