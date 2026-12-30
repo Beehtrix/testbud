@@ -101,8 +101,10 @@ describe("irreversibleApprovals — silent on safe grants", () => {
       "Bash(psql -c 'SELECT 1; -- DROP TABLE x')",
       "Bash(git clean -fn)",
       "Bash(git clean --dry-run --force)",
+      "Bash(git clean -n -f)",
       "Bash(git push --force --dry-run)",
       "Bash(git push --force -n)",
+      "Bash(git push --dry-run -v --force)",
       "Bash",
       "Bash(*)",
       "Bash(:*)",
@@ -176,5 +178,8 @@ describe("destroysWithoutReading — the commands that supply no shell leg", () 
     ).toBe(false);
     expect(destroysWithoutReading("git reset --hard && echo hi:*")).toBe(false);
     expect(destroysWithoutReading("git constructor:*")).toBe(false);
+    expect(destroysWithoutReading("env -S 'sh -c \"cat .env\"' rm -rf:*")).toBe(
+      false,
+    );
   });
 });

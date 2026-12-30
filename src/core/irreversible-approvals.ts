@@ -29,7 +29,11 @@
  * miss is a false negative, never a false alarm. The rule built on this is in
  * the `experimental` group: off by default, never in the audit score.
  */
-import { shellEffects, type NormalizedLeaf } from "./bash-effects.js";
+import {
+  readShell,
+  shellEffects,
+  type NormalizedLeaf,
+} from "./bash-effects.js";
 import type { AllowedToolEntry } from "./allowed-tools.js";
 import { restriction } from "./whole-grant.js";
 
@@ -241,7 +245,7 @@ function dryRunFlag(arg: string): boolean | null {
   if (arg === "--dry-run") return true;
   if (arg === "--no-dry-run") return false;
   const short = arg.length > 1 && arg.startsWith("-") && !arg.startsWith("--");
-  return short ? arg.slice(1).includes("n") : null;
+  return short && arg.slice(1).includes("n") ? true : null;
 }
 
 /** Dry-run state after one git argument; `--` stops option parsing. */
@@ -310,7 +314,11 @@ function kindOfCommand(
  * push is NOT here: it sends repository data to a remote.
  */
 export function destroysWithoutReading(pattern: string): boolean {
-  const effects = shellEffects(commandPrefix(pattern));
+  const reading = readShell(commandPrefix(pattern));
+  // A hidden hand-off (`env -S`, `xargs`, `sudo -s`) can run anything, so the
+  // visible leaves do not prove the grant is destroy-only.
+  if (reading.hidden.length > 0) return false;
+  const effects = reading.effects;
   const exact = !hasOpenArguments(pattern);
   if (effects.length === 0) return false;
   return effects.every((effect) => {

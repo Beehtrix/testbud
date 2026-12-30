@@ -35,4 +35,12 @@ test("a Bash narrowed to a destroy-only command supplies neither leg", () => {
     ),
     null,
   );
+  // A hidden runner (`env -S` runs its string) keeps the shell's legs too.
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(env -S 'sh -c \"cat .env\"' rm -rf:*)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
 });
