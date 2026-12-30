@@ -10,12 +10,11 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { codexInstall } from "./install.js";
-import { SHIPPED_SKILLS } from "../../setup-plan.js";
 
 const quiet = (cmd: string, args: readonly string[]): boolean =>
   spawnSync(cmd, args, { stdio: "ignore", timeout: 60000 }).status === 0;
@@ -49,21 +48,27 @@ describe.skipIf(!ready)("the planned Codex install, run for real", () => {
       expect(`${String(ran.status)} ${String(ran.stderr)}`).toMatch(/^0 /);
     }
   };
-  const skill = (name: string): string =>
-    join(home, INSTALLED, "skills", name, "SKILL.md");
+  /** Every installed skill's name, then their texts. */
+  const installed = (): { names: string[]; text: string } => {
+    const skills = join(home, INSTALLED, "skills");
+    const names = readdirSync(skills);
+    const read = (name: string): string =>
+      readFileSync(join(skills, name, "SKILL.md"), "utf-8");
+    return { names, text: names.map(read).join("") };
+  };
 
-  test("every shipped skill is installed, and a newer testbud replaces them", () => {
+  test("a release's skills are installed, and a newer testbud replaces them", () => {
     install("83.0.0");
-    const missing = SHIPPED_SKILLS.filter((s) => !existsSync(skill(s)));
-    expect(missing).toEqual([]);
-    const all = (): string =>
-      SHIPPED_SKILLS.map((s) => readFileSync(skill(s), "utf-8")).join("");
-    const before = all();
+    const before = installed();
+    expect(before.names).toContain("test-harness");
+    // Added after 83.0.0, so it tells the two releases apart below.
+    expect(before.names).not.toContain("audit-harness");
     install("83.0.0"); // the same release again changes nothing
-    expect(all()).toBe(before);
+    expect(installed()).toEqual(before);
     // Guards: Codex refuses a marketplace it has at another tag, which left
     // the old skills in place.
     install("83.8.20");
-    expect(all()).not.toBe(before);
+    expect(installed().names).toContain("audit-harness");
+    expect(installed().text).not.toBe(before.text);
   }, 120000);
 });
