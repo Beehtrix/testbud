@@ -4,18 +4,31 @@ on:
 permissions:
   contents: read
 jobs:
-  exit:
+  fixed:
     runs-on: macos-15
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        version: ["2.1.187", "2.1.358"]
-        n: [1, 2]
+        n: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22"
-      - run: npm i -g @anthropic-ai/claude-code@${{ matrix.version }}
-      - run: node probe.mjs
+          cache: "npm"
+      - run: npm ci
+      - run: npm i -g @anthropic-ai/claude-code@2.1.187
+      - run: npm run build
+      - name: Repeat
+        timeout-minutes: 13
+        run: |
+          end=$(( $(date +%s) + 600 )); n=0; bad=0; stopped=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            n=$((n+1))
+            npx vitest run --project unit src/adapters/claude-code/manifest-folder-paths.binary.test.ts --reporter=default > out.log 2>&1 || { bad=$((bad+1)); grep -vE '^ *✓' out.log | head -200; }
+            grep "^STOPPED-AFTER-DONE" out.log || true
+            stopped=$(( stopped + $(grep -c "^STOPPED-AFTER-DONE" out.log || true) ))
+            echo "RESULT rounds $n failed $bad stopped $stopped"
+          done
+          [ "$bad" = 0 ]
