@@ -123,11 +123,11 @@ The bar follows the rule's GROUP (its `group` field, `src/rules/groups.ts`), bec
 
 A rule that counts can still find things nobody has shown to be true. So each KIND of finding is weighed on its own, in the one table its rule declares (`RuleSpec.weights`, `src/core/weight-by-kind.ts`). A finding names its kind; core puts the weight on it:
 
-| the agent's own program, run on the mistake                | what the kind gets                                              |
-| ---------------------------------------------------------- | --------------------------------------------------------------- |
-| does what the finding says, and works with the mistake out | a price                                                         |
-| disproves it                                               | no finding: the check is fixed                                  |
-| cannot show it, or the answer depends on the machine       | `UNSURE`: shown with `⚠`, 0 points, at most a warning in `lint` |
+| the agent's own program, run on the mistake                                                     | what the kind gets                                              |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| does what the finding says, and works with the mistake out                                      | a price                                                         |
+| disproves it                                                                                    | no finding: the check is fixed                                  |
+| cannot show it, the answer depends on the machine, or the finding guesses what the author meant | `UNSURE`: shown with `⚠`, 0 points, at most a warning in `lint` |
 
 `src/planted-problems.binary.test.ts` holds the first row: it runs each agent on every priced kind, and a new kind with a price does not compile there without its proof.
 

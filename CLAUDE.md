@@ -1,4 +1,4 @@
-<!-- testbud:sha256:8bb51fc754595f7f compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:b2efc8209f216a74 compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -218,7 +218,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Measured Before It Counts
 
-**Guidance only** — A new rule enters a graded group only with a measured false-positive rate on a held-out labelled sample: none for `structural`, precision ≥ 90% for any other; without one it stays `experimental`. A finding costs points only once the agent's own program has shown it true; until then it is `UNSURE`: shown, 0 points. [Details](docs/contributing/rules.md#measured-before-it-counts)
+**Guidance only** — A new rule enters a graded group only with a measured false-positive rate on a held-out labelled sample: none for `structural`, precision ≥ 90% for others; else it stays `experimental`. A finding costs points only once the agent's own program shows it true; until then, or if it guesses intent, it is `UNSURE`: free. [Details](docs/contributing/rules.md#measured-before-it-counts)
 
 ### Harness Parity And Extensibility
 

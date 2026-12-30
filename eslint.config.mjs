@@ -1469,12 +1469,11 @@ export default [
     files: ["src/core/run-loss.ts"],
     rules: { "no-restricted-properties": ["error", ...ONE_EXIT_DOOR] },
   },
-  // Test files: relax promise and duplication rules
+  // Test files: relax duplication rules. `no-floating-promises` stays on: a
+  // generated test that is not awaited passes whatever it finds.
   {
     files: [TEST_FILES],
     rules: {
-      // node:test describe/it return promises that don't need to be awaited
-      "@typescript-eslint/no-floating-promises": "off",
       "@typescript-eslint/no-unnecessary-type-assertion": "off",
       // Tests repeat their fixtures on purpose
       "sonarjs/no-duplicate-string": "off",

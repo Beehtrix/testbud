@@ -293,7 +293,7 @@ BUILD + TOOLING + GENERATED:
     ),
 
     "measured-before-it-counts": guidance(
-      "A new rule enters a graded group only with a measured false-positive rate on a held-out labelled sample: none for `structural`, precision ≥ 90% for any other; without one it stays `experimental`. A finding costs points only once the agent's own program has shown it true; until then it is `UNSURE`: shown, 0 points.",
+      "A new rule enters a graded group only with a measured false-positive rate on a held-out labelled sample: none for `structural`, precision ≥ 90% for others; else it stays `experimental`. A finding costs points only once the agent's own program shows it true; until then, or if it guesses intent, it is `UNSURE`: free.",
       {
         details: file("docs/contributing/rules.md"),
         anchor: "measured-before-it-counts",
