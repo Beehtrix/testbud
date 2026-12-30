@@ -1,6 +1,6 @@
 ---
 name: ship-a-feature
-description: Ship a NEW capability to testbud so it actually reaches a user — a new or changed export, public function, subpath, CLI command or flag, config key, report (JSON) field, or hook-vocabulary word. Use when about to add, or having just added, one of these, also inside a `fix`, and before its PR leaves draft. Runs the executable checks a green `npm run check` does NOT make — reachable from a public door, API-surface diff READ, a public doc home, the experimental_ decision, whether the shape forces a breaking change later, a gate on a frozen tree. NOT for refactors, doc-only or test-only edits, or a bug fix that changes none of these.
+description: Ship a NEW capability to testbud so it actually reaches a user — a new or changed export, public function, subpath, CLI command or flag, config key, report (JSON) field, or hook-vocabulary word. Use when about to add, or having just added, a feature, an export or any other of these, also inside a `fix`, and before its PR leaves draft. Runs the executable checks a green `npm run check` does NOT make — reachable from a public door, API-surface diff READ, a public doc home, the experimental_ decision, whether the shape forces a breaking change later, a gate on a frozen tree. NOT for refactors, doc-only or test-only edits, or a bug fix that changes none of these.
 argument-hint: <the exported symbol, e.g. "alternateSpellings">
 ---
 
