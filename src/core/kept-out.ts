@@ -6,15 +6,13 @@
  * and absent everywhere else. Pure: the `.gitignore` text and the listing are
  * handed in.
  *
- * Only LITERAL `.gitignore` entries are applied, each from the directory its
- * file sits in, as git reads them. A pattern (`*.log`), a negation (`!keep`)
- * and their order are not: `ignore`, the library that implements git's rules,
- * is not a dependency of this package, and half of git's semantics would hide
- * real files. The cost is a missed silence, never a wrong one.
+ * Git's pattern rules come from the `ignore` package, never from here: the test
+ * holds the answer to what real `git check-ignore` says.
  */
-import { groupBy } from "remeda";
+import ignore from "ignore";
 
 import type { DirListing } from "./instruction-imports.js";
+import { memoized } from "./memoized.js";
 
 /** Where the `.gitignore` files are: its text in a repo-relative directory (`""` is the root). */
 export interface KeptOutTree {
@@ -37,78 +35,56 @@ export function ancestors(path: string): readonly string[] {
   return dir === "" ? [""] : [dir, ...ancestors(dir)];
 }
 
-/**
- * One `.gitignore`'s literal entries, parsed once: `rooted` names a path from
- * the file's own directory (`/cache`, `web/tmp`), `anywhere` a name at any
- * depth (`scratch`). Each maps to whether it names a DIRECTORY only (every
- * entry for it ends in `/`, as git reads `build/`).
- */
-export interface IgnoreSet {
-  readonly rooted: ReadonlyMap<string, boolean>;
-  readonly anywhere: ReadonlyMap<string, boolean>;
-}
+/** What a path is when it is judged: git reads `build/` as a directory only. */
+export type PathKind =
+  | "file"
+  | "dir"
+  /** Not known (nothing is there to look at): kept out when either reading is. */
+  | "either";
 
-/** The `.gitignore` text as an {@link IgnoreSet}; parse it once per directory, not per path. */
-export function ignoreSetOf(gitignore: string | undefined): IgnoreSet {
-  const parsed = literalIgnores(gitignore).map((e) => ({
-    rooted: e.startsWith("/") || e.slice(0, -1).includes("/"),
-    name: e.replace(/^\//, "").replace(/\/$/, ""),
-    dirOnly: e.endsWith("/"),
+/** Whether the repository's `.gitignore` files keep a repo-relative path out of git. */
+export type IsKeptOut = (path: string, kind: PathKind) => boolean;
+
+/**
+ * Reads like git, on every platform alike: letter case counts (the library's
+ * default is to fold it), and no path is refused by its shape.
+ */
+const AS_GIT = { ignorecase: false, allowRelativePaths: true } as const;
+
+/** `path` as seen from `dir`, a directory above it. */
+const relativeTo = (dir: string, path: string): string =>
+  dir === "" ? path : path.slice(dir.length + 1);
+
+/**
+ * {@link IsKeptOut} over the tree's `.gitignore` files, by git's two rules for
+ * several of them: nothing under an ignored directory comes back, and otherwise
+ * the nearest file with an opinion decides. One file's patterns and negations
+ * are the `ignore` package's to read. `.git/info/exclude` and a user's global
+ * excludes are not asked: they are one machine's, and a finding is not.
+ *
+ * One limit: the package judges a path together with the folders above it, one
+ * file at a time. So where a deeper `.gitignore` brings back a folder a higher
+ * one ignores, what is in that folder still reads as kept out: a missed
+ * finding, never a wrong one.
+ *
+ * Each file is parsed once and each directory judged once, for the life of the
+ * returned function.
+ */
+export function keptOutBy(tree: KeptOutTree): IsKeptOut {
+  const patterns = memoized((dir) =>
+    ignore(AS_GIT).add(tree.gitignore(dir) ?? ""),
+  );
+  const matched = (path: string, slash: "" | "/"): boolean =>
+    ancestors(path)
+      .map((dir) => patterns(dir).test(relativeTo(dir, path) + slash))
+      .find((said) => said.ignored || said.unignored)?.ignored ?? false;
+  const dirOut = memoized((dir): { readonly out: boolean } => ({
+    out: dir !== "" && (dirOut(dirOf(dir)).out || matched(dir, "/")),
   }));
-  const mapOf = (rooted: boolean): ReadonlyMap<string, boolean> =>
-    new Map(
-      Object.entries(
-        groupBy(
-          parsed.filter((e) => e.rooted === rooted),
-          (e) => e.name,
-        ),
-      ).map(([name, group]) => [name, group.every((e) => e.dirOnly)]),
-    );
-  return { rooted: mapOf(true), anywhere: mapOf(false) };
-}
-
-/**
- * Whether one of `keys` is in `names`: every key but the last names a
- * directory above the path, so any entry covers it; the last is the path
- * itself, covered by a directory-only entry only when it is a directory.
- */
-function covered(
-  names: ReadonlyMap<string, boolean>,
-  keys: readonly string[],
-  isDir: boolean,
-): boolean {
-  const last = keys[keys.length - 1] ?? "";
-  return (
-    keys.slice(0, -1).some((k) => names.has(k)) ||
-    (names.has(last) && (isDir || names.get(last) === false))
-  );
-}
-
-/** Whether `rel` (relative to the `.gitignore`'s directory) is an entry of `set` or under one. */
-function inSet(rel: string, set: IgnoreSet, isDir: boolean): boolean {
-  const segments = rel.split("/");
-  const prefixes = segments.map((_, i) => segments.slice(0, i + 1).join("/"));
-  return (
-    covered(set.rooted, prefixes, isDir) ||
-    covered(set.anywhere, segments, isDir)
-  );
-}
-
-/**
- * Whether `path` is a literal entry, or under one, of the `.gitignore` of any
- * directory above it, each entry read from its own directory as git does.
- * `ignores` gives a directory's parsed {@link IgnoreSet} (memoize it: the walk
- * asks once per path). `isDir` is false only for a path known to be a file
- * (the tree walk knows); a path that may not exist is taken as either.
- */
-export function isGitignored(
-  path: string,
-  ignores: (dir: string) => IgnoreSet,
-  isDir = true,
-): boolean {
-  return ancestors(path).some((dir) =>
-    inSet(dir === "" ? path : path.slice(dir.length + 1), ignores(dir), isDir),
-  );
+  return (path, kind) =>
+    (kind !== "file" && dirOut(path).out) ||
+    dirOut(dirOf(path)).out ||
+    (kind !== "dir" && matched(path, ""));
 }
 
 /**
@@ -133,20 +109,4 @@ export function hasTemplateSibling(path: string, list: DirListing): boolean {
   return TEMPLATE_MARKS.some(
     (m) => names.has(`${stem}.${m}${ext}`) || names.has(`${name}.${m}`),
   );
-}
-
-/**
- * The literal entries of a `.gitignore`'s text: neither a comment, a negation
- * nor a pattern (`*`, `?`, `[`), so each one names exactly one path. A pattern
- * is left out rather than half-implemented: the cost is a missed silence, not
- * a wrong one.
- */
-export function literalIgnores(
-  gitignore: string | undefined,
-): readonly string[] {
-  return (gitignore ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l !== "" && !l.startsWith("#") && !l.startsWith("!"))
-    .filter((l) => !/[*?[\\]/.test(l));
 }

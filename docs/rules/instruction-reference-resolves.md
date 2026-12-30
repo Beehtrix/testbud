@@ -146,7 +146,7 @@ is tried, and the reference is dead only when **none** resolves it:
    never enters a symbolic link (a link
    inside the repository is listed, so the link itself still matches), a build directory, a vendored or
    fixture tree (the folder names above), a path `.testbudrc.json#exclude` names,
-   or a literal `.gitignore` entry.
+   or a path git ignores.
 
 A path the bases miss gets **one more try, from the folders its paragraph names**:
 every code span or link in the same block, or in the nearest heading above it,
@@ -184,7 +184,7 @@ and the walk run once per scan, the first time the rule's findings are read.
 | A line that says the file is produced                  | "the build writes `` `out/report.json` ``", "the generated …"                             | absent until something runs                                                                     |
 | Build and tool output                                  | `dist/`, `build/`, `out/`, `coverage/`, `target/`, `node_modules/`, `.next/`, `.testbud/` | absent in a fresh checkout                                                                      |
 | A local-only file                                      | `settings.local.json`, `.env.local`, `CLAUDE.local.md`                                    | kept uncommitted by convention                                                                  |
-| A literal `.gitignore` entry, from any directory       | `/secrets/`, `scratch`, `web/.gitignore`'s `/cache/`                                      | the repository keeps it out of git; a nested entry is read from its own directory               |
+| A path a `.gitignore` in the tree keeps out of git     | `/secrets/`, `scratch`, `*.local.md`, `web/.gitignore`'s `/cache/`                        | the repository keeps it out of git; a nested file is read from its own directory                |
 | A local file beside its committed template             | `notes/plan.md` next to `notes/plan.template.md`, `.env` next to `.env.example`           | made from the template on each machine, absent from a checkout on purpose                       |
 | A path through a submodule                             | a directory holding `.git`, or an empty one                                               | testbud cannot see inside it                                                                    |
 | A skill's bundled resource                             | `[run](scripts/run.sh)` in a SKILL.md                                                     | [`skill-resource-resolves`](skill-resource-resolves.md) reports it — one reference, one finding |
@@ -268,9 +268,9 @@ check `src/parse.ts`: a missed finding, never a wrong one.
   "Removed the flag; see `docs/x.md`" drops `docs/x.md`. This is the accepted
   cost of reading words: a missed finding, never a wrong one. A cue in another
   block (a heading "Deprecated" over a list) is not read at all.
-- **`.gitignore` patterns** (`*.log`, `!keep`) are not applied; only literal entries
-  are, from every `.gitignore` in the tree. The cost is a missed silence, not a
-  wrong one.
+- **A folder that a deeper `.gitignore` brings back** (`!cache/` in `web/`, against
+  `cache/` at the root) still counts as ignored, so a dead path in it is not
+  reported. Your global git excludes and `.git/info/exclude` are not read.
 - **A template is known by five marks only**: `template`, `example`, `sample`,
   `dist`, `tmpl` (`<stem>.<mark>.<ext>` or `<name>.<mark>`). A template under
   another name, or in another directory, does not silence the file.

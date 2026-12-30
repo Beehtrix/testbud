@@ -1,75 +1,124 @@
 /**
- * `kept-out` — what a checkout lacks on purpose: a literal `.gitignore` entry
- * read from its own directory, and a local file beside its committed template.
- * Each has a planted case that fires and a clean twin that stays silent.
+ * `kept-out` — what a checkout lacks on purpose: a path the `.gitignore` files
+ * keep out of git, and a local file beside its committed template.
+ *
+ * Reading one file's patterns is the `ignore` package's job and is not tested
+ * here. What is ours is how several files combine, and real `git check-ignore`
+ * is the judge of that.
  */
-import { describe, it, expect } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { listingOfPaths } from "./instruction-imports.js";
-import {
-  hasTemplateSibling,
-  ignoreSetOf,
-  isGitignored,
-  literalIgnores,
-} from "./kept-out.js";
+import { hasTemplateSibling, keptOutBy } from "./kept-out.js";
+import { cleanupTmpDir, makeTmpDir } from "./test-utils.js";
 
-describe("literalIgnores", () => {
-  it("keeps literal entries; drops comments, negations, patterns and blanks", () => {
-    const text =
-      "# c\n/dist\nnode_modules/\n\n!keep\n*.log\na?b\n[x]\n  .env  ";
-    // Guards: only an entry that names exactly one path is applied.
-    expect(literalIgnores(text)).toEqual(["/dist", "node_modules/", ".env"]);
-  });
+/** `.gitignore` texts by the repo-relative directory each sits in. */
+type Ignores = Readonly<Record<string, string>>;
 
-  it("is empty without a file", () => {
-    expect(literalIgnores(undefined)).toEqual([]);
-  });
+const judge = (files: Ignores) => keptOutBy({ gitignore: (dir) => files[dir] });
+
+let repo: string;
+beforeAll(() => {
+  repo = makeTmpDir("kept-out");
+});
+afterAll(() => {
+  cleanupTmpDir(repo);
 });
 
-describe("isGitignored", () => {
-  const files: Readonly<Record<string, string>> = {
-    "": "/root-only\n",
-    "web/app": "/cache/\nstate.json\n",
+/** Git in the scratch repository, with no setting of the machine it runs on. */
+function git(args: readonly string[], input?: string) {
+  return spawnSync(
+    "git",
+    ["-C", repo, "-c", "core.ignorecase=false", ...args],
+    {
+      input,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+      },
+    },
+  );
+}
+
+/**
+ * The paths git keeps out. A path is a directory when it is one on disk: a
+ * trailing `/` in the question makes git answer about the directory's content.
+ */
+function gitKeepsOut(files: Ignores, paths: readonly string[]): string[] {
+  git(["init", "-q"]);
+  for (const [dir, text] of Object.entries(files)) {
+    const file = join(repo, dir, ".gitignore");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  const said = git(["check-ignore", "--stdin", "-z"], `${paths.join("\0")}\0`);
+  // 0: some are ignored; 1: none is; anything else is git failing.
+  expect(said.status, said.stderr).toBeLessThan(2);
+  return said.stdout.split("\0").filter((p) => p !== "");
+}
+
+describe("keptOutBy", () => {
+  const files: Ignores = {
+    hand: "# c\n/root-only\nnode_modules/\n*.local.md\n**/generated/\n.vscode/*\n!.vscode/extensions.json\nBuild/\nlogs/\nlogs\nshut/\n",
+    "hand/web": "/cache/\nstate.json\n!keep.local.md\n",
+    "hand/shut": "!inside.md\n",
   };
-  const at = (dir: string) => ignoreSetOf(files[dir]);
+  const IGNORED = [
+    "hand/root-only/x.md",
+    "hand/node_modules/kit/AGENTS.md",
+    "hand/web/node_modules/kit/AGENTS.md",
+    // Wildcards.
+    "hand/notes.local.md",
+    "hand/docs/generated/api.md",
+    "hand/.vscode/settings.json",
+    "hand/a/logs",
+    "hand/web/cache/x.md",
+    "hand/web/deep/state.json",
+    // Its own `.gitignore` cannot bring back what sits under an ignored folder.
+    "hand/shut/inside.md",
+  ];
+  const NOT_IGNORED = [
+    "hand/web/root-only/x.md",
+    "hand/cache/x.md",
+    "hand/web/keep.local.md",
+    "hand/.vscode/extensions.json",
+    "hand/build/x.md",
+    // `node_modules/` names a folder, never a file of that name.
+    "hand/node_modules",
+    "hand/docs/plan.md",
+  ];
 
-  it.each([
-    ["root-only/x.md", true],
-    ["web/app/cache/x.md", true],
-    ["web/app/deep/state.json", true],
-    ["web/cache/x.md", false],
-    ["cache/x.md", false],
-    ["web/root-only/x.md", false],
-  ] as const)("%s → %s", (path, hidden) => {
-    // Guards: a nested entry is anchored at its own directory, a root one at the root.
-    expect(isGitignored(path, at)).toBe(hidden);
+  it("agrees with git on both lists", () => {
+    const all = [...IGNORED, ...NOT_IGNORED];
+    const keptOut = judge(files);
+    // Guards: the lists are git's own answer, not our reading of it …
+    expect(gitKeepsOut(files, all)).toEqual(IGNORED);
+    // … and ours is the same. A missed one is a false alarm.
+    expect(all.filter((p) => keptOut(p, "file"))).toEqual(IGNORED);
   });
 
-  it("an entry ending in a slash names a directory: a file of that name is not it", () => {
-    const dirOnly = (dir: string) =>
-      ignoreSetOf(dir === "" ? "build2/\n/tools/out/\n" : undefined);
-    // Guards: git's rule — `build2/` ignores the directory and all under it,
-    // never a file named build2; a name without the slash ignores both.
-    expect([
-      isGitignored("scripts/build2", dirOnly, false),
-      isGitignored("tools/out", dirOnly, false),
-      isGitignored("scripts/build2", dirOnly, true),
-      isGitignored("tools/out", dirOnly, true),
-      isGitignored("build2/x.md", dirOnly, false),
-      isGitignored("tools/out/x.md", dirOnly, false),
-      isGitignored("web/app/deep/state.json", at, false),
-    ]).toEqual([false, false, true, true, true, true, true]);
+  it("stays silent in a folder that a deeper file brings back, unlike git", () => {
+    const back: Ignores = { back: "cache/\n", "back/web": "!cache/\n" };
+    // Guards: the one documented limit errs toward silence.
+    expect(gitKeepsOut(back, ["back/web/cache/x.md"])).toEqual([]);
+    expect(judge(back)("back/web/cache/x.md", "file")).toBe(true);
   });
 
-  it("a name listed both with and without the slash ignores a file too", () => {
-    const both = (dir: string) =>
-      ignoreSetOf(dir === "" ? "logs/\nlogs\n/tmp/\n/tmp\n" : undefined);
-    // Guards: a directory-only entry never shadows the plain one beside it.
-    expect([
-      isGitignored("a/logs", both, false),
-      isGitignored("tmp", both, false),
-      isGitignored("a/tmp", both, false),
-    ]).toEqual([true, true, false]);
+  it("a path nobody can look at is kept out when either reading of it is", () => {
+    const keptOut = judge({ "": "out/\n" });
+    // Guards: a prose path that is not there may name a folder.
+    expect(
+      (["file", "dir", "either"] as const).map((kind) => keptOut("out", kind)),
+    ).toEqual([false, true, true]);
+  });
+
+  it("nothing is kept out where there is no .gitignore", () => {
+    expect(judge({})("a/b.md", "either")).toBe(false);
   });
 });
 

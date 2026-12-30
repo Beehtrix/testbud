@@ -1378,6 +1378,7 @@ export default [
       "jsonc-parser",
       // A regex as a syntax tree (core/matcher-language.ts).
       "@eslint-community/regexpp",
+      "ignore",
       "minimatch",
       "zod",
       "effect",
