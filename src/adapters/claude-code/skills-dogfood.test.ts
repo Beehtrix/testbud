@@ -123,10 +123,9 @@ test("testbud plugin: every hook command's ${CLAUDE_PLUGIN_ROOT} script exists",
   }
 });
 
-test("SHIPPED_SKILLS matches the skills/ dir (Codex install scope stays honest)", () => {
-  // #dogfood-I2: the Codex install scopes to SHIPPED_SKILLS with `-s`. If that
-  // list drifts from what actually ships under skills/, a user either misses a
-  // real skill or (worse) we re-leak a contributor skill. Keep them in lockstep.
+test("SHIPPED_SKILLS matches the skills/ dir (what `init` links)", () => {
+  // `init` links SHIPPED_SKILLS into a repo. If that list drifts from what
+  // ships under skills/, a user misses a real skill or gets a broken link.
   const onDisk = readdirSync(join(ROOT, "skills"), { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .filter((d) => existsSync(join(ROOT, "skills", d.name, "SKILL.md")))

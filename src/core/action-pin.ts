@@ -69,14 +69,11 @@ export function actionUses(pin: ActionPin): string {
 }
 
 /**
- * What the `skills` CLI installs testbud's skills from: the running release's
- * tag, so `init` never installs skills newer than itself. A build from a
- * checkout has no tag and names the repository alone.
+ * The git tag of the running release, so `init` never installs skills newer
+ * than itself, or null for a build from a checkout, which has no tag.
  */
-export const skillsSource = (pin: ActionPin): string =>
-  pin.kind === "unreleased"
-    ? "zernie/testbud"
-    : `zernie/testbud#v${pin.version}`;
+export const releaseTag = (pin: ActionPin): string | null =>
+  pin.kind === "unreleased" ? null : `v${pin.version}`;
 
 /** Where the lint job's testbud comes from. */
 export type LintCli =

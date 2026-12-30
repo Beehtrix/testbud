@@ -2,18 +2,20 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
+import { projectHome } from "./core/layout-lists.js";
+import { sharedSuite } from "./testing/harnesses.test-support.js";
+
 import {
   parseSetupArgs,
   defaultPlan,
   shouldPrompt,
   resolvePlan,
   planPluginInstall,
-  shouldRunGlobalInstall,
+  globalInstallToRun,
   mergeProjectConfig as mergeWith,
   collectSetupAnswers,
   collectHarnessAnswer,
   gateOnlyInvitation,
-  SHIPPED_SKILLS,
   adoptionState,
   projectConfigState,
   rerunScope,
@@ -403,81 +405,42 @@ test("resolvePlan: an interactive 'yes' to strict opts into the workflow tier", 
   assert.equal(resolvePlan(parseSetupArgs([])).strict, false); // no human asked
 });
 
-const RELEASED = { kind: "version-only", version: "1.2.3" } as const;
+const SOURCE = { repository: "o/r", tag: "v1.2.3", folders: ["skills"] };
+const PLUGIN = { commands: ["agent plugin add"], successMessage: "ok" };
+const CLI = { name: "agent", version: "1.2.3" } as const;
 
-test("planPluginInstall: codex installs skills GLOBALLY (-g)", () => {
-  const [codex] = planPluginInstall(["codex"], RELEASED);
-  assert.equal(codex.harness, "codex");
-  // The cross-agent skills CLI with -g → ~/.agents/skills/, not the repo.
-  assert.ok(codex.commands.some((c) => / add .* -a codex .* -g/.test(c)));
-  // #dogfood-I2 + PR #114 CI: MUST scope with `-s <shipped>` so it doesn't leak
-  // the repo's contributor-only .claude/skills/ into the user's global store —
-  // AND the real `skills` CLI parses `-s` SPACE-separated (it consumes
-  // consecutive non-dash args); a COMMA list is read as one literal skill name,
-  // matches nothing, and the install exits 1. Parse the flag the SAME way the CLI
-  // does and assert the tokens are EXACTLY the shipped skills, so a comma
-  // regression or a bad name fails HERE (no network) rather than only in the e2e
-  // tier that needs it.
-  const cmd = codex.commands.find((c) => c.includes(" add "));
-  assert.ok(cmd, "codex plan includes a skills-add command");
-  // Tokens start with a word char (a flag like `-g` starts with `-`), so the
-  // capture stops at the next flag — otherwise `[\w-]` would swallow `-g`.
-  const scoped = /-s ((?:[\w][\w-]* )*[\w][\w-]*) -/.exec(cmd);
-  assert.ok(
-    scoped,
-    `-s must be a SPACE-separated skill list (comma is parsed as one bad name), got: ${cmd}`,
-  );
-  assert.deepEqual(
-    scoped[1].split(" "),
-    [...SHIPPED_SKILLS],
-    "the -s list must be exactly the shipped skills",
-  );
+sharedSuite("planPluginInstall", (adapter) => {
+  test("the skills are linked where the harness reads a project's", () => {
+    const [plan] = planPluginInstall([{ harness: "x", adapter }], SOURCE);
+    // Guards: a registered adapter with no `install` gets no skills, silently;
+    // a fresh clone has them as soon as `npm install` has run.
+    assert.notEqual(plan.skillsHome, null);
+    assert.equal(plan.skillsHome, projectHome(adapter.layout, "skill"));
+  });
+
+  test("a harness that declares nothing gets nothing", () => {
+    const { layout } = adapter;
+    const install = { cli: CLI, followsSkillLinks: false };
+    const plans = planPluginInstall(
+      [undefined, { layout }, { layout, install }].map((a) => ({
+        harness: "x",
+        adapter: a,
+      })),
+      SOURCE,
+    );
+    // Guards: a link the harness does not follow is a silent absence.
+    assert.deepEqual(
+      plans.flatMap((p) => [p.skillsHome, p.global]),
+      [null, null, null, null, null, null],
+    );
+  });
 });
 
-// eslint-disable-next-line local/no-harness-names -- planPluginInstall is keyed by init's harness names; these tests name the two it links for
-const [LINK_CC, LINK_CX] = ["claude", "codex"] as const;
-
-test("planPluginInstall: every command names an exact tool and an exact release", () => {
-  const [plan] = planPluginInstall([LINK_CX], RELEASED);
-  // Guards: `init` runs this without asking. With no versions it ran the newest
-  // `skills` CLI and installed skills from the newest commit, not this release.
-  for (const c of [...plan.commands, ...plan.manualSteps])
-    assert.match(c, / skills@\d+\.\d+\.\d+ add zernie\/testbud#v1\.2\.3 /);
-});
-
-test("planPluginInstall: a build with no release names the repository alone", () => {
-  const [plan] = planPluginInstall([LINK_CX], { kind: "unreleased" });
-  // Guards: a checkout's placeholder version is a tag that does not exist.
-  assert.match(plan.commands[0], / add zernie\/testbud -a /);
-});
-
-test("planPluginInstall: both shipped harnesses link the skills into the repo; a harness with no documented symlink support does not", () => {
-  const plans = planPluginInstall(
-    [LINK_CC, LINK_CX, "some-other-harness"],
-    RELEASED,
-  );
-  // Both vendors document that a symlinked skill folder is followed; a fresh
-  // clone then has the skills as soon as `npm install` has run.
-  assert.deepEqual(
-    plans.map((p) => p.linkSkills),
-    [true, true, false],
-  );
-});
-
-test("planPluginInstall: no harness gets a global install that carries hooks (#751)", () => {
-  const [plan] = planPluginInstall([LINK_CC], RELEASED);
-  // Guards: the hooks live in the repo's own settings now; a global plugin
-  // install beside them would run every hook twice.
-  assert.deepEqual(plan.commands, []);
-  assert.equal(shouldRunGlobalInstall(plan, false), false);
-});
-
-test("shouldRunGlobalInstall: a global install that carries only skills is replaced by linked skills", () => {
-  const [plan] = planPluginInstall([LINK_CX], RELEASED);
-  // Guards: the same skill twice (repo link + global copy) — Codex lists both.
-  assert.equal(shouldRunGlobalInstall(plan, true), false);
-  // Not linked (no package.json to install into) → the global store is the only way.
-  assert.equal(shouldRunGlobalInstall(plan, false), true);
+test("globalInstallToRun: linked skills replace the global install", () => {
+  // Guards: the same skill twice (repo link + global copy), which Codex lists twice.
+  assert.equal(globalInstallToRun({ global: PLUGIN }, true), null);
+  // Not linked (no package.json to install into): the global install is the only way.
+  assert.equal(globalInstallToRun({ global: PLUGIN }, false), PLUGIN);
 });
 
 test("shouldPrompt: only a TTY human with unpinned choices", () => {

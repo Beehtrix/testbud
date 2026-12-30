@@ -90,7 +90,12 @@ layouts.executableSourceDirs(claudeCodeAdapter.layout); // the same plus "hooks"
 - `AdapterCapabilities`: what an adapter can do: `harnessTesting`, `shellHooks`, `subagents`.
 - `DetectSignal`: what `detect` returns: how strongly a repo looks like this harness.
 - `InstallReader`: what `advisories` receives: the repo files this adapter claims, plus the facts it needs from `package.json`.
-- `AdapterBase`: the fields every adapter has, whatever it can drive: `name`, `dialect`, `layout`, `subagents`, `detect`, `claims`, `advisories`.
+- `HarnessInstall`: what `testbud init` installs for your harness (`HarnessAdapter.install`, optional): `cli`, the npm package of the agent that a CI workflow installs. `followsSkillLinks`, whether the vendor documents that a symlinked skill folder is followed. `installPlugin`, the harness's own commands that install testbud's plugin for the machine. [Walkthrough](../authoring-an-adapter.md#optional-what-init-installs).
+- `PluginSource`: what `installPlugin` receives: testbud's repository, the tag of the release that runs, and the folders the plugin needs.
+- `PluginInstall`: what `installPlugin` returns: the commands, and the line printed when they worked.
+- `Download`: one npm package at one exact version.
+- `ExactVersion`: the type of that version. `latest` and `^2.1.0` do not type-check.
+- `AdapterBase`: the fields every adapter has, whatever it can drive: `name`, `dialect`, `layout`, `install`, `subagents`, `detect`, `claims`, `advisories`.
 - `TestingPorts`: the integration-test ports (`harnessTestDriver`, `harnessTest`, `liveDriver`), present exactly when `harnessTesting` is `true`, so a flag without its ports does not compile.
 - `HarnessTestCaps`: the `harnessTest` record: what one integration-test run can be asked for, measured against the driver. Keep the adapter `as const satisfies HarnessAdapter` and these literals type the spec.
 - `ShellHookPorts`: the shell-hook port, present exactly when `shellHooks` is `true`.

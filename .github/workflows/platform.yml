@@ -507,6 +507,9 @@ jobs:
       - name: The version the skills download is not a major behind
         if: ${{ !cancelled() }}
         run: node scripts/check-skill-pin.ts --newest "$(npm view testbud version)"
+      - name: The programs init's workflow installs are not over 90 days behind
+        if: ${{ !cancelled() }}
+        run: node scripts/check-download-age.ts
 
   # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The
   # first red night opens it, the next ones comment on it, and the first green night after a red
