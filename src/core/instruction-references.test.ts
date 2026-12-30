@@ -228,7 +228,7 @@ describe("deadReferences — every base", () => {
 });
 
 describe("deadReferences — what it cannot see", () => {
-  it("a literal .gitignore entry, anchored or not", () => {
+  it("a .gitignore entry, anchored or not", () => {
     const tree = treeOf(["CLAUDE.md"], { "": "/secrets/\nscratch" });
     const text = "[a](secrets/k.md) [b](x/scratch/n.md) [c](gone.md)";
     expect(tokens([src("CLAUDE.md", text)], tree)).toEqual(["gone.md"]);

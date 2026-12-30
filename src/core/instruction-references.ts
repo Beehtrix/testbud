@@ -35,13 +35,8 @@
 import { sortBy, uniqueBy } from "remeda";
 
 import type { DirListing } from "./instruction-imports.js";
-import {
-  ancestors,
-  dirOf,
-  ignoreSetOf,
-  isGitignored,
-  type KeptOutTree,
-} from "./kept-out.js";
+import { ancestors, dirOf, keptOutBy, type KeptOutTree } from "./kept-out.js";
+import { memoized } from "./memoized.js";
 import { foldersNear } from "./named-folders.js";
 import { proseRefs } from "./prose-refs.js";
 import {
@@ -112,23 +107,6 @@ const PACKAGE_MANIFESTS: ReadonlySet<string> = new Set([
   "pyproject.toml",
   "go.mod",
 ]);
-
-/**
- * `f` computed once per key. A cache local to one detector call — the disk
- * listing reads a directory per call, and every base of every reference asks
- * the same few — so the mutation never leaves this closure.
- */
-function memoized<T extends object>(f: (key: string) => T): (key: string) => T {
-  const seen = new Map<string, T>();
-  return (key) => {
-    const hit = seen.get(key);
-    if (hit !== undefined) return hit;
-    const value = f(key);
-    // eslint-disable-next-line functional/immutable-data -- the cache above, private to this closure.
-    seen.set(key, value);
-    return value;
-  };
-}
 
 /** The nearest directory above `path` that holds a package manifest, if any. */
 function packageRoot(path: string, list: DirListing): string | undefined {
@@ -268,21 +246,24 @@ export function deadReferences(
   excluded: (path: string) => boolean,
 ): readonly DeadReference[] {
   const list = checkoutListing(tree.list);
-  const ignores = memoized((dir) => ignoreSetOf(tree.gitignore(dir)));
+  const keptOut = keptOutBy(tree);
   // The walk skips what the reader cannot follow either: an excluded path, a
   // gitignored one.
   const skip = (p: string, isDir: boolean): boolean =>
-    excluded(p) || isGitignored(p, ignores, isDir);
+    excluded(p) || keptOut(p, isDir ? "dir" : "file");
   const walk = memoized(() => treePaths({ list, skip }));
   const allPaths = (): readonly string[] => walk("");
   // The same walk with what the user excluded kept in: an excluded file
   // still exists, which a bare name's near-miss reading needs to know.
   const wide = memoized(() =>
-    treePaths({ list, skip: (p, isDir) => isGitignored(p, ignores, isDir) }),
+    treePaths({
+      list,
+      skip: (p, isDir) => keptOut(p, isDir ? "dir" : "file"),
+    }),
   );
   const everyPath = (): readonly string[] => wide("");
   return uniqueBy(
     sources.filter((s) => !excluded(s.path)),
     (s) => JSON.stringify([s.path, s.id]),
-  ).flatMap((s) => deadIn(s, { list, ignores }, { allPaths, everyPath }));
+  ).flatMap((s) => deadIn(s, { list, keptOut }, { allPaths, everyPath }));
 }

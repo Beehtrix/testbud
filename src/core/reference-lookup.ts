@@ -7,12 +7,7 @@
  * Pure over the {@link DirListing} port.
  */
 import { entryResolution, type DirListing } from "./instruction-imports.js";
-import {
-  dirOf,
-  hasTemplateSibling,
-  isGitignored,
-  type IgnoreSet,
-} from "./kept-out.js";
+import { dirOf, hasTemplateSibling, type IsKeptOut } from "./kept-out.js";
 import { nameMatch } from "./near-name.js";
 import {
   isUnderOutputDir,
@@ -36,11 +31,11 @@ export type DeadResolution =
 
 /**
  * The tree as one detector call reads it: listings memoized as a checkout
- * holds them (`checkoutListing` in `./instruction-references.ts`), and each `.gitignore` parsed once.
+ * holds them (`checkoutListing` in `./instruction-references.ts`), and what its `.gitignore` files keep out.
  */
 export interface ReadTree {
   readonly list: DirListing;
-  readonly ignores: (dir: string) => IgnoreSet;
+  readonly keptOut: IsKeptOut;
 }
 
 /**
@@ -308,13 +303,13 @@ export function lookup(
 }
 
 /**
- * A path testbud cannot judge: under a gitignored entry, an output dir or a
+ * A path testbud cannot judge: one git ignores, under an output dir or a
  * submodule, or a local file made from a committed template beside it.
  */
 function hiddenFromTree(path: string, tree: ReadTree): boolean {
   return (
     isUnderOutputDir(path) ||
-    isGitignored(path, tree.ignores) ||
+    tree.keptOut(path, "either") ||
     throughNestedRepo(path, tree.list) ||
     hasTemplateSibling(path, tree.list)
   );
