@@ -6330,7 +6330,7 @@ function reportInstall(
  * Returns the links it created or relinked, for the commit hint.
  */
 function installPlugins(harnesses: readonly string[]): readonly string[] {
-  return planPluginInstall(harnesses).flatMap((plan) => {
+  return planPluginInstall(harnesses, ownActionPin()).flatMap((plan) => {
     console.log("");
     const home = plan.linkSkills ? harnessSkillsHome(plan.harness) : null;
     const outcome =
@@ -7695,7 +7695,7 @@ function skillHomesToLink(
   harnesses: readonly string[],
   willDeclare: boolean,
 ): readonly string[] {
-  return planPluginInstall(harnesses).flatMap((p) => {
+  return planPluginInstall(harnesses, ownActionPin()).flatMap((p) => {
     const home = p.linkSkills ? harnessSkillsHome(p.harness) : null;
     return home !== null &&
       skillLinksWouldChange(home, process.cwd(), willDeclare)
@@ -7830,7 +7830,7 @@ function baselineOutcome(
  * Returns the links created or rewritten.
  */
 function linkSkillsOnly(harnesses: readonly string[]): readonly string[] {
-  return planPluginInstall(harnesses).flatMap((plan) => {
+  return planPluginInstall(harnesses, ownActionPin()).flatMap((plan) => {
     const home = plan.linkSkills ? harnessSkillsHome(plan.harness) : null;
     if (home === null) return [];
     const outcome = linkTestbudSkills(home, process.cwd());
@@ -7988,7 +7988,7 @@ function readProjectConfig(
  * harness whose skills are not linked into the repo.
  */
 function fullInstallLines(harnesses: readonly string[]): readonly string[] {
-  return planPluginInstall(harnesses)
+  return planPluginInstall(harnesses, ownActionPin())
     .filter((plan) => shouldRunGlobalInstall(plan, plan.linkSkills))
     .map(
       (plan) =>

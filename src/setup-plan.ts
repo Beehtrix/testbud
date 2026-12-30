@@ -9,6 +9,7 @@
  * on a prompt. See docs/install.md.
  */
 
+import { skillsSource, type ActionPin } from "./core/action-pin.js";
 import type { Missing, SandboxAvailability } from "./core/confinement.js";
 import { extendedPresets } from "./core/presets.js";
 import type { InitPolicy } from "./core/rule.js";
@@ -590,9 +591,12 @@ export const SHIPPED_SKILLS = [
  * literal skill name, matches nothing, and the install exits 1 (verified against
  * the real `skills@1.5.20` arg parser).
  */
-export function planPluginInstall(harnesses: readonly string[]): InstallPlan[] {
+export function planPluginInstall(
+  harnesses: readonly string[],
+  pin: ActionPin,
+): InstallPlan[] {
   return harnesses.map((harness) => ({
-    ...globalInstallFor(harness),
+    ...globalInstallFor(harness, pin),
     linkSkills: linksSkills(harness),
   }));
 }
@@ -606,22 +610,26 @@ function linksSkills(harness: string): boolean {
   return harness === "claude" || harness === "codex";
 }
 
+/**
+ * The `skills` CLI `init` runs: one exact version, because it is another
+ * author's program and runs without asking. `src/cli-install.e2e.test.ts`
+ * runs this version for real, so raising it is checked there.
+ */
+const SKILLS_CLI = "skills@1.13.1";
+
 /** The global install half of {@link planPluginInstall}, per harness. */
 function globalInstallFor(
   harness: string,
+  pin: ActionPin,
 ): Readonly<Omit<InstallPlan, "linkSkills">> {
   if (harness === "codex") {
-    const skillScope = `-s ${SHIPPED_SKILLS.join(" ")}`;
+    const add = `${SKILLS_CLI} add ${skillsSource(pin)} -a codex -s ${SHIPPED_SKILLS.join(" ")} -g -y`;
     return {
       harness,
-      commands: [
-        `npx --yes skills add zernie/testbud -a codex ${skillScope} -g -y`,
-      ],
+      commands: [`npx --yes ${add}`],
       successMessage:
         "✓ Installed the testbud skills into ~/.agents/skills/ (global, not vendored)",
-      manualSteps: [
-        `npx skills add zernie/testbud -a codex ${skillScope} -g -y`,
-      ],
+      manualSteps: [`npx ${add}`],
       notes: [
         "Codex reads AGENTS.md directly; the skills install globally to ~/.agents/skills/ (not the repo).",
       ],

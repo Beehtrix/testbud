@@ -26,7 +26,7 @@ import { planPluginInstall } from "./setup-plan.js";
 /** Can we run the cross-agent `skills` CLI? (needs npx + network) */
 function skillsCliAvailable(): boolean {
   try {
-    execSync("npx --yes skills@latest --help", {
+    execSync("npx --yes skills --help", {
       stdio: "ignore",
       timeout: 90000,
     });
@@ -59,13 +59,16 @@ test.skipIf(!skillsOk)(
     // The command we assert is exactly the one `testbud init` would run. It
     // scopes the install to the SHIPPED skills with `-s <list>` (dogfood I2, so a
     // contributor-only skill isn't leaked) while still installing GLOBALLY (-g -y).
-    const [plan] = planPluginInstall(["codex"]);
+    const [plan] = planPluginInstall(["codex"], {
+      kind: "version-only",
+      version: "83.8.20",
+    });
     const cmd = plan.commands[0];
     // `-s` is SPACE-separated (the CLI consumes consecutive non-dash args); a
     // comma list would be one literal skill name that matches nothing → exit 1.
     assert.match(
       cmd,
-      /^npx --yes skills add zernie\/testbud -a codex -s (?:[\w][\w-]* )+-g -y$/,
+      /^npx --yes skills@[\d.]+ add zernie\/testbud#v83\.8\.20 -a codex -s (?:[\w][\w-]* )+-g -y$/,
     );
     // Isolated HOME + cwd so the global install can't touch the real machine.
     const home = mkdtempSync(join(tmpdir(), "testbud-codex-home-"));
