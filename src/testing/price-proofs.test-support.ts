@@ -139,6 +139,11 @@ export const importedFile = withFiles({
   "notes/not-there.md": `${IMPORTED}\n`,
 });
 
+/** A folder in that place, with the text one level down. */
+export const importedFolder = withFiles({
+  "notes/not-there.md/in-it.md": `${IMPORTED}\n`,
+});
+
 /** Does the imported file's text reach the model? */
 export const importReachesModel = afterShellCall((run) =>
   run.modelRequests.some(({ system, messages }) =>

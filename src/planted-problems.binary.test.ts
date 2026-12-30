@@ -47,6 +47,7 @@ import {
   hookCallsServer,
   hookFires,
   importedFile,
+  importedFolder,
   importReachesModel,
   MARK_HOOK,
   MARKING_SERVER,
@@ -166,13 +167,16 @@ const mistypedMatcher: Proof = {
 const REAL_NAME = "Google_Calendar";
 const NARROW = "mcp__[^_]+__.*";
 
+/** The project declares that server: with none declared, a miss is only advice. */
+const declaresIt = withServers({ [REAL_NAME]: PINGED });
+
 /** A matcher for every MCP tool that misses that server's. */
 const narrowMatcher = (session: Session): Proof => ({
   shape: {
     title: "a matcher too narrow for a real server's name",
     from: (repo, adapter) => ({
       ...respell("echo hi", MARK_HOOK)(
-        respell("Bsah", NARROW)(repo, adapter),
+        respell("Bsah", NARROW)(declaresIt(repo, adapter), adapter),
         adapter,
       ),
       ...PING_SCRIPT,
@@ -220,9 +224,14 @@ const PROOFS: Readonly<Record<PriceId, (price: PriceId) => void>> = {
   },
   import: (price) => {
     suite(price, {
-      "claude-code": proven({ fix: importedFile, ask: importReachesModel() })(
-        price,
-      ),
+      "claude-code": proven(
+        { fix: importedFile, ask: importReachesModel() },
+        {
+          shape: { title: "an import of a folder", from: importedFolder },
+          fix: respell("@notes/not-there.md", "@notes/not-there.md/in-it.md"),
+          ask: importReachesModel(),
+        },
+      )(price),
       codex: notCharged(price),
     });
   },
@@ -346,7 +355,6 @@ const PROOFS: Readonly<Record<PriceId, (price: PriceId) => void>> = {
         narrowMatcher((start) =>
           claudeSession({
             ...start,
-            userServers: { [REAL_NAME]: PINGED },
             model: [{ tool: claudeServerCall, input: {} }, { text: "done" }],
           }),
         ),
@@ -357,7 +365,6 @@ const PROOFS: Readonly<Record<PriceId, (price: PriceId) => void>> = {
           // eslint-disable-next-line local/no-harness-names -- that agent's own way to start it
           codexSession({
             ...start,
-            userConfig: { mcp_servers: { [REAL_NAME]: PINGED } },
             calls: [`mcp__${REAL_NAME}`],
           }),
         ),
