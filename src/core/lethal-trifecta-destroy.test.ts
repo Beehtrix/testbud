@@ -65,3 +65,15 @@ test("a Bash narrowed to a destroy-only command supplies neither leg", () => {
     null,
   );
 });
+
+test("project scripts and unresolved words keep the shell legs", () => {
+  const dialect = defaultAdapter.dialect;
+  assert.notEqual(
+    lethalTrifectaIssues(["Bash(./scripts/rm:*)", "WebFetch"], dialect),
+    null,
+  );
+  assert.notEqual(
+    lethalTrifectaIssues(["Bash(git $OPTS reset --hard)", "WebFetch"], dialect),
+    null,
+  );
+});

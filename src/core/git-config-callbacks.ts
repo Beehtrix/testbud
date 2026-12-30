@@ -44,28 +44,60 @@ export function gitConfigCallback(
   return scanned.some((_arg, i) => configCallbackAt(scanned, i));
 }
 
-/** The force setting one `git push` argument applies, or null when it sets none. */
-function forceFlag(arg: string): boolean | null {
-  if (arg === "--force" || arg === "--no-force") return arg === "--force";
-  const short = arg.length > 1 && arg.startsWith("-") && !arg.startsWith("--");
-  return short && arg.slice(1).includes("f") ? true : null;
+/** Long `git push` options that consume the next word as their value. */
+const PUSH_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+  "--push-option",
+  "--repo",
+  "--receive-pack",
+  "--exec",
+]);
+
+interface PushFlag {
+  readonly force: boolean | null;
+  readonly skip: boolean;
 }
 
-type ForceState = { readonly forced: boolean; readonly stopped: boolean };
+/** The force flag and next-word consumption of one `git push` argument. */
+function pushFlag(arg: string): PushFlag {
+  if (arg === "--force") return { force: true, skip: false };
+  if (arg === "--no-force") return { force: false, skip: false };
+  if (arg.length < 2 || !arg.startsWith("-") || arg.startsWith("--"))
+    return { force: null, skip: false };
+  const cluster = arg.slice(1);
+  const o = cluster.indexOf("o");
+  const scanned = o === -1 ? cluster : cluster.slice(0, o);
+  return {
+    force: scanned.includes("f") ? true : null,
+    skip: o === cluster.length - 1,
+  };
+}
 
-function nextForceState(state: ForceState, arg: string): ForceState {
+interface PushState {
+  readonly forced: boolean;
+  readonly stopped: boolean;
+  readonly skip: boolean;
+}
+
+function pushStep(state: PushState, arg: string): PushState {
   if (state.stopped) return state;
-  if (arg === "--") return { forced: state.forced, stopped: true };
-  const flag = forceFlag(arg);
-  return flag === null ? state : { forced: flag, stopped: false };
+  if (state.skip) return { forced: state.forced, stopped: false, skip: false };
+  if (arg === "--") return { forced: state.forced, stopped: true, skip: false };
+  if (PUSH_VALUE_OPTIONS.has(arg))
+    return { forced: state.forced, stopped: false, skip: true };
+  const flag = pushFlag(arg);
+  if (flag.force !== null)
+    return { forced: flag.force, stopped: false, skip: flag.skip };
+  return { forced: state.forced, stopped: false, skip: flag.skip };
 }
 
 /**
  * The effective force setting of a `git push` command line. A later
- * `--no-force` cancels an earlier `--force`/`-f`; `--` stops option parsing.
+ * `--no-force` cancels an earlier `--force`/`-f`; `--` stops option parsing,
+ * and option values (`-o --no-force`) are consumed as data, not flags.
  */
 export function gitPushForced(args: readonly string[]): boolean {
-  return args.reduce(nextForceState, { forced: false, stopped: false }).forced;
+  return args.reduce(pushStep, { forced: false, stopped: false, skip: false })
+    .forced;
 }
 
 /** True when a git leaf's irreversible flag counts: exact pushes use the last force flag. */

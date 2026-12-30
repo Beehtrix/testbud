@@ -529,6 +529,8 @@ export interface LeafRedirect {
 export interface NormalizedLeaf {
   /** Head normalized to its basename: `/bin/rm`→`rm`, `\rm`→`rm`. */
   readonly head: string;
+  /** The program word after wrappers, before basename normalization: `./scripts/rm`, `/bin/rm`, `git`. */
+  readonly executable: string;
   /** `[head, ...args]` — every word as bash reads it, `$HOME` as `~`. */
   readonly argv: readonly string[];
   /** The normalized args (argv without the head). */
@@ -1930,6 +1932,20 @@ function resolveLeaf(words: readonly KnownWord[]): Resolved {
     : pastWrappers(words.filter((w) => isKnown(w.value)));
 }
 
+/** The program word after wrappers, before basename normalization (`./scripts/rm`). */
+function rawExecutable(
+  node: Readonly<ShNode>,
+  slots: readonly KnownWord[],
+): string {
+  const raw = (node.Args ?? []).map(slotOf).filter((w) => isKnown(w.value));
+  const probe = slots.map((w) => w.value);
+  const at = wrapperLayers(probe).at;
+  const index = isKnown(probe[at] ?? DYNAMIC_WORD)
+    ? at
+    : wrapperLayers(probe.filter(isKnown)).at;
+  return raw[index]?.value ?? "";
+}
+
 /**
  * Normalize a single CallExpr node (plus the redirections of the `Stmt` that
  * wraps it) to a {@link NormalizedLeaf}, or null if it isn't one / has a dynamic head.
@@ -1956,6 +1972,7 @@ function normalizeCallExpr(
   );
   return {
     head,
+    executable: rawExecutable(node, slots),
     argv: [head, ...args],
     args,
     words: known,

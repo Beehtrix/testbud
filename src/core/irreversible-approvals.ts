@@ -291,21 +291,24 @@ function gitKind(
   return rule.kind;
 }
 
+/** A bare name or a system bin path; a project script (`./scripts/rm`) is not trusted. */
+const isSystemExecutable = (leaf: NormalizedLeaf): boolean =>
+  !leaf.executable.includes("/") ||
+  /^\/(?:usr\/)?s?bin\//.test(leaf.executable);
+
+function sqlKind(leaf: NormalizedLeaf): IrreversibleKind | null {
+  if (!SQL_HEADS.has(leaf.head)) return null;
+  const destructive = (sql: string) => SQL_DESTRUCTIVE.test(executableSql(sql));
+  return sqlStatements(leaf.head, leaf.args).some(destructive)
+    ? "drop-database"
+    : null;
+}
+
 /** What running one leaf destroys, or null when it is not one of the four. */
-function kindOfLeaf(
-  leaf: NormalizedLeaf,
-  exact: boolean,
-): IrreversibleKind | null {
+function leafKind(leaf: NormalizedLeaf, ex: boolean): IrreversibleKind | null {
+  if (!isSystemExecutable(leaf)) return null;
   if (DELETE_HEADS.has(leaf.head)) return "delete-files";
-  if (leaf.head === "git") return gitKind(leaf, exact);
-  if (SQL_HEADS.has(leaf.head)) {
-    return sqlStatements(leaf.head, leaf.args).some((sql) =>
-      SQL_DESTRUCTIVE.test(executableSql(sql)),
-    )
-      ? "drop-database"
-      : null;
-  }
-  return null;
+  return leaf.head === "git" ? gitKind(leaf, ex) : sqlKind(leaf);
 }
 
 /** What running the approved command prefix destroys, or null. */
@@ -314,7 +317,7 @@ function kindOfCommand(
   exact: boolean,
 ): IrreversibleKind | null {
   const kinds = shellEffects(command).flatMap((e) =>
-    e.kind === "leaf" ? [kindOfLeaf(e.leaf, exact)] : [],
+    e.kind === "leaf" ? [leafKind(e.leaf, exact)] : [],
   );
   return kinds.find((k) => k !== null) ?? null;
 }
@@ -335,8 +338,9 @@ export function destroysWithoutReading(pattern: string): boolean {
   if (effects.length === 0) return false;
   return effects.every((effect) => {
     if (effect.kind !== "leaf") return false;
+    if (effect.unknownWords || effect.unknownSubcommand) return false;
     if (suppliesPrivateRead(effect.leaf, exact)) return false;
-    const kind = kindOfLeaf(effect.leaf, exact);
+    const kind = leafKind(effect.leaf, exact);
     return kind === "delete-files" || kind === "reset-hard";
   });
 }

@@ -242,3 +242,36 @@ describe("destroysWithoutReading — the commands that supply no shell leg", () 
     );
   });
 });
+
+describe("irreversibleApprovals — push option values are data", () => {
+  it("does not read -o --no-force as a no-force flag", () => {
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force -o --no-force origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force --push-option --no-force origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push -o --no-force origin main)"),
+      ]),
+    ).toEqual([]);
+  });
+});
+
+describe("destroysWithoutReading — project scripts and unresolved words", () => {
+  it("keeps the legs for scripts named like deleters and for $OPTS", () => {
+    expect(destroysWithoutReading("./scripts/rm:*")).toBe(false);
+    expect(destroysWithoutReading("/tmp/rm -rf:*")).toBe(false);
+    expect(irreversibleApprovals([entry("Bash(./scripts/rm:*)")])).toEqual([]);
+    expect(destroysWithoutReading("/bin/rm -rf:*")).toBe(true);
+    expect(destroysWithoutReading("/usr/bin/rm -rf:*")).toBe(true);
+    expect(destroysWithoutReading("git $OPTS reset --hard")).toBe(false);
+    expect(destroysWithoutReading("git $OPTS reset --hard:*")).toBe(false);
+    expect(destroysWithoutReading("git reset --hard")).toBe(true);
+  });
+});
