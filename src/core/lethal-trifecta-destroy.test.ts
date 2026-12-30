@@ -1,0 +1,30 @@
+/**
+ * A `Bash(...)` grant narrowed to a command that only destroys (`rm -rf`,
+ * `git reset --hard`) supplies neither of the shell's two legs: it reads no
+ * private data and sends none out. The destructive grant is reported by
+ * `skill-allowed-tools-irreversible` instead, not as one of the three.
+ */
+/* eslint-disable local/no-rule-ids -- the module under test is named for the rule it feeds */
+import { test } from "vitest";
+import assert from "node:assert/strict";
+
+import { lethalTrifectaIssues } from "./lethal-trifecta.js";
+// eslint-disable-next-line local/harness-scope -- defaultAdapter is the shape every dialect test starts from; the per-harness cases live in lethal-trifecta.test.ts
+import { defaultAdapter } from "../adapter-registry.js";
+
+test("a Bash narrowed to a destroy-only command supplies neither leg", () => {
+  const dialect = defaultAdapter.dialect;
+  assert.equal(
+    lethalTrifectaIssues(["Bash(rm -rf:*)", "WebFetch"], dialect),
+    null,
+  );
+  assert.equal(
+    lethalTrifectaIssues(["Bash(git reset --hard:*)", "WebFetch"], dialect),
+    null,
+  );
+  // A force push sends repository data to a remote: it keeps the legs.
+  assert.notEqual(
+    lethalTrifectaIssues(["Bash(git push --force:*)", "WebFetch"], dialect),
+    null,
+  );
+});

@@ -33,6 +33,7 @@ import { contextTruncation } from "./context-truncation.js";
 export { onDemandLimitOptions } from "./context-truncation.js";
 import { skillResourceResolves } from "./skill-resource-resolves.js";
 import { skillAllowedToolsTypo } from "./skill-allowed-tools-typo.js";
+import { skillAllowedToolsIrreversible } from "./skill-allowed-tools-irreversible.js";
 import { instructionReferenceResolves } from "./instruction-reference-resolves.js";
 import { instructionCommandResolves } from "./instruction-command-resolves.js";
 import { frontmatterValid } from "./frontmatter-valid.js";
@@ -380,6 +381,7 @@ export const RULES = [
   instructionCommandResolves,
   hooksSwitchedOff,
   skillAllowedToolsTypo,
+  skillAllowedToolsIrreversible,
   unreadSurface,
   pluginDirLayout,
   defineRule({
