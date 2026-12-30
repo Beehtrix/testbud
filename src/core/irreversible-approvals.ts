@@ -35,6 +35,7 @@ import {
   type NormalizedLeaf,
 } from "./bash-effects.js";
 import type { AllowedToolEntry } from "./allowed-tools.js";
+import { gitTriggered, suppliesPrivateRead } from "./git-config-callbacks.js";
 import { restriction } from "./whole-grant.js";
 
 /** What a pre-approved command destroys. */
@@ -274,7 +275,18 @@ function gitKind(
 ): IrreversibleKind | null {
   const sub = gitSubcommand(leaf.args);
   const rule = sub === undefined ? undefined : GIT_IRREVERSIBLE.get(sub);
-  if (rule === undefined || !leaf.hasFlag(...rule.flags)) return null;
+  // Exact push grants follow the last force flag; an open-ended grant keeps
+  // the conservative presence check because later words can add `--force`.
+  if (
+    rule === undefined ||
+    !gitTriggered({
+      args: leaf.args,
+      sub,
+      exact,
+      flagPresent: leaf.hasFlag(...rule.flags),
+    })
+  )
+    return null;
   if (exact && sub !== undefined && gitDryRun(leaf.args, sub)) return null;
   return rule.kind;
 }
@@ -323,6 +335,7 @@ export function destroysWithoutReading(pattern: string): boolean {
   if (effects.length === 0) return false;
   return effects.every((effect) => {
     if (effect.kind !== "leaf") return false;
+    if (suppliesPrivateRead(effect.leaf, exact)) return false;
     const kind = kindOfLeaf(effect.leaf, exact);
     return kind === "delete-files" || kind === "reset-hard";
   });

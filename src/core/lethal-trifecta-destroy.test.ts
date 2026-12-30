@@ -43,4 +43,25 @@ test("a Bash narrowed to a destroy-only command supplies neither leg", () => {
     ),
     null,
   );
+  // Open-ended shred can read private bytes through --random-source.
+  assert.notEqual(
+    lethalTrifectaIssues(["Bash(shred:*)", "WebFetch"], dialect),
+    null,
+  );
+  // A git -c program-valued config callback can run a program that reads.
+  assert.notEqual(
+    lethalTrifectaIssues(
+      [
+        "Bash(git -c 'core.fsmonitor=cat .env >&2; :' reset --hard:*)",
+        "WebFetch",
+      ],
+      dialect,
+    ),
+    null,
+  );
+  // An exact in-place shred reads nothing: it still supplies neither leg.
+  assert.equal(
+    lethalTrifectaIssues(["Bash(shred secret.txt)", "WebFetch"], dialect),
+    null,
+  );
 });

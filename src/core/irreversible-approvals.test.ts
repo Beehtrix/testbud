@@ -160,6 +160,32 @@ describe("irreversibleApprovals — exact grants, quotes, SQL and dry-run", () =
   });
 });
 
+describe("irreversibleApprovals — effective git push force in exact grants", () => {
+  it("lets a later --no-force undo an earlier force flag on an exact grant", () => {
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force --no-force origin main)"),
+      ]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push -f --no-force origin main)"),
+      ]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --no-force --force origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    // An open-ended grant stays conservative: the prefix can be extended.
+    expect(
+      irreversibleApprovals([entry("Bash(git push --force:*)")]).map(
+        (a) => a.kind,
+      ),
+    ).toEqual(["force-push"]);
+  });
+});
+
 describe("destroysWithoutReading — the commands that supply no shell leg", () => {
   it("holds for destroy-only commands, not for a push", () => {
     for (const pattern of ["rm -rf:*", "git reset --hard:*", "git clean -f:*"])
@@ -180,6 +206,39 @@ describe("destroysWithoutReading — the commands that supply no shell leg", () 
     expect(destroysWithoutReading("git constructor:*")).toBe(false);
     expect(destroysWithoutReading("env -S 'sh -c \"cat .env\"' rm -rf:*")).toBe(
       false,
+    );
+  });
+
+  it("keeps the private-data leg for open-ended shred and git config callbacks", () => {
+    // Open-ended shred can pass --random-source=FILE to read private bytes.
+    expect(destroysWithoutReading("shred:*")).toBe(false);
+    expect(destroysWithoutReading("shred -u:*")).toBe(false);
+    expect(
+      destroysWithoutReading("shred --random-source=.env -n1 -s16 -"),
+    ).toBe(false);
+    // An exact in-place shred reads nothing.
+    expect(destroysWithoutReading("shred secret.txt")).toBe(true);
+    // Program-valued git config can start a program that reads a secret.
+    expect(
+      destroysWithoutReading(
+        "git -c 'core.fsmonitor=cat .env >&2; :' reset --hard:*",
+      ),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading(
+        "git --config-env=core.fsmonitor=FS reset --hard:*",
+      ),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading(
+        "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0='cat .env' git reset --hard:*",
+      ),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading("git -c core.fsmonitor= reset --hard:*"),
+    ).toBe(true);
+    expect(destroysWithoutReading("git -c user.name=x reset --hard:*")).toBe(
+      true,
     );
   });
 });
