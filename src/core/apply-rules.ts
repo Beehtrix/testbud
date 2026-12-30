@@ -34,7 +34,7 @@
  */
 import { pickBy } from "remeda";
 
-import { classCostOf, type ClassCost, type PriceTable } from "./price.js";
+import type { PriceTable } from "./price.js";
 import { failureText } from "./failure-text.js";
 import type { AnyFinding, RuleSet, RuleSpec, ScanInput } from "./rule.js";
 
@@ -57,8 +57,6 @@ export interface RuleResult {
   /** The rule's own `advisory`: shown with `⚠`, never a structural issue. */
   readonly advisory?: true;
   readonly findings: readonly AnyFinding[];
-  /** How many units they are out of, for a price that asks ({@link RuleSpec.assess}). */
-  readonly assessed?: number;
 }
 
 /** What a scorer reads: every graded rule's findings, and what each price means. */
@@ -151,19 +149,12 @@ function ungradedOf(
     .filter((g) => g.rules.length > 0);
 }
 
-/** `rule`'s findings, of those `resolver` lets fire; `found` is every one of them. */
-function resultOf(
-  rule: RuleSpec,
-  o: {
-    readonly found: readonly AnyFinding[];
-    readonly scan: ScanInput;
-    readonly costOf: ClassCost;
-  },
-): RuleResult {
+/** `rule`'s findings, of those `resolver` lets fire. */
+function resultOf(rule: RuleSpec, findings: readonly AnyFinding[]): RuleResult {
   return {
     rule: rule.id,
     ...(rule.advisory === undefined ? {} : { advisory: rule.advisory }),
-    ...(rule.assess?.(o.found, o.scan, o.costOf) ?? { findings: o.found }),
+    findings,
   };
 }
 
@@ -207,11 +198,7 @@ export function applyRules<S extends ScanInput>(
     });
   const on = asked.filter(({ rule }) => isOn(rule));
   const shown = (rule: RuleSpec): RuleResult =>
-    resultOf(rule, {
-      found: on.find((o) => o.rule === rule)?.found ?? [],
-      scan,
-      costOf: classCostOf(set.prices),
-    });
+    resultOf(rule, on.find((o) => o.rule === rule)?.found ?? []);
   return {
     ...set.rules.reduce(
       (acc, r) =>

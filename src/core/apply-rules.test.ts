@@ -7,10 +7,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CLEAN_SKILL, ruleInput } from "../testing/rule-input.test-support.js";
 import { applyRules, gradedView, type Scored } from "./apply-rules.js";
-import type { ClassCost, Price } from "./price.js";
+import type { Price } from "./price.js";
 import {
   defineRule,
-  type AnyFinding,
   type RuleGroups,
   type RuleSet,
   type RuleSpec,
@@ -225,39 +224,6 @@ describe("applyRules — the prices of a run", () => {
     const out = applyRules(setOf(dear, priced), switchOf(dear, priced), SCAN);
     // Guards: the order of rows of equal cost following the rule list.
     expect(Object.keys(out.prices)).toEqual(Object.keys(PRICES));
-  });
-});
-
-describe("applyRules — a rule that says how many units it assessed", () => {
-  const share = defineRule({
-    ...fixture,
-    id: "fixture-share",
-    group: "graded",
-    prices: ["cheap", "dear"],
-    findings: (scan: ScanInput) =>
-      scan.skills.map((s) => ({ ...found(s), price: "dear" as const })),
-    assess: (
-      all: readonly AnyFinding[],
-      scan: ScanInput,
-      costOf: ClassCost,
-    ) => ({
-      findings: all.slice(0, costOf("dear", 1, 1) / 10),
-      assessed: scan.skills.length,
-    }),
-  });
-
-  it("is asked after the overrides, with the table's own cost", () => {
-    const out = applyRules(setOf(share), NOT_IN_LEGACY, {
-      ...TWO,
-      skills: [BETA, ALPHA],
-    });
-    // Guards: a silenced finding chosen as the one to charge.
-    expect(out.findings).toEqual([
-      expect.objectContaining({
-        assessed: 2,
-        findings: [expect.objectContaining({ path: ALPHA.path })],
-      }),
-    ]);
   });
 });
 

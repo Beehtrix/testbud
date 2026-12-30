@@ -126,6 +126,25 @@ export function reportedTrifecta(
   return r.trifectaFindings.filter((t) => said.has(unitKey(t)));
 }
 
+/** Those whose own file lets all three legs run with nobody asked. */
+export const unaskedTrifecta = (
+  r: ScanReport & Scored,
+): readonly TrifectaUnit[] =>
+  reportedTrifecta(r).filter((t) => t.finding.unasked);
+
+/**
+ * The skills that approve in advance a tool that reads private data, takes in
+ * outside content or sends data out, but not all three: `Bash(gh:*)` can still
+ * read a stranger's issue and post, so no report may call them safe.
+ */
+export const partlyApproved = (
+  r: ScanReport & Scored,
+): readonly TrifectaUnit[] =>
+  reportedTrifecta(r).filter(
+    ({ finding }) =>
+      !finding.unasked && finding.fix.kind === "drop-pre-approval",
+  );
+
 /** Whether a finding about this file, or this entry of it, costs points. */
 export const chargedAt = (
   r: Scored,

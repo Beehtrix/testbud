@@ -24,7 +24,7 @@
  */
 import type { z } from "zod";
 import type { NonEmpty } from "./harness-evidence.js";
-import type { ClassCost, PriceTable } from "./price.js";
+import type { PriceTable } from "./price.js";
 import type { AnyFinding, Finding } from "./finding.js";
 import type { ScanInput } from "./scan-input.js";
 
@@ -155,20 +155,6 @@ export interface RuleSpec {
    * on a finding is what the grade charges: nothing else can cost a point.
    */
   readonly findings?: (scan: ScanInput) => readonly AnyFinding[];
-  /**
-   * For a price that depends on how much was looked at (`Price.total`): the
-   * findings to charge, of those the rule fires on, and how many units they
-   * are out of. Runs after `overrides`, so what is off is never counted;
-   * `costOf` is what the table charges, for a rule that picks the worst case.
-   */
-  readonly assess?: (
-    found: readonly AnyFinding[],
-    scan: ScanInput,
-    costOf: ClassCost,
-  ) => {
-    readonly findings: readonly AnyFinding[];
-    readonly assessed: number;
-  };
   /** The one line for all its findings that are {@link Finding.inherited}. */
   readonly inherited?: (found: NonEmpty<AnyFinding>) => string;
   /**

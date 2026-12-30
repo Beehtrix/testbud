@@ -64,6 +64,7 @@ import {
   notScoredLine,
   notScoredOf,
   reportedTrifecta,
+  unaskedTrifecta,
   type NotScored,
 } from "./score-report.js";
 import { uncheckedHooks, uncheckedHooksFinding } from "./audit-wiring-claim.js";
@@ -477,31 +478,44 @@ const namedTrifecta = (r: ScanReport, f: TrifectaItem): NamedFinding => ({
   harnesses: f.harnesses,
 });
 
-/** The charged trifecta findings, or the uncharged ones, one group per problem. */
+/** The findings that run unasked, or the ones the session decides, one group per problem. */
 const trifectaGroups = (
   r: GradedView<ScanReport>,
-  charged: boolean,
+  unasked: boolean,
 ): readonly FindingGroup[] =>
   groupFindings(
     reportedTrifecta(r)
-      .filter((f) => f.finding.unasked === charged)
+      .filter((f) => f.finding.unasked === unasked)
       .map((f) => namedTrifecta(r, f)),
   );
 
+const ALL_THREE =
+  "could read private data, take in outside content and send data out";
+
 /**
- * One line counting the units the check finds and the grade leaves alone: they
+ * At most two lines counting the units the check finds, none of them scored:
+ * what a stranger can put into a unit is not proven (testbud#1696), and most
  * hold the three legs only where the session lets them (#392).
  */
-export function unscoredTrifectaLine(r: GradedView<ScanReport>): string | null {
-  const n = reportedTrifecta(r).filter((f) => !f.finding.unasked).length;
-  return n === 0
-    ? null
-    : `${String(n)} ${pluralizeLabel(n, "skill(s) or subagent(s) could read private data, take in outside content and send data out if your session allows it (not scored)")}`;
+export function unscoredTrifectaLines(
+  r: GradedView<ScanReport>,
+): readonly string[] {
+  const all = reportedTrifecta(r).length;
+  const unasked = unaskedTrifecta(r).length;
+  const line = (n: number, label: string): readonly string[] =>
+    n === 0 ? [] : [`${String(n)} ${pluralizeLabel(n, label)}`];
+  return [
+    ...line(unasked, `skill(s) ${ALL_THREE} without asking you (not scored)`),
+    ...line(
+      all - unasked,
+      `skill(s) or subagent(s) ${ALL_THREE} if your session allows it (not scored)`,
+    ),
+  ];
 }
 
 /** The Safety ring's lines that never cost points: see `advisoryFindings`. */
 const safetyNotes = (r: GradedView<ScanReport>): readonly string[] => [
-  ...[unscoredTrifectaLine(r) ?? []].flat(),
+  ...unscoredTrifectaLines(r),
   // Skills graded in their own package.
   ...installedSkillsLine(r),
   // Units whose author accepted the session's tools in their own spec.
@@ -519,9 +533,9 @@ const noToolBearer = (r: GradedView<ScanReport>): boolean =>
   reportedTrifecta(r).length === 0;
 
 /**
- * SAFETY — fed by the STATIC lethal-trifecta check, a GRADED ring. It charges
- * the units whose own file lets the three legs run with nobody asked, and only
- * shows the ones that hold them where the session lets them.
+ * SAFETY — fed by the STATIC lethal-trifecta check, a GRADED ring. The check
+ * shows what it finds and charges none of it until a finding is proven to be
+ * worth its points (testbud#1696).
  *
  * Scores `null` (n/a, excluded from the overall) when there's NO tool-bearing
  * surface to assess at all — no subagents AND no model-invocable skills. A
@@ -541,15 +555,13 @@ function safety(r: GradedView<ScanReport>): CategoryScore {
     };
   }
   const rows = ringDeductions(r).Safety;
-  const groups = trifectaGroups(r, true);
-  const shown = trifectaGroups(r, false);
+  const shown = [...trifectaGroups(r, true), ...trifectaGroups(r, false)];
   return {
     ...gradedRing("Safety", rows, {
-      findings: [...rowLines(rows), ...groups.map(groupLine)],
+      findings: rowLines(rows),
       advisory: safetyNotes(r),
       notApplicable: false,
     }),
-    ...(groups.length > 0 ? { groups } : {}),
     ...(shown.length > 0 ? { advisoryGroups: shown } : {}),
   };
 }

@@ -216,12 +216,6 @@ const noServer = (
 const claudeServerCall = "mcp__Google_Calendar__ping";
 
 const PROOFS: Readonly<Record<PriceId, (price: PriceId) => void>> = {
-  "trifecta-unit": (price) => {
-    suite(price, {
-      "claude-code": heldByItsOwn("unit-approvals")(price),
-      codex: notCharged(price),
-    });
-  },
   import: (price) => {
     suite(price, {
       "claude-code": proven(

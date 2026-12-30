@@ -212,8 +212,7 @@
           "advisory": true,
           "harnesses": ["claude-code"]
         }
-      ],
-      "assessed": 15
+      ]
     },
     {
       "rule": "plugin-dir-layout",

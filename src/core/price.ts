@@ -34,11 +34,6 @@ export interface Price {
   /** The points one mistake costs. */
   readonly points: number;
   /**
-   * The whole class's cost where it is not linear: a function of how many
-   * findings there are and how many units the rule assessed, never of the scan.
-   */
-  readonly total?: (found: number, assessed: number) => number;
-  /**
    * The finding means a surface is definitively DEAD (it will silently not
    * run, not resolve, or not register), so the headline stays below healthy
    * and the ring is marked. Set on purpose: it caps the grade of every
@@ -54,9 +49,6 @@ export interface Price {
   readonly repeats: "each" | "per-mistake";
   /** The row's words after its count; `(s)` agrees with the count. */
   readonly label: string;
-  /** A shorter `label` for a one-line headline; `explain` then says the rest. */
-  readonly short?: string;
-  readonly explain?: string;
   /** The few words the first screen's ring row says after the count. */
   readonly row: { readonly one: string; readonly many: string };
   /**
@@ -80,19 +72,6 @@ export type PriceTable = Readonly<Record<string, Price>>;
  */
 export const CLASS_MAX = 30;
 
-/** What `found` mistakes of one price cost, out of `assessed` units. */
-export type ClassCost = (
-  price: string,
-  found: number,
-  assessed: number,
-) => number;
-
-/** {@link ClassCost} of a table. THE one cost: the grade and the rules read it. */
-export const classCostOf =
-  (prices: PriceTable): ClassCost =>
-  (id, found, assessed) => {
-    if (found === 0 || !(id in prices)) return 0;
-    const price = prices[id];
-    const all = price.total?.(found, assessed) ?? found * price.points;
-    return Math.min(all, CLASS_MAX);
-  };
+/** What `found` mistakes of one price cost. */
+export const classCost = (price: Price, found: number): number =>
+  Math.min(found * price.points, CLASS_MAX);

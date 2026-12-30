@@ -47,12 +47,12 @@ sample project, `acme-app` (the same run the README picture and testbud.dev
 show):
 
 ```
-acme-app                                               C  74/100
+acme-app                                               B  84/100
   1 skill · 1 agent
 ────────────────────────────────────────────────────────────────
 
   Integrity    84  ⚠ 1 import names a missing file
-  Safety       90  ⚠ 1 skill can leak data without asking
+  Safety      100  ⚠ 1 skill could leak data without asking
   Tests & evals –  ○ 0/2 tested · evals not run
 
   ℹ CLAUDE.md: rules, scripts and paths in it are unverified
@@ -63,17 +63,17 @@ Fix first
   1. subagent reviewer asks for "Bassh", which is not a real
      tool
      → use "Bash"
-                                          subagent-tool-contract
+     .claude/agents/reviewer.md           subagent-tool-contract
 
-  2. 1 skill pre-approves `Bash`, so it runs without asking you
-     → drop the pre-approval from `allowed-tools:`
-     release                                     lethal-trifecta
-
-  3. CLAUDE.md imports a file that is not there:
+  2. CLAUDE.md imports a file that is not there:
      @docs/conventions.md
      CLAUDE.md:3                     instruction-import-resolves
 
-  +1 more · full report: .testbud/report/testbud-report.html · or run with --verbose
+  3. 1 skill pre-approves `Bash`, so it runs without asking you
+     → drop the pre-approval from `allowed-tools:`
+     release                                     lethal-trifecta
+
+  +1 more · run with --verbose
 
 ℹ Executing checks run only interactively · for automation: https://github.com/zernie/testbud/blob/main/docs/harness-testing.md
 ```
@@ -181,14 +181,14 @@ skill trigger work as named? A missing file a compiled hook needs, a tool name t
 available and a skill the model is never offered all answer it "no". The
 JSON (`audit --json`) keeps all six rings as they are.
 
-| Ring             | Asks                                               | Counts toward the grade? | Fed by                                                                                                                                                                                                                                                                                                       |
-| ---------------- | -------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Truthfulness** | Do the references resolve?                         | graded                   | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here        |
-| **Triggering**   | Can each skill fire?                               | graded                   | skills the agent leaves out of the list the model picks from. A missing or short description the agent still lists is shown and costs nothing                                                                                                                                                                |
-| **Structure**    | Will the harness load what you wrote?              | graded                   | unavailable agent tools, a typo in a skill's `allowed-tools`, MCP servers that cannot start, hooks on an unknown event, matchers that never fire, hooks that look like they block but do not, a subagent that does not load without its `description`, misplaced folders                                     |
-| **Safety**       | Can a skill leak data without asking you?          | graded                   | a static read of each unit's own file: does it approve in advance the tools that read private data, take in untrusted content **and** send data out ([what costs points](rules/lethal-trifecta.md#what-costs-points)). Units that hold those tools only where the session allows them are listed, not scored |
-| **Tested**       | Does each surface have a unit or integration test? | advisory                 | `*.harness.*` files covering your skills, agents and hooks (free, deterministic)                                                                                                                                                                                                                             |
-| **Evaluated**    | Has each surface been measured on a real model?    | advisory                 | `*.eval.*` files covering your surfaces (real model, on your subscription)                                                                                                                                                                                                                                   |
+| Ring             | Asks                                               | Counts toward the grade?                    | Fed by                                                                                                                                                                                                                                                                                                |
+| ---------------- | -------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Truthfulness** | Do the references resolve?                         | graded                                      | instruction imports naming a missing file, a missing file a compiled hook needs (hand-written hook scripts are not checked). A skill naming a sibling skill that is not there is shown here as advisory and costs nothing. A path in prose needs a `testbud:` mark and is checked by `lint`, not here |
+| **Triggering**   | Can each skill fire?                               | graded                                      | skills the agent leaves out of the list the model picks from. A missing or short description the agent still lists is shown and costs nothing                                                                                                                                                         |
+| **Structure**    | Will the harness load what you wrote?              | graded                                      | unavailable agent tools, a typo in a skill's `allowed-tools`, MCP servers that cannot start, hooks on an unknown event, matchers that never fire, hooks that look like they block but do not, a subagent that does not load without its `description`, misplaced folders                              |
+| **Safety**       | Can a skill leak data without asking you?          | graded, but nothing costs points here today | a static read of each unit's own file: does it approve in advance the tools that read private data, take in untrusted content **and** send data out ([what runs without asking you](rules/lethal-trifecta.md#what-runs-without-asking-you)). Each finding is a warning that costs 0 points            |
+| **Tested**       | Does each surface have a unit or integration test? | advisory                                    | `*.harness.*` files covering your skills, agents and hooks (free, deterministic)                                                                                                                                                                                                                      |
+| **Evaluated**    | Has each surface been measured on a real model?    | advisory                                    | `*.eval.*` files covering your surfaces (real model, on your subscription)                                                                                                                                                                                                                            |
 
 Every ring is computed from files on disk. None of them runs anything. The
 Safety ring reads declared tool sets only. Whether your hooks _actually block_ is
@@ -221,8 +221,8 @@ add up to the points the grade lost, and so do Integrity and Safety, since
 Integrity's cost is the sum of its rings' costs. `--verbose` shows that sum under the grade:
 
 ```
-Harness health: C (72/100)
-  = 100 − 18 Integrity − 10 Safety
+Harness health: B (82/100)
+  = 100 − 18 Integrity
 ```
 
 | Grade | Score  |
@@ -235,13 +235,12 @@ Harness health: C (72/100)
 
 What each graded finding costs:
 
-| Finding                                                                                                                                                                                                                                                                                                                      | Points per finding                                                                                                                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires, or misses an MCP server declared here                                                                                                                                      | −15                                                                                                                                                         |
-| a skill the agent never offers the model (in Codex and OpenCode one with no `---` header or no description), a skill whose header is ignored because its opening `---` is missing, a subagent its agent skips for a missing `description`, a folder inside `.claude-plugin/` that nothing loads                              | −10                                                                                                                                                         |
-| an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an `mcp_tool` hook that is incomplete or calls a server declared here by a name it does not run under, an instruction import naming a missing file, unless git ignores that file or its package is not installed | −8                                                                                                                                                          |
-| a `disallowedTools` typo that blocks nothing, a typo in a skill's `allowed-tools`, an agent with a mistyped `model`                                                                                                                                                                                                          | −5                                                                                                                                                          |
-| a skill that can leak data without asking you (Safety)                                                                                                                                                                                                                                                                       | −10 per skill, never more than 30 × the share of skills and subagents that do. A unit that holds the tools only where the session allows them costs nothing |
+| Finding                                                                                                                                                                                                                                                                                                                      | Points per finding |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| a missing file a compiled hook needs, a hook on an unknown event, a hook that looks like it blocks but does not, a hook matcher that never fires, or misses an MCP server declared here                                                                                                                                      | −15                |
+| a skill the agent never offers the model (in Codex and OpenCode one with no `---` header or no description), a skill whose header is ignored because its opening `---` is missing, a subagent its agent skips for a missing `description`, a folder inside `.claude-plugin/` that nothing loads                              | −10                |
+| an unavailable agent tool name (counted once however many agents list it), an MCP server that cannot start, an `mcp_tool` hook that is incomplete or calls a server declared here by a name it does not run under, an instruction import naming a missing file, unless git ignores that file or its package is not installed | −8                 |
+| a `disallowedTools` typo that blocks nothing, a typo in a skill's `allowed-tools`, an agent with a mistyped `model`                                                                                                                                                                                                          | −5                 |
 
 Five rules sit on top of the sum:
 
@@ -287,11 +286,11 @@ Both numbers come from **re-scoring**, not from a template:
   82 (a B), the report says `8 points to A`.
 - Each fix in **Do these first** shows `+N pts`: the score with that one finding
   removed, minus your score now. The list is sorted by that gain, biggest first.
-  Lethal-trifecta findings follow the list without a `+N`: removing a capability
-  is a design call, not a typo to fix.
+  Findings that cost nothing, such as a skill that could leak data, follow the
+  list without a `+N`.
 - The **verdict sentence** at the top ("Two fixes away from an A.") counts the
   fewest fixes, applied together, that cross the next band. When the fix list
-  cannot close the gap on its own (the trifecta penalty, say), it names the
+  cannot close the gap on its own, it names the
   biggest blocking finding instead.
 
 ## What a plain `audit` never does

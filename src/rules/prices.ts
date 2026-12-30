@@ -21,48 +21,11 @@ const LOST_UNIT = 10;
 const DEAD_REFERENCE = 8;
 const FOOTGUN = 5;
 
-/** What a leaking unit costs: a ding, not a fail. Nothing proves the data leaves. */
-const LEAK = 10;
-/** What every assessed unit leaking costs in all: a C, never an automatic F. */
-const LEAK_ALL = 30;
-
 /** What the agent's own program did with the mistake. */
 const fact = (because: string) =>
   ({ known: "fact", because }) as const satisfies PriceEvidence;
 
-const CAN_LEAK = "read private data, take in outside content and send data out";
-
-/**
- * What `found` leaking units cost: {@link LEAK} each, and never more than their
- * share of {@link LEAK_ALL} out of what was assessed. Without the share, 17 and
- * 35 units of 35 would both hit the class cap, and halving the exposure would
- * show as no change. Never a free 0.
- */
-const leakPenalty = (found: number, assessed: number): number => {
-  const share = (LEAK_ALL * found) / Math.max(assessed, found);
-  return Math.max(1, Math.round(Math.min(LEAK * found, share)));
-};
-
 export const PRICES = {
-  "trifecta-unit": {
-    ring: "Safety",
-    points: LEAK,
-    total: leakPenalty,
-    // An exposure, not a breakage: everything still runs.
-    caps: false,
-    repeats: "each",
-    label: `skill(s) that can ${CAN_LEAK} without asking you, so a prompt injection could leak your secrets`,
-    short: "skill(s) that can leak data without asking you",
-    explain: `Their \`allowed-tools:\` approves in advance the tools that ${CAN_LEAK}, so a prompt injection could leak your secrets (the "lethal trifecta").`,
-    row: {
-      one: "skill can leak data without asking",
-      many: "skills can leak data without asking",
-    },
-    resolves: null,
-    evidence: fact(
-      "a skill whose `allowed-tools:` approves the three kinds of tool uses all of them without asking; with nothing approved it is refused. That this is a risk is a judgement, not a run",
-    ),
-  },
   import: {
     ring: "Truthfulness",
     points: DEAD_REFERENCE,

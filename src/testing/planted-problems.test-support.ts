@@ -17,7 +17,7 @@ import type { PriceId } from "../rules/prices.js";
 import type { Files } from "./setup-files.test-support.js";
 
 /** A problem some rule reports and no rule may charge: its precision is not measured. */
-export type FreeProblem = "overlap" | "skill-ref";
+export type FreeProblem = "overlap" | "skill-ref" | "trifecta";
 
 /** A row of the table: every price, and the free problems beside them. */
 export type Row = PriceId | FreeProblem;
@@ -169,10 +169,7 @@ const besideManifest: Plant = ({ layout: { manifests, name } }) => {
 
 /** The problem each row is about. A new price does not compile without one. */
 export const PLANTS: Readonly<Record<Row, Plant>> = {
-  "trifecta-unit": skill(
-    `description: ${USE}`,
-    "allowed-tools: Read, WebFetch, Bash",
-  ),
+  trifecta: skill(`description: ${USE}`, "allowed-tools: Read, WebFetch, Bash"),
   "missing-hook": checkGone,
   "hook-event": hook({ on: "PreToolUsed" }),
   import: ({ layout }) => ({

@@ -1597,7 +1597,7 @@ test("scanPlugin reports an inherits-all subagent trifecta as ADVISORY", () => {
 // runs — and does remove the tool, in subagents as well.
 // ---------------------------------------------------------------------------
 
-test("a skill that runs all three legs unasked is marked ✗", () => {
+test("a skill that runs all three legs unasked is a warning: it costs no points", () => {
   const dir = makePluginDir("scan-trifecta-unasked");
   write(
     dir,
@@ -1605,8 +1605,8 @@ test("a skill that runs all three legs unasked is marked ✗", () => {
     "---\nname: shell\ndescription: A model-invocable skill that approves the whole shell\nallowed-tools: Bash\n---\n# shell\n",
   );
   const text = formatScanReport(shown(scanOne(diskView(dir), CC)));
-  // Guards: the one finding that costs points printed like those that do not.
-  assert.match(text, /^ {2}✗ .*\n {4}→ .*\n {4}shell$/m);
+  // Guards: a free finding printed like one that costs points.
+  assert.match(text, /^ {2}⚠ .*\n {4}→ .*\n {4}shell$/m);
   cleanupTmpDir(dir);
 });
 

@@ -151,7 +151,7 @@ function structureIsClean(score: AuditReport["score"]): boolean {
  * A GREEN "structure is clean" all-clear is ONLY honest when the report is TRULY
  * clean — `overall === 100`, i.e. zero graded deductions. Many graded detectors are
  * intentionally NOT turned into recommendations (a mistyped model, disallowedTools
- * typo, MCP-config failure, skill-resource ref, a hard lethal-trifecta), so
+ * typo, MCP-config failure, skill-resource ref), so
  * "no recommendations" does NOT mean "clean": those findings lower the score and show
  * in the rings/verdict (and, for safety, the review cards below). In that case show
  * NEUTRAL "no auto-fix" wording instead of a green all-clear.
