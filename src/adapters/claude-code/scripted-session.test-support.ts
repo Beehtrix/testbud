@@ -3,7 +3,7 @@
  * test does not take: MCP servers of the user's own config, and a plugin
  * installed from a marketplace. Everything it loads, the caller wrote.
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
@@ -61,9 +61,43 @@ function claude(args: readonly string[], { cwd, env }: Run): Promise<string> {
       cwd,
       env,
       stdio: ["ignore", "pipe", "pipe"],
-      timeout: 60_000,
-      killSignal: "SIGKILL",
     });
+    const t0 = Date.now();
+    let exited = "no exit event";
+    child.on("exit", (c, sig) => {
+      exited = `exit ${String(c)} ${String(sig)} after ${Date.now() - t0} ms`;
+    });
+    const dog = setTimeout(() => {
+      const sh = (cmd: string) =>
+        spawnSync("sh", ["-c", cmd], { encoding: "utf8", timeout: 15_000 }).stdout;
+      const pid = String(child.pid);
+      console.log(
+        [
+          "=====HANG=====",
+          `args: ${args.join(" ")}`,
+          `cwd: ${cwd}`,
+          exited,
+          `stdout: ${out.join("")}`,
+          `stderr: ${errors.join("")}`,
+          "--- processes",
+          sh("ps -axo pid,ppid,pgid,stat,etime,command | grep -vE 'grep|/System/|/usr/libexec|/usr/sbin' | cut -c1-260 | tail -60"),
+          "--- open files",
+          sh(`lsof -p ${pid} | tail -50`),
+          "--- sample",
+          sh(`sample ${pid} 1 -mayDie 2>/dev/null | head -150`),
+          "--- files changed",
+          sh(`find '${String(env.HOME)}' -type f | head -60`),
+          "--- debug log",
+          sh(`cat '${String(env.HOME)}'/config/debug/* | tail -60`),
+          "=====END=====",
+        ].join("\n"),
+      );
+      child.kill("SIGKILL");
+      child.stdout.destroy();
+      child.stderr.destroy();
+      fail(new Error("hung: see the dump"));
+    }, 25_000);
+    child.on("close", () => clearTimeout(dog));
     const out: string[] = [];
     const errors: string[] = [];
     child.stdout.on("data", (d: Buffer) => out.push(d.toString()));
@@ -100,6 +134,7 @@ function envOf(session: ScriptedSession, url: string): Run["env"] {
     TMPDIR: process.env.TMPDIR,
     ...claudeCodeRuntime.wireMock(url).env,
     CLAUDE_CONFIG_DIR: config,
+    DEBUG: "1",
     CLAUDE_CODE_MAX_RETRIES: "0",
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     [MCP_NONBLOCKING_ENV]: "0",
