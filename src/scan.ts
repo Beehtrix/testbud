@@ -168,6 +168,7 @@ import {
   type OnDemandCheck,
 } from "./core/on-demand-limits.js";
 import {
+  type ImportTree,
   unresolvedImports,
   type DirListing,
   type UnresolvedImport,
@@ -1079,6 +1080,12 @@ function weighBoundedInstructions(
     : null;
 }
 
+/** The repository's names and its `.gitignore` files, for the path checks. */
+const treeOf = (view: FileView): ImportTree => ({
+  list: listingOf(view),
+  gitignore: (at) => textAt(view, join(view.root, at, ".gitignore")),
+});
+
 /** The imports the harness's chain names that do not resolve on disk. */
 function importsIn(
   view: FileView,
@@ -1090,7 +1097,7 @@ function importsIn(
   const excluded = excludedBy(opts.excludes);
   const views = instructionViews(layout, instructionFiles);
   return {
-    instructionImportIssues: unresolvedImports(views, listingOf(view), (from) =>
+    instructionImportIssues: unresolvedImports(views, treeOf(view), (from) =>
       excluded(join(view.root, from)),
     ),
     imports: views.committed.imports.filter(
@@ -1117,10 +1124,7 @@ function referencesIn(
       path: real(s.path),
       ...(s.roots === undefined ? {} : { roots: s.roots.map(real) }),
     })),
-    {
-      list: listingOf(view),
-      gitignore: (at) => textAt(view, join(view.root, at, ".gitignore")),
-    },
+    treeOf(view),
     (from) => excluded(join(view.root, from)),
   );
 }

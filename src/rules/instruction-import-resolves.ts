@@ -20,8 +20,14 @@ import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 import {
   isScoredImport,
   isShownImport,
+  type ImportVerdict,
   type UnresolvedImport,
 } from "../core/instruction-imports.js";
+import {
+  UNSURE,
+  type Weight,
+  type WeightByKind,
+} from "../core/weight-by-kind.js";
 
 type Said = Finding<"import">;
 type Brief = NonNullable<Said["brief"]>;
@@ -29,6 +35,25 @@ type Brief = NonNullable<Said["brief"]>;
 /** Said of an import only a teammate's checkout reads, after what is wrong. */
 const NOT_LOADED_HERE =
   " This copy of the repository does not load the file; a fresh checkout does.";
+
+/** What each verdict weighs: points only for an import that is provably wrong. */
+const WEIGHT: WeightByKind<ImportVerdict["kind"], "import"> = {
+  missing: { price: "import" },
+  "case-mismatch": { price: "import" },
+  "not-a-file": { price: "import" },
+  "not-checked": UNSURE,
+};
+
+type NotCheckedBecause = Extract<
+  ImportVerdict,
+  { readonly kind: "not-checked" }
+>["because"];
+
+/** Why nobody can tell, after "not checked: ". */
+const NOT_CHECKED: Readonly<Record<NotCheckedBecause, string>> = {
+  "git-ignored": "git ignores this file, so a fresh checkout does not have it",
+  "package-not-installed": "its package is not installed here",
+};
 
 /** What is wrong with one import, in the words a report prints. */
 function messageOf(issue: UnresolvedImport): string {
@@ -41,6 +66,8 @@ function messageOf(issue: UnresolvedImport): string {
       return issue.resolution.is === "dir"
         ? `imports ${issue.path}, which is a directory, not a file, so the harness loads nothing for it.`
         : `imports ${issue.path}, which is not a readable file (a broken symlink, or a special file), so the harness loads nothing for it.`;
+    case "not-checked":
+      return `imports ${issue.path}, not checked: ${NOT_CHECKED[issue.resolution.because]}.`;
   }
 }
 
@@ -63,7 +90,21 @@ function briefOf(issue: UnresolvedImport): Brief {
         problem: `${from} imports ${token}, which is ${issue.resolution.is === "dir" ? "a directory" : "not a readable file"}`,
         edit: null,
       };
+    case "not-checked":
+      return {
+        problem: `${from} imports ${token}, not checked: ${NOT_CHECKED[issue.resolution.because]}`,
+        edit: null,
+      };
   }
+}
+
+/**
+ * What one import weighs: nothing when only this copy reads it, and otherwise
+ * what its verdict does.
+ */
+function weightOf(issue: UnresolvedImport): Partial<Weight<"import">> {
+  const weight = WEIGHT[issue.resolution.kind];
+  return weight.price === undefined || isScoredImport(issue) ? weight : {};
 }
 
 /**
@@ -80,7 +121,7 @@ const findings = (scan: ScanInput): readonly Said[] =>
     line: issue.line,
     subject: issue.token,
     message: `${messageOf(issue)}${isShownImport(issue) ? "" : NOT_LOADED_HERE}`,
-    ...(isScoredImport(issue) ? { price: "import" as const } : {}),
+    ...weightOf(issue),
     brief: briefOf(issue),
     harnesses: issue.harnesses,
   }));

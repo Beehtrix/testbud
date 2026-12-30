@@ -40,6 +40,22 @@ Three reasons, three different fixes:
   symlink that points at nothing. Point the import at a file inside the
   directory, or fix the link.
 
+## What it cannot check
+
+Two absent files are not proof of a mistake. Each is shown with `⚠`, costs no
+points, and is at most a warning in `lint`, whatever severity you set:
+
+- **git ignores the file** (`@build/rules.md` with `build/` in `.gitignore`):
+  the author has it, and a fresh checkout does not.
+- **its package is not installed** (`@node_modules/some-kit/AGENTS.md` before
+  `npm install`): the file arrives with the install.
+
+```text
+  ⚠ CLAUDE.md:3: @build/rules.md: imports build/rules.md, not checked: git ignores this file, so a fresh checkout does not have it.
+```
+
+Once the package is installed, a file it does not hold is reported as missing.
+
 The JSON report carries each finding in `findings` as
 `{ "rule", "findings": [{ "path", "line", "subject", "message" }] }`, where
 `path` and `line` are where the import is written and `subject` is the token.
@@ -64,10 +80,6 @@ belong in a CI gate.
 
 A token that points outside the repository (`/abs/path.md`, `~/x.md`,
 `../x.md`) is never followed, so it is not reported either.
-
-An import of a gitignored, per-developer file passes on a machine that has the
-file and is reported in a clean checkout, such as CI. If the import is
-optional, turn the rule off for the importing file with `overrides`.
 
 An import written in a per-developer file (`CLAUDE.local.md`, or a committed
 file that only `CLAUDE.local.md` imports) is reported by `lint` and listed by

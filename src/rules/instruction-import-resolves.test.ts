@@ -86,6 +86,19 @@ describe("instruction-import-resolves — scope and kinds", () => {
     ]);
   });
 
+  // Guards: a file git ignores costing points, or failing `lint` in CI.
+  it("an import nobody can check is said, free, and at most a warning", () => {
+    const [f] = findingsOf([
+      {
+        ...ISSUE,
+        resolution: { kind: "not-checked", because: "git-ignored" },
+      },
+    ]);
+    expect(f?.price).toBeUndefined();
+    expect(f?.ceiling).toBe("warn");
+    expect(f?.message).toContain("not checked");
+  });
+
   it("an import naming something that is not a file says what it is", () => {
     const [dir] = findingsOf([
       { ...ISSUE, resolution: { kind: "not-a-file", is: "dir" } },
@@ -105,6 +118,8 @@ describe("instruction-import-resolves — its short words", () => {
     { kind: "case-mismatch", actual: "Notes.md" },
     { kind: "not-a-file", is: "dir" },
     { kind: "not-a-file", is: "other" },
+    { kind: "not-checked", because: "git-ignored" },
+    { kind: "not-checked", because: "package-not-installed" },
   ])("$kind names the file and the token", (resolution) => {
     const brief = findingsOf([{ ...ISSUE, resolution }])[0]?.brief;
     // Guards: a first screen that does not say which file imports what.
