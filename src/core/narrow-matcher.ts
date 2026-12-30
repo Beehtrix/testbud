@@ -2,7 +2,8 @@
  * Whether a hook matcher meant for EVERY MCP tool leaves some out. Where the
  * hook's own session starts declared servers, their names decide, and one the
  * pattern misses for its SHAPE (a `-`, a `_`) is a defect; one it leaves out by
- * NAME (`mcp__(?!internal__).*`) is the author's choice. Where it starts none, nobody knows which servers
+ * NAME (`mcp__[^i].*`) is the author's choice. A pattern with an exception in it
+ * (`mcp__(?!internal__).*`) is not meant for every tool at all. Where it starts none, nobody knows which servers
  * a session has: names seen in the wild are tried, and a miss is advice.
  */
 import {
@@ -12,6 +13,7 @@ import {
   simpleProbe,
   type Spelling,
 } from "./mcp-matcher.js";
+import { namesAnException } from "./matcher-language.js";
 
 /** A pattern that leaves MCP tools out, as a finding of `./hook-matcher.ts` holds it. */
 interface NarrowFinding {
@@ -65,13 +67,15 @@ function narrowFinding(
   };
 }
 
-/** One that pins no literal server, yet matches the simplest MCP name. */
+/** One that pins no literal server and names no exception, yet matches the simplest MCP name. */
 const isGeneric = (
   matcher: string,
   re: Readonly<RegExp>,
   spelling: Spelling,
 ): boolean =>
-  pinnedServer(matcher, spelling) === null && re.test(simpleProbe(spelling));
+  pinnedServer(matcher, spelling) === null &&
+  !namesAnException(matcher) &&
+  re.test(simpleProbe(spelling));
 
 const ALPHABET = Array.from({ length: 26 }, (_, i) =>
   String.fromCodePoint(97 + i),
