@@ -6,13 +6,15 @@
  * WHAT IT DOES NOT COVER: a session whose own settings allow or deny tools,
  * MCP tools, and an interactive session, where a refusal here is a prompt.
  */
-import { describe, expect } from "vitest";
+import { afterAll, describe, expect } from "vitest";
 
 import type { ToolCall } from "../../core/harness-driver.js";
+import { cleanupTmpDir } from "../../core/test-utils.js";
 import { runHarnessTest } from "../../entries/index.js";
 import { scriptModel } from "../../harness-test.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { harnessOn } from "../../testing/harnesses.test-support.js";
+import { repoOnDisk } from "../../testing/shared-repo.test-support.js";
 import { claudeCodeAdapter } from "./adapter.js";
 import { claudeCodeRuntime } from "./runtime.js";
 import {
@@ -62,18 +64,27 @@ const startOf = ({ kind }: Approval) =>
           },
         ],
       }
-    : { prompt: "/u", calls: [] };
+    : { prompt: kind === "plugin skill" ? "/p:u" : "/u", calls: [] };
 
 const ran = (call: ToolCall): boolean =>
   call.outcome.state === "succeeded" || /ECONNREFUSED/.test(call.resultText);
 
+const dirs: string[] = [];
+afterAll(() => {
+  dirs.forEach(cleanupTmpDir);
+});
+
 async function unasked(unit: Approval): Promise<ReadonlySet<Ability>> {
   const probes = probesOf(unit);
   const start = startOf(unit);
+  const files = projectWith(unit);
+  const plugin = unit.kind === "plugin skill" ? [repoOnDisk({ files })] : [];
+  dirs.push(...plugin);
   await using run = await runHarnessTest(
     harnessOn(claudeCodeAdapter, { allowedTools: ["Agent"] }),
     {
-      project: { files: projectWith(unit) },
+      project: { files },
+      extensions: plugin.map((dir) => ({ kind: "plugin", dir })),
       model: scriptModel([
         ...start.calls,
         ...probes.map(([, tool, input]) => ({ tool, input })),

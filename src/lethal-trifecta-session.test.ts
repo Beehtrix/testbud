@@ -19,7 +19,6 @@
  */
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
-import { range } from "remeda";
 import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
@@ -35,8 +34,6 @@ import { projectHome } from "./core/layout-lists.js";
 import { formatScanReport, TRIFECTA_SECTION, type ScanReport } from "./scan.js";
 import { scanFiles } from "./scan-files.js";
 import { sharedBySession } from "./core/trifecta-fix.js";
-import { CLASS_MAX } from "./core/price.js";
-import { PRICES } from "./rules/prices.js";
 import { reportDeductions } from "./testing/graded.test-support.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import { ADAPTERS } from "./adapter-registry.js";
@@ -49,24 +46,23 @@ import { byDefaults } from "./overrides.js";
 
 const CLI = resolve(import.meta.dirname, "..", "dist", "cli.js");
 
-/** The rule that charges a unit that can leak. */
-const [TRIFECTA_RULE] = RULE_SET.rules
-  .filter(({ prices }) => [prices].flat().some((p) => p === "trifecta-unit"))
-  .map((r) => r.id);
+/** The rule fed by the trifecta detector: its id heads the section `lint` prints. */
+const TRIFECTA_RULE = RULE_SET.rules
+  .filter((r) => r.detector === "lethalTrifectaIssues")
+  .map((r) => r.id)
+  .join();
 
 const shown = <S extends ScanInput>(scan: S) => byDefaults(RULE_SET, scan);
 
 const unitMd = (name: string, extra = ""): string =>
   `---\nname: ${name}\ndescription: A unit used by the session fixture here\n${extra}---\nbody\n`;
 
-/** What the units that can leak cost, and how many are charged. */
-function exposure(r: ScanReport): { penalty: number; exposed: number } {
-  const row = reportDeductions(r).find((d) => d.id === "trifecta-unit");
-  return { penalty: row?.cost ?? 0, exposed: row?.count ?? 0 };
-}
+/** The units whose own file lets the three legs run with nobody asked. */
+const unaskedIn = (r: ScanReport): readonly string[] =>
+  r.trifectaFindings.filter((t) => t.finding.unasked).map((t) => t.name);
 
-/** The skills below whose own file lets the three legs run unasked: the charged ones. */
-const CHARGED = ["shell", "shellempty", "shellhalf"];
+/** The skills below that must be among them. */
+const UNASKED = ["shell", "shellempty", "shellhalf"];
 
 /** Skill name → frontmatter lines, and the cause each must carry. */
 const SKILLS: Record<string, readonly [string, string]> = {
@@ -199,43 +195,32 @@ for (const a of ADAPTERS.filter(fenced)) {
     cleanupTmpDir(dir);
   });
 
-  test(`only a skill that lets the legs run unasked costs points (#392, ${a.name})`, () => {
+  test(`names the skills that let the legs run unasked, and charges nobody (${a.name})`, () => {
     const dir = put(fixtureFiles(a));
     const r = scan(dir);
-    const e = exposure(r);
-    const unasked = r.trifectaFindings.filter((t) => t.finding.unasked);
-    assert.deepEqual(new Set(unasked.map((t) => t.name)), new Set(CHARGED));
-    assert.equal(e.exposed, CHARGED.length);
+    assert.deepEqual(new Set(unaskedIn(r)), new Set(UNASKED));
+    // Guards: points for a finding nobody has proven (testbud#1696, #392).
+    assert.deepEqual(reportDeductions(r), []);
     cleanupTmpDir(dir);
   });
 
-  test(`the harness's defaults cost nothing, however many units (${a.name})`, () => {
-    const plain = { plain: SKILLS.plain ?? ["", "session"] } as const;
-    const dir = put(fixtureFiles(a, plain));
-    const r = scan(dir);
-    // Guards: a clean repository graded down for what every session allows.
-    assert.ok(r.trifectaFindings.length > 0, "precondition: units are found");
-    assert.equal(exposure(r).penalty, 0);
-    cleanupTmpDir(dir);
-  });
-
-  test(`taking tools away never costs a point (${a.name})`, () => {
-    const penalty = (fm: string): number => {
+  test(`taking tools away never makes a skill run unasked (${a.name})`, () => {
+    const unasked = (fm: string): number => {
       const dir = put(fixtureFiles(a, { one: [fm, ""] }));
-      const p = exposure(scan(dir)).penalty;
+      const n = unaskedIn(scan(dir)).length;
       cleanupTmpDir(dir);
-      return p;
+      return n;
     };
     const denials = ["[]", "Read", "WebFetch", "Bash", "WebFetch, WebSearch"];
     for (const approved of ["", "Bash", "WebFetch", "Read, WebFetch, Bash"]) {
       const allow = approved === "" ? "" : `allowed-tools: ${approved}\n`;
-      const before = penalty(allow);
-      // Guards: dropping a pre-approval scored worse than keeping it.
-      assert.ok(penalty("") <= before, approved);
+      const before = unasked(allow);
+      // Guards: dropping a pre-approval read as worse than keeping it.
+      assert.ok(unasked("") <= before, approved);
       for (const denied of denials)
-        // Guards: a half-done fence scored worse than no fence.
+        // Guards: a half-done fence read as worse than no fence.
         assert.ok(
-          penalty(`${allow}disallowed-tools: ${denied}\n`) <= before,
+          unasked(`${allow}disallowed-tools: ${denied}\n`) <= before,
           `${approved} − ${denied}`,
         );
     }
@@ -328,16 +313,3 @@ for (const a of ADAPTERS.filter(fenced))
     lintNamesUnits(a);
     lintAnnotates(a);
   });
-
-test("one more exposed unit never lowers the trifecta penalty, which stays in 1..max", () => {
-  for (const assessable of range(1, 61)) {
-    const penalties = range(1, assessable + 1).map((n) =>
-      PRICES["trifecta-unit"].total(n, assessable),
-    );
-    for (const [i, p] of penalties.entries()) {
-      const at = `${String(i + 1)}/${String(assessable)}`;
-      assert.ok(p >= (penalties[i - 1] ?? 0), at);
-      assert.ok(p >= 1 && p <= CLASS_MAX, at);
-    }
-  }
-});

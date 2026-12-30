@@ -5,13 +5,15 @@
 import { describe, expect, it } from "vitest";
 
 import { ruleInput } from "../testing/rule-input.test-support.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { subagentFrontmatter } from "./subagent-frontmatter.js";
 
 const missing = (
   load: "loads" | "left-out" | "unknown",
   ...fields: readonly ("name" | "description")[]
 ) =>
-  subagentFrontmatter.findings(
+  findingsOf(
+    subagentFrontmatter,
     ruleInput({
       frontmatterIssues: [
         {
@@ -42,14 +44,20 @@ describe("subagent-frontmatter", () => {
     },
   );
 
-  it("a bad value costs less than a missing field: the agent still runs", () => {
-    const [f] = subagentFrontmatter.findings(
+  // Guards: points for a mistyped colour, whose effect no test can see.
+  it.each([
+    ["model", "frontmatter-value"],
+    ["color", undefined],
+  ] as const)("a mistyped %s is said, and costs %s", (field, price) => {
+    const [f] = findingsOf(
+      subagentFrontmatter,
       ruleInput({
         frontmatterValueIssues: [
-          { path: "a.md", value: "sonet", message: "m", harnesses: ["h"] },
+          { path: "a.md", field, value: "x", message: "m", harnesses: ["h"] },
         ],
       }),
     );
-    expect(f?.price).toBe("frontmatter-value");
+    expect(f?.message).toBe("m");
+    expect(f?.price).toBe(price);
   });
 });

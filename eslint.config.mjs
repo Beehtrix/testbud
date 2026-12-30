@@ -491,10 +491,11 @@ const RULE_PORT_FILES = ["src/core/rule.ts", "src/core/scan-input.ts"];
  * (see the rule-port block below).
  */
 const RULE_PORT_MODELS = [
-  // The port's own vocabulary: what a finding is, what one costs, a list that
-  // is never empty.
+  // The port's own vocabulary: what a finding is, what one costs and weighs, a
+  // list that is never empty.
   "finding",
   "price",
+  "weight-by-kind",
   "harness-evidence",
   "scan-input",
   // Facts of the loaded harness: where a matcher is written, what a harness
@@ -530,6 +531,8 @@ const ruleIdOptions = (own, identifiers) => ({
   identifiers: identifiers
     ? RULE_IDS_IN_IDENTIFIERS.filter((id) => id !== own)
     : false,
+  // The table of proofs: its keys are typed from the rules' own tables.
+  cellKeysOf: ["eachChargedKind"],
 });
 
 /**
@@ -1493,12 +1496,11 @@ export default [
     files: ["src/core/run-loss.ts"],
     rules: { "no-restricted-properties": ["error", ...ONE_EXIT_DOOR] },
   },
-  // Test files: relax promise and duplication rules
+  // Test files: relax duplication rules. `no-floating-promises` stays on: a
+  // generated test that is not awaited passes whatever it finds.
   {
     files: [TEST_FILES],
     rules: {
-      // node:test describe/it return promises that don't need to be awaited
-      "@typescript-eslint/no-floating-promises": "off",
       "@typescript-eslint/no-unnecessary-type-assertion": "off",
       // Tests repeat their fixtures on purpose
       "sonarjs/no-duplicate-string": "off",

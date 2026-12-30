@@ -161,6 +161,11 @@ export const CI_JOBS_NOT_COVERED = [
     why: "the deterministic harness tier — needs the claude binary",
   },
   {
+    job: "real-repos",
+    cmd: "npm run test:real-repos",
+    why: "every charge on the whole repositories of test/real-repos against its checked answer — downloads about 800 MB the first time",
+  },
+  {
     job: "container",
     cmd: "npx vitest run src/host/container.io.test.ts",
     why: "the Docker-backed container runner tests — need Docker and Node 22.22+ (testcontainers 12)",
@@ -262,6 +267,11 @@ const READERS = [
   {
     name: "suppressions-shrink",
     cmd: "node scripts/check-suppressions-shrink.mjs",
+  },
+  // And for the charges on real repositories that nobody has judged yet.
+  {
+    name: "undecided-shrink",
+    cmd: "node scripts/check-undecided-shrink.ts",
   },
   { name: "typedoc", cmd: "npx typedoc" },
   { name: "doc-links", cmd: "npm run docs:links" },

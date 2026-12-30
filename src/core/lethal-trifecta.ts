@@ -17,9 +17,7 @@
  *                                  `curl`/`wget` to anywhere).
  *
  * Meta's "Rule of Two": allow at most two of the three legs in one unit. A unit
- * holding all three is the hard finding. NO other tool checks the tool-SET for
- * this — every competitor lints a single tool's effect, never the dangerous
- * COMBINATION.
+ * holding all three is the hard finding.
  *
  * `Bash` is special: it satisfies BOTH leg A (read a secret) AND leg C (curl it
  * out). So `Bash` + any leg-B tool (e.g. `WebFetch`) is already all three legs.
@@ -133,9 +131,9 @@ export interface TrifectaFinding {
   /** Whether the unit's own file or the session it inherits supplies the legs ({@link TrifectaCause}). */
   readonly cause: TrifectaCause;
   /**
-   * The unit's own file lets all three legs run with nobody asked. THE one
-   * thing that costs points ({@link unaskedSenders}): every other finding is true
-   * but adds nothing to what the session already allows, so it is only shown.
+   * The unit's own file lets all three legs run with nobody asked. Every
+   * other finding adds nothing to what the session already allows
+   * ({@link unaskedSenders}). Neither costs points: `src/rules/lethal-trifecta.ts`.
    */
   readonly unasked: boolean;
 }
@@ -468,7 +466,7 @@ export interface TrifectaContext {
  * A READ-ONLY tool (`Read`, `Grep`, `Glob`: the dialect's built-ins outside
  * `sideEffectingTools`) adds nothing: the harness runs it without a prompt
  * anyway, so pre-approving it changes nothing, and counting `Read` but not
- * `Grep` let swapping one for the other move the charge. A dialect that lists no
+ * `Grep` let swapping one for the other change the finding. A dialect that lists no
  * side-effecting tools keeps every leg tool.
  */
 export function preApprovedLegTools(
@@ -857,7 +855,7 @@ function deniedNames(disallowed: readonly string[]): ReadonlySet<string> {
  * shell brings all three legs.
  *
  * Only the approvals that send data out are returned: dropping them ends the
- * charge, and a narrow one beside them (`Bash(git status:*)`) is not a mistake.
+ * leak, and a narrow one beside them (`Bash(git status:*)`) is not a mistake.
  *
  * What the harness asks about is held to the real Claude Code by
  * `src/adapters/claude-code/unit-approvals.binary.test.ts`. A subagent never
@@ -944,7 +942,7 @@ function ineffectiveFenceFinding(
 ): TrifectaFinding {
   const surviving = survivingApprovals(declared, dialect, ctx);
   // What runs unasked is the finding, so it is what the text names: the fence
-  // beside it closes nothing, but dropping the approval is what ends the charge.
+  // beside it closes nothing, but dropping the approval is what makes it ask again.
   const approval = approvalPart(surviving);
   if (approval.unasked) {
     return finding({

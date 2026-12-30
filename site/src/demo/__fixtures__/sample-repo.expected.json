@@ -167,8 +167,7 @@
           "advisory": true,
           "harnesses": ["claude-code"]
         }
-      ],
-      "assessed": 3
+      ]
     }
   ],
   "contextCost": [

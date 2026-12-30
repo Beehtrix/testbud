@@ -757,12 +757,12 @@ and a self-contained **HTML report**. It's a local report, not a CI step (CI use
 [`lint`](#lint-files)).
 
 ```
-notes                                                  A  90/100
+notes                                                 A  100/100
   2 skills
 ────────────────────────────────────────────────────────────────
 
   Integrity   100  ✓ imports, hooks, tools and MCP all resolve
-  Safety       90  ⚠ 1 skill can leak data without asking
+  Safety      100  ⚠ 1 skill could leak data without asking
   Tests & evals –  ○ 0/2 tested · evals not run
 
   ℹ 1 skill could leak data if the session allows
@@ -778,10 +778,9 @@ Fix first
 ℹ Executing checks run only interactively · for automation: https://github.com/zernie/testbud/blob/main/docs/harness-testing.md
 ```
 
-(A real run on a two-skill plugin. One skill approves `Bash` in advance, which
-costs 10 points on Safety and in the headline; `--verbose` shows that sum under
-the grade. The other skill says nothing about tools, so it is counted, not
-scored. Integrity groups the Truthfulness, Structure and Triggering rings.
+(A real run on a two-skill plugin. One skill approves `Bash` in advance, which is
+a warning and costs no points. The other skill says nothing about tools, so it is
+only counted. Integrity groups the Truthfulness, Structure and Triggering rings.
 Tests & evals groups Tested and Evaluated and is never graded. `--verbose` prints
 every ring, every finding and the inventory: [what each part of the screen
 is](audit.md#what-it-prints).)

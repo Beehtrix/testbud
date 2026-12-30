@@ -168,6 +168,7 @@ import {
   type OnDemandCheck,
 } from "./core/on-demand-limits.js";
 import {
+  type ImportTree,
   unresolvedImports,
   type DirListing,
   type UnresolvedImport,
@@ -246,6 +247,7 @@ import {
   type WeighedFile,
 } from "./core/instruction-weight.js";
 import {
+  committedSettings,
   weighAlwaysLoaded,
   type AlwaysLoadedContext,
   type LoadedPart,
@@ -1080,6 +1082,21 @@ function weighBoundedInstructions(
     : null;
 }
 
+/** The agent the committed settings start the session as, or `null`. */
+const sessionAgentOf = (
+  { layout, dialect }: Pick<ScanHarness, "layout" | "dialect">,
+  instructionFiles: Readonly<Record<string, string>>,
+): string | null =>
+  dialect.experimental_sessionAgent?.(
+    committedSettings(layout, instructionFiles),
+  ) ?? null;
+
+/** The repository's names and its `.gitignore` files, for the path checks. */
+const treeOf = (view: FileView): ImportTree => ({
+  list: listingOf(view),
+  gitignore: (at) => textAt(view, join(view.root, at, ".gitignore")),
+});
+
 /** The imports the harness's chain names that do not resolve on disk. */
 function importsIn(
   view: FileView,
@@ -1091,7 +1108,7 @@ function importsIn(
   const excluded = excludedBy(opts.excludes);
   const views = instructionViews(layout, instructionFiles);
   return {
-    instructionImportIssues: unresolvedImports(views, listingOf(view), (from) =>
+    instructionImportIssues: unresolvedImports(views, treeOf(view), (from) =>
       excluded(join(view.root, from)),
     ),
     imports: views.committed.imports.filter(
@@ -1118,10 +1135,7 @@ function referencesIn(
       path: real(s.path),
       ...(s.roots === undefined ? {} : { roots: s.roots.map(real) }),
     })),
-    {
-      list: listingOf(view),
-      gitignore: (at) => textAt(view, join(view.root, at, ".gitignore")),
-    },
+    treeOf(view),
     (from) => excluded(join(view.root, from)),
   );
 }
@@ -1522,7 +1536,10 @@ export function scanPlugin(
     ...own,
     excludes: opts.excludes,
   });
-  const agents = scanAgents(read.agent, dialect, declaredServers, { stamp });
+  const agents = scanAgents(read.agent, dialect, declaredServers, {
+    stamp,
+    sessionAgent: sessionAgentOf({ layout: lay, dialect }, instructionFiles),
+  });
   const skills = scanSkills(read.skill, {
     root: resolve(dir),
     installedFrom: (skillDir) =>
@@ -1805,18 +1822,14 @@ function skillLine(r: FilteredScan<ScanReport>, s: MergedSkill): string {
 
 /**
  * The lethal-trifecta section's lines: one per distinct finding, naming its
- * units (`groupFindings`), the charged ones first. 🔴 Measured 2026-11-23: 406 of 409
+ * units (`groupFindings`), the ones that run unasked first. 🔴 Measured 2026-11-23: 406 of 409
  * skills on 77 real repos inherit the session's tools, so a line per unit was a
  * wall of one fact, and a section that always fires is muted within a day,
- * taking the charged findings above it along. The header still counts UNITS, so
+ * taking the findings above it along. The header still counts UNITS, so
  * grouping hides no exposure.
  */
 function trifectaLines(r: FilteredScan<ScanReport>, paint: Paint): string[] {
-  const blocks = (
-    unasked: boolean,
-    mark: string,
-    tone: "bad" | "warn",
-  ): readonly string[] =>
+  const blocks = (unasked: boolean): readonly string[] =>
     groupFindings(
       reportedTrifecta(r)
         .filter((t) => t.finding.unasked === unasked)
@@ -1827,10 +1840,10 @@ function trifectaLines(r: FilteredScan<ScanReport>, paint: Paint): string[] {
           harnesses: t.harnesses,
         })),
     ).flatMap((g) => [
-      ...groupBlock(g, { indent: "  ", mark, tone, paint }),
+      ...groupBlock(g, { indent: "  ", mark: "⚠", tone: "warn", paint }),
       "",
     ]);
-  const lines = [...blocks(true, "✗", "bad"), ...blocks(false, "⚠", "warn")];
+  const lines = [...blocks(true), ...blocks(false)];
   return lines.at(-1) === "" ? lines.slice(0, -1) : lines;
 }
 

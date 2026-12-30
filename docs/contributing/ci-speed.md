@@ -96,9 +96,20 @@ Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `alpine` (143 s on 2026-12-28) starts when the required macOS jobs end, so it adds its own time to `platform.yml`. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
 
+Added on 2026-12-30: `src/planted-problems.binary.test.ts`, which starts the real `claude` and `codex` on every mistake that costs points and on the same repository without it, 9 to 17 s on a dev container (Linux), and `src/adapters/claude-code/session-agent.binary.test.ts`. Both run in the unit shards and in `loading-nightly`.
+
 Added on 2026-12-30: two steps in `loading-nightly`. `scripts/check-skill-pin.ts` is one `npm view` and one Node start, under 3 s on a dev container (Linux). `scripts/check-download-age.ts` asks npm twice about each of three packages, 2 s in all on the same container. No push waits for it.
 
 Changed on 2026-12-29: `loading-nightly` runs every `*.binary.test.ts` by a name filter, not a hand-kept list. Four older files (`intercept`, `run-report`, `served-model`, `started-with`) join it. The 18 files take 46 s on a dev container (Linux) with claude 2.1.358 and codex 0.180.0, against a limit of 5 minutes for the job. No push waits for it.
+
+Added on 2026-12-30 for [#1126](https://github.com/zernie/testbud/issues/1126): the `real-repos` job, which runs `audit` on the 104 whole repositories of `test/real-repos/repos.json` and holds every charge to its checked answer. It is a new job because it needs a download and a cache no other job has. It is not a required check, and `check` does not wait for it. Measured on a dev container only (Linux, 4 cores, two vitest workers, one run each):
+
+| `npm run test:real-repos` | build | download | audits | in all |
+| ------------------------- | ----: | -------: | -----: | -----: |
+| nothing downloaded yet    |  15 s |     21 s |   28 s |   64 s |
+| everything in the folder  |  10 s |      0 s |   27 s |   37 s |
+
+The download is about 810 MB over the network and 2.1 GB on disk, 0.9 GB once compressed. Not measured, because only a runner can: the job's own time, and whether restoring the cache is faster than the 21 s download. The offline half, `src/real-repos.test.ts` over the stored slices, takes 6 s; the tests of the download and of the answers take 1 s, and `hook-matchers.binary.test.ts` and three more rows of `unit-approvals.binary.test.ts` 3 s. They run in the unit shards.
 
 Added on 2026-12-29: `agent-fields`, `manifest-folder` and `mcp-run-names` (`.binary.test.ts`, Claude Code) and `agent-files`, `manifest-folder` and `mcp-run-names` (Codex), 4 to 9 s together on a dev container (Linux), and the two `audit-charges.test.ts`, 4 s. They run in the unit shards, the binary ones in `loading-nightly` too.
 

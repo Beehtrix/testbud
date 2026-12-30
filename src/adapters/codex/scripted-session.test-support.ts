@@ -136,11 +136,17 @@ export interface Ended {
   readonly printed: string;
 }
 
-/** The mock's arguments with plugins on: `codexMockArgs` turns them off. */
-const mockArgs = (url: string): readonly string[] => [
+/**
+ * The mock's arguments. Plugins, which `codexMockArgs` turns off, are on only
+ * for a session that has one: with them Codex starts to clone its catalog into
+ * the home and does not wait for that to end, so the home cannot be removed.
+ */
+const mockArgs = (
+  { plugin }: ScriptedSession,
+  url: string,
+): readonly string[] => [
   ...codexMockArgs(url),
-  "-c",
-  "features.plugins=true",
+  ...(plugin === undefined ? [] : ["-c", "features.plugins=true"]),
 ];
 
 /** Runs the session to its end. Throws when it does not end well. */
@@ -172,7 +178,7 @@ export async function runSession(session: ScriptedSession): Promise<Ended> {
         "--dangerously-bypass-approvals-and-sandbox",
         "-m",
         "gpt-5-codex",
-        ...mockArgs(model.url),
+        ...mockArgs(session, model.url),
         "hi",
       ],
       cwd,

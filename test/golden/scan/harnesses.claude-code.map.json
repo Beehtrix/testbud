@@ -417,8 +417,7 @@
               "claude-code"
             ]
           }
-        ],
-        "assessed": 1
+        ]
       },
       {
         "rule": "unread-surface",

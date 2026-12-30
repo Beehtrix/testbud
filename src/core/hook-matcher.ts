@@ -45,7 +45,9 @@
  *    naming that occurs in the wild. `mcp__[^_]+__[^_]+` cannot cross the `_` in
  *    `Google_Calendar`; `mcp__\w+__\w+` cannot cross the `-` in the uuid form —
  *    and the SAME server appears both ways in different sessions. This is a real
- *    gap but it is NOT "never fires", and the message says so.
+ *    gap but it is NOT "never fires", and the message says so. Asked only where
+ *    the repository declares no server; where it does, those names are tried
+ *    instead, and one the pattern misses is **mcp-misses-declared**.
  * 5. **mcp-other-name** / **mcp-undeclared** — a matcher pinning a declared
  *    server by a name its tools do not carry, or one declared nowhere here
  *    (`./matcher-server.ts`).
@@ -91,20 +93,21 @@
 import * as Option from "effect/Option";
 import { uniqueBy } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
-import { mcpServersInToolNames } from "./mcp-run-names.js";
+import {
+  mcpServersInToolNames,
+  ownServersInToolNames,
+} from "./mcp-run-names.js";
 import { mcpServerFinding, type MatcherContext } from "./matcher-server.js";
 import {
   looksMcpIsh,
   mayNameOneTool,
   mcpProbes,
   nameIn,
-  pinnedServer,
-  realShapeProbes,
   recoverMcpServer,
-  simpleProbe,
   spellingOf,
   type Spelling,
 } from "./mcp-matcher.js";
+import { type McpNames, narrowMatcherFinding } from "./narrow-matcher.js";
 import { compileHere, isMalformed } from "./matcher-language.js";
 import { formOf, isWord, MATCH_ALL } from "./matcher-reach.js";
 import { judgeSourceMatcher, matcherSubjectOf } from "./matcher-subjects.js";
@@ -126,7 +129,10 @@ export type HookMatcherKind =
   | "permission-syntax"
   | "no-tool-name"
   | "mcp-form"
+  /** It reaches some MCP tools; whether it misses one the user has is not known. */
   | "mcp-narrow"
+  /** It pins no server, and misses one declared here; whether on purpose is not known. */
+  | "mcp-misses-declared"
   /** A declared server, by a name its tools do not carry. */
   | "mcp-other-name"
   /** The hook fires only for people who have the server. */
@@ -215,28 +221,6 @@ function unreachableFinding(matcher: string, spelling: Spelling): Untagged {
   };
 }
 
-/**
- * The matcher fires on some MCP tools but misses real-world server naming. The
- * message names the probes it actually misses — not the whole corpus — so the
- * finding is checkable rather than a vague "too narrow".
- */
-function narrowFinding(
-  matcher: string,
-  missed: readonly string[],
-  spelling: Spelling,
-): Untagged {
-  // The widest correct matcher: what a too-narrow one should become.
-  const wide = nameIn(spelling, ".*", ".*");
-  const seen = (server: string): string => nameIn(spelling, server, "…");
-  const names = missed.map((m) => `"${m}"`).join(" or ");
-  return {
-    matcher,
-    kind: "mcp-narrow",
-    suggestion: wide,
-    message: `Hook matcher "${matcher}" fires on some MCP tools but not on ${names} — real server segments contain "_" and "-" (the same server appears as \`${seen("Google_Calendar")}\` in one session and \`${seen("<uuid>")}\` in another), so this matcher silently skips them. Did you mean "${wide}"?`,
-  };
-}
-
 /** The matcher isn't a regex the engine accepts — it can never match. */
 function invalidRegexFinding(matcher: string): Untagged {
   return {
@@ -257,28 +241,11 @@ function invalidRegexFinding(matcher: string): Untagged {
 function mcpPatternFinding(
   matcher: string,
   re: RegExp,
-  spelling: Spelling,
+  names: McpNames,
 ): Untagged | null {
-  if (!mcpProbes(matcher, spelling).some((p) => re.test(p)))
-    return unreachableFinding(matcher, spelling);
-  return tooNarrow(matcher, re, spelling);
-}
-
-/**
- * The narrowness check applies only to a matcher meant to be GENERIC: one that
- * pins no literal server yet matches the simplest MCP name. A matcher scoped to
- * one server (or to specific tools) is narrow ON PURPOSE — never flag it.
- */
-function tooNarrow(
-  matcher: string,
-  re: RegExp,
-  spelling: Spelling,
-): Untagged | null {
-  const generic =
-    pinnedServer(matcher, spelling) === null && re.test(simpleProbe(spelling));
-  if (!generic) return null;
-  const missed = realShapeProbes(spelling).filter((p) => !re.test(p));
-  return missed.length === 0 ? null : narrowFinding(matcher, missed, spelling);
+  if (!mcpProbes(matcher, names.spelling).some((p) => re.test(p)))
+    return unreachableFinding(matcher, names.spelling);
+  return narrowMatcherFinding(matcher, re, names);
 }
 
 /** A literal bare token that is a close typo of a real built-in tool. */
@@ -347,7 +314,11 @@ function mcpFinding(
   return Option.match(compileHere(form.source), {
     // The harness compiles it and this Node does not: nothing to try it with.
     onNone: () => null,
-    onSome: (re) => mcpPatternFinding(matcher, re, spelling) ?? resolution(),
+    onSome: (re) =>
+      mcpPatternFinding(matcher, re, {
+        spelling,
+        declared: ownServersInToolNames(context.around, context.dialect),
+      }) ?? resolution(),
   });
 }
 
