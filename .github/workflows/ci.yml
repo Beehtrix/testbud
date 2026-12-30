@@ -259,7 +259,7 @@ jobs:
           # 0.153.1, GET .../codex-0.153.1.tgz is 404; 0.153.0 and older are
           # 200. Leaving this unpinned beside a deliberately pinned
           # claude-code let one upstream publish take the build down.
-          npm i -g "@anthropic-ai/claude-code@$CC" "@openai/codex@0.153.0"
+          npm i -g "@anthropic-ai/claude-code@$CC" "@openai/codex@0.180.0"
           # A third-party apt source on the runner image can fail (a 403 from
           # packages.microsoft.com on ubuntu-26.04). With `update && install`
           # that failure skipped the install without failing the step, and

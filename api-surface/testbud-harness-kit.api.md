@@ -883,9 +883,14 @@ export interface ListedSkill {
 
 // @public
 export interface ListingLimit {
+    readonly builtIn?: number;
     readonly limit: number;
+    readonly onExceed?: ListingOverflow;
     readonly setBy?: string;
 }
+
+// @public
+export type ListingOverflow = "drops-descriptions" | "shortens-descriptions" | "omits-skills";
 
 // @beta
 export type Load = (input: LoadInput) => LoadAnswer;
@@ -1700,6 +1705,7 @@ export interface SkillListingRules {
     readonly budget?: SkillListingBudget;
     readonly capturedFrom: string;
     readonly entry: (skill: ListedSkill, settings: Readonly<Record<string, unknown>>) => string | null;
+    readonly namesOnly?: (settings: Readonly<Record<string, unknown>>) => string | undefined;
 }
 
 // @beta

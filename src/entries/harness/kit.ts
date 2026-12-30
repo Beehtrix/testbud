@@ -195,6 +195,7 @@ export type { ForkOpenReason } from "../../core/trifecta-fix.js";
 export type {
   ListedSkill,
   ListingLimit,
+  ListingOverflow,
   SkillListingBudget,
   SkillListingRules,
 } from "../../core/skill-listing.js";
