@@ -739,7 +739,7 @@ the harness renders it (or `null` when it hides that skill) — and if it has
 output styles, give `layout.outputStyles` a `selected(settings)` that reads
 which style a settings object switches on. `testbud audit` then prints both
 under the instruction weight, and the `context-creep` rule counts them. If
-your harness drops descriptions past a size for the whole listing, give
+your harness drops or cuts descriptions past a size for the whole listing, give
 `skillListing` a `budget` too — `limit(settings)` returns that size in your
 unit for one commit (and `setBy`, the committed setting that moved it) — and
 `context-creep` checks the listing against it. Leave any of them out and the

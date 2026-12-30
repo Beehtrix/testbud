@@ -137,6 +137,39 @@ describe("where a limit comes from", () => {
   });
 });
 
+describe("the harness's own skills share the listing's limit", () => {
+  const listing = (builtIn: number, overrides = {}) =>
+    checkAlwaysLoadedLimits(
+      weight(1),
+      loaded(1, { kind: "none" }, counted("s", 30), {
+        kind: "limit",
+        limit: 50,
+        builtIn,
+        onExceed: "omits-skills",
+      }),
+      overrides,
+    );
+
+  it("the repository gets what they leave, and the finding says so", () => {
+    const text = formatOverLimit(listing(40), ".");
+    // Guards: testbud#1680, where the whole limit was shown as the repository's.
+    expect(listing(40).over.map((p) => p.limit)).toEqual([10]);
+    expect(text).toContain("after 40 for the harness's own skills");
+    expect(text).toContain(CONSEQUENCE["omits-skills"]);
+  });
+
+  it("leaves nothing, never less, when they take more than all of it", () => {
+    expect(listing(70).over.map((p) => p.limit)).toEqual([0]);
+  });
+
+  it("a limit the reader set is used as written", () => {
+    const own = listing(40, { "skill-listing": 25 });
+    expect(own.over.map((p) => [p.limit, p.builtIn])).toEqual([
+      [25, undefined],
+    ]);
+  });
+});
+
 describe("how an over-limit finding reads", () => {
   it("the harness's own limit goes unsaid; a limit the reader set is named", () => {
     const none: LoadedPart = { kind: "none" };

@@ -252,6 +252,7 @@ import {
 } from "./core/always-loaded.js";
 import {
   checkAlwaysLoadedLimits,
+  describeBuiltIn,
   describeOver,
 } from "./core/always-loaded-limits.js";
 import {
@@ -2056,6 +2057,11 @@ function alwaysLoadedLines(f: AlwaysLoadedContext): readonly string[] {
   return [
     `  + output style:  ${loadedPartValue(f.outputStyle, f.unit, "output style")}`,
     `  + skill listing: ${loadedPartValue(f.skillListing, f.unit, "skill listing")}`,
+    ...(f.skillNamesOnly === undefined
+      ? []
+      : [
+          `    by name only: the model does not see descriptions unless you set \`${f.skillNamesOnly}\``,
+        ]),
     `  = always loaded: ${g(f.total)} ${f.unit} loaded at session start before any decision (instructions + output style + skill listing)`,
   ];
 }
@@ -2064,8 +2070,8 @@ function alwaysLoadedLines(f: AlwaysLoadedContext): readonly string[] {
  * Each limited part against the harness's own limit — the same detector
  * `lint`'s context-creep rule reports (`checkAlwaysLoadedLimits`), so the two
  * never disagree about what is over. A listing over its budget is said as what
- * it does to the session, not what it costs: descriptions past it are dropped,
- * so those skills cannot be picked by what they say they are for.
+ * it does to the session, not what it costs: the model reads less of what a
+ * skill says it is for, or never sees the skill.
  */
 function limitLines(
   w: InstructionWeight,
@@ -2074,7 +2080,7 @@ function limitLines(
   const check = checkAlwaysLoadedLimits(w, loaded);
   const g = (n: number): string => n.toLocaleString("en-US");
   const row = check.parts
-    .map((p) => `${p.part} ${g(p.size)} of ${g(p.limit)}`)
+    .map((p) => `${p.part} ${g(p.size)} of ${g(p.limit)}${describeBuiltIn(p)}`)
     .join(" · ");
   return [
     `  limits (${check.unit}): ${row}`,

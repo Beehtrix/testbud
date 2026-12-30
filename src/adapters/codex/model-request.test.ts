@@ -53,6 +53,29 @@ describe("codexModelRequest", () => {
   });
 });
 
+describe("codexModelRequest: tools sent as an input item", () => {
+  test("reads tools sent as an input item, as Codex's newer models get them", () => {
+    const ping = { type: "function", name: "ping", description: "MINE" };
+    const item = {
+      type: "additional_tools",
+      role: "developer",
+      tools: [
+        { type: "custom", name: "exec", description: "BUILT_IN" },
+        { type: "namespace", name: "mcp__m", tools: [ping] },
+      ],
+    };
+    // Guards: a needle in Codex's own tool text is not "the model was told".
+    expect(read({ input: [item, message("user", "hi")] })).toEqual({
+      system: "",
+      messages: [
+        { role: "tools", text: "MINE" },
+        { role: "user", text: "hi" },
+      ],
+      tools: ["exec", "mcp__m"],
+    });
+  });
+});
+
 describe("codexModelRequest: what it keeps and what it leaves out", () => {
   test("keeps the project's tool text and leaves out Codex's own", () => {
     const role = { type: "string", description: "MINE" };
@@ -105,6 +128,9 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     answer(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "m", version: "1" } });
   else if (method === "tools/list")
     answer(id, { tools: [{ name: "ping", description: "MARK_MCP", inputSchema: { type: "object" } }] });
+  // A client may open with a request this server does not know, and waits for the answer.
+  else if (id !== undefined)
+    console.log(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } }));
 });`;
 
 const FILES = {
@@ -117,7 +143,7 @@ const FILES = {
   ".codex/agents/a.toml":
     'name="a"\ndescription="MARK_AGENT"\ndeveloper_instructions="x"\n',
   ".codex/config.toml":
-    'developer_instructions = "MARK_DEVELOPER"\n[mcp_servers.m]\ncommand = "node"\nargs = ["server.cjs"]\n',
+    'developer_instructions = "MARK_DEVELOPER"\n[mcp_servers.m]\ncommand = "node"\nargs = ["server.cjs"]\n[features]\nomit_skill_descriptions = false\n',
 };
 
 testWithBinary(codexRuntime.agentBinary)(

@@ -153,7 +153,7 @@ jobs:
           rustup component add clippy
           CC=$(sed -nE 's/.*VALIDATED_CC_VERSION = "([0-9.]+)".*/\1/p' src/adapters/claude-code/dialect-drift.ts | head -n1)
           [ -n "$CC" ] || { echo "could not read VALIDATED_CC_VERSION"; exit 1; }
-          npm i -g "@anthropic-ai/claude-code@$CC" "@openai/codex@0.153.0"
+          npm i -g "@anthropic-ai/claude-code@$CC" "@openai/codex@0.180.0"
       # The JVM and Go linter CLIs, the same action as ci.yml's `test` job.
       - uses: ./.github/actions/linter-tools
       # The nested-shell oracle (testbud#460) needs bash 4 or newer; macOS /bin/bash is 3.2.

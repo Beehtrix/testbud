@@ -13,31 +13,19 @@
  * `(file: ` must match exactly, and the path must end in the skill's path under
  * the folder.
  *
- * Reads the raw request body through `startCodexMock`'s `onBody`, because the
- * mock's parsed request keeps only the user prompt and Codex sends the listing
- * in its developer instructions.
+ * Run twice: as Codex ships, which lists a skill by name alone since 0.176.0,
+ * and with the committed feature that brings descriptions back.
  */
-import { spawn } from "node:child_process";
-import {
-  closeSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-
 import { describe, expect } from "vitest";
 
-import { listedIn } from "../../testing/listed-skills.test-support.js";
 import { projectHome } from "../../core/layout-lists.js";
-import { codexLayout } from "./layout.js";
-import { startCodexMock } from "./mock-model.js";
-import { codexMockArgs, codexMockEnv, codexRuntime } from "./runtime.js";
-import { codexSkillListing } from "./skill-listing.js";
+import { runHarnessTest } from "../../entries/index.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
+import { listedIn } from "../../testing/listed-skills.test-support.js";
+import { codex } from "./harness.js";
+import { codexLayout } from "./layout.js";
+import { codexRuntime } from "./runtime.js";
+import { codexSkillListing } from "./skill-listing.js";
 
 // Guards: testbud#984 — where CI requires codex, a missing or broken codex
 // fails these tests by name instead of skipping them.
@@ -74,103 +62,74 @@ const FILES: Record<string, string> = {
 };
 const REFUSED = ["nofm", "nodesc", "n".repeat(65), "hid", "deepseven"];
 
-/** Every string in a parsed JSON value, depth first. */
-const strings = (v: unknown): readonly string[] => {
-  if (typeof v === "string") return [v];
-  if (typeof v !== "object" || v === null) return [];
-  return Object.values(v).flatMap(strings);
+/** What the committed `.codex/config.toml` says, as text and as parsed. */
+const AS_SHIPPED = { toml: "", settings: {} };
+const WITH_DESCRIPTIONS = {
+  toml: "[features]\nomit_skill_descriptions = false\n",
+  settings: { features: { omit_skill_descriptions: false } },
 };
 
-/** Run real codex once in `cwd` and return the raw request bodies. */
-async function requestBodies(cwd: string): Promise<readonly string[]> {
-  const bodies: string[] = [];
-  const mock = await startCodexMock([{ text: "done" }], {
-    onBody: (b) => bodies.push(b),
+/** The lines of the first request real codex sends for these files. */
+async function firstRequest(
+  files: Record<string, string>,
+): Promise<readonly string[]> {
+  const run = await runHarnessTest(codex(), {
+    project: { files },
+    prompt: "hi",
+    model: [{ text: "done" }],
+    timeoutMs: 80_000,
+    sandbox: { dangerouslyUnsandboxed: "a test fixture we wrote" },
   });
-  const codexHome = mkdtempSync(join(tmpdir(), "codex-home-"));
-  const devnull = openSync("/dev/null", "r");
   try {
-    await new Promise<void>((resolve, reject) => {
-      const child = spawn(
-        "codex",
-        [
-          "exec",
-          "--ignore-user-config",
-          "--skip-git-repo-check",
-          "--ephemeral",
-          "--dangerously-bypass-approvals-and-sandbox",
-          ...codexMockArgs(mock.url),
-          "-c",
-          'model="gpt-5-codex"',
-          "hi",
-        ],
-        {
-          cwd,
-          stdio: [devnull, "ignore", "ignore"],
-          env: { ...process.env, ...codexMockEnv(), CODEX_HOME: codexHome },
-        },
-      );
-      const timer = setTimeout(() => {
-        child.kill("SIGKILL");
-        reject(new Error("codex timed out"));
-      }, 60_000);
-      child.on("error", reject);
-      child.on("close", () => {
-        clearTimeout(timer);
-        resolve();
-      });
-    });
-    return bodies;
+    return (run.modelRequests[0]?.messages ?? []).flatMap((m) =>
+      m.text.split("\n"),
+    );
   } finally {
-    closeSync(devnull);
-    await mock.close();
-    rmSync(codexHome, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 100,
-    });
+    run.cleanup();
   }
 }
 
+/** The entries testbud renders, each split round the per-machine locator. */
+const rendered = (settings: Readonly<Record<string, unknown>>) =>
+  listedIn(codexLayout, FILES).flatMap((s) => {
+    const entry = codexSkillListing.entry(s, settings);
+    const home = projectHome(codexLayout, "skill") ?? "";
+    return entry === null
+      ? []
+      : [
+          {
+            head: entry.slice(0, entry.lastIndexOf("(file: ") + 7),
+            tail: `${s.path.slice(home.length + 1)})`,
+          },
+        ];
+  });
+
 describe("Codex skill listing, as the binary sends it", () => {
-  maybe(
-    "lists every rendered entry, and none of the skills Codex refuses",
-    async () => {
-      const cwd = mkdtempSync(join(tmpdir(), "codex-listing-"));
-      for (const [rel, text] of Object.entries(FILES)) {
-        mkdirSync(dirname(join(cwd, rel)), { recursive: true });
-        writeFileSync(join(cwd, rel), text);
-      }
-      try {
-        const bodies = await requestBodies(cwd);
-        const lines = strings(JSON.parse(bodies[0] ?? "null")).flatMap((s) =>
-          s.split("\n"),
-        );
-        const home = projectHome(codexLayout, "skill") ?? "";
-        const rendered = listedIn(codexLayout, FILES).flatMap((s) => {
-          const entry = codexSkillListing.entry(s, {});
-          return entry === null ? [] : [{ path: s.path, entry }];
+  for (const [how, { toml, settings }] of [
+    ["by name alone, as it ships", AS_SHIPPED],
+    ["with descriptions, when the project asks", WITH_DESCRIPTIONS],
+  ] as const)
+    maybe(
+      `${how}: every rendered entry and no refused skill`,
+      async () => {
+        const lines = await firstRequest({
+          ...FILES,
+          ".codex/config.toml": toml,
         });
-        expect(rendered).toHaveLength(5);
-        for (const { path, entry } of rendered) {
-          const head = entry.slice(0, entry.lastIndexOf(" (file: ") + 8);
-          const tail = `${path.slice(home.length + 1)})`;
+        const entries = rendered(settings);
+        expect(entries).toHaveLength(5);
+        // Guards: testbud#1680, descriptions counted that Codex no longer sends.
+        for (const { head, tail } of entries)
           expect(
             lines.some((l) => l.startsWith(head) && l.endsWith(tail)),
-            entry,
+            head,
           ).toBe(true);
-        }
-        for (const name of REFUSED) {
+        for (const name of REFUSED)
           expect(
             lines.some((l) => l.startsWith(`- ${name}:`)),
             name,
           ).toBe(false);
-        }
-      } finally {
-        rmSync(cwd, { recursive: true, force: true });
-      }
-    },
-    90_000,
-  );
+      },
+      90_000,
+    );
 });

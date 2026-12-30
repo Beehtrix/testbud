@@ -599,11 +599,6 @@
       "count": 4
     }
   },
-  "src/adapters/claude-code/skill-listing-delivery.test.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/adapters/claude-code/skill-listing.ts": {
     "boundaries/dependencies": {
       "count": 1
