@@ -110,9 +110,9 @@
             "shell": "Bash"
           },
           "unasked": false,
-          "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
-          "edit": "remove Bash, it both reads and sends out",
-          "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out"
+          "problem": "`tools:` let it read (Bash +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out",
+          "edit": null,
+          "message": "`tools:` let it read (Bash +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out"
         },
         "harnesses": [
           "claude-code"
@@ -418,9 +418,9 @@
             "shell": "Bash"
           },
           "unasked": false,
-          "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
-          "edit": "remove Bash, it both reads and sends out",
-          "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out"
+          "problem": "`tools:` let it read (Bash +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out",
+          "edit": null,
+          "message": "`tools:` let it read (Bash +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out"
         },
         "harnesses": [
           "claude-code"
@@ -502,8 +502,8 @@
           ],
           "advisoryGroups": [
             {
-              "problem": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1)",
-              "edit": "remove Bash, it both reads and sends out",
+              "problem": "`tools:` let it read (Bash +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out",
+              "edit": "see https://github.com/zernie/testbud/blob/main/docs/rules/lethal-trifecta.md",
               "harnesses": [
                 "claude-code"
               ],
@@ -607,7 +607,7 @@
             "kind": "finding",
             "path": "agents/tester.md",
             "subject": "tester",
-            "message": "reads (Bash +1), takes untrusted (WebFetch +1), sends out (Bash +1) → remove Bash, it both reads and sends out",
+            "message": "`tools:` let it read (Bash +1), take in untrusted (WebFetch +1), send out (Bash +1); Bash alone reads and sends out",
             "advisory": true,
             "harnesses": [
               "claude-code"

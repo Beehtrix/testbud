@@ -98,6 +98,8 @@ The six are the three shards, `macos-unit` after them, `macos-harness` and `maco
 
 Added on 2026-12-30: `src/planted-problems.binary.test.ts`, which starts the real `claude` and `codex` on every mistake that costs points and on the same repository without it, 9 to 17 s on a dev container (Linux), and `src/adapters/claude-code/session-agent.binary.test.ts`. Both run in the unit shards and in `loading-nightly`.
 
+Added on 2026-12-30: `src/adapters/claude-code/trifecta-advice.binary.test.ts`, eight sessions of the real `claude` on a scripted model, 5 s on a dev container (Linux). It runs in the same places.
+
 Added on 2026-12-30: two steps in `loading-nightly`. `scripts/check-skill-pin.ts` is one `npm view` and one Node start, under 3 s on a dev container (Linux). `scripts/check-download-age.ts` asks npm twice about each of three packages, 2 s in all on the same container. No push waits for it.
 
 Changed on 2026-12-29: `loading-nightly` runs every `*.binary.test.ts` by a name filter, not a hand-kept list. Four older files (`intercept`, `run-report`, `served-model`, `started-with`) join it. The 18 files take 46 s on a dev container (Linux) with claude 2.1.358 and codex 0.180.0, against a limit of 5 minutes for the job. No push waits for it.
