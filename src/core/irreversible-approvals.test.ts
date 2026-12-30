@@ -92,6 +92,17 @@ describe("irreversibleApprovals — silent on safe grants", () => {
       "Bash(git reset --soft:*)",
       "Bash(git clean -n:*)",
       "Bash(psql -c 'SELECT 1':*)",
+      "Bash(git constructor:*)",
+      "Bash(git toString:*)",
+      "Bash(sqlite3 -readonly drop.db .schema)",
+      "Bash(sqlite3 db \"SELECT 'DROP TABLE x'\")",
+      "Bash(sqlite3 db '-- DROP TABLE x; SELECT 1')",
+      "Bash(psql -c \"SELECT 'DROP'; SELECT 1\")",
+      "Bash(psql -c 'SELECT 1; -- DROP TABLE x')",
+      "Bash(git clean -fn)",
+      "Bash(git clean --dry-run --force)",
+      "Bash(git push --force --dry-run)",
+      "Bash(git push --force -n)",
       "Bash",
       "Bash(*)",
       "Bash(:*)",
@@ -103,6 +114,50 @@ describe("irreversibleApprovals — silent on safe grants", () => {
   });
 });
 
+describe("irreversibleApprovals — exact grants, quotes, SQL and dry-run", () => {
+  it("keeps shell quotes on exact-command grants", () => {
+    expect(
+      irreversibleApprovals([entry('Bash(rm -rf "/tmp/path with spaces")')]),
+    ).toEqual([
+      {
+        entry: 'Bash(rm -rf "/tmp/path with spaces")',
+        kind: "delete-files",
+        what: "deletes files",
+      },
+    ]);
+    expect(
+      irreversibleApprovals([entry('Bash("rm -rf /tmp")')]).map((a) => a.kind),
+    ).toEqual(["delete-files"]);
+  });
+
+  it("flags destructive SQL in the statement payload, not in filenames or comments", () => {
+    for (const raw of [
+      'Bash(sqlite3 db "DROP TABLE x")',
+      'Bash(sqlite3 -cmd "DROP TABLE x" db .schema)',
+      "Bash(mysql -e 'drop database x')",
+      "Bash(psql --command='TRUNCATE t')",
+    ]) {
+      expect(
+        irreversibleApprovals([entry(raw)]).map((a) => a.kind),
+        raw,
+      ).toEqual(["drop-database"]);
+    }
+  });
+
+  it("honors the effective dry-run mode on exact Git commands", () => {
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force --dry-run --no-dry-run)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([entry("Bash(git push --force)")]).map(
+        (a) => a.kind,
+      ),
+    ).toEqual(["force-push"]);
+  });
+});
+
 describe("destroysWithoutReading — the commands that supply no shell leg", () => {
   it("holds for destroy-only commands, not for a push", () => {
     for (const pattern of ["rm -rf:*", "git reset --hard:*", "git clean -f:*"])
@@ -110,5 +165,16 @@ describe("destroysWithoutReading — the commands that supply no shell leg", () 
     // A force push sends repository data to a remote: it keeps the exfil leg.
     expect(destroysWithoutReading("git push --force:*")).toBe(false);
     expect(destroysWithoutReading("git status:*")).toBe(false);
+  });
+
+  it("requires every leaf to be destroy-only before dropping the legs", () => {
+    expect(
+      destroysWithoutReading("git reset --hard && git push --force:*"),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading("git push --force && git reset --hard:*"),
+    ).toBe(false);
+    expect(destroysWithoutReading("git reset --hard && echo hi:*")).toBe(false);
+    expect(destroysWithoutReading("git constructor:*")).toBe(false);
   });
 });

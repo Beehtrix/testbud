@@ -27,4 +27,12 @@ test("a Bash narrowed to a destroy-only command supplies neither leg", () => {
     lethalTrifectaIssues(["Bash(git push --force:*)", "WebFetch"], dialect),
     null,
   );
+  // A compound grant with any non-destroy-only leaf keeps the shell's legs.
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(git reset --hard && git push --force:*)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
 });

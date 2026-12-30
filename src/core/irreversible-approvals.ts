@@ -75,6 +75,104 @@ const SQL_HEADS: ReadonlySet<string> = new Set([
 /** SQL that removes schema or rows for good. */
 const SQL_DESTRUCTIVE = /\b(?:DROP|TRUNCATE)\b/i;
 
+/** SQL client options whose value is a SQL statement the client runs. */
+const SQL_COMMAND_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {
+  psql: new Set(["-c", "--command"]),
+  mysql: new Set(["-e", "--execute"]),
+  mariadb: new Set(["-e", "--execute"]),
+};
+
+/** No SQL command option for this client. */
+const NO_SQL_OPTIONS: ReadonlySet<string> = new Set();
+
+/** sqlite3 options that consume the next word as a value (not SQL to run). */
+const SQLITE_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+  "-init",
+  "-separator",
+  "-newline",
+  "-nullvalue",
+  "-mmap",
+  "-pagecache",
+  "-lookaside",
+  "-maxsize",
+  "-vfs",
+  "-heap",
+  "-deserialize",
+  "-append",
+]);
+
+/** sqlite3 options whose value is a SQL statement the client runs. */
+const SQLITE_COMMAND_OPTIONS: ReadonlySet<string> = new Set(["-cmd", "--cmd"]);
+
+/** The SQL run by a sqlite3 `-cmd` option, then the remaining arguments. */
+function sqliteCommandSql(rest: readonly string[]): readonly string[] {
+  const sql = rest.at(0);
+  return sql === undefined
+    ? []
+    : [sql, ...sqliteStatements(rest.slice(1), false)];
+}
+
+/** sqlite3 arguments before the database path: options and their values. */
+function sqliteOptions(
+  arg: string,
+  rest: readonly string[],
+): readonly string[] {
+  if (arg === "--") return sqliteStatements(rest, false);
+  if (arg === "-" || !arg.startsWith("-")) return sqliteStatements(rest, true);
+  if (SQLITE_COMMAND_OPTIONS.has(arg)) return sqliteCommandSql(rest);
+  return sqliteStatements(
+    SQLITE_VALUE_OPTIONS.has(arg) ? rest.slice(1) : rest,
+    false,
+  );
+}
+
+/** The SQL statements among sqlite3's arguments; the first positional is the database. */
+function sqliteStatements(
+  args: readonly string[],
+  databaseSeen = false,
+): readonly string[] {
+  const arg = args.at(0);
+  if (arg === undefined) return [];
+  const rest = args.slice(1);
+  if (databaseSeen) return [arg, ...sqliteStatements(rest, true)];
+  return sqliteOptions(arg, rest);
+}
+
+/** The SQL statements passed to a client through `option value` or `option=value`. */
+function optionSql(
+  args: readonly string[],
+  options: ReadonlySet<string>,
+): readonly string[] {
+  const arg = args.at(0);
+  if (arg === undefined) return [];
+  const rest = args.slice(1);
+  if (options.has(arg)) {
+    const sql = rest.at(0);
+    return sql === undefined ? [] : [sql, ...optionSql(rest.slice(1), options)];
+  }
+  const attached = [...options]
+    .filter((option) => arg.startsWith(`${option}=`))
+    .map((option) => arg.slice(option.length + 1));
+  return [...attached, ...optionSql(rest, options)];
+}
+
+/** The SQL statements passed on the command line to a SQL client. */
+function sqlStatements(
+  head: string,
+  args: readonly string[],
+): readonly string[] {
+  if (head === "sqlite3") return sqliteStatements(args);
+  return optionSql(args, SQL_COMMAND_OPTIONS[head] ?? NO_SQL_OPTIONS);
+}
+
+/** String literals, quoted identifiers, and comments in SQL. */
+const SQL_NON_EXECUTABLE = /'[^']*'|"[^"]*"|`[^`]*`|--[^\n]*|\/\*[\s\S]*?\*\//g;
+
+/** SQL with string literals and comments removed, leaving executable code. */
+function executableSql(sql: string): string {
+  return sql.replace(SQL_NON_EXECUTABLE, " ");
+}
+
 /** The Bash tool's name in Claude Code's `allowed-tools` vocabulary. */
 const BASH_TOOL = "Bash";
 
@@ -90,9 +188,26 @@ const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set([
   "--",
 ]);
 
+/** Remove one matched quote pair only when it encloses the whole restriction. */
+function unwrapQuotes(pattern: string): string {
+  const trimmed = pattern.trim();
+  const quote = ['"', "'"].find(
+    (candidate) =>
+      trimmed.length >= 2 &&
+      trimmed.startsWith(candidate) &&
+      trimmed.endsWith(candidate),
+  );
+  return quote === undefined ? trimmed : trimmed.slice(1, -1).trim();
+}
+
+/** True when the restriction leaves the arguments open (`:*` or ` *`). */
+function hasOpenArguments(pattern: string): boolean {
+  return /(?::\*|\s\*)\s*$/.test(pattern.trim());
+}
+
 /** The approved command prefix of a `Bash(…)` pattern, or "" when it is unrestricted. */
 function commandPrefix(pattern: string): string {
-  const bare = pattern.replace(/^["']|["']$/g, "").trim();
+  const bare = unwrapQuotes(pattern);
   if (bare === "" || bare === "*" || bare === ":*") return "";
   return bare.replace(/:\*$/, "").replace(/ \*$/, "").trim();
 }
@@ -112,37 +227,78 @@ function gitSubcommand(args: readonly string[]): string | undefined {
 }
 
 /** The git subcommands that cannot be undone, and the flag that makes it so. */
-const GIT_IRREVERSIBLE: Readonly<
-  Record<
-    string,
-    { readonly kind: IrreversibleKind; readonly flags: readonly string[] }
-  >
-> = {
-  push: { kind: "force-push", flags: ["force", "f"] },
-  reset: { kind: "reset-hard", flags: ["hard"] },
-  clean: { kind: "delete-files", flags: ["force", "f"] },
-};
+const GIT_IRREVERSIBLE: ReadonlyMap<
+  string,
+  { readonly kind: IrreversibleKind; readonly flags: readonly string[] }
+> = new Map([
+  ["push", { kind: "force-push", flags: ["force", "f"] }],
+  ["reset", { kind: "reset-hard", flags: ["hard"] }],
+  ["clean", { kind: "delete-files", flags: ["force", "f"] }],
+]);
+
+/** The dry-run setting a single git argument applies, or null when it sets none. */
+function dryRunFlag(arg: string): boolean | null {
+  if (arg === "--dry-run") return true;
+  if (arg === "--no-dry-run") return false;
+  const short = arg.length > 1 && arg.startsWith("-") && !arg.startsWith("--");
+  return short ? arg.slice(1).includes("n") : null;
+}
+
+/** Dry-run state after one git argument; `--` stops option parsing. */
+type DryRunState = { readonly dryRun: boolean; readonly stopped: boolean };
+
+function nextDryRunState(state: DryRunState, arg: string): DryRunState {
+  if (state.stopped) return state;
+  if (arg === "--") return { dryRun: state.dryRun, stopped: true };
+  const flag = dryRunFlag(arg);
+  return flag === null ? state : { dryRun: flag, stopped: false };
+}
+
+/**
+ * True when a git push/clean leaf runs in dry-run mode, so it changes nothing.
+ * `-n, --dry-run` previews the work; `--no-dry-run` turns it off again.
+ */
+function gitDryRun(args: readonly string[], sub: string): boolean {
+  if (sub !== "push" && sub !== "clean") return false;
+  return args.reduce(nextDryRunState, { dryRun: false, stopped: false }).dryRun;
+}
 
 /** What a `git` leaf destroys, or null. */
-function gitKind(leaf: NormalizedLeaf): IrreversibleKind | null {
+function gitKind(
+  leaf: NormalizedLeaf,
+  exact: boolean,
+): IrreversibleKind | null {
   const sub = gitSubcommand(leaf.args);
-  const rule = sub === undefined ? undefined : GIT_IRREVERSIBLE[sub];
-  return rule !== undefined && leaf.hasFlag(...rule.flags) ? rule.kind : null;
+  const rule = sub === undefined ? undefined : GIT_IRREVERSIBLE.get(sub);
+  if (rule === undefined || !leaf.hasFlag(...rule.flags)) return null;
+  if (exact && sub !== undefined && gitDryRun(leaf.args, sub)) return null;
+  return rule.kind;
 }
 
 /** What running one leaf destroys, or null when it is not one of the four. */
-function kindOfLeaf(leaf: NormalizedLeaf): IrreversibleKind | null {
+function kindOfLeaf(
+  leaf: NormalizedLeaf,
+  exact: boolean,
+): IrreversibleKind | null {
   if (DELETE_HEADS.has(leaf.head)) return "delete-files";
-  if (leaf.head === "git") return gitKind(leaf);
-  return SQL_HEADS.has(leaf.head) && SQL_DESTRUCTIVE.test(leaf.args.join(" "))
-    ? "drop-database"
-    : null;
+  if (leaf.head === "git") return gitKind(leaf, exact);
+  if (SQL_HEADS.has(leaf.head)) {
+    return sqlStatements(leaf.head, leaf.args).some((sql) =>
+      SQL_DESTRUCTIVE.test(executableSql(sql)),
+    )
+      ? "drop-database"
+      : null;
+  }
+  return null;
 }
 
 /** What running the approved command prefix destroys, or null. */
-function kindOfCommand(command: string): IrreversibleKind | null {
+function kindOfCommand(
+  command: string,
+  exact: boolean,
+): IrreversibleKind | null {
   const kinds = shellEffects(command).flatMap((e) =>
-    e.kind === "leaf" ? [kindOfLeaf(e.leaf)] : [],
+    e.kind === "leaf" ? [kindOfLeaf(e.leaf, exact)] : [],
   );
   return kinds.find((k) => k !== null) ?? null;
 }
@@ -154,8 +310,14 @@ function kindOfCommand(command: string): IrreversibleKind | null {
  * push is NOT here: it sends repository data to a remote.
  */
 export function destroysWithoutReading(pattern: string): boolean {
-  const kind = kindOfCommand(commandPrefix(pattern));
-  return kind === "delete-files" || kind === "reset-hard";
+  const effects = shellEffects(commandPrefix(pattern));
+  const exact = !hasOpenArguments(pattern);
+  if (effects.length === 0) return false;
+  return effects.every((effect) => {
+    if (effect.kind !== "leaf") return false;
+    const kind = kindOfLeaf(effect.leaf, exact);
+    return kind === "delete-files" || kind === "reset-hard";
+  });
 }
 
 /**
@@ -170,7 +332,10 @@ export function irreversibleApprovals(
     if (entry.tool !== BASH_TOOL) return [];
     const pattern = restriction(entry.raw);
     if (pattern === null) return [];
-    const kind = kindOfCommand(commandPrefix(pattern));
+    const kind = kindOfCommand(
+      commandPrefix(pattern),
+      !hasOpenArguments(pattern),
+    );
     return kind === null ? [] : [{ entry: entry.raw, kind, what: WHAT[kind] }];
   });
 }
