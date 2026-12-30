@@ -11,7 +11,8 @@ import { expect } from "vitest";
 
 import type { TestableAdapter } from "../core/harness-test-spec.js";
 import { cleanupTmpDir, makeTmpDir } from "../core/test-utils.js";
-import { runHarnessTest } from "../entries/index.js";
+import { runHarnessTestWith } from "../harness-test.js";
+import { worldHost } from "../host/world-host.io.js";
 import {
   harnessOn,
   type HarnessTestOptions,
@@ -95,7 +96,7 @@ export const PINGED = {
 export const withNotesServer: Change = (repo, adapter) =>
   withServers({ notes: PINGED })({ ...repo, ...PING_SCRIPT }, adapter);
 
-type HarnessRun = Awaited<ReturnType<typeof runHarnessTest>>;
+type HarnessRun = Awaited<ReturnType<typeof runHarnessTestWith>>;
 
 /** A question about a session that makes one shell call and ends. */
 const afterShellCall =
@@ -103,15 +104,19 @@ const afterShellCall =
   (options: HarnessTestOptions = {}): Ask =>
   async (adapter, files) => {
     const tool = adapter.dialect.unboundedTools?.[0] ?? "";
-    await using run = await runHarnessTest(harnessOn(adapter, options), {
-      project: { files },
-      model: [
-        { tool, input: { command: `echo ran > ${RAN}` } },
-        { text: "done" },
-      ],
-      sandbox: { dangerouslyUnsandboxed: "a repository this test wrote" },
-      timeoutMs: 60_000,
-    });
+    await using run = await runHarnessTestWith(
+      worldHost,
+      harnessOn(adapter, options),
+      {
+        project: { files },
+        model: [
+          { tool, input: { command: `echo ran > ${RAN}` } },
+          { text: "done" },
+        ],
+        sandbox: { dangerouslyUnsandboxed: "a repository this test wrote" },
+        timeoutMs: 60_000,
+      },
+    );
     if (run.exitCode !== 0 && run.modelRequests.length === 0) return "fails";
     // Guards: a session that never got to the call, read as a dead hook.
     expect(run.file(RAN)).not.toBeNull();

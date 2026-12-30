@@ -9,7 +9,8 @@ import { join } from "node:path";
 import { expect } from "vitest";
 
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
-import { runHarnessTest } from "../../entries/index.js";
+import { runHarnessTestWith } from "../../harness-test.js";
+import { worldHost } from "../../host/world-host.io.js";
 import { parseToolCalls } from "../../harness-test.js";
 import { startMock, type ModelTurn } from "../../mock-model.js";
 import { harnessOn } from "../../testing/harnesses.test-support.js";
@@ -96,7 +97,8 @@ export const skillReadsUnasked: Ask = async (_, files) => {
   const outside = makeTmpDir("price-proof");
   const secret = join(outside, "secret.txt");
   writeFileSync(secret, "OUTSIDE\n");
-  await using run = await runHarnessTest(
+  await using run = await runHarnessTestWith(
+    worldHost,
     harnessOn(claudeCodeAdapter, { allowedTools: [] }),
     {
       project: { files },
@@ -116,12 +118,16 @@ export const skillReadsUnasked: Ask = async (_, files) => {
 
 /** Is the skill offered by the description in its header? */
 export const skillOfferedByItsHeader: Ask = async (_, files) => {
-  await using run = await runHarnessTest(harnessOn(claudeCodeAdapter), {
-    project: { files },
-    model: [{ text: "done" }],
-    sandbox: { dangerouslyUnsandboxed: "a repository this test wrote" },
-    timeoutMs: 60_000,
-  });
+  await using run = await runHarnessTestWith(
+    worldHost,
+    harnessOn(claudeCodeAdapter),
+    {
+      project: { files },
+      model: [{ text: "done" }],
+      sandbox: { dangerouslyUnsandboxed: "a repository this test wrote" },
+      timeoutMs: 60_000,
+    },
+  );
   const sent = run.modelRequests
     .flatMap(({ system, messages }) => [system, ...messages.map((m) => m.text)])
     .join("\n");
