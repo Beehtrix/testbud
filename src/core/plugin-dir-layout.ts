@@ -6,8 +6,9 @@
  * manifest directory instead of at the plugin root. The harness resolves surface
  * dirs relative to the PLUGIN ROOT (where the agent is launched), not relative to
  * the manifest directory — so a `skills/` nested inside `.claude-plugin/` is
- * completely invisible to the harness. Only `plugin.json` belongs inside the
- * manifest directory; everything else must live at the root.
+ * invisible to the harness, unless a listing names it or a marketplace offers the
+ * manifest directory as a plugin; the caller leaves those out
+ * (`src/manifest-folder.ts`).
  *
  * Pure + FP-safe + node-free: the only IO is a REQUIRED, injected `existsSync`
  * and `isDirectory` (the disk caller passes `node:fs`; the browser engine passes
@@ -79,7 +80,7 @@ export function pluginDirLayoutIssues(
         dir: name,
         message:
           `\`${name}/\` lives inside the \`${manifestBase}/\` manifest directory ` +
-          `where the harness can't see it — only \`plugin.json\` belongs there; ` +
+          `where the harness can't see it; ` +
           `move \`${name}/\` to the plugin root.`,
       });
     }

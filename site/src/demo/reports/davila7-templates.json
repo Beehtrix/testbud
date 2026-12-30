@@ -222,7 +222,7 @@
           "kind": "finding",
           "path": ".claude-plugin/skills",
           "subject": "skills/",
-          "message": "`skills/` lives inside the `.claude-plugin/` manifest directory where the harness can't see it — only `plugin.json` belongs there; move `skills/` to the plugin root.",
+          "message": "`skills/` lives inside the `.claude-plugin/` manifest directory where the harness can't see it; move `skills/` to the plugin root.",
           "price": "plugin-layout",
           "harnesses": ["claude-code"]
         }

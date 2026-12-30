@@ -35,6 +35,7 @@ export interface AgentFileOnDisk {
 // @beta
 export interface AgentFileRules {
     readonly capturedFrom: string;
+    readonly undescribed?: Readonly<Record<AgentFileScope, UndescribedAgentFile>>;
     readonly unnamed: Readonly<Record<AgentFileScope, UnnamedAgentFile>>;
 }
 
@@ -344,6 +345,7 @@ export interface HarnessDialect {
     readonly experimental_agentFiles?: AgentFileRules;
     readonly experimental_frontmatterLoad?: FrontmatterLoadRules;
     readonly experimental_hookMatcherSubjects?: HookMatcherSubjects;
+    readonly experimental_mcpRunNames?: McpRunNames;
     readonly experimental_skillLoad?: SkillLoadRules;
     readonly hookEvents: readonly string[];
     readonly hookEventVocabulary?: HarnessVocabulary;
@@ -974,6 +976,16 @@ export interface McpFile extends ConfigFile {
 
 // @public
 export type McpNamePlace = "model" | "config";
+
+// @beta
+export interface McpRunNames {
+    readonly capturedFrom: string;
+    inToolName(server: string): string;
+    pluginServer(q: {
+        readonly plugin: string;
+        readonly server: string;
+    }): string;
+}
 
 // @public
 export interface McpToolNames {
@@ -1784,6 +1796,9 @@ export type TestingPorts = {
     readonly harnessTestDriver?: never;
     readonly liveDriver?: never;
 };
+
+// @beta
+export type UndescribedAgentFile = "not-loaded" | "agent";
 
 // @public
 export interface UnloadedInstruction extends LoadedInstruction {

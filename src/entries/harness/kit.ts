@@ -106,11 +106,9 @@ export type {
 // `HarnessDialect.experimental_hookMatcherSubjects`: what each event's matcher selects.
 export type * from "../../core/matcher-facts.js";
 // `HarnessDialect.experimental_agentFiles`: which agents-directory files register.
-export type {
-  AgentFileRules,
-  AgentFileScope,
-  UnnamedAgentFile,
-} from "../../core/agent-files.js";
+export type * from "../../core/agent-file-rules.js";
+// `HarnessDialect.experimental_mcpRunNames`: what a session calls a declared server.
+export type { McpRunNames } from "../../core/mcp-run-names.js";
 // `HarnessDialect.experimental_skillLoad`: which skills the model never hears of.
 export type * from "../../core/skill-load-rules.js";
 export type {

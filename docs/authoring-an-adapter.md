@@ -333,6 +333,18 @@ export const hookSwitches: HookSwitchesReader = ({ settings }) =>
 - Without the key testbud says nothing about switched-off hooks. It never
   guesses that they run.
 
+### Optional: what your tool does without a field, and what it calls a server
+
+Two facts on the dialect let `audit` take points off. Without them it takes none:
+
+| Key                        | Says                                                                                                        | Without it                                      |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `experimental_agentFiles`  | whether a subagent file with no `name` or no `description` loads, in a project and in a plugin              | a missing field is named and costs nothing      |
+| `experimental_mcpRunNames` | the name a plugin's MCP server runs under, and how a server's name is written inside the names of its tools | no server name in a hook or a matcher is judged |
+
+Each has a `capturedFrom`: the program, its version and the date. Fill it from a run
+of the real program, not from its docs: they can be out of date.
+
 The conformance kit checks that an empty file sets no switch. When your driver
 declares `hooksOn` for intercepted tools, it checks that this function reads
 those settings as hooks switched on.

@@ -46,8 +46,9 @@
  *    `Google_Calendar`; `mcp__\w+__\w+` cannot cross the `-` in the uuid form —
  *    and the SAME server appears both ways in different sessions. This is a real
  *    gap but it is NOT "never fires", and the message says so.
- * 5. **mcp-undeclared** — a matcher pinning a literal `mcp__<server>__…` the
- *    plugin doesn't declare. Gated exactly like `mcp-tool-resolves`.
+ * 5. **mcp-other-name** / **mcp-undeclared** — a matcher pinning a declared
+ *    server by a name its tools do not carry, or one declared nowhere here
+ *    (`./matcher-server.ts`).
  * 6. **permission-syntax** — `Bash(git commit*)`: a permission rule, which a
  *    matcher is not. It reads as a pattern that selects no `Bash` call.
  * 7. **no-tool-name** — the matcher, or one of its arms, needs a character no
@@ -90,6 +91,8 @@
 import * as Option from "effect/Option";
 import { uniqueBy } from "remeda";
 import type { HarnessDialect } from "./dialect.js";
+import { mcpServersInToolNames } from "./mcp-run-names.js";
+import { mcpServerFinding, type MatcherContext } from "./matcher-server.js";
 import {
   looksMcpIsh,
   mayNameOneTool,
@@ -124,6 +127,9 @@ export type HookMatcherKind =
   | "no-tool-name"
   | "mcp-form"
   | "mcp-narrow"
+  /** A declared server, by a name its tools do not carry. */
+  | "mcp-other-name"
+  /** The hook fires only for people who have the server. */
   | "mcp-undeclared"
   | "not-a-source";
 
@@ -275,27 +281,6 @@ function tooNarrow(
   return missed.length === 0 ? null : narrowFinding(matcher, missed, spelling);
 }
 
-/**
- * The resolution half: a matcher pinning a literal server the plugin doesn't
- * declare can't fire. Gated EXACTLY like `mcp-tool-resolves` — no declared set →
- * silent (the server may be user-global), built-ins allowlisted, a name that does
- * not say its server skipped.
- */
-function mcpUndeclaredFinding(
-  matcher: string,
-  declaredServers: readonly string[],
-  spelling: Spelling,
-): Untagged | null {
-  if (declaredServers.length === 0) return null;
-  const server = pinnedServer(matcher, spelling)?.server ?? null;
-  if (server === null || spelling.servers.includes(server)) return null;
-  return {
-    matcher,
-    kind: "mcp-undeclared",
-    message: `Hook matcher "${matcher}" references MCP server "${server}", which the plugin doesn't declare (declared: ${declaredServers.join(", ")}) — the hook can't fire.`,
-  };
-}
-
 /** A literal bare token that is a close typo of a real built-in tool. */
 function toolTypoFinding(
   matcher: string,
@@ -324,18 +309,19 @@ function toolTypoFinding(
 /** The whole per-matcher decision. Null when the matcher is fine (or skipped). */
 function matcherFinding(
   matcher: string,
-  declaredServers: readonly string[],
-  dialect: HarnessDialect,
+  context: MatcherContext,
 ): Untagged | null {
+  const { dialect, around } = context;
   if (MATCH_ALL.has(matcher)) return null;
-  const spelling = spellingOf(dialect, declaredServers);
+  const servers = mcpServersInToolNames(around.declared, dialect);
+  const spelling = spellingOf(dialect, servers);
   // Alternation: the MCP and typo checks read one name, and a mixed set
   // (`mcp__x__y|Bash`) is legitimate, so only its unmatchable arms are judged.
   const single = !matcher.includes("|") && namesOf(matcher, dialect).length < 2;
   if (single && spelling !== null && looksMcpIsh(matcher, spelling))
     return (
       uncompilableOrNull(matcher, dialect) ??
-      mcpFinding(matcher, spelling, { dialect, declaredServers })
+      mcpFinding(matcher, spelling, context)
     );
   const found =
     unmatchableFinding(matcher, dialect) ??
@@ -343,32 +329,25 @@ function matcherFinding(
   return found ?? (single ? toolTypoFinding(matcher, dialect) : null);
 }
 
-/** Where a matcher is written: its harness and the servers the plugin declares. */
-interface MatcherContext {
-  readonly dialect: HarnessDialect;
-  readonly declaredServers: readonly string[];
-}
-
 /** The checks on a matcher that means an MCP tool. */
 function mcpFinding(
   matcher: string,
   spelling: Spelling,
-  { dialect, declaredServers }: MatcherContext,
+  context: MatcherContext,
 ): Untagged | null {
-  const form = formOf(matcher, dialect);
-  const undeclared = () =>
-    mcpUndeclaredFinding(matcher, declaredServers, spelling);
+  const form = formOf(matcher, context.dialect);
+  const resolution = () => mcpServerFinding(matcher, spelling, context);
   // Compared by string equality, so only its shape can be checked.
   if (form.kind === "names")
     return form.names.every(
       (name) => name === "" || mayNameOneTool(name, spelling),
     )
-      ? undeclared()
+      ? resolution()
       : unreachableFinding(matcher, spelling);
   return Option.match(compileHere(form.source), {
     // The harness compiles it and this Node does not: nothing to try it with.
     onNone: () => null,
-    onSome: (re) => mcpPatternFinding(matcher, re, spelling) ?? undeclared(),
+    onSome: (re) => mcpPatternFinding(matcher, re, spelling) ?? resolution(),
   });
 }
 
@@ -380,15 +359,16 @@ function mcpFinding(
  * Verify hook-matcher strings for the ways a matcher fails to fire as written.
  * Returns one {@link HookMatcherFinding} per offending entry. De-duplicates
  * repeated matchers. Returns `[]` when every matcher is FP-safe to skip or is
- * correct.
+ * correct. `around` says whose hooks the entries are, so a plugin's and a
+ * project's are asked about apart.
  */
 export function hookMatcherIssues(
   entries: readonly HookMatcherEntry[],
-  declaredServers: readonly string[],
+  around: MatcherContext["around"],
   dialect: HarnessDialect,
 ): HookMatcherFinding[] {
   const findings = entries.flatMap((entry) => {
-    const found = entryFinding(entry, declaredServers, dialect);
+    const found = entryFinding(entry, { around, dialect });
     return found === null ? [] : [{ ...entry, ...found }];
   });
   // De-dupe by what is said, within one file: one matcher on two tool events
@@ -399,15 +379,15 @@ export function hookMatcherIssues(
 /** The finding for one registration, read by what its event's matcher selects. */
 function entryFinding(
   { event, matcher }: HookMatcherEntry,
-  declaredServers: readonly string[],
-  dialect: HarnessDialect,
+  context: MatcherContext,
 ): Untagged | null {
+  const { dialect } = context;
   const table = dialect.experimental_hookMatcherSubjects;
   const subject = matcherSubjectOf(table, event);
   if (subject === null || MATCH_ALL.has(matcher)) return null;
   switch (subject.kind) {
     case "tool-name":
-      return matcherFinding(matcher, declaredServers, dialect);
+      return matcherFinding(matcher, context);
     case "command-text":
       return uncompilableOrNull(matcher, dialect);
     case "source":

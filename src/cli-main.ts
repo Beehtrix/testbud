@@ -251,6 +251,7 @@ import {
   formatExecuteSkipHint,
   type ExecuteSkipReason,
   staleMeasureWarning,
+  EXECUTING_CHECKS,
   type ExecuteDecision,
 } from "./scan-trigger-suggest.js";
 import type { HarnessLiveDriver, ModelAccess } from "./core/live-driver.js";
@@ -8464,6 +8465,10 @@ function checkRuleModules(ctx: BundleCheck): { readonly errors: number } {
   return { errors: sum(errors) };
 }
 
+/** A finding at its rule's severity, or at its own ceiling where that is lower. */
+const underCeiling = (f: Graded<AnyFinding>): Graded<AnyFinding> =>
+  f.ceiling === undefined ? f : { ...f, sev: f.ceiling };
+
 /** What counts of one rule's findings, printed; a rule no harness can break says so. */
 function ruleFindings(
   ctx: BundleCheck,
@@ -8479,7 +8484,7 @@ function ruleFindings(
     rule.id,
     findingsOf(rule, ctx.scan()),
     (f) => ctx.bundle.scanned(f.path),
-  );
+  ).map(underCeiling);
   if (found.length > 0 && !ctx.silent) console.log(`\n${rule.id}:\n`);
   const [inherited, own] = partition(found, (f) => f.inherited !== undefined);
   return [
@@ -10099,8 +10104,8 @@ const COMMAND_HELP: Record<Verb, CommandHelp> = {
       "  --format=text|json|md      what stdout carries (--json / --md are aliases)",
       "  --format=md --compare[=ref]  the PR-comment section, against the base (bare: decided like test --changed)",
       PRESET_HELP,
-      "  The executing checks (run your hooks · live MCP · do skills fire?) run only",
-      "  interactively — audit asks on every run; automation uses the testing API.",
+      `  The executing checks (${EXECUTING_CHECKS}) run only at a terminal: audit asks on`,
+      "  every run. It never runs your hooks; a test you write does.",
     ],
   },
   test: {
@@ -11460,7 +11465,7 @@ async function runAutoTrigger(
 }
 
 /**
- * What `audit`'s executing checks (safety battery + live MCP + trigger-rate) need
+ * What `audit`'s executing checks (live MCP + trigger-rate) need
  * — used to decide whether there's anything to run, and to disclose it at consent.
  */
 interface ExecutableSurfaces {
@@ -12307,7 +12312,7 @@ async function runVerb(argv: readonly string[]): Promise<void> {
       // The Lighthouse run: a plain `audit` is a deterministic READ — rings, each
       // finding's fix inline, HTML/JSON report — safe + identical on every OS,
       // nothing executes. Like Lighthouse it's a LOCAL report, NOT a CI step (CI
-      // uses `testbud lint`). The executing checks (safety battery + live MCP +
+      // uses `testbud lint`). The executing checks (live MCP +
       // skill firing) run only on consent: at a TTY `audit` asks on every run (a
       // no is remembered in `.testbudrc.json`), headless it stays a read + a one-line nudge. There
       // is NO execution flag — automation tests the harness via the testbud testing

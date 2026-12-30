@@ -9,6 +9,8 @@
     "declarationMap": true,
     "stripInternal": true,
     "sourceMap": true,
+    "incremental": true,
+    "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo",
     "strict": true,
     "noUncheckedIndexedAccess": false,
     "noUnusedLocals": true,

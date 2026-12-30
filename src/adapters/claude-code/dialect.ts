@@ -7,7 +7,7 @@
  * the CLI/composition root supplies it). A second harness defines its own dialect
  * in its adapter (e.g. `src/adapters/codex/dialect.ts` exporting `codexDialect`).
  */
-import type { HarnessDialect } from "../../entries/harness/kit.js";
+import type { HarnessDialect, McpRunNames } from "../../entries/harness/kit.js";
 import type { ClaudeCodeAdapter } from "./adapter.js";
 import { claudeCodeEventCapabilities } from "./event-capability.js";
 import { plainMcpNames, withPluginServers } from "./mcp-names.js";
@@ -49,7 +49,15 @@ export const claudeCodeBuiltinAgentTools = [
 export const claudeCodeSideEffectingTools = claudeCodeSideEffectingAgentTools;
 export const claudeCodeUnboundedTools = claudeCodeUnboundedAgentTools;
 
-export const claudeCodeDialect: HarnessDialect = {
+/** With the facts a charge rests on, which a registered adapter has to state. */
+type ClaudeCodeDialect = HarnessDialect & {
+  readonly experimental_agentFiles: Required<
+    NonNullable<HarnessDialect["experimental_agentFiles"]>
+  >;
+  readonly experimental_mcpRunNames: McpRunNames;
+};
+
+export const claudeCodeDialect: ClaudeCodeDialect = {
   name: "claude-code",
   // The tool contract a subagent may declare — the rails it runs on. Anything
   // else must be an MCP tool, else it's a typo / nonexistent tool.
@@ -320,8 +328,17 @@ export const claudeCodeDialect: HarnessDialect = {
   // `sub/ATTRIBUTION` included.
   experimental_agentFiles: {
     unnamed: { project: "documentation", plugin: "agent" },
+    // Held to the real program by `agent-fields.binary.test.ts`.
+    undescribed: { project: "not-loaded", plugin: "agent" },
     capturedFrom:
-      "code.claude.com/docs/en/sub-agents § Subagent files Claude Code skips, read 2026-12-09; probed live on claude-code 2.1.340, 2026-12-09",
+      "code.claude.com/docs/en/sub-agents § Subagent files Claude Code skips, read 2026-12-09; probed live on claude-code 2.1.340, 2026-12-09, and on 2.1.187 and 2.1.358, 2026-12-29",
+  },
+  // Held to the real program by `mcp-run-names.binary.test.ts`.
+  experimental_mcpRunNames: {
+    pluginServer: ({ plugin, server }) => `plugin:${plugin}:${server}`,
+    inToolName: (server) => server.replaceAll(/[^A-Za-z0-9_-]/g, "_"),
+    capturedFrom:
+      "the servers a session's hooks reach, claude-code 2.1.187 and 2.1.358, 2026-12-29",
   },
   // The first line of the text stands in for a description. Held to the real
   // program by `skill-load.binary.test.ts`.

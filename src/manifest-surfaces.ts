@@ -12,12 +12,15 @@
  */
 import {
   SURFACE_KINDS,
+  sessionSkillDirs,
+  skillDiscoveryOf,
   type ManifestSurfaceKey,
   type PluginLayout,
   type SurfaceKind,
 } from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
 import { foldersOf, suffixesOf } from "./core/layout-lists.js";
+import { isLoadable } from "./core/surface-files.js";
 import { basename, join, normalize, relative } from "./posix-path.js";
 
 /**
@@ -133,15 +136,15 @@ function parseListing(value: unknown, key: ManifestSurfaceKey): Listing {
  * it: every path starts with `./` (`"."` too, for a directory entry), and none
  * may resolve outside the root.
  */
-function resolveListed<F>(
-  k: KeyRead<F>,
+function resolveListed(
+  { root, key }: { readonly root: string; readonly key: ManifestSurfaceKey },
   entry: string,
 ): { readonly path: string } | { readonly problem: ManifestPathProblem } {
-  const dotRoot = k.key.entries === "dir" && (entry === "." || entry === "./");
+  const dotRoot = key.entries === "dir" && (entry === "." || entry === "./");
   if (!dotRoot && !entry.startsWith("./"))
     return { problem: "not-dot-relative" };
-  const path = normalize(join(k.r.root, entry));
-  const rel = relative(k.r.root, path);
+  const path = normalize(join(root, entry));
+  const rel = relative(root, path);
   return rel === ".." || rel.startsWith("../")
     ? { problem: "escapes-plugin" }
     : { path };
@@ -209,7 +212,7 @@ function presentAs<F>(k: KeyRead<F>, path: string): SurfaceOverlay<F> {
 
 /** One listed path: refused when the harness would refuse it, else read. */
 function listedAs<F>(k: KeyRead<F>, entry: string): SurfaceOverlay<F> {
-  const at = resolveListed(k, entry);
+  const at = resolveListed({ root: k.r.root, key: k.key }, entry);
   if ("problem" in at)
     return refused<F>(join(k.r.root, entry), {
       kind: "manifest-path",
@@ -280,18 +283,59 @@ export function manifestOverlays<F>(
   const manifestPath = layout.manifests
     .map(({ path }) => join(r.root, path))
     .find((path) => r.kindOf(path) !== "missing");
-  if (manifestPath === undefined) return [];
+  return manifestPath === undefined
+    ? []
+    : overlaysOf(layout, {
+        listing: manifest ?? {},
+        writtenIn: manifestPath,
+        r,
+      });
+}
+
+/** Something that lists a plugin's files: a manifest, or a marketplace's entry, which takes the same keys. */
+interface ListedBy<F> {
+  readonly listing: Readonly<Record<string, unknown>>;
+  /** The file it is written in, the origin of text it holds itself. */
+  readonly writtenIn: string;
+  readonly r: OverlayReaders<F>;
+}
+
+function overlaysOf<F>(
+  layout: PluginLayout,
+  { listing, writtenIn, r }: ListedBy<F>,
+): readonly ManifestOverlay<F>[] {
   return SURFACE_KINDS.flatMap((kind) => {
     const key = layout.manifestSurfaces?.[kind];
     const folder = overlaidFolder(layout, kind);
-    const value = key === undefined ? undefined : manifest?.[key.key];
+    const value = key === undefined ? undefined : listing[key.key];
     if (key === undefined || folder === undefined || value === undefined)
       return [];
     const tree = overlayOf(
       { r, kind, suffix: suffixesOf(folder).at(0) ?? "", key },
       parseListing(value, key),
-      manifestPath,
+      writtenIn,
     );
     return [{ kind, folder, combine: key.combine, tree }];
   });
+}
+
+/**
+ * The files, by absolute path, that a session has because `by` lists them: what
+ * each key loads from the paths it names, not all that lies under them. A
+ * `skills` entry finds no agents there, nor a skill a folder too deep.
+ */
+export function listedFiles<F>(
+  layout: PluginLayout,
+  by: ListedBy<F>,
+): readonly string[] {
+  const discovery = skillDiscoveryOf(layout);
+  return overlaysOf(layout, by).flatMap(({ kind, folder, tree }) =>
+    Object.entries(tree.origin)
+      .filter(([rel]) =>
+        kind === "skill"
+          ? sessionSkillDirs(rel, discovery) !== null
+          : isLoadable(kind, folder, rel),
+      )
+      .map(([, path]) => path),
+  );
 }
