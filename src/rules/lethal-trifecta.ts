@@ -24,15 +24,24 @@ import {
   type ScanInput,
 } from "../core/rule.js";
 import { fixLine, sharedBySession } from "../core/trifecta-fix.js";
+import { ADVICE, type WeightByKind } from "../core/weight-by-kind.js";
 
-const findings = (scan: ScanInput): readonly Finding[] =>
+type Cause = ScanInput["trifectaFindings"][number]["finding"]["cause"];
+
+const WEIGHTS = {
+  session: ADVICE,
+  fence: ADVICE,
+  unit: ADVICE,
+} as const satisfies WeightByKind<Cause, never>;
+
+const findings = (scan: ScanInput): readonly Finding<Cause>[] =>
   scan.trifectaFindings.map(({ name, path, id, finding, harnesses }) => ({
     kind: "finding",
     path,
     ...(id === undefined ? {} : { id }),
     subject: name,
     message: finding.message,
-    advisory: true,
+    weighedAs: finding.cause,
     ...(finding.cause === "session"
       ? { inherited: { edit: finding.edit } }
       : {}),
@@ -54,7 +63,7 @@ export const lethalTrifecta = defineRule({
   summary:
     "No unit's tools can read private data, take in outside content and send data out at once.",
   detector: "lethalTrifectaIssues",
-  prices: "free",
+  weights: WEIGHTS,
   findings,
   inherited,
 });

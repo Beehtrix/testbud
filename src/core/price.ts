@@ -2,8 +2,8 @@
  * THE PRICE PORT: what one class of finding costs the grade. Core declares the
  * shape; the one table is outer-layer data (`src/rules/prices.ts`) that the
  * composition roots hand in with the rules, so core and the scorers never name
- * a price. A rule says which prices its findings may carry (`RuleSpec.prices`),
- * and a finding carries one or none; nothing else can cost a point.
+ * a price. A rule says what each kind of its findings weighs (`RuleSpec.weights`),
+ * and a finding carries one price or none; nothing else can cost a point.
  */
 
 /** The four rings the grade is the sum of. */

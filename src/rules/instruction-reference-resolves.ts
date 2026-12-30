@@ -75,6 +75,6 @@ export const instructionReferenceResolves = defineRule({
   summary:
     "A path an instruction file, skill, subagent or command names in its prose (a link, a path-shaped code span) exists in the repository.",
   detector: "deadReferences",
-  prices: "free",
+  weights: "free",
   findings,
 });

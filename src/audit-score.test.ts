@@ -159,7 +159,7 @@ describe("auditScore", () => {
           {
             name: "a",
             hasDescription: false,
-            leftOut: { lacks: "description" },
+            leftOut: { lacks: "no-description" },
             fenceIssue: null,
             allowedTools: [],
             userInvoked: false,
@@ -842,6 +842,7 @@ describe("ineffective-fence collapse", () => {
     name,
     finding: {
       severity: "advisory" as const,
+      cause: "fence" as const,
       unasked: false,
       fence: "ineffective" as const,
       problem: "`disallowed-tools: WebFetch` closes no leg",

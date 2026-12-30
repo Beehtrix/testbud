@@ -139,7 +139,10 @@ export interface ScanInput {
     }>
   >[];
   readonly mcpIssues: readonly Held<
-    ConfigIssue<{ readonly server?: string }>
+    ConfigIssue<{
+      readonly kind: "server" | "config-unread";
+      readonly server?: string;
+    }>
   >[];
   readonly mcpHookIssues: readonly Held<
     ConfigIssue<{

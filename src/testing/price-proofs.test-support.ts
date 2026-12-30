@@ -17,9 +17,9 @@ import {
   harnessOn,
   type HarnessTestOptions,
 } from "./harnesses.test-support.js";
-import { layDown } from "./mcp-repositories.test-support.js";
 import { PING_SERVER } from "./mcp-run-names.test-support.js";
 import type { Files } from "./setup-files.test-support.js";
+import { repoOnDisk } from "./shared-repo.test-support.js";
 
 /** What became of the planted thing in a session of the real program. */
 export type Fate =
@@ -31,7 +31,11 @@ export type Fate =
   | "fails";
 
 /** Runs the program in a repository of these files and says what it did. */
-export type Ask = (adapter: TestableAdapter, repo: Files) => Promise<Fate>;
+export type Ask = (
+  adapter: TestableAdapter,
+  repo: Files,
+  links?: Files,
+) => Promise<Fate>;
 
 /** One way to change a repository. */
 export type Change = (repo: Files, adapter: TestableAdapter) => Files;
@@ -42,6 +46,8 @@ export interface Proof {
   readonly shape?: { readonly title: string; readonly from: Change };
   /** Takes the mistake out, and nothing else. */
   readonly fix: Change;
+  /** Symbolic links of the wrong repository alone, each with where it leads. */
+  readonly links?: Files;
   readonly ask: Ask;
   /** What the mistake costs. Default: "does nothing". */
   readonly broken?: Exclude<Fate, "works">;
@@ -56,6 +62,12 @@ export const respell =
       throw new Error(`no file of the repository says ${wrong}`);
     return mapValues(repo, (text) => text.replaceAll(wrong, right));
   };
+
+/** Several changes, one after another. */
+export const inTurn =
+  (...changes: readonly Change[]): Change =>
+  (repo, adapter) =>
+    changes.reduce((files, change) => change(files, adapter), repo);
 
 /** Adds files, or replaces them. */
 export const withFiles =
@@ -84,17 +96,17 @@ export const MARKING_SERVER = {
 };
 
 /** The script behind {@link PINGED}, which the repository has to hold. */
-export const PING_SCRIPT = { "ping.cjs": PING_SERVER };
+const PING_SCRIPT = { "ping.cjs": PING_SERVER };
 
 /** A server that runs, and writes down every call it gets. */
-export const PINGED = {
+const PINGED = {
   command: process.execPath,
   args: ["ping.cjs", LOG, "it", "it", "hook"],
 };
 
-/** The project's server `notes`, the one the planted hook calls. */
-export const withNotesServer: Change = (repo, adapter) =>
-  withServers({ notes: PINGED })({ ...repo, ...PING_SCRIPT }, adapter);
+/** A project's server of this name that runs, with one tool, `ping`. */
+export const withPinged = (server: string): Change =>
+  inTurn(withFiles(PING_SCRIPT), withServers({ [server]: PINGED }));
 
 type HarnessRun = Awaited<ReturnType<typeof runHarnessTestWith>>;
 
@@ -132,7 +144,7 @@ export const hookFires = afterShellCall((run) => {
 /** Is {@link MARKING_SERVER} started? */
 export const serverStarts = afterShellCall((run) => run.file(UP) !== null);
 
-/** Does the hook reach {@link withNotesServer}'s server? */
+/** Does the hook reach the server of {@link withPinged}? */
 export const hookCallsServer = afterShellCall((run) =>
   (run.file(LOG) ?? "").includes("server hook"),
 );
@@ -170,19 +182,32 @@ const SCRIPT_RAN = "hook-ran.txt";
 export const MARK_HOOK = `echo ran > ${SCRIPT_RAN}`;
 
 /**
- * Did the hook's command run? For a session `runHarnessTest` does not take: it
- * refuses a hook whose script is absent before the program is started.
+ * A question about a session `runHarnessTest` does not take: it refuses a hook
+ * whose script is absent before the program is started, and lays down no links.
  */
-export const commandRuns =
-  (session: Session): Ask =>
-  async (_, repo) => {
+const afterSession =
+  (
+    works: (ended: Awaited<ReturnType<Session>>, cwd: string) => boolean,
+  ): ((session: Session) => Ask) =>
+  (session) =>
+  async (_, files, links = {}) => {
     const at = makeTmpDir("price-proof");
+    const cwd = repoOnDisk({ files, links });
     try {
-      const cwd = join(at, "repo");
-      layDown(cwd, repo);
-      await session({ at, cwd });
-      return existsSync(join(cwd, SCRIPT_RAN)) ? "works" : "does nothing";
+      const ended = await session({ at, cwd });
+      return works(ended, cwd) ? "works" : "does nothing";
     } finally {
       cleanupTmpDir(at);
+      cleanupTmpDir(cwd);
     }
   };
+
+/** Did the hook's command, {@link MARK_HOOK}, run? */
+export const commandRuns = afterSession((_, cwd) =>
+  existsSync(join(cwd, SCRIPT_RAN)),
+);
+
+/** {@link importReachesModel}, for a repository with links. */
+export const importReachesSession = afterSession(({ requests }) =>
+  JSON.stringify(requests).includes(IMPORTED),
+);

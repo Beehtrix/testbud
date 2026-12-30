@@ -464,10 +464,11 @@ const RULE_PORT_FILES = ["src/core/rule.ts", "src/core/scan-input.ts"];
  * (see the rule-port block below).
  */
 const RULE_PORT_MODELS = [
-  // The port's own vocabulary: what a finding is, what one costs, a list that
-  // is never empty.
+  // The port's own vocabulary: what a finding is, what one costs and weighs, a
+  // list that is never empty.
   "finding",
   "price",
+  "weight-by-kind",
   "harness-evidence",
   "scan-input",
   // Facts of the loaded harness: where a matcher is written, what a harness
@@ -503,6 +504,8 @@ const ruleIdOptions = (own, identifiers) => ({
   identifiers: identifiers
     ? RULE_IDS_IN_IDENTIFIERS.filter((id) => id !== own)
     : false,
+  // The table of proofs: its keys are typed from the rules' own tables.
+  cellKeysOf: ["eachChargedKind"],
 });
 
 /**

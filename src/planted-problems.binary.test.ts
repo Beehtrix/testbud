@@ -1,24 +1,20 @@
 /**
- * Every price, held to the real programs: what the audit takes points for must
- * be what the agent does. The repository charged is the one the grid plants
- * (`./planted-problems.test.ts`), and beside it runs the same repository with
- * the mistake taken out. Both have to come out as the price says, so a test
- * that would call anything broken fails on the second.
+ * Every kind of finding that costs points, held to the real programs: what the
+ * audit takes points for must be what the agent does. Beside each wrong
+ * repository runs the same one with the mistake taken out. Both have to come out
+ * as the price says, so a test that would call anything broken fails on the
+ * second.
  *
- * A price without a cell for each agent does not compile. A cell is a proof run
- * here, a pointer to the `*.binary.test.ts` file that already holds it, or
- * `notCharged`, which fails once the audit starts to charge.
+ * The rows are the rules' own tables (`ChargedKinds`): a kind that gets a price
+ * and has no row here, or no cell for one of the agents, does not compile. A
+ * cell is a proof run here, a pointer to the `*.binary.test.ts` file that
+ * already holds it, or `notCharged`, which fails once the audit starts to charge.
  *
- * WHAT IT DOES NOT COVER: the colour half of `frontmatter-value`, which no
- * headless session shows; an import in another letter case, which the file
- * system decides; and the 404 for an unknown model comes from an endpoint of
- * ours, which answers as Anthropic's does.
+ * WHAT IT DOES NOT COVER: a pointer is checked to name a file that exists, not
+ * that the file runs this very mistake; and the 404 for an unknown model comes
+ * from an endpoint of ours, which answers as Anthropic's does.
  */
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
-import { keys } from "remeda";
-import { describe, expect, it } from "vitest";
+import { describe } from "vitest";
 
 /* eslint-disable local/no-harness-names -- a program is asked in its own words, by the probe in its own folder; each `suite` below needs a cell for a new harness */
 import {
@@ -31,17 +27,19 @@ import {
 import { runSession as claudeSession } from "./adapters/claude-code/scripted-session.test-support.js";
 import { runSession as codexSession } from "./adapters/codex/scripted-session.test-support.js";
 /* eslint-enable local/no-harness-names */
-import type { TestableAdapter } from "./core/harness-test-spec.js";
 import { HOOK_CHECK_REF } from "./core/hook-command.js";
-import { cleanupTmpDir } from "./core/test-utils.js";
-import type { PriceId } from "./rules/prices.js";
-import { testWithBinary } from "./testing/binaries.test-support.js";
-import { reportDeductions } from "./testing/graded.test-support.js";
 import { suite } from "./testing/harnesses.test-support.js";
+import { hooksPath } from "./testing/planted-problems.test-support.js";
 import {
-  healthyRepo,
-  PLANTS,
-} from "./testing/planted-problems.test-support.js";
+  eachChargedKind,
+  heldBy,
+  heldByItsOwn,
+  notCharged,
+  proven,
+  type Cell,
+  type Charge,
+  type Row,
+} from "./testing/price-cells.test-support.js";
 import {
   commandRuns,
   hookCallsServer,
@@ -49,101 +47,20 @@ import {
   importedFile,
   importedFolder,
   importReachesModel,
+  importReachesSession,
+  inTurn,
   MARK_HOOK,
   MARKING_SERVER,
   respell,
   serverStarts,
   withFiles,
-  withNotesServer,
+  withPinged,
   withServers,
+  type Change,
   type Proof,
   type Session,
 } from "./testing/price-proofs.test-support.js";
-import type { Files } from "./testing/setup-files.test-support.js";
-import {
-  readBy,
-  repoOnDisk,
-  scanUnder,
-} from "./testing/shared-repo.test-support.js";
-
-/** What one agent's audit and program say of one price. */
-type Cell = (price: PriceId) => (adapter: TestableAdapter) => void;
-
-const plantedRepo = (price: PriceId, adapter: TestableAdapter): Files => ({
-  ...healthyRepo(adapter),
-  ...PLANTS[price](adapter),
-});
-
-/** The prices the audit charges for a repository of these files. */
-function charged(adapter: TestableAdapter, files: Files): readonly string[] {
-  const dir = repoOnDisk({ files });
-  try {
-    return reportDeductions(scanUnder(dir, [readBy(adapter)])).map((d) => d.id);
-  } finally {
-    cleanupTmpDir(dir);
-  }
-}
-
-/** Several programs start at once, on a machine that may be busy. */
-const PATIENTLY = { timeout: 90_000 };
-
-/** One proof: the audit tells the two repositories apart, and so does the program. */
-function proveOne(
-  price: PriceId,
-  adapter: TestableAdapter,
-  { shape, fix, ask, broken = "does nothing" }: Proof,
-): void {
-  const title = shape?.title ?? "the planted file";
-  const planted = plantedRepo(price, adapter);
-  const wrong = shape?.from(planted, adapter) ?? planted;
-  const right = fix(wrong, adapter);
-  it(`${title} is charged, and not once corrected`, () => {
-    expect(charged(adapter, wrong)).toEqual([price]);
-    expect(charged(adapter, right)).toEqual([]);
-  });
-  const run = testWithBinary(adapter.runtime.agentBinary);
-  run(`${title} ${broken}`, PATIENTLY, async () => {
-    expect(await ask(adapter, wrong)).toBe(broken);
-  });
-  // Guards: a session where nothing ever works, which proves any charge.
-  run(`${title} works once corrected`, PATIENTLY, async () => {
-    expect(await ask(adapter, right)).toBe("works");
-  });
-}
-
-/** Run here; the first proof is about the file the grid plants. */
-const proven =
-  (...proofs: readonly [Proof, ...(readonly Proof[])]): Cell =>
-  (price) =>
-  (adapter) => {
-    for (const proof of proofs) proveOne(price, adapter, proof);
-  };
-
-/** Held by another file, which runs the program on this mistake and on a control. */
-const heldBy =
-  (file: string): Cell =>
-  (price) =>
-  (adapter) => {
-    it(`is charged, and ${file} holds it`, () => {
-      expect(charged(adapter, plantedRepo(price, adapter))).toHaveLength(1);
-      expect(existsSync(join(import.meta.dirname, file))).toBe(true);
-    });
-  };
-
-/** The same, for a file in the agent's own folder. */
-const heldByItsOwn =
-  (name: string): Cell =>
-  (price) =>
-  (adapter) => {
-    heldBy(`adapters/${adapter.name}/${name}.binary.test.ts`)(price)(adapter);
-  };
-
-/** The audit takes no points here, so there is nothing to prove. */
-const notCharged: Cell = (price) => (adapter) => {
-  it("costs nothing, so it needs no proof", () => {
-    expect(charged(adapter, plantedRepo(price, adapter))).toEqual([]);
-  });
-};
+import { SKILL_FILES } from "./testing/skill-lacks.test-support.js";
 
 /** testbud's own check, absent: the control puts a script there. */
 const scriptGone = (session: Session): Proof => ({
@@ -156,21 +73,102 @@ const unknownEvent: Proof = {
   ask: hookFires(),
 };
 
-const mistypedMatcher: Proof = {
-  fix: respell("Bsah", "Bash"),
+/** A matcher the shell call does not get through, and one that it does. */
+const matcher = (wrong: string, right = "Bash"): Proof => ({
+  shape: { title: `the matcher ${wrong}`, from: respell("Bsah", wrong) },
+  fix: respell(wrong, right),
   ask: hookFires(),
-};
+});
+
+/** The same for a call to `ping`, the tool of the project's own `server`. */
+const mcpMatcher = (
+  server: string,
+  [wrong, right]: readonly [string, string],
+  { calls, trust = [] }: { calls: Session; trust?: readonly Change[] },
+): Proof => ({
+  shape: {
+    title: `the matcher ${wrong}`,
+    from: inTurn(
+      respell("Bsah", wrong),
+      respell("echo hi", MARK_HOOK),
+      withPinged(server),
+      ...trust,
+    ),
+  },
+  fix: respell(wrong, right),
+  ask: commandRuns(calls),
+});
+
+/** Said in the settings file: else the project's servers wait for a person. */
+const SERVERS_TRUSTED = respell(
+  '{"hooks"',
+  '{"enableAllProjectMcpServers":true,"hooks"',
+);
+
+/* eslint-disable local/no-harness-names -- how each agent is made to call an MCP tool */
+const callsTool = (tool: string) => ({
+  calls: (start: Parameters<Session>[0]) =>
+    claudeSession({
+      ...start,
+      model: [{ tool, input: {} }, { text: "done" }],
+    }),
+  trust: [SERVERS_TRUSTED],
+});
+const callsNamespace = (namespace: string) => ({
+  calls: (start: Parameters<Session>[0]) =>
+    codexSession({ ...start, calls: [namespace] }),
+});
+/* eslint-enable local/no-harness-names */
+
+/** A hook that waits for a start no session has. */
+const notAStart = (session: Session): Proof => ({
+  shape: {
+    title: "a hook that waits for `init`",
+    from: inTurn(
+      respell("PreToolUse", "SessionStart"),
+      respell("Bsah", "init"),
+      respell("echo hi", MARK_HOOK),
+    ),
+  },
+  fix: respell("init", "startup"),
+  ask: commandRuns(session),
+});
 
 const unnamedTool = (
   options: Parameters<typeof hookCallsServer>[0],
 ): Proof => ({
   shape: {
     title: "the planted hook, on a server that runs",
-    from: withNotesServer,
+    from: withPinged("notes"),
   },
   fix: respell('"server":"notes"', '"server":"notes","tool":"ping"'),
   ask: hookCallsServer(options),
 });
+
+/** A plugin with a server `notes` and this hook, in place of the planted one. */
+const inPlugin =
+  (hook: object): Change =>
+  (repo, { layout }) => ({
+    ...repo,
+    [hooksPath(layout)]: "{}",
+    [layout.manifests.at(0)?.path ?? "plugin.json"]: JSON.stringify({
+      name: "planted",
+      version: "1.0.0",
+      mcpServers: { notes: { command: "node" } },
+    }),
+    "hooks/hooks.json": JSON.stringify({ hooks: { PreToolUse: [hook] } }),
+  });
+
+/** Both by the server's short name, which one agent gives no plugin's server. */
+const SHORT_NAME = {
+  asServer: inPlugin({
+    hooks: [{ type: "mcp_tool", server: "notes", tool: "ping" }],
+  }),
+  inMatcher: inPlugin({
+    matcher: "mcp__notes__.*",
+    hooks: [{ type: "command", command: "echo hi" }],
+  }),
+};
 
 /** Only the servers' own consent stands between a project's config and a start. */
 const TRUSTED = { settings: { enableAllProjectMcpServers: true } };
@@ -182,142 +180,215 @@ const noServer = (
   fix: withServers(MARKING_SERVER),
   ask: serverStarts(options),
 });
+const NO_COMMAND = {
+  title: "a server with no command",
+  from: withServers({ marks: {} }),
+};
 
-const PROOFS: Readonly<Record<PriceId, (price: PriceId) => void>> = {
-  import: (price) => {
-    suite(price, {
-      "claude-code": proven(
-        { fix: importedFile, ask: importReachesModel() },
-        {
-          shape: { title: "an import of a folder", from: importedFolder },
-          fix: respell("@notes/not-there.md", "@notes/not-there.md/in-it.md"),
-          ask: importReachesModel(),
-        },
-      )(price),
-      codex: notCharged(price),
-    });
+/** A tool list with one name the subagent never gets. */
+const agentTool = (wrong: string, right: string): Proof => ({
+  shape: {
+    title: `the tool ${wrong}`,
+    from: respell("AskUserQuestion", wrong),
   },
-  "missing-hook": (price) => {
-    suite(price, {
-      "claude-code": proven(scriptGone(claudeSession))(price),
-      // eslint-disable-next-line local/no-harness-names -- that agent's own way to start it
-      codex: proven(scriptGone(codexSession))(price),
+  fix: respell(wrong, right),
+  ask: agentGetsItsTools,
+});
+
+const structuredDeny = `echo '{\\"decision\\":\\"deny\\"}'`;
+
+/** One proof, true of every agent. */
+const everyAgent =
+  (cell: Cell): Row =>
+  (charge) => {
+    suite(titleOf(charge), {
+      "claude-code": cell(charge),
+      codex: cell(charge),
     });
-  },
-  "hook-event": (price) => {
-    suite(price, {
-      "claude-code": proven(unknownEvent)(price),
-      codex: proven(unknownEvent)(price),
+  };
+
+/** A mistake in what only one agent reads. */
+const oneAgent =
+  (cell: Cell, from?: Change): Row =>
+  (charge) => {
+    suite(titleOf(charge), {
+      "claude-code": cell(charge),
+      codex: notCharged(from)(charge),
     });
-  },
-  "skill-left-out": (price) => {
-    suite(price, {
-      "claude-code": notCharged(price),
-      codex: heldBy("skill-load.binary.test.ts")(price),
+  };
+
+const titleOf = ({ rule, kind }: Charge): string => `${rule}: ${kind}`;
+
+/** A skill one agent leaves out for what its file lacks, and the other lists. */
+const skillLacks =
+  (lacks: keyof typeof SKILL_FILES): Row =>
+  (charge) => {
+    const from = respell(
+      "Write the notes of a release.\n",
+      SKILL_FILES[lacks].text,
+    );
+    suite(titleOf(charge), {
+      "claude-code": notCharged(from)(charge),
+      codex: heldBy("skill-load.binary.test.ts", from)(charge),
     });
+  };
+
+const everyKind = eachChargedKind({
+  "instruction-import-resolves": {
+    missing: oneAgent(proven({ fix: importedFile, ask: importReachesModel() })),
+    directory: oneAgent(
+      proven({
+        shape: { title: "an import of a folder", from: importedFolder },
+        fix: respell("@notes/not-there.md", "@notes/not-there.md/in-it.md"),
+        ask: importReachesModel(),
+      }),
+    ),
+    "not-a-file": oneAgent(
+      proven({
+        shape: { title: "a link to nothing", from: (repo) => repo },
+        links: { "notes/not-there.md": "notes/gone.md" },
+        fix: importedFile,
+        ask: importReachesSession(claudeSession),
+      }),
+    ),
   },
-  "dead-tool": (price) => {
-    suite(price, {
-      "claude-code": proven(
-        {
-          fix: respell("AskUserQuestion", "WebFetch"),
-          ask: agentGetsItsTools,
-        },
-        {
-          shape: {
-            title: "a misspelled tool",
-            from: respell("AskUserQuestion", "Grepp"),
-          },
-          fix: respell("Grepp", "Grep"),
-          ask: agentGetsItsTools,
-        },
-      )(price),
-      codex: notCharged(price),
-    });
+  "hook-script-exists": {
+    missing: (charge) => {
+      suite(titleOf(charge), {
+        "claude-code": proven(scriptGone(claudeSession))(charge),
+        // eslint-disable-next-line local/no-harness-names -- that agent's own way to start it
+        codex: proven(scriptGone(codexSession))(charge),
+      });
+    },
   },
-  "disallowed-typo": (price) => {
-    suite(price, {
-      "claude-code": proven({
-        fix: respell("Bsah", "Bash"),
-        ask: agentLosesShell,
-      })(price),
-      codex: notCharged(price),
-    });
+  "hook-events": { "unknown-event": everyAgent(proven(unknownEvent)) },
+  "hook-block-ineffective": {
+    "wrong-event": oneAgent(heldByItsOwn("hook-block")),
+    "wrong-field": oneAgent(
+      heldByItsOwn(
+        "hook-block",
+        inTurn(
+          respell("SessionStart", "PreToolUse"),
+          respell("echo no >&2; exit 2", structuredDeny),
+        ),
+      ),
+    ),
   },
-  "allowed-tools-typo": (price) => {
-    suite(price, {
-      "claude-code": proven({
-        fix: respell("Reed", "Read"),
-        ask: skillReadsUnasked,
-      })(price),
-      codex: notCharged(price),
-    });
+  "hook-matcher": {
+    "tool-typo": everyAgent(proven(matcher("Bsah"))),
+    // The other agent's patterns are Rust's, and testbud calls none invalid.
+    "invalid-regex": oneAgent(
+      proven(matcher("Ba[sh")),
+      respell("Bsah", "Ba[sh"),
+    ),
+    "permission-syntax": everyAgent(proven(matcher("Bash(echo ran*)"))),
+    "no-tool-name": everyAgent(proven(matcher("Write Bash", "Write|Bash"))),
+    "mcp-form": (charge) => {
+      const forms = ["mcp_notes_ping", "mcp__notes__.*"] as const;
+      suite(titleOf(charge), {
+        "claude-code": proven(
+          mcpMatcher("notes", forms, callsTool("mcp__notes__ping")),
+        )(charge),
+        codex: proven(mcpMatcher("notes", forms, callsNamespace("mcp__notes")))(
+          charge,
+        ),
+      });
+    },
+    "mcp-other-name": (charge) => {
+      suite(titleOf(charge), {
+        "claude-code": heldByItsOwn(
+          "mcp-run-names",
+          SHORT_NAME.inMatcher,
+        )(charge),
+        codex: proven(
+          mcpMatcher(
+            "my-dash",
+            ["mcp__my-dash__.*", "mcp__my_dash__.*"],
+            callsNamespace("mcp__my_dash"),
+          ),
+        )(charge),
+      });
+    },
+    "not-a-source": (charge) => {
+      suite(titleOf(charge), {
+        "claude-code": proven(notAStart(claudeSession))(charge),
+        // eslint-disable-next-line local/no-harness-names -- that agent's own way to start it
+        codex: proven(notAStart(codexSession))(charge),
+      });
+    },
   },
-  frontmatter: (price) => {
-    suite(price, {
-      "claude-code": heldByItsOwn("agent-fields")(price),
-      codex: notCharged(price),
-    });
+  "mcp-hook-target-resolves": {
+    incomplete: (charge) => {
+      suite(titleOf(charge), {
+        "claude-code": proven(unnamedTool(TRUSTED))(charge),
+        codex: proven(unnamedTool({}))(charge),
+      });
+    },
+    "other-name": oneAgent(
+      heldByItsOwn("mcp-run-names", SHORT_NAME.asServer),
+      SHORT_NAME.asServer,
+    ),
   },
-  "frontmatter-value": (price) => {
-    suite(price, {
-      "claude-code": proven({
+  "mcp-config": {
+    "config-unread": (charge) => {
+      suite(titleOf(charge), {
+        "claude-code": proven(noServer(TRUSTED))(charge),
+        // The whole session is lost: Codex ends before it asks its model.
+        codex: proven({ ...noServer({}), broken: "fails" })(charge),
+      });
+    },
+    server: (charge) => {
+      suite(titleOf(charge), {
+        "claude-code": proven({ ...noServer(TRUSTED), shape: NO_COMMAND })(
+          charge,
+        ),
+        codex: notCharged(NO_COMMAND.from)(charge),
+      });
+    },
+  },
+  "skill-frontmatter": {
+    "no-header": skillLacks("no-header"),
+    "no-description": skillLacks("no-description"),
+    "null-description": skillLacks("null-description"),
+    "empty-description": skillLacks("empty-description"),
+    "blank-description": skillLacks("blank-description"),
+  },
+  "skill-missing-fence": {
+    "left-out": skillLacks("no-opening"),
+    "header-ignored": oneAgent(
+      proven({
+        fix: respell("name: planted", "---\nname: planted"),
+        ask: skillOfferedByItsHeader,
+      }),
+    ),
+  },
+  "skill-allowed-tools-typo": {
+    typo: oneAgent(
+      proven({ fix: respell("Reed", "Read"), ask: skillReadsUnasked }),
+    ),
+  },
+  "subagent-tool-contract": {
+    withheld: oneAgent(proven(agentTool("AskUserQuestion", "WebFetch"))),
+    unrecognised: oneAgent(proven(agentTool("Grepp", "Grep"))),
+  },
+  "disallowed-tools-contract": {
+    typo: oneAgent(
+      proven({ fix: respell("Bsah", "Bash"), ask: agentLosesShell }),
+    ),
+  },
+  "subagent-frontmatter": {
+    "no-description": oneAgent(heldByItsOwn("agent-fields")),
+    model: oneAgent(
+      proven({
         fix: respell("sonet", "sonnet"),
         ask: agentAnswers,
         broken: "fails",
-      })(price),
-      codex: notCharged(price),
-    });
+      }),
+    ),
   },
-  "mcp-server": (price) => {
-    suite(price, {
-      "claude-code": proven(noServer(TRUSTED), {
-        ...noServer(TRUSTED),
-        shape: {
-          title: "a server with no command",
-          from: withServers({ marks: {} }),
-        },
-      })(price),
-      // The whole session is lost: Codex ends before it asks its model.
-      codex: proven({ ...noServer({}), broken: "fails" })(price),
-    });
+  "plugin-dir-layout": {
+    "unread-folder": oneAgent(heldByItsOwn("manifest-folder")),
   },
-  "mcp-hook": (price) => {
-    suite(price, {
-      "claude-code": proven(unnamedTool(TRUSTED))(price),
-      codex: proven(unnamedTool({}))(price),
-    });
-  },
-  fence: (price) => {
-    suite(price, {
-      "claude-code": proven({
-        fix: respell("name: planted", "---\nname: planted"),
-        ask: skillOfferedByItsHeader,
-      })(price),
-      // Charged as `skill-left-out`: there the skill is not offered at all.
-      codex: heldBy("skill-load.binary.test.ts")(price),
-    });
-  },
-  "plugin-layout": (price) => {
-    suite(price, {
-      "claude-code": heldByItsOwn("manifest-folder")(price),
-      codex: notCharged(price),
-    });
-  },
-  "hook-block": (price) => {
-    suite(price, {
-      "claude-code": heldByItsOwn("hook-block")(price),
-      codex: notCharged(price),
-    });
-  },
-  "dead-matcher": (price) => {
-    suite(price, {
-      "claude-code": proven(mistypedMatcher)(price),
-      codex: proven(mistypedMatcher)(price),
-    });
-  },
-};
-
-describe.concurrent("what a price says is what the program does", () => {
-  for (const price of keys(PROOFS)) PROOFS[price](price);
 });
+
+describe.concurrent("what a price says is what the program does", everyKind);

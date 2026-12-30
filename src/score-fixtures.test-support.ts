@@ -267,7 +267,7 @@ export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
   }),
   "skill-left-out": (n) => ({
     skills: skills(n, {
-      leftOut: { lacks: "description", harnesses: [FIXTURE_HARNESS] },
+      leftOut: { lacks: "no-description", harnesses: [FIXTURE_HARNESS] },
     }),
   }),
   "dead-tool": agentWith("toolIssues"),
@@ -282,7 +282,7 @@ export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
   }),
   frontmatter: listed("frontmatterIssues", { load: "left-out" }),
   "frontmatter-value": listed("frontmatterValueIssues", { field: "model" }),
-  "mcp-server": listed("mcpIssues"),
+  "mcp-server": listed("mcpIssues", { kind: "server" }),
   "mcp-hook": listed("mcpHookIssues", { kind: "incomplete" }),
   fence: (n) => ({
     skills: skills(n, { fenceIssue: { line: 1, message: "no `---`" } }),

@@ -60,7 +60,9 @@ describe("a finding class is charged at most CLASS_MAX", () => {
           name: `a${String(i)}`,
           path: `agents/a${String(i)}.md`,
           tools: ["Read", "LS"],
-          toolIssues: [{ tool: "LS", verdict: "retired", message: "gone" }],
+          toolIssues: [
+            { tool: "LS", verdict: "unrecognised", message: "gone" },
+          ],
           mcpToolIssues: [],
           disallowedToolIssues: [],
         })),

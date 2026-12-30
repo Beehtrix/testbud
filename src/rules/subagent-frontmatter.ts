@@ -13,7 +13,12 @@ import {
   type ScanInput,
 } from "../core/rule.js";
 
-type Said = Finding<"frontmatter" | "frontmatter-value">;
+type Issue = ScanInput["frontmatterIssues"][number];
+type Kind =
+  | `no-${Issue["missing"][number]}`
+  | Exclude<Issue["load"], "left-out">
+  | ScanInput["frontmatterValueIssues"][number]["field"];
+type Said = Finding<Kind>;
 
 /** The file, and which entry of it. */
 const labelOf = ({ path, id }: FindingPlace): string =>
@@ -23,34 +28,33 @@ const labelOf = ({ path, id }: FindingPlace): string =>
 const subjectOf = ({ path, id }: FindingPlace): string =>
   id ?? path.split("/").at(-1) ?? path;
 
-/** What a lacking field weighs, by what the harness does without it. */
-const WEIGHT: WeightByKind<
-  ScanInput["frontmatterIssues"][number]["load"],
-  "frontmatter"
-> = {
-  "left-out": { price: "frontmatter" },
+/**
+ * What each kind weighs: a lacking field by what the harness does without it. A
+ * wrong colour shows only on a person's screen, which no test can read: said,
+ * and free.
+ */
+const WEIGHTS = {
+  // A project's file without a name is a page to the agent, reported elsewhere;
+  // no program was run on the rest (a name that is a list, say).
+  "no-name": UNSURE,
+  "no-description": { price: "frontmatter" },
   loads: UNSURE,
   unknown: UNSURE,
-};
-
-/**
- * What a mistyped value weighs. What a wrong colour does shows only on a
- * person's screen, which no test can read: said, and free.
- */
-const VALUE_WEIGHT: WeightByKind<
-  ScanInput["frontmatterValueIssues"][number]["field"],
-  "frontmatter-value"
-> = {
   model: { price: "frontmatter-value" },
   color: UNSURE,
-};
+} as const satisfies WeightByKind<Kind, "frontmatter" | "frontmatter-value">;
+
+function kindOf({ load, missing }: Issue): Kind {
+  if (load !== "left-out") return load;
+  return missing.includes("name") ? "no-name" : "no-description";
+}
 
 /**
  * The fix for an agent that will not register. Any other has nothing to
  * recommend beyond the finding: it may well dispatch (#1101).
  */
-function fixOf(f: ScanInput["frontmatterIssues"][number]): Pick<Said, "fix"> {
-  if (WEIGHT[f.load].price === undefined) return {};
+function fixOf(f: Issue): Pick<Said, "fix"> {
+  if (kindOf(f) !== "no-description") return {};
   return {
     fix: {
       surface: f.path,
@@ -69,7 +73,7 @@ const findings = (scan: ScanInput): readonly Said[] => [
       ...(f.id === undefined ? {} : { id: f.id }),
       subject: subjectOf(f),
       message: f.message,
-      ...WEIGHT[f.load],
+      weighedAs: kindOf(f),
       ...fixOf(f),
       harnesses: f.harnesses,
     }),
@@ -81,7 +85,7 @@ const findings = (scan: ScanInput): readonly Said[] => [
       ...(f.id === undefined ? {} : { id: f.id }),
       subject: subjectOf(f),
       message: f.message,
-      ...VALUE_WEIGHT[f.field],
+      weighedAs: f.field,
       harnesses: f.harnesses,
     }),
   ),
@@ -97,6 +101,6 @@ export const subagentFrontmatter = defineRule({
   summary: "A subagent has required name/description + valid model/color.",
   detector: "frontmatterIssuesFor",
   upstreamPrevention: "compileAgent emits the required frontmatter",
-  prices: ["frontmatter", "frontmatter-value"],
+  weights: WEIGHTS,
   findings,
 });

@@ -70,7 +70,7 @@ const DEAD = { price: "dead-matcher" } as const;
  * What each kind weighs. Which servers a user has, and which of them a pattern
  * was meant for, cannot be seen from here, so what is said of either is a guess.
  */
-const WEIGHT: WeightByKind<Matcher["kind"], "dead-matcher"> = {
+const WEIGHTS = {
   "tool-typo": DEAD,
   "invalid-regex": DEAD,
   "permission-syntax": DEAD,
@@ -81,9 +81,9 @@ const WEIGHT: WeightByKind<Matcher["kind"], "dead-matcher"> = {
   "mcp-other-name": DEAD,
   "mcp-undeclared": UNSURE,
   "not-a-source": DEAD,
-};
+} as const satisfies WeightByKind<Matcher["kind"], "dead-matcher">;
 
-const findings = (scan: ScanInput): readonly Finding<"dead-matcher">[] =>
+const findings = (scan: ScanInput): readonly Finding<Matcher["kind"]>[] =>
   scan.hookMatcherFindings.map((f) => {
     const brief = SAYS[f.kind](f);
     return {
@@ -92,7 +92,7 @@ const findings = (scan: ScanInput): readonly Finding<"dead-matcher">[] =>
       ...(f.at.line.kind === "line" ? { line: f.at.line.line } : {}),
       subject: f.event,
       message: f.message,
-      ...WEIGHT[f.kind],
+      weighedAs: f.kind,
       ...(brief === null ? {} : { brief }),
       harnesses: f.harnesses,
     };
@@ -109,6 +109,6 @@ export const hookMatcher = defineRule({
     "A hook matcher fires as written (no tool-name typo, no MCP pattern that reaches nothing or misses real server names).",
   detector: "hookMatcherIssues",
   upstreamPrevention: "compiled hook tool()/tools() matcher is typed",
-  prices: [DEAD.price],
+  weights: WEIGHTS,
   findings,
 });

@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { pricesOf } from "./core/weight-by-kind.js";
 import {
   FIX_FIRST_SHOWN,
   fixFirst,
@@ -63,7 +64,7 @@ const documented = (id: string): boolean =>
 
 /** The id of the one rule that may charge a price (the test spells no rule id). */
 function idOf(price: PriceId): string {
-  const owners = RULES.filter(({ prices }) => [prices].flat().includes(price));
+  const owners = RULES.filter((r) => pricesOf<string>(r).includes(price));
   if (!hasAtLeast(owners, 1) || owners.length > 1)
     throw new Error(`no one rule charges ${price}`);
   return owners[0].id;

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ScanInput } from "../core/rule.js";
 import { ruleInput } from "../testing/rule-input.test-support.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { hookMatcher } from "./hook-matcher.js";
 
 type Matcher = ScanInput["hookMatcherFindings"][number];
@@ -20,7 +21,8 @@ const DEAD: Matcher = {
   harnesses: ["reads-it"],
 };
 const said = (over: Partial<Matcher>) =>
-  hookMatcher.findings(
+  findingsOf(
+    hookMatcher,
     ruleInput({ hookMatcherFindings: [{ ...DEAD, ...over }] }),
   )[0];
 

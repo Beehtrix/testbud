@@ -25,26 +25,30 @@ import {
   type UnresolvedImport,
 } from "../core/instruction-imports.js";
 import {
+  UNCHARGED,
   UNSURE,
-  type Weight,
   type WeightByKind,
 } from "../core/weight-by-kind.js";
 
-type Said = Finding<"import">;
+type Kind = ImportVerdict["kind"] | "directory" | "this-copy-only";
+type Said = Finding<Kind>;
 type Brief = NonNullable<Said["brief"]>;
 
 /** Said of an import only a teammate's checkout reads, after what is wrong. */
 const NOT_LOADED_HERE =
   " This copy of the repository does not load the file; a fresh checkout does.";
 
-/** What each verdict weighs: points only for an import that is provably wrong. */
-const WEIGHT: WeightByKind<ImportVerdict["kind"], "import"> = {
+/** What each kind weighs: points only for an import that is provably wrong. */
+const WEIGHTS = {
   missing: { price: "import" },
   // Whether it loads is up to the machine's file system.
   "case-mismatch": UNSURE,
   "not-a-file": { price: "import" },
   "not-checked": UNSURE,
-};
+  directory: { price: "import" },
+  // Written in a git-ignored file, or read through one: not everybody's.
+  "this-copy-only": UNCHARGED,
+} as const satisfies WeightByKind<Kind, "import">;
 
 type NotCheckedBecause = Extract<
   ImportVerdict,
@@ -100,13 +104,15 @@ function briefOf(issue: UnresolvedImport): Brief {
   }
 }
 
-/**
- * What one import weighs: nothing when only this copy reads it, and otherwise
- * what its verdict does.
- */
-function weightOf(issue: UnresolvedImport): Partial<Weight<"import">> {
-  const weight = WEIGHT[issue.resolution.kind];
-  return weight.price === undefined || isScoredImport(issue) ? weight : {};
+const isDirectory = ({ resolution }: UnresolvedImport): boolean =>
+  resolution.kind === "not-a-file" && resolution.is === "dir";
+
+/** The kind it is weighed as; a cost is only for what a fresh checkout reads. */
+function kindOf(issue: UnresolvedImport): Kind {
+  const kind = isDirectory(issue) ? "directory" : issue.resolution.kind;
+  return WEIGHTS[kind].price === undefined || isScoredImport(issue)
+    ? kind
+    : "this-copy-only";
 }
 
 /**
@@ -123,7 +129,7 @@ const findings = (scan: ScanInput): readonly Said[] =>
     line: issue.line,
     subject: issue.token,
     message: `${messageOf(issue)}${isShownImport(issue) ? "" : NOT_LOADED_HERE}`,
-    ...weightOf(issue),
+    weighedAs: kindOf(issue),
     brief: briefOf(issue),
     harnesses: issue.harnesses,
   }));
@@ -138,6 +144,6 @@ export const instructionImportResolves = defineRule({
   summary:
     "An @path import in a loaded instruction file names a file that exists, in the same letter case.",
   detector: "unresolvedImports",
-  prices: ["import"],
+  weights: WEIGHTS,
   findings,
 });
