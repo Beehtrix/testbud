@@ -35,7 +35,7 @@ Two kinds of subagent-frontmatter defect, one rule:
 | Kind          | Surface          | Example failure                                                                                   |
 | ------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
 | Missing field | `agents/**/*.md` | no `description` in a project's agent → skipped; no `name` in a plugin's → loads as its file name |
-| Invalid value | `agents/**/*.md` | `model: sonet` / `color: yelow` → silently falls back / ignored                                   |
+| Invalid value | `agents/**/*.md` | `model: sonet` / `color: yelow` → the agent fails / ignored                                       |
 
 The **invalid-value** half cross-references the `model:` against the alias set
 (`inherit`/`sonnet`/`opus`/`haiku`) and `color:` against the color enum, flagging

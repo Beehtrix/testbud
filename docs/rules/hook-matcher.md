@@ -155,6 +155,19 @@ literal server** and does match the simplest MCP name is judged here — a match
 deliberately scoped to one server or a few tools is narrow on purpose and is
 never flagged.
 
+Asked only where the repository declares no MCP server, and it costs no points:
+nobody can see from here which servers your sessions have.
+
+### mcp-misses-declared: it skips a server declared here
+
+```jsonc
+// `.mcp.json` declares "my-server"
+{ "matcher": "mcp__\\w+__\\w+" } // `\w` can't cross the `-`
+```
+
+→ use `mcp__.*__.*`. Where servers are declared, their names are tried instead
+of made-up ones: a pattern that reaches all of them is fine.
+
 ### mcp-other-name: a declared server, by a name its tools do not carry
 
 ```jsonc

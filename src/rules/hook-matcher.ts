@@ -45,7 +45,11 @@ const SAYS: {
       ? null
       : { problem: dead(f, "matches no MCP tool"), edit: useSuggested(f) },
   "mcp-narrow": (f) => ({
-    problem: `A hook skips some MCP tools: matcher "${f.matcher}" is too narrow`,
+    problem: `A hook may skip some MCP tools: matcher "${f.matcher}" is too narrow`,
+    edit: useSuggested(f),
+  }),
+  "mcp-misses-declared": (f) => ({
+    problem: `A hook skips an MCP server declared here: matcher "${f.matcher}" does not match its name`,
     edit: useSuggested(f),
   }),
   "mcp-other-name": (f) => ({
@@ -62,14 +66,18 @@ const SAYS: {
 
 const DEAD = { price: "dead-matcher" } as const;
 
-/** What each kind weighs: a server of the user's own cannot be seen from here. */
+/**
+ * What each kind weighs: a server of the user's own cannot be seen from here,
+ * so what is said of one is no defect.
+ */
 const WEIGHT: WeightByKind<Matcher["kind"], "dead-matcher"> = {
   "tool-typo": DEAD,
   "invalid-regex": DEAD,
   "permission-syntax": DEAD,
   "no-tool-name": DEAD,
   "mcp-form": DEAD,
-  "mcp-narrow": DEAD,
+  "mcp-narrow": UNSURE,
+  "mcp-misses-declared": DEAD,
   "mcp-other-name": DEAD,
   "mcp-undeclared": UNSURE,
   "not-a-source": DEAD,

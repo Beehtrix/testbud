@@ -972,7 +972,7 @@ test("scanPlugin flags an agent model/color typo, not a valid value or full mode
   );
   // typo.md: sonet→sonnet, yelow→yellow. ok.md: full id (skipped) + valid color.
   assert.deepEqual(fields.sort(), ["color:yellow", "model:sonnet"]);
-  assert.match(formatScanReport(shown(r)), /silently falls back/);
+  assert.match(formatScanReport(shown(r)), /Did you mean "sonnet"/);
   cleanupTmpDir(dir);
 });
 

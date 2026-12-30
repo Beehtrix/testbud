@@ -128,6 +128,7 @@ export interface ScanInput {
         | "no-tool-name"
         | "mcp-form"
         | "mcp-narrow"
+        | "mcp-misses-declared"
         | "mcp-other-name"
         | "mcp-undeclared"
         | "not-a-source";

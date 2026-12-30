@@ -32,6 +32,7 @@ const EVERY_KIND: readonly Matcher["kind"][] = [
   "no-tool-name",
   "mcp-form",
   "mcp-narrow",
+  "mcp-misses-declared",
   "mcp-other-name",
   "mcp-undeclared",
   "not-a-source",
@@ -56,6 +57,8 @@ describe("a dead hook matcher names the matcher and its fix", () => {
 
   it("costs nothing where the user may have the server, and says so", () => {
     expect(said({ kind: "mcp-undeclared" })).not.toHaveProperty("price");
+    expect(said({ kind: "mcp-narrow" })).not.toHaveProperty("price");
+    expect(said({ kind: "mcp-misses-declared" })?.price).toBe("dead-matcher");
     expect(said({ kind: "mcp-other-name" })?.price).toBe("dead-matcher");
   });
 

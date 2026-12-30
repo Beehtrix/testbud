@@ -247,6 +247,7 @@ import {
   type WeighedFile,
 } from "./core/instruction-weight.js";
 import {
+  committedSettings,
   weighAlwaysLoaded,
   type AlwaysLoadedContext,
   type LoadedPart,
@@ -1080,6 +1081,15 @@ function weighBoundedInstructions(
     : null;
 }
 
+/** The agent the committed settings start the session as, or `null`. */
+const sessionAgentOf = (
+  { layout, dialect }: Pick<ScanHarness, "layout" | "dialect">,
+  instructionFiles: Readonly<Record<string, string>>,
+): string | null =>
+  dialect.experimental_sessionAgent?.(
+    committedSettings(layout, instructionFiles),
+  ) ?? null;
+
 /** The repository's names and its `.gitignore` files, for the path checks. */
 const treeOf = (view: FileView): ImportTree => ({
   list: listingOf(view),
@@ -1525,7 +1535,10 @@ export function scanPlugin(
     ...own,
     excludes: opts.excludes,
   });
-  const agents = scanAgents(read.agent, dialect, declaredServers, { stamp });
+  const agents = scanAgents(read.agent, dialect, declaredServers, {
+    stamp,
+    sessionAgent: sessionAgentOf({ layout: lay, dialect }, instructionFiles),
+  });
   const skills = scanSkills(read.skill, {
     root: resolve(dir),
     installedFrom: (skillDir) =>

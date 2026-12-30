@@ -346,6 +346,7 @@ export interface HarnessDialect {
     readonly experimental_frontmatterLoad?: FrontmatterLoadRules;
     readonly experimental_hookMatcherSubjects?: HookMatcherSubjects;
     readonly experimental_mcpRunNames?: McpRunNames;
+    readonly experimental_sessionAgent?: (settings: Readonly<Record<string, unknown>>) => string | null;
     readonly experimental_skillLoad?: SkillLoadRules;
     readonly hookEvents: readonly string[];
     readonly hookEventVocabulary?: HarnessVocabulary;

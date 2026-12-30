@@ -137,7 +137,7 @@ export interface LoadedPartInput {
 
 // TODO(#1561): the layout says how several settings files combine.
 /** The first committed settings file there is, parsed; `{}` when none parses. */
-function committedSettings(
+export function committedSettings(
   layout: PluginLayout,
   files: Readonly<Record<string, string>>,
 ): Readonly<Record<string, unknown>> {
