@@ -1510,6 +1510,15 @@ Codex up inside the repository:
   `apply_patch`, merged next to your own hooks. Comments in an existing
   `.codex/config.toml` are not preserved.
 
+Without a `package.json` there is nothing to link to. Then `init` installs the
+skills for this machine through Codex's own plugin commands, at the release you
+ran, and they are named `testbud:<skill>`:
+
+```sh
+codex plugin marketplace add zernie/testbud --ref v<version>
+codex plugin add testbud@testbud
+```
+
 Codex reads `AGENTS.md` directly, so no plugin is needed for instructions. The
 rows and links are listed in full in [install](install.md#codex).
 

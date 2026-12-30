@@ -502,6 +502,14 @@ jobs:
           "$HOME/.local/bin/cursor-agent" --version
       # A name filter, so a new `*.binary.test.ts` is in it without an edit here.
       - run: npx vitest run --project unit .binary.test.ts
+      # The skills name an exact testbud version, which no release can move: red once it is a
+      # major version behind npm. Not on a pull request, which did not make it old.
+      - name: The version the skills download is not a major behind
+        if: ${{ !cancelled() }}
+        run: node scripts/check-skill-pin.ts --newest "$(npm view testbud version)"
+      - name: The programs init's workflow installs are not over 90 days behind
+        if: ${{ !cancelled() }}
+        run: node scripts/check-download-age.ts
 
   # A red night is noticed: ONE open issue, found again by its label `nightly-sandbox-red`. The
   # first red night opens it, the next ones comment on it, and the first green night after a red

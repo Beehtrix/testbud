@@ -5,7 +5,6 @@
  * which `startCodexMock` does not write. A plugin is installed from a
  * marketplace, as a person does it.
  */
-import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -14,6 +13,7 @@ import { join } from "node:path";
 import { tomlSettingsCodec } from "../../core/settings-codec.js";
 import { experimental_renderResponsesStream } from "../../entries/harness/kit.js";
 import { layDown } from "../../testing/mcp-repositories.test-support.js";
+import { runToEnd } from "../../testing/run-to-end.test-support.js";
 import { codexMockArgs, codexMockEnv, codexRuntime } from "./runtime.js";
 
 type Files = Readonly<Record<string, string>>;
@@ -95,34 +95,14 @@ async function startModel(calls: readonly string[]) {
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** One run of `codex` to its end; both of its streams. */
-function codex(
+async function codex(
   args: readonly string[],
   cwd: string,
   env: Env,
 ): Promise<string> {
-  return new Promise((done, fail) => {
-    // testbud:free-tier — the only model it is given is a scripted one of ours.
-    const child = spawn(codexRuntime.agentBinary, args, {
-      cwd,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 60_000,
-      killSignal: "SIGKILL",
-    });
-    const out: string[] = [];
-    child.stdout.on("data", (d: Buffer) => out.push(d.toString()));
-    child.stderr.on("data", (d: Buffer) => out.push(d.toString()));
-    child.on("error", fail);
-    child.on("close", (code) => {
-      if (code === 0) done(out.join(""));
-      else
-        fail(
-          new Error(
-            `codex ${args.slice(0, 3).join(" ")} exited ${String(code)}: ${out.join("")}`,
-          ),
-        );
-    });
-  });
+  const binary = codexRuntime.agentBinary;
+  const { stdout, stderr } = await runToEnd({ binary, args, cwd, env });
+  return `${stdout}${stderr}`;
 }
 
 /** Installs `plugin` out of a marketplace made for it. */
