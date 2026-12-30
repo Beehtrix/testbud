@@ -53,8 +53,8 @@ describe("a real repository is charged for what the answers say", () => {
     });
 });
 
-describe.runIf(part === 0)("the run", () => {
+// Once is enough for the run.
+if (part === 0)
   it("has enough of the repositories to say anything", () => {
     expect(tooFew(downloads)).toEqual([]);
   });
-});

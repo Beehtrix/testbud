@@ -163,7 +163,7 @@ export const CI_JOBS_NOT_COVERED = [
   {
     job: "real-repos",
     cmd: "npm run test:real-repos",
-    why: "every charge on 103 whole repositories against its checked answer — downloads about 800 MB the first time",
+    why: "every charge on the whole repositories of test/real-repos against its checked answer — downloads about 800 MB the first time",
   },
   {
     job: "container",

@@ -133,7 +133,7 @@ A rule that counts can still find things nobody has shown to be true. So each KI
 
 What the measurement is:
 
-- The rule runs on repositories it was not written against, at pinned commits, in a fresh checkout (the 103 of `test/real-repos/repos.json` are the ones at hand: `npm run test:real-repos`).
+- The rule runs on repositories it was not written against, at pinned commits, in a fresh checkout (the ones of `test/real-repos/repos.json` are at hand: `npm run test:real-repos`).
 - Take a random sample of 50 findings; if the corpus yields fewer, label all of them. Fewer than 20 findings in total is too few to judge (0 of 5 wrong says almost nothing): widen the corpus before the rule can count.
 - Two raters label each finding blind. Report their agreement (kappa) before resolving disagreements; resolve by discussion and use the agreed label.
 - The bar compares the point estimate. The Wilson interval is reported beside it so a reader sees how wide it is: 45 right of 50 is 90% with a lower bound near 79%.
