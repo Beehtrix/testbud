@@ -3,7 +3,6 @@
  * test does not take: MCP servers of the user's own config, and a plugin
  * installed from a marketplace. Everything it loads, the caller wrote.
  */
-import { spawn } from "node:child_process";
 import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
@@ -12,6 +11,10 @@ import * as Schema from "effect/Schema";
 
 import { startMock, type ModelTurn } from "../../mock-model.js";
 import { layDown } from "../../testing/mcp-repositories.test-support.js";
+import {
+  runToEnd,
+  type Printed,
+} from "../../testing/run-to-end.test-support.js";
 import { MCP_NONBLOCKING_ENV } from "./harness-world.js";
 import { claudeCodeRuntime } from "./runtime.js";
 
@@ -53,33 +56,31 @@ interface Run {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
+/** What `claude plugin …` prints last, once its files are written. */
+const PLUGIN_DONE = "✔ Success";
+
+/** The last line of a stream-json session that ended well. */
+const ResultLine = Schema.Struct({
+  type: Schema.Literal("result"),
+  is_error: Schema.Literal(false),
+});
+const decodeResult = Schema.decodeUnknownOption(
+  Schema.fromJsonString(ResultLine),
+);
+const sessionDone = (stdout: string): boolean =>
+  stdout.split("\n").some((line) => Option.isSome(decodeResult(line)));
+
 /** One run of `claude` to its end; what it printed. */
-function claude(args: readonly string[], { cwd, env }: Run): Promise<string> {
-  return new Promise((done, fail) => {
-    // testbud:free-tier — the model's address is a scripted model of ours.
-    const child = spawn(claudeCodeRuntime.agentBinary, args, {
-      cwd,
-      env,
-      stdio: ["ignore", "pipe", "pipe"],
-      timeout: 60_000,
-      killSignal: "SIGKILL",
-    });
-    const out: string[] = [];
-    const errors: string[] = [];
-    child.stdout.on("data", (d: Buffer) => out.push(d.toString()));
-    child.stderr.on("data", (d: Buffer) => errors.push(d.toString()));
-    child.on("error", fail);
-    child.on("close", (code) => {
-      if (code === 0) done(out.join(""));
-      else
-        fail(
-          new Error(
-            `claude ${args[0] ?? ""} exited ${String(code)}: ${out.join("")}${errors.join("")}`,
-          ),
-        );
-    });
-  });
-}
+const claude = (
+  args: readonly string[],
+  run: Run,
+  saysDone: (stdout: string) => boolean,
+): Promise<Printed> =>
+  runToEnd({ binary: claudeCodeRuntime.agentBinary, args, ...run, saysDone });
+
+/** One `claude plugin` command. */
+const claudePlugin = (args: readonly string[], run: Run): Promise<Printed> =>
+  claude(["plugin", ...args], run, (stdout) => stdout.includes(PLUGIN_DONE));
 
 /** The variables of a session with a home of its own under `at`. */
 function envOf(session: ScriptedSession, url: string): Run["env"] {
@@ -114,13 +115,14 @@ export async function runSession(session: ScriptedSession): Promise<Started> {
     const run = { cwd: session.cwd, env: envOf(session, mock.url) };
     if (session.installed !== undefined) {
       const { market, id } = session.installed;
-      await claude(["plugin", "marketplace", "add", market], run);
-      await claude(["plugin", "install", id], run);
+      await claudePlugin(["marketplace", "add", market], run);
+      await claudePlugin(["install", id], run);
     }
     const plugins = (session.plugins ?? []).flatMap((p) => ["--plugin-dir", p]);
-    const stdout = await claude(
+    const { stdout } = await claude(
       ["-p", "hi", "--output-format", "stream-json", "--verbose", ...plugins],
       run,
+      sessionDone,
     );
     const init = stdout
       .split("\n")

@@ -12,6 +12,7 @@ export interface AdapterBase {
     claims(path: string): boolean;
     detect(exists: (repoRelative: string) => boolean): DetectSignal;
     readonly dialect: HarnessDialect;
+    readonly install?: HarnessInstall;
     readonly layout: PluginLayout;
     readonly name: string;
     readonly skillFence?: SkillFencePort;
@@ -196,6 +197,14 @@ export interface DiscoverInput extends RepositoryInput {
 }
 
 // @public
+export interface Download {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly version: ExactVersion;
+}
+
+// @public
 export interface EnabledPlugin {
     readonly by: string;
     readonly id: string;
@@ -245,6 +254,9 @@ export interface EventCapabilityTable {
 
 // @public
 export type EventPayload = "tool" | "prompt" | "stop" | "session" | "none";
+
+// @public
+export type ExactVersion = `${number}.${number}.${number}`;
 
 // @public
 export interface ExcludeSetting {
@@ -388,6 +400,13 @@ export interface HarnessImageRecipe {
     readonly binary: string;
     // (undocumented)
     readonly npmPackages: readonly string[];
+}
+
+// @public
+export interface HarnessInstall {
+    readonly cli: Download;
+    readonly followsSkillLinks: boolean;
+    readonly installPlugin?: (plugin: PluginSource) => PluginInstall;
 }
 
 // @public
@@ -1262,6 +1281,12 @@ export interface PlainParsedModelRun extends ParsedModelRun {
 }
 
 // @public
+export interface PluginInstall {
+    readonly commands: readonly string[];
+    readonly successMessage: string;
+}
+
+// @public
 export interface PluginLayout {
     readonly experimental_enabledPlugins?: EnabledPluginsReader;
     readonly experimental_hookShellTool?: string;
@@ -1290,6 +1315,13 @@ export interface PluginLayout {
     readonly settings?: SettingsFiles;
     readonly skillDiscovery?: SkillDiscovery;
     readonly surfaces: SurfaceFolders;
+}
+
+// @public
+export interface PluginSource {
+    readonly folders: readonly string[];
+    readonly repository: string;
+    readonly tag: string | null;
 }
 
 // @public
