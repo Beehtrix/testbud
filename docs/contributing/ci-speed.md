@@ -96,6 +96,8 @@ Changed on 2026-12-29 for [#1554](https://github.com/zernie/testbud/issues/1554)
 
 The six are the three shards, `macos-unit` after them, `macos-harness` and `macos-quickstart`. The account runs five macOS jobs at once, so two pull requests pushed together wait for each other. A new push cancels the older run. `alpine` (143 s on 2026-12-28) starts when the required macOS jobs end, so it adds its own time to `platform.yml`. `check` now ends with the slowest job of `ci.yml`, not with `check-suite`.
 
+Added on 2026-12-30: one step in `loading-nightly`, `scripts/check-skill-pin.ts`, one `npm view` and one Node start, under 3 s on a dev container (Linux). No push waits for it.
+
 Changed on 2026-12-29: `loading-nightly` runs every `*.binary.test.ts` by a name filter, not a hand-kept list. Four older files (`intercept`, `run-report`, `served-model`, `started-with`) join it. The 18 files take 46 s on a dev container (Linux) with claude 2.1.358 and codex 0.180.0, against a limit of 5 minutes for the job. No push waits for it.
 
 Added on 2026-12-29: `agent-fields`, `manifest-folder` and `mcp-run-names` (`.binary.test.ts`, Claude Code) and `agent-files`, `manifest-folder` and `mcp-run-names` (Codex), 4 to 9 s together on a dev container (Linux), and the two `audit-charges.test.ts`, 4 s. They run in the unit shards, the binary ones in `loading-nightly` too.

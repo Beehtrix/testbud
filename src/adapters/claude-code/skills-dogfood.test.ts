@@ -112,7 +112,7 @@ test("testbud plugin: every hook command's ${CLAUDE_PLUGIN_ROOT} script exists",
     "utf-8",
   );
   const refs = [
-    ...manifest.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/(\S+?)["\s]/g),
+    ...manifest.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^\s"\\]+)/g),
   ].map((m) => m[1]);
   assert.ok(refs.length > 0, "expected the plugin to declare hook scripts");
   for (const rel of refs) {
