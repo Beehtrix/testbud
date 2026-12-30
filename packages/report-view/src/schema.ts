@@ -331,8 +331,6 @@ export interface RuleResult {
   /** Shown with `⚠`, never counted as a structural issue. */
   advisory?: true;
   findings: RuleFinding[];
-  /** How many units the findings are out of, when the price is a share of them. */
-  assessed?: number;
 }
 
 /** A rule that costs points and that the config leaves out, all or in part. */
