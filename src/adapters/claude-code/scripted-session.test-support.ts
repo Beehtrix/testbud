@@ -9,7 +9,11 @@ import { join } from "node:path";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { startMock, type ModelTurn } from "../../mock-model.js";
+import {
+  startMock,
+  type ModelRequest,
+  type ModelTurn,
+} from "../../mock-model.js";
 import { layDown } from "../../testing/mcp-repositories.test-support.js";
 import {
   runToEnd,
@@ -31,6 +35,11 @@ export interface ScriptedSession {
   /** The user's own MCP servers, the ones in `~/.claude.json`. */
   readonly userServers?: Readonly<Record<string, object>>;
   readonly model?: readonly ModelTurn[];
+  /**
+   * Somebody can be asked, as in a terminal: the session then has the tools
+   * that put a question to a person, which a plain `-p` run never has.
+   */
+  readonly attended?: true;
 }
 
 const Names = Schema.Array(Schema.String);
@@ -49,6 +58,7 @@ export interface Started {
   readonly agents: readonly string[];
   readonly commands: readonly string[];
   readonly stdout: string;
+  readonly requests: readonly ModelRequest[];
 }
 
 interface Run {
@@ -119,8 +129,11 @@ export async function runSession(session: ScriptedSession): Promise<Started> {
       await claudePlugin(["install", id], run);
     }
     const plugins = (session.plugins ?? []).flatMap((p) => ["--plugin-dir", p]);
+    const asks =
+      session.attended === true ? ["--permission-prompt-tool", "stdio"] : [];
+    const print = ["-p", "hi", "--output-format", "stream-json", "--verbose"];
     const { stdout } = await claude(
-      ["-p", "hi", "--output-format", "stream-json", "--verbose", ...plugins],
+      [...print, ...plugins, ...asks],
       run,
       sessionDone,
     );
@@ -131,7 +144,7 @@ export async function runSession(session: ScriptedSession): Promise<Started> {
     if (init === undefined)
       throw new Error(`claude printed no init line: ${stdout}`);
     const { skills, agents, slash_commands: commands } = init;
-    return { skills, agents, commands, stdout };
+    return { skills, agents, commands, stdout, requests: mock.requests };
   } finally {
     mock.close();
   }

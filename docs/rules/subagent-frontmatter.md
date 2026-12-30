@@ -35,13 +35,17 @@ Two kinds of subagent-frontmatter defect, one rule:
 | Kind          | Surface          | Example failure                                                                                   |
 | ------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
 | Missing field | `agents/**/*.md` | no `description` in a project's agent → skipped; no `name` in a plugin's → loads as its file name |
-| Invalid value | `agents/**/*.md` | `model: sonet` / `color: yelow` → silently falls back / ignored                                   |
+| Invalid value | `agents/**/*.md` | `model: sonet` / `color: yelow` → the agent fails / ignored                                       |
 
 The **invalid-value** half cross-references the `model:` against the alias set
 (`inherit`/`sonnet`/`opus`/`haiku`) and `color:` against the color enum, flagging
 only a **close typo** (≤2 edits) — a full/dated model id (`claude-sonnet-4-5`) is
 an explicit form and left alone, and an unrecognized far-off value is suppressed
 (high-precision, no cry-wolf).
+
+A mistyped `model` costs points: Claude Code sends the name to the provider as
+written, and the agent fails when there is no such model. A mistyped `color` is
+shown and costs nothing, because its effect is only what a person sees.
 
 > **Correction, 2026-09-08.** This read "matches Anthropic's own `claude plugin
 validate` + cclint." **Measured:** `node tools/measure-validate-overlap.mjs`

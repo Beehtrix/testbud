@@ -142,6 +142,8 @@
     "fmt:check": "prettier --check .",
     "test:unit": "npm run build && vitest run --project unit",
     "test:integration": "npm run build && vitest run --project integration",
+    "test:real-repos": "npm run build && vitest run --config vitest.real-repos.config.ts",
+    "real-repos:update": "npm run build && tsx tools/update-real-repos.ts",
     "test:e2e": "npm run build && vitest run --project e2e",
     "test:harness": "npm run build && node dist/cli.js test",
     "test:eval": "npm run build && node dist/cli.js eval --all",

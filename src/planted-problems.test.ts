@@ -136,9 +136,9 @@ const CURSOR = "#1594";
 
 /** Each row registers its four cells. */
 const GRID: Readonly<Record<Row, (row: Row) => void>> = {
-  "trifecta-unit": (row) => {
+  trifecta: (row) => {
     agentSuite(row, {
-      "claude-code": caught(row),
+      "claude-code": free("#1696")(row),
       codex: silent("a skill's file grants no tool there")(row),
       copilot: missing(COPILOT)(row),
       cursor: missing(CURSOR)(row),

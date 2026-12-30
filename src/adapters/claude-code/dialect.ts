@@ -248,6 +248,9 @@ export const claudeCodeDialect: ClaudeCodeDialect = {
   // (2026-12-09): an agent listing `Read, AskUserQuestion` gets both as the
   // main session, and only `Read` when spawned as a subagent.
   mainSessionAgentKeys: ["initialPrompt"],
+  // Held to the real binary by ./session-agent.binary.test.ts.
+  experimental_sessionAgent: ({ agent }) =>
+    typeof agent === "string" && agent !== "" ? agent : null,
 
   // Claude Code reads frontmatter js-yaml rejects (#1108): it parses again
   // after a rewrite (a message in its 2.1.340 binary: "the frontmatter parsed only after a retry

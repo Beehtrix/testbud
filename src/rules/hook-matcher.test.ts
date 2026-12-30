@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ScanInput } from "../core/rule.js";
 import { ruleInput } from "../testing/rule-input.test-support.js";
+import { findingsOf } from "../core/apply-rules.js";
 import { hookMatcher } from "./hook-matcher.js";
 
 type Matcher = ScanInput["hookMatcherFindings"][number];
@@ -20,7 +21,8 @@ const DEAD: Matcher = {
   harnesses: ["reads-it"],
 };
 const said = (over: Partial<Matcher>) =>
-  hookMatcher.findings(
+  findingsOf(
+    hookMatcher,
     ruleInput({ hookMatcherFindings: [{ ...DEAD, ...over }] }),
   )[0];
 
@@ -32,6 +34,7 @@ const EVERY_KIND: readonly Matcher["kind"][] = [
   "no-tool-name",
   "mcp-form",
   "mcp-narrow",
+  "mcp-misses-declared",
   "mcp-other-name",
   "mcp-undeclared",
   "not-a-source",
@@ -54,8 +57,10 @@ describe("a dead hook matcher names the matcher and its fix", () => {
     if (brief?.edit?.startsWith("use")) expect(brief.edit).toContain('"Write"');
   });
 
-  it("costs nothing where the user may have the server, and says so", () => {
+  it("costs nothing where the author may have meant it", () => {
     expect(said({ kind: "mcp-undeclared" })).not.toHaveProperty("price");
+    expect(said({ kind: "mcp-narrow" })).not.toHaveProperty("price");
+    expect(said({ kind: "mcp-misses-declared" })).not.toHaveProperty("price");
     expect(said({ kind: "mcp-other-name" })?.price).toBe("dead-matcher");
   });
 

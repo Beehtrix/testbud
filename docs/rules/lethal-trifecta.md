@@ -12,10 +12,10 @@ any single tool's effect. (A claim that no other plugin linter does this stood h
 until 2026-09-08. Nobody had run one; it is removed rather than reworded so it is
 not reintroduced.)
 
-> **Only one kind of unit costs points in `testbud audit`: a skill whose own file
-> lets the dangerous tools run without asking you.** Every other unit that holds
-> the three legs holds them because the session lets it. Those are listed, not
-> scored. See [What costs points](#what-costs-points).
+> **A finding of this rule is a warning and costs no points in `testbud audit`.**
+> The one to look at first is a skill whose own file lets the dangerous tools run
+> without asking you. Every other unit that holds the three legs holds them because
+> the session lets it. See [What runs without asking you](#what-runs-without-asking-you).
 
 > ⚠️ **Subagents and skills are read from DIFFERENT fields, because they are
 > different mechanisms.** A subagent's `tools:` really does bound the unit. A
@@ -55,10 +55,9 @@ leg(s) it supplies and fires only when all three legs are non-empty.
   everything: a subagent with no `tools:` line, or a skill with no effective
   `disallowed-tools:` fence. A maximal blast radius. Reported with `⚠`.
 
-The two severities describe **how the unit got there**, not what it costs: see
-[What costs points](#what-costs-points).
+The two severities describe **how the unit got there**. Neither costs points.
 
-### What costs points
+### What runs without asking you
 
 A unit is dangerous when the three legs can run **with nobody asked**. In a
 default session Claude Code asks before it runs a shell command that is not
@@ -66,45 +65,50 @@ read-only, and before it opens a page. So a unit that merely _holds_ `Bash` or
 `WebFetch` has not removed that question. A skill that lists them in
 `allowed-tools:` has: the field approves a tool in advance.
 
-| the unit's own file says                           | what runs unasked  | `audit`           |
-| -------------------------------------------------- | ------------------ | ----------------- |
-| nothing about tools (skill or subagent)            | reading            | listed, no points |
-| `allowed-tools: Read, Grep`                        | reading            | listed, no points |
-| `allowed-tools: Bash`, `Bash(*)`                   | reading, the shell | **costs points**  |
-| `allowed-tools: Bash(python3:*)`, `Bash(curl:*)`   | reading, the shell | **costs points**  |
-| `allowed-tools: Bash(git status:*)`, `Bash(:*)`    | reading            | listed, no points |
-| `allowed-tools: WebFetch`                          | reading, the web   | **costs points**  |
-| `allowed-tools: WebFetch(domain:example.com)`      | reading            | listed, no points |
-| `allowed-tools: Bash` and `disallowed-tools: Bash` | reading            | listed, no points |
-| a subagent with `tools: Read, WebFetch, Bash`      | reading            | listed, no points |
+| the unit's own file says                           | what runs unasked  | `audit` says   |
+| -------------------------------------------------- | ------------------ | -------------- |
+| nothing about tools (skill or subagent)            | reading            | listed         |
+| `allowed-tools: Read, Grep`                        | reading            | listed         |
+| `allowed-tools: Bash`, `Bash(*)`                   | reading, the shell | **could leak** |
+| `allowed-tools: Bash(python3:*)`, `Bash(curl:*)`   | reading, the shell | **could leak** |
+| `allowed-tools: Bash(git status:*)`, `Bash(:*)`    | reading            | listed         |
+| `allowed-tools: WebFetch`                          | reading, the web   | **could leak** |
+| `allowed-tools: WebFetch(domain:example.com)`      | reading            | listed         |
+| `allowed-tools: Bash` and `disallowed-tools: Bash` | reading            | listed         |
+| a subagent with `tools: Read, WebFetch, Bash`      | reading            | listed         |
 
 A subagent's `tools:` list only takes tools away. It approves none of those it
-keeps, so it never costs points.
+keeps, so it is never one of those that could leak without asking.
 
 **An approval of one program can be an approval of the shell.** `python3 -c` runs
 any code, `npx` runs any package and `curl` sends any file, so
 `Bash(python3:*)` counts like `Bash`. Name the script instead:
-`Bash(python3 tools/check.py:*)` costs nothing. testbud knows the common
+`Bash(python3 tools/check.py:*)` approves one program. testbud knows the common
 shells, language runtimes, package runners, `curl` and `wget`; an approval of
-any other program is listed, not charged.
+any other program (`Bash(gh:*)`) is reported as "runs some tools without asking".
 
 **Measured, not read from the docs.** Each kind of row is a case the real Claude
 Code runs with a scripted model: read a file, run a shell command, open a page,
 and see which of them wait for an answer
 (`src/adapters/claude-code/unit-approvals.test-support.ts`). The same cases run
 through testbud, so the two cannot disagree. `WebSearch`
-needs a real server, so it was not run; alone it costs nothing, because a search
+needs a real server, so it was not run; alone it is not counted, because a search
 sends a query to the search provider, not to an address the attacker picks.
 
-**Why the rest is free.** On 77 real repositories, 406 of 409 model-invocable
-skills held the three legs only because they say nothing about tools. Taking
-points for that graded Claude Code's defaults against the author. They are still
-listed, because your session may allow more than the default: an allow rule, or
-auto mode.
+**Why it costs no points.** The file proves that the tools run unasked. It does not
+prove that a stranger's text ever reaches the skill, and testbud does not guess that
+from the skill's prose. Of 42 such skills checked by hand, 20 were worth fixing
+(48%). A finding costs points only when it is right far more often than that
+([testbud#1696](https://github.com/zernie/testbud/issues/1696)).
+
+**Units that only inherit the session** are the usual case: on 77 real repositories,
+406 of 409 model-invocable skills held the three legs only because they say nothing
+about tools. They are listed, because your session may allow more than the default:
+an allow rule, or auto mode.
 
 **Stated limit.** testbud does not read what the session allows, and an `mcp__*`
-tool in `allowed-tools:` is listed, not scored: its name does not say what it
-does.
+tool in `allowed-tools:` counts as "runs some tools without asking": its name does not
+say what it does.
 
 `testbud lint` does not use any of this. It reports every unit that holds the
 three legs, so CI still sees them all.
@@ -163,8 +167,8 @@ dangerous direction.** It reported "18 of 38 units hold the trifecta" on a corpu
 where all 38 did, and it credited a narrow `allowed-tools` list with a risk
 reduction that does not exist. That is this tool's own thesis — _a declaration
 present is not a rule enforced_ — violated by this tool. `allowed-tools` is no
-longer read as a bound; it only decides whether the skill
-[costs points](#what-costs-points).
+longer read as a bound; it only decides
+[what runs without asking you](#what-runs-without-asking-you).
 
 ### `disallowed-tools:` does restrict — measured
 
@@ -241,8 +245,7 @@ actually runs. So the remedy now names the cause:
 | **no shell leg at all** (`Read`, `WebFetch`) — including a _bounded_ `Bash(echo …:*)` | there is nothing to narrow; remove one of the named tools                                                                                                          |
 | a skill fence whose entries are **restricted** (`disallowed-tools: Bash(curl:*)`)     | a restricted deny is **discarded**, not weighed — only an unrestricted name removes the tool                                                                       |
 
-Grading is untouched by all of this: the same units are found, with the same
-severities and the same score.
+The same units are found either way, with the same severities.
 
 ### How skill findings read
 
@@ -339,25 +342,27 @@ fence the check cannot see is not credited. The agent is looked up only among th
 project's own agent files, because that is the only place a forked project skill
 was measured to resolve its agent from.
 
-## In `testbud audit`: graded, but a **ding, not a fail**
+## In `testbud audit`: shown, never charged
 
 A trifecta finding is a **capability PATTERN with no exploit code**: your data
-_could_ be sent out, but nothing proves it will be. So it dents the grade and
-never fails it alone.
+_could_ be sent out, but nothing proves it will be. So it takes no points.
 
-- **−10 for each skill that [costs points](#what-costs-points)**, and never more
-  than 30 × the share of skills and subagents that do. One such skill of ten
-  costs 3; ten of ten cost 30.
-- **Every other unit is listed and free.** The first screen counts them on one
-  line; `--verbose`, the HTML report and `--json` carry every name.
-- **Writing a fence never costs a point.** `tools:` and `disallowed-tools:` can
-  only take tools away, so adding one never makes the grade worse.
-- The **Safety** ring is `100 −` that sum. It is `n/a` when nothing holds tools,
-  never a false 0.
+The Safety row of the first screen says the worst thing found, beside a 100:
 
-The number lives in one place (`leakPenalty` in `src/rules/prices.ts`), so the
-ring and the overall grade cannot differ. `testbud lint` is separate: raise
-`lethal-trifecta` to `"error"` there to gate CI on every unit.
+| the row says                                  | what was found                                                                    |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
+| `⚠ 1 skill could leak data without asking`    | a skill's own file lets all three legs run with nobody asked                      |
+| `○ 1 skill runs some tools without asking`    | a skill approves some of them in advance, such as `Bash(gh:*)`                    |
+| `✓ nothing here can leak data without asking` | no unit approves such a tool; the ones that inherit the session are counted below |
+
+- **Its fix is in the list.** A skill of the first kind is a line of "Fix first",
+  after the fixes that raise the grade.
+- **Every other unit is counted on one line**; `--verbose`, the HTML report and
+  `--json` carry every name.
+- The **Safety** ring is `n/a` when nothing holds tools, never a false 0.
+
+`testbud lint` is separate: raise `lethal-trifecta` to `"error"` there to gate CI
+on every unit.
 
 ## Compiled units: refused, or opted out
 
@@ -395,7 +400,7 @@ unknown tool maps to nothing, so a bare unrecognized `mcp__*` never cries wolf. 
 `Tool(restriction)` suffix is stripped to its base name. On the **skill** side the
 FP control is the cause, not the catalog: the unfenced default is true of almost
 every skill, so it is stated once per harness rather than once per skill (see
-[What costs points](#what-costs-points)).
+[What runs without asking you](#what-runs-without-asking-you)).
 **User-invoked** skills
 (`disable-model-invocation: true`) are excluded — they're picked by an explicit
 command, so they can't be hijacked by attacker content.

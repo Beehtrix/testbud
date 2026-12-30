@@ -55,6 +55,8 @@ export default defineConfig({
             ...configDefaults.exclude,
             "src/**/*.integration.test.ts",
             "src/**/*.e2e.test.ts",
+            // It downloads: vitest.real-repos.config.ts runs it.
+            "src/**/*.whole.test.ts",
           ],
         },
       },

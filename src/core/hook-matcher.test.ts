@@ -566,7 +566,7 @@ test("another spelling is probed, advised and resolved in its own names", () => 
   const issues = (matcher: string) =>
     matcherIssues(
       [{ path: "hooks.json", event: "PreToolUse", matcher }],
-      ["memory"],
+      ["memory", "my-notes"],
       { ...d, mcpTool: names },
     );
   // Guards: core tries, reads and advises names of the dialect, not one agent's.

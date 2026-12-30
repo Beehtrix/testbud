@@ -155,6 +155,28 @@ literal server** and does match the simplest MCP name is judged here — a match
 deliberately scoped to one server or a few tools is narrow on purpose and is
 never flagged.
 
+Asked only where the repository declares no MCP server, and it costs no points:
+nobody can see from here which servers your sessions have.
+
+### mcp-misses-declared: it skips a server declared here
+
+```jsonc
+// `.mcp.json` declares "my-server"
+{ "matcher": "mcp__\\w+__\\w+" } // `\w` can't cross the `-`
+```
+
+→ use `mcp__.*__.*` if the hook is for every server. Where servers are declared,
+their names are tried instead of made-up ones: a pattern that reaches all of them
+is fine.
+
+testbud cannot know which servers you meant, so this **costs no points** and is
+[at most a warning](#severity). A pattern with an exception in it says that it is
+not for every server, and is never a finding:
+
+```jsonc
+{ "matcher": "mcp__(?!internal__).*" } // every server but "internal"
+```
+
 ### mcp-other-name: a declared server, by a name its tools do not carry
 
 ```jsonc
@@ -245,8 +267,8 @@ suggestion, proposing `mcp__.*__.*__.*`, and so on forever.
 | `"warn"` (default) | Prints a warning, exits 0                               |
 | `false`            | Skip the check                                          |
 
-**A server declared nowhere here** stays a warning even at `"error"`: `testbud lint` prints ⚠ and does not
-fail on it. That holds for an `"error"` you wrote yourself too, because by the time
+**`mcp-narrow`, `mcp-misses-declared` and `mcp-undeclared`** stay warnings even at
+`"error"`: `testbud lint` prints ⚠ and does not fail on them. That holds for an `"error"` you wrote yourself too, because by the time
 a rule runs testbud cannot tell yours from the one the `testbud:recommended` preset
 sets. `false` still hides it.
 

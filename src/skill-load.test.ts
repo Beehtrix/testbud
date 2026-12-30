@@ -106,13 +106,13 @@ agentSuite("a skill that lacks a header or a description", {
     "empty-description": 89,
     "blank-description": 89,
   }),
+  // Neither is charged for a description that is no text, though each leaves
+  // one out: no agent with an audit does, so nothing proves that charge.
   copilot: wouldCharge([
     "no-opening",
     "no-lines",
     "no-header",
     "null-description",
-    "number-description",
-    "boolean-description",
   ]),
   cursor: wouldCharge([
     "no-opening",
@@ -121,9 +121,6 @@ agentSuite("a skill that lacks a header or a description", {
     "no-description",
     "null-description",
     "empty-description",
-    "number-description",
-    "date-description",
-    "boolean-description",
   ]),
 });
 
