@@ -4,6 +4,7 @@
  * reading (a unit test), to the real program (a `.binary.test.ts`) and to the
  * grade the built command gives (a `mcp-audit.test.ts`).
  */
+import { assertFreshBuild } from "../host/build-record.io.js";
 import { execFile } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -128,7 +129,8 @@ export function readsAsTabled(
   });
 }
 
-const CLI = resolve(import.meta.dirname, "..", "..", "dist", "cli.js");
+const ROOT = resolve(import.meta.dirname, "..", "..");
+const CLI = resolve(ROOT, "dist", "cli.js");
 
 const Report = Schema.Struct({
   score: Schema.Struct({ grade: Schema.NullOr(Schema.String) }),
@@ -137,6 +139,7 @@ const reportOf = Schema.decodeUnknownSync(Schema.fromJsonString(Report));
 
 /** What the built `testbud audit` does in `dir`: its exit code, and whether it gave a grade. */
 async function audited(dir: string, harness: string) {
+  assertFreshBuild(ROOT);
   const args = [CLI, "audit", `--harness=${harness}`, "--json"];
   const env = humanCliEnv(process.env);
   const { code, stdout } = await new Promise<{

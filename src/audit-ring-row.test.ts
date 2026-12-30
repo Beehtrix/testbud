@@ -14,7 +14,11 @@ import {
   SAFETY_ALL_CLEAR,
 } from "./audit-ring-row.js";
 import { PRICES } from "./rules/prices.js";
-import { PRINTED_GRADED_RINGS, PRINTED_RINGS } from "./score-core.js";
+import {
+  PRINTED_GRADED_RINGS,
+  PRINTED_RINGS,
+  pluralizeLabel,
+} from "./score-core.js";
 
 /** The longest graded ring name: the rows that carry a price's words. */
 const LONGEST_LABEL = PRINTED_GRADED_RINGS.map((r) => r.label).reduce(
@@ -72,4 +76,11 @@ it("a phrase agrees with its count", () => {
   // Guards: `1 hooks never fire` or `2 hook never fires`.
   expect(phraseText(PRICES["dead-matcher"].row, 1)).toBe("1 hook never fires");
   expect(phraseText(PRICES["dead-matcher"].row, 2)).toBe("2 hooks never fire");
+});
+
+// Guards (#972): "1 hook matchers", or a "(s)", in the full report of one mistake.
+it("counts one hook matcher in the singular", () => {
+  const { label } = PRICES["dead-matcher"];
+  expect(pluralizeLabel(1, label)).toMatch(/^hook matcher not firing/);
+  expect(pluralizeLabel(2, label)).toMatch(/^hook matchers not firing/);
 });

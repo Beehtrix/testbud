@@ -89,7 +89,7 @@ function withoutAnchors(matcher: string): string {
 }
 
 /** The part of a matcher before its first metacharacter, anchors aside. */
-const literalHead = (matcher: string): string =>
+export const literalHead = (matcher: string): string =>
   withoutAnchors(matcher).split(REGEX_META)[0];
 
 /**

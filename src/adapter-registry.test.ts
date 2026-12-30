@@ -17,6 +17,7 @@ import {
 } from "./adapter-registry.js";
 import { makeTmpDir, cleanupTmpDir } from "./core/test-utils.js";
 import type { HarnessAdapter } from "./core/adapter.js";
+import { foldersOf } from "./core/layout-lists.js";
 import type { PluginLayout } from "./core/layout.js";
 import { settingsTarget } from "./core/layout-lists.js";
 import { THREE, readerOf, thirdHarness } from "./third-harness.test-support.js";
@@ -27,6 +28,16 @@ const agentsReader = readerOf("AGENTS.md");
 /** The path of a file the layout declares; the fixture needs it to exist. */
 const pathOf = (file: { readonly path: string } | undefined): string =>
   file?.path ?? assert.fail("the layout declares no such file");
+
+test.each(ADAPTERS)("$name states the facts its users are charged by", (a) => {
+  const { experimental_agentFiles: agentFiles, experimental_mcpRunNames } =
+    a.dialect;
+  const readsAgents = foldersOf(a.layout, "agent").length > 0;
+  // Guards: a harness registered with a fact nobody measured. That one is said
+  // at all, `test/types/charges.ts` has the compiler hold.
+  assert.equal(agentFiles?.undescribed !== undefined, readsAgents);
+  assert.notEqual(experimental_mcpRunNames, undefined);
+});
 
 const dirs: string[] = [];
 afterEach(() => {

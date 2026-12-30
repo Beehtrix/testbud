@@ -27,6 +27,20 @@ its own major version. Now they are collected into one.
 Only the latest one on npm, security fixes included
 ([security policy](SECURITY.md#disclosure)).
 
+## Which Claude Code and Codex versions does it work with?
+
+**The newest release of each.** testbud follows what the newest version does, and a
+nightly test checks what it loads.
+
+- **A new release changes something:** the nightly test fails and opens an issue.
+  Until the fix is out, `audit` can be wrong about what changed. Update testbud to
+  get the fix.
+- **You use an older version:** most checks still hold, but where the two differ,
+  testbud describes the newest. Every change to testbud is also tested on one older,
+  fixed version of each.
+- **`audit` says something your version does not do:** report it, with the output of
+  `claude --version` or `codex --version`.
+
 ## Can an update turn my CI red?
 
 Only if you update: an existing lint rule may find more real mistakes in a minor

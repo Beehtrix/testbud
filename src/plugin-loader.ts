@@ -56,6 +56,7 @@ import {
 import { declaredMcpServers, hidesServers } from "./mcp-sources.js";
 import { excludedBy, type Excluded } from "./exclude.js";
 import {
+  listedFiles,
   manifestOverlays,
   type ManifestOverlay,
   type ManifestPathProblem,
@@ -666,6 +667,24 @@ function overlayReaders({
     notADir: { kind: "not-a-dir" },
   };
 }
+
+/** The files a session has because a marketplace's entry for the plugin at the view's root lists them. */
+export const filesListedBy = (
+  {
+    path,
+    entry,
+  }: {
+    readonly path: string;
+    readonly entry: Readonly<Record<string, unknown>>;
+  },
+  layout: PluginLayout,
+  { view, excluded }: Pick<LoadAt, "view" | "excluded">,
+): readonly string[] =>
+  listedFiles(layout, {
+    listing: entry,
+    writtenIn: path,
+    r: overlayReaders({ view, excluded, rootName: basename(view.root) }),
+  });
 
 /** A manifest-listed directory, walked as its surface's default directory is. */
 function listedDirTree(

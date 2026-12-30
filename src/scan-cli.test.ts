@@ -41,6 +41,7 @@ import { RULES } from "./rules/index.js";
 import { runCliInProcess, type CliResult } from "./host/cli-in-process.io.js";
 import { AUDIT_SCHEMA_VERSION } from "./audit-report.js";
 import { asPlugin } from "./testing/plugin-dir.test-support.js";
+import { EXECUTING_CHECKS } from "./scan-trigger-suggest.js";
 
 /** The part of `audit --json` the adoption tests read — parsed, not cast. */
 const adoptableReport = z.object({
@@ -1852,6 +1853,16 @@ describe("`testbud <verb> --help` prints help instead of running the verb", () =
       /^Harness: /m,
       "asking what a flag is called must not run the command",
     );
+  });
+
+  // Guards (#972): the help telling a person that audit runs their hooks.
+  it("audit --help names the checks a yes runs, and no hook among them", async () => {
+    const { stdout } = await run("audit --help");
+    assert.ok(
+      stdout.includes(`executing checks (${EXECUTING_CHECKS})`),
+      stdout,
+    );
+    assert.doesNotMatch(stdout, /run your hooks/);
   });
 
   it("every verb answers --help", async () => {

@@ -1,20 +1,17 @@
 # plugin-dir-layout
 
-Flag **functional surface directories** (`skills/`, `agents/`, `commands/`,
-`hooks/`) that are **nested inside the manifest directory** (e.g. `.claude-plugin/`)
-instead of at the plugin root. Surfaces placed there are **completely invisible to
-the harness** — the harness resolves them relative to the plugin root, not the
-manifest directory. Only `plugin.json` belongs inside `.claude-plugin/`. Same
-detector `testbud audit` uses (`pluginDirLayoutIssues` in
-`src/core/plugin-dir-layout.ts`).
+Flag **surface directories** (`skills/`, `agents/`, `commands/`, `hooks/`) that sit
+**inside the manifest directory** (e.g. `.claude-plugin/`) where **nothing loads
+them**. A harness looks for them at the plugin root. `testbud audit` uses the same
+detector (`src/core/plugin-dir-layout.ts`).
 
 ## What it flags
 
 A surface directory found nested inside the manifest dir:
 
 ```
-✗ my-plugin: "skills/" is inside ".claude-plugin/" where the harness can't see it
-  — only plugin.json belongs there; move "skills/" to the plugin root.
+✗ .claude-plugin: `skills/` lives inside the `.claude-plugin/` manifest directory
+  where the harness can't see it; move `skills/` to the plugin root.
 ```
 
 Example bad layout — skills are invisible:
@@ -39,14 +36,27 @@ my-plugin/
         └── SKILL.md
 ```
 
+## What it leaves alone
+
+A directory there is fine once something names it. Measured on Claude Code 2.1.187
+and 2.1.358:
+
+- a marketplace in the repository offers the manifest directory itself as a plugin
+  (`"source": "./.claude-plugin"`): that directory is then a plugin's root;
+- `plugin.json`, or the plugin's own entry in the marketplace, lists the path
+  (`"skills": "./.claude-plugin/skills"`).
+
+testbud does not grade what is in a directory found that way: only the claim that
+nothing loads it goes away.
+
 ## Why
 
 The harness resolves surface directories (`skills/`, `agents/`, `commands/`,
 `hooks/`) relative to the **plugin root** — the directory where the agent is
 launched — not relative to the manifest directory. A `skills/` directory nested
-inside `.claude-plugin/` will never be loaded: the agent gets no skills, hooks
-never wire up, and there is **no error or warning from the harness** to explain
-why. This is the #1 plugin-author mistake in the OSS ecosystem (pain #E1): the
+inside `.claude-plugin/` that nothing names is never loaded: the agent gets no
+skills, hooks never wire up, and there is **no error or warning from the harness**
+to explain why. This is the #1 plugin-author mistake in the OSS ecosystem (pain #E1): the
 directory structure looks reasonable, every file exists on disk, and yet nothing
 works.
 
@@ -73,11 +83,9 @@ you've confirmed there are no pre-existing violations.
 
 ## Scope
 
-Applies wherever a manifest directory exists alongside a plugin root — Claude Code
-(`.claude-plugin/plugin.json`) and any other harness that separates its manifest
-from the plugin root. The surface directory names checked are injected from the
-active harness's layout, so the rule is harness-agnostic and will work correctly
-for Codex and future adapters.
+Claude Code plugins (`.claude-plugin/plugin.json`). testbud does not read Codex
+plugins yet, so it says nothing about `.codex-plugin/`. Which directories count, and
+which manifest keys may name one, come from the harness's own layout.
 
 ## Fix
 

@@ -42,6 +42,7 @@ import { layoutListProblems } from "./core/layout-problems.js";
 import type { SettingsCodec } from "./core/settings-codec.js";
 import { hookMatcherSubjectProblems } from "./core/matcher-subjects.js";
 import { agentFileRuleProblems } from "./core/agent-files.js";
+import { mcpRunNameProblems } from "./core/mcp-run-names.js";
 import { makeTmpDir } from "./core/tmp-root.js";
 import { answerReaderProblems } from "./core/hook-answer-problems.js";
 import type { HookProtocol, InitHookCommand } from "./core/hook-protocol.js";
@@ -432,6 +433,11 @@ export function runAdapterConformance(
   ).forEach((problem) => {
     need(false, `dialect.experimental_agentFiles: ${problem}`);
   });
+  mcpRunNameProblems(adapter.dialect.experimental_mcpRunNames).forEach(
+    (problem) => {
+      need(false, `dialect.experimental_mcpRunNames: ${problem}`);
+    },
+  );
   need(
     adapter.layout.instructionFile.length > 0,
     "layout.instructionFile is empty",

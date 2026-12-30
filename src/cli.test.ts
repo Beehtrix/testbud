@@ -3393,11 +3393,15 @@ describe("CLI: testbud lint directory arg + strict gating", () => {
     );
   });
 
-  it("a subagent missing its description FAILS CI under strict (exit 2)", async () => {
+  // Guards: lint does not fail CI over an agent that loads. The project's one,
+  // which does not, is in the adapter's `audit-charges.test.ts`.
+  it("a plugin's subagent missing its description is a warning, though the rule is an error", async () => {
     writeFileSync(
       join(dir, "agents", "reviewer.md"),
       "---\nname: reviewer\ntools: [Read]\n---\n\nReview.\n",
     );
-    assert.equal((await run("lint", dir)).exitCode, 2);
+    const { exitCode, stdout } = await run("lint", dir);
+    assert.equal(exitCode, 0);
+    assert.match(stdout, /⚠ \[subagent-frontmatter\]/);
   });
 });

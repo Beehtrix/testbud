@@ -1,9 +1,11 @@
 /**
  * `hook-matcher` — a hook `matcher` that does not fire as written: a tool-name
  * typo, a pattern that does not compile, an MCP pattern that reaches no tool or
- * misses real server names, or a server the plugin does not declare. See
- * docs/rules/hook-matcher.md.
+ * misses real server names, or a declared server by a name its tools do not
+ * carry. A server declared nowhere is said and costs nothing: the user may have
+ * it. See docs/rules/hook-matcher.md.
  */
+import { UNSURE, type WeightByKind } from "../core/weight-by-kind.js";
 import { defineRule, type Finding, type ScanInput } from "../core/rule.js";
 
 type Matcher = ScanInput["hookMatcherFindings"][number];
@@ -46,12 +48,31 @@ const SAYS: {
     problem: `A hook skips some MCP tools: matcher "${f.matcher}" is too narrow`,
     edit: useSuggested(f),
   }),
+  "mcp-other-name": (f) => ({
+    problem: `A hook matcher names a declared MCP server by another name than its tools have: "${f.matcher}"`,
+    edit: useSuggested(f),
+  }),
   "mcp-undeclared": (f) => ({
-    problem: dead(f, "names an MCP server the plugin does not declare"),
+    problem: `A hook fires only for people who have an MCP server not declared here: matcher "${f.matcher}"`,
     edit: null,
   }),
   // Its message names the event the hook belongs on: nothing shorter says that.
   "not-a-source": () => null,
+};
+
+const DEAD = { price: "dead-matcher" } as const;
+
+/** What each kind weighs: a server of the user's own cannot be seen from here. */
+const WEIGHT: WeightByKind<Matcher["kind"], "dead-matcher"> = {
+  "tool-typo": DEAD,
+  "invalid-regex": DEAD,
+  "permission-syntax": DEAD,
+  "no-tool-name": DEAD,
+  "mcp-form": DEAD,
+  "mcp-narrow": DEAD,
+  "mcp-other-name": DEAD,
+  "mcp-undeclared": UNSURE,
+  "not-a-source": DEAD,
 };
 
 const findings = (scan: ScanInput): readonly Finding<"dead-matcher">[] =>
@@ -63,7 +84,7 @@ const findings = (scan: ScanInput): readonly Finding<"dead-matcher">[] =>
       ...(f.at.line.kind === "line" ? { line: f.at.line.line } : {}),
       subject: f.event,
       message: f.message,
-      price: "dead-matcher",
+      ...WEIGHT[f.kind],
       ...(brief === null ? {} : { brief }),
       harnesses: f.harnesses,
     };
@@ -80,6 +101,6 @@ export const hookMatcher = defineRule({
     "A hook matcher fires as written (no tool-name typo, no MCP pattern that reaches nothing or misses real server names).",
   detector: "hookMatcherIssues",
   upstreamPrevention: "compiled hook tool()/tools() matcher is typed",
-  prices: ["dead-matcher"],
+  prices: [DEAD.price],
   findings,
 });

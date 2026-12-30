@@ -155,13 +155,28 @@ literal server** and does match the simplest MCP name is judged here — a match
 deliberately scoped to one server or a few tools is narrow on purpose and is
 never flagged.
 
-### mcp-undeclared — correct form, server not in declared set
+### mcp-other-name: a declared server, by a name its tools do not carry
+
+```jsonc
+// in the plugin "acme", which declares the server "github"
+{ "matcher": "mcp__github__.*" } // its tools are called mcp__plugin_acme_github__…
+```
+
+→ use `mcp__plugin_acme_github__.*`. The name a tool carries is the harness's own
+fact, measured on the real program: Claude Code (2.1.187, 2.1.358) puts the plugin in
+front of its servers, and Codex (0.153.0, 0.180.0) writes `my-dash` as `my_dash`. A
+plugin kept in a repository that declares a server of the short name is left alone:
+its hook does fire there.
+
+### mcp-undeclared: a server declared nowhere here
 
 ```jsonc
 { "matcher": "mcp__ghost__search" } // server "ghost" not declared
 ```
 
-Mirrors the `mcp-tool-resolves` guard applied to the hook surface.
+The hook fires only for people who have that server, and testbud cannot see who
+does. So it is said, **costs no points**, and is [at most a warning](#severity). It is said only when the repository
+declares some server.
 
 ### not-a-source: a lifecycle matcher that names no source of its event
 
@@ -195,17 +210,17 @@ matcher as a regex would fire it.
 
 ## FP-safety (high-precision — won't cry wolf)
 
-| Guard                      | What it skips                                                                                                                                                         |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Match-all**              | `*`, `.*`, `**`, and the empty matcher are the documented match-everything forms — skipped entirely.                                                                  |
-| **Alternation**            | `Edit\|Write`, `mcp__a__b\|Bash` — a mixed set is legitimate, so the typo and MCP checks skip it. Only a part that can match no tool at all is reported.              |
-| **Non-MCP patterns**       | `Bash.*`, `(Read)`, `^Edit$` — a pattern over built-in tool names, not a name; only a literal bare token is typo-checked.                                             |
-| **Could be a tool**        | `Bash(git*)` matches `Bashgi`. No such tool exists today, but one could, so it is not reported. This is a known miss.                                                 |
-| **Far unknowns**           | A bare token with no close built-in match (edit distance > 2) is **not** flagged — likely a plugin/MCP tool testbud doesn't know about.                               |
-| **Deliberate scope**       | A matcher pinning a literal server (`mcp__memory__.*`) is never flagged as "too narrow" — narrowness is judged only for matchers meant to be generic.                 |
-| **No declared MCP set**    | If the plugin declares no MCP servers, `mcp-undeclared` is **never** raised — the server may exist at the user/project level (the same guard as `mcp-tool-resolves`). |
-| **Built-in MCP servers**   | `mcp__ide__…` and other servers in `dialect.knownMcpServers` are allowlisted even when not declared.                                                                  |
-| **Plugin-namespaced form** | `mcp__plugin_<name>_<server>__…` is skipped — the join is ambiguous.                                                                                                  |
+| Guard                      | What it skips                                                                                                                                            |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Match-all**              | `*`, `.*`, `**`, and the empty matcher are the documented match-everything forms — skipped entirely.                                                     |
+| **Alternation**            | `Edit\|Write`, `mcp__a__b\|Bash` — a mixed set is legitimate, so the typo and MCP checks skip it. Only a part that can match no tool at all is reported. |
+| **Non-MCP patterns**       | `Bash.*`, `(Read)`, `^Edit$` — a pattern over built-in tool names, not a name; only a literal bare token is typo-checked.                                |
+| **Could be a tool**        | `Bash(git*)` matches `Bashgi`. No such tool exists today, but one could, so it is not reported. This is a known miss.                                    |
+| **Far unknowns**           | A bare token with no close built-in match (edit distance > 2) is **not** flagged — likely a plugin/MCP tool testbud doesn't know about.                  |
+| **Deliberate scope**       | A matcher pinning a literal server (`mcp__memory__.*`) is never flagged as "too narrow" — narrowness is judged only for matchers meant to be generic.    |
+| **No declared MCP set**    | If the repository declares no MCP servers, no server name is judged at all: it may exist at the user level (the same guard as `mcp-tool-resolves`).      |
+| **Built-in MCP servers**   | `mcp__ide__…` and other servers in `dialect.knownMcpServers` are allowlisted even when not declared.                                                     |
+| **Plugin-namespaced form** | `mcp__plugin_<name>_<server>__…` is skipped — the join is ambiguous.                                                                                     |
 
 De-duplicates repeated findings (the same matcher on two tool events → one
 finding).
@@ -229,6 +244,11 @@ suggestion, proposing `mcp__.*__.*__.*`, and so on forever.
 | `"error"`          | `testbud lint` exits non-zero (2) on a bad hook matcher |
 | `"warn"` (default) | Prints a warning, exits 0                               |
 | `false`            | Skip the check                                          |
+
+**A server declared nowhere here** stays a warning even at `"error"`: `testbud lint` prints ⚠ and does not
+fail on it. That holds for an `"error"` you wrote yourself too, because by the time
+a rule runs testbud cannot tell yours from the one the `testbud:recommended` preset
+sets. `false` still hides it.
 
 ## Scope
 

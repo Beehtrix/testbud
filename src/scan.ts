@@ -81,7 +81,9 @@ import { groupBlock, plain, type Paint } from "./term-render.js";
 import { brokenSkillRefs, formatSkillRefIssue } from "./skill-refs.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { NotLoadedFile } from "./core/load.js";
-import { executableSourceDirs } from "./core/surface-discovery.js";
+import type { AgentLoad } from "./core/agent-files.js";
+import { strandedIn } from "./manifest-folder.js";
+import { declaredMcpNames } from "./mcp-around.js";
 import { excludedBy, type ExcludeSet } from "./exclude.js";
 import { once } from "./core/once.js";
 import {
@@ -131,7 +133,11 @@ import {
   hidesServers,
   type McpServerSources,
 } from "./mcp-sources.js";
-import { normalizeHooks, hookEventNames } from "./core/hook-normalize.js";
+import {
+  normalizeHooks,
+  hookEventNames,
+  type HookBlock,
+} from "./core/hook-normalize.js";
 import type { DescriptionOverlap } from "./core/description-overlap.js";
 import type { DescriptionBudgetIssue } from "./core/skill-description-budget.js";
 import type { McpToolIssue } from "./core/mcp-tool.js";
@@ -484,6 +490,12 @@ export interface FrontmatterIssue extends SurfacePlace {
   readonly message: string;
 }
 
+/** The fields a subagent lacks, and what its harness does without them. */
+export interface SubagentFieldsIssue extends FrontmatterIssue {
+  readonly kind: "agent";
+  readonly load: AgentLoad["kind"];
+}
+
 /**
  * A skill/agent whose `---` block exists but isn't valid YAML, by what the
  * harness does with it: `dropped` — it ignores every field; `loaded-lenient` —
@@ -654,7 +666,7 @@ export interface HarnessScan {
   /** Entries an adapter's own source found and the harness leaves, with why. */
   readonly notLoadedSurfaces?: readonly NotLoadedSurface[];
   /** Skills/agents missing a required frontmatter field (name; agents also description). */
-  readonly frontmatterIssues: readonly FrontmatterIssue[];
+  readonly frontmatterIssues: readonly SubagentFieldsIssue[];
   /** Agent frontmatter fields with an invalid value (a typo of a real model/color). */
   readonly frontmatterValueIssues: readonly FrontmatterValueIssue[];
   /** Skills lacking an EXPLICIT name/description — a best-practice recommendation, not a defect. */
@@ -1451,10 +1463,13 @@ export function scanPlugin(
     !isExcluded(join(view.root, entry.path));
   const hooksLeft = notLoaded.filter(isInScope);
   const inEachHooksFile = <T extends object>(
-    judge: (hooks: unknown) => readonly T[],
+    judge: (hooks: unknown, by: HookBlock["declaredBy"]) => readonly T[],
   ): readonly InConfigFile<T>[] =>
-    hookFiles.flatMap(({ hooks: written, file }) =>
-      judge(written).map((issue) => ({ ...issue, configFile: file })),
+    hookFiles.flatMap(({ hooks: written, file, declaredBy }) =>
+      judge(written, declaredBy).map((issue) => ({
+        ...issue,
+        configFile: file,
+      })),
     );
   const hookReading = { disk: hookDisk, dependencies: reading.dependencies };
   const hookScan = diskHookScan(dir, lay, hookReading);
@@ -1493,6 +1508,7 @@ export function scanPlugin(
   const mcp = declaredMcpServers(view, lay);
   const mcpLeft = mcp.notLoaded.filter(isInScope);
   const declaredServers = declaredForUndeclaredChecks(mcp);
+  const declared = declaredMcpNames(view, lay, mcp);
   // The stamp is judged here, where the hash and the disk are: the spec a stamp
   // names is checked for existence from the root compile ran in, never run.
   const stampRoot = opts.stampRoot ?? dir;
@@ -1643,12 +1659,17 @@ export function scanPlugin(
       { notLoadedSurfaces: [...read.notLoaded, ...hooksLeft, ...mcpLeft] },
       (l) => l.length > 0,
     ),
-    frontmatterIssues: remap(frontmatterIssuesFor(read.agent)),
+    frontmatterIssues: remap(
+      frontmatterIssuesFor(read.agent, {
+        dialect,
+        projectOnly: loaded.projectOnly,
+      }),
+    ),
     frontmatterValueIssues: remap(frontmatterValueIssuesFor(read.agent)),
     skillMetaIssues: remap(skillMetaIssuesFor(read.skill)),
     mcpIssues: mcpIssuesIn(mcp),
-    mcpHookIssues: inEachHooksFile((written) =>
-      verifyMcpHookTargets(written, declaredServers, dialect),
+    mcpHookIssues: inEachHooksFile((written, by) =>
+      verifyMcpHookTargets(written, { declared, by }, dialect),
     ),
     descriptionOverlaps: descriptionOverlapsFor(read.skill),
     descriptionBudgetIssues: descriptionBudgetFor(read.skill),
@@ -1666,9 +1687,19 @@ export function scanPlugin(
     pluginLayoutIssues: manifestDirs(lay).flatMap((manifestDir) =>
       pluginDirLayoutIssues(
         resolve(dir, manifestDir),
-        // The hook scripts folder is the one the layout names: a registration
-        // file's own folder (`.codex/hooks.json`) may hold no scripts.
-        executableSourceDirs(lay),
+        strandedIn(view, lay, {
+          dir: manifestDir,
+          loaded: [
+            ...[
+              ...read.skill,
+              ...read.agent,
+              ...read.command,
+              ...read.notLoaded,
+            ].map((s) => s.entry.path),
+            ...hookFiles.map((h) => h.file),
+          ],
+          isExcluded,
+        }),
         { existsSync: hookDisk.exists, isDirectory: isDirectoryIn(view) },
       ).map((i) => ({ ...i, path: `${manifestDir}/${i.dir}` })),
     ),
@@ -1690,12 +1721,12 @@ export function scanPlugin(
       : [],
     hookMatcherFindings: locatedMatchers(
       view,
-      hookMatcherIssues(
-        hookFiles.flatMap(({ hooks: written, file }) =>
+      hookFiles.flatMap(({ hooks: written, file, declaredBy: by }) =>
+        hookMatcherIssues(
           collectHookMatchers(normalizeHooks(written), file),
+          { declared, by },
+          dialect,
         ),
-        declaredServers,
-        dialect,
       ),
     ),
     malformedFrontmatter: remap(

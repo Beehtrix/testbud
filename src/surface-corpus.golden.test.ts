@@ -63,9 +63,10 @@ const ADDED_SINCE = ["declaredHooks"];
 const isEmptyNewList = (value: unknown, key: string): boolean =>
   ADDED_SINCE.includes(key) && isDeepEqual(value, []);
 
-/** A field added since the file was written: what a grade charges, not what was read. */
+/** Fields added since the file was written: what a grade charges, not what was read. */
+const FIELDS_SINCE = ["unasked", "load"];
 const withoutNewFields = (key: string, value: unknown): unknown =>
-  key === "unasked" ? undefined : value;
+  FIELDS_SINCE.includes(key) ? undefined : value;
 
 /** One report and one coverage answer over a repository on disk. */
 function said(dir: string, repo: CorpusRepo, readers: Readers): Said {

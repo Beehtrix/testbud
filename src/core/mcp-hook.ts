@@ -7,20 +7,35 @@
  *
  *   1. it omits `server` or `tool` — malformed, can't dispatch (unambiguous, like
  *      mcp-config; always flagged);
- *   2. its `server` isn't one the plugin declares — can't resolve (gated on the
- *      plugin shipping a declared `mcpServers` set, exactly like mcp-tool-resolves;
- *      built-in servers such as `ide` are allowlisted).
+ *   2. it calls a declared server by a name that server does not run under: a
+ *      harness may start a plugin's `good` under a longer one
+ *      (`./mcp-run-names.ts`).
+ *
+ * A server declared nowhere here is said and is no defect: the user may have it,
+ * or another plugin. It is said only where the repository declares some servers,
+ * and never of a built-in one such as `ide`. Where the dialect does not say how
+ * its harness names servers, no name is judged.
  *
  * Pure + high-precision. ONE detector reused by scan + the
  * `mcp-hook-target-resolves` lint rule. The dialect is injected (core ⊄ adapter).
  *
- * Scope note: the matcher surface (a `mcp__server__.*` matcher naming an
- * undeclared server) is a DIFFERENT, regex-shaped check left to a future
- * `hook-matcher` rule — this one is the literal `mcp_tool` action target only.
+ * Scope note: a matcher that names a server (`mcp__server__.*`) is a different,
+ * regex-shaped check (`./hook-matcher.ts`); this one is the literal `mcp_tool`
+ * action target only.
  */
 import type { HarnessDialect } from "./dialect.js";
+import {
+  declaresNone,
+  mcpServerVerdict,
+  type McpServersAround,
+} from "./mcp-run-names.js";
 
-export type McpHookIssueKind = "incomplete" | "undeclared-server";
+export type McpHookIssueKind =
+  | "incomplete"
+  /** A declared server, by a name it does not run under. */
+  | "other-name"
+  /** The hook runs only for people who have the server. */
+  | "undeclared-server";
 
 export interface McpHookIssue {
   readonly server: string | null;
@@ -53,21 +68,45 @@ function collectHookActions(hooks: unknown): Record<string, unknown>[] {
   return actions;
 }
 
+/** What there is to say of the server a complete action names, or null. */
+function serverIssue(
+  server: string,
+  { declared, by }: McpServersAround,
+  dialect: HarnessDialect,
+): McpHookIssue | null {
+  if (declaresNone(declared)) return null;
+  const mention = { written: server, as: "server", by } as const;
+  const verdict = mcpServerVerdict(mention, declared, dialect);
+  switch (verdict.kind) {
+    case "runs":
+    case "unknown":
+      return null;
+    case "never-runs":
+      return {
+        server,
+        kind: "other-name",
+        message: `mcp_tool hook calls server "${server}", but the one declared here runs as "${verdict.runName}". Use "${verdict.runName}".`,
+      };
+    case "undeclared":
+      return {
+        server,
+        kind: "undeclared-server",
+        message: `mcp_tool hook calls server "${server}", which is not declared here: the hook runs only for people who have that server.`,
+      };
+  }
+}
+
 /**
- * Verify every `type: "mcp_tool"` hook action against the plugin's declared MCP
- * servers. Returns an {@link McpHookIssue} for each incomplete action (no
- * `server`/`tool`) and — when the plugin declares a server set — each action
- * whose `server` is neither declared nor a known built-in.
+ * Verify every `type: "mcp_tool"` hook action of one file against the declared
+ * MCP servers. Returns an {@link McpHookIssue} for each incomplete action (no
+ * `server`/`tool`) and, when some servers are declared, for each action whose
+ * `server` is not the name of a declared or a built-in one.
  */
 export function verifyMcpHookTargets(
   hooks: unknown,
-  declaredServers: readonly string[],
+  around: McpServersAround,
   dialect: HarnessDialect,
 ): McpHookIssue[] {
-  const known = new Set<string>([
-    ...declaredServers,
-    ...(dialect.knownMcpServers ?? []),
-  ]);
   const issues: McpHookIssue[] = [];
   for (const action of collectHookActions(hooks)) {
     if (action.type !== "mcp_tool") continue;
@@ -81,14 +120,8 @@ export function verifyMcpHookTargets(
       });
       continue;
     }
-    // Gate: with no declared set the server may be user-global/project (unknowable).
-    if (declaredServers.length === 0) continue;
-    if (known.has(server)) continue;
-    issues.push({
-      server,
-      kind: "undeclared-server",
-      message: `mcp_tool hook targets server "${server}", which the plugin doesn't declare (declared: ${declaredServers.join(", ")}) — the hook can't resolve.`,
-    });
+    const issue = serverIssue(server, around, dialect);
+    if (issue !== null) issues.push(issue);
   }
   return issues;
 }

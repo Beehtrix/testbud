@@ -219,11 +219,13 @@ const GRID: Readonly<Record<Row, (row: Row) => void>> = {
     });
   },
   frontmatter: (row) => {
+    // Nobody ran these two on such a file, so their dialects do not say.
+    const unmeasured = silent("said, and nobody measured that it is lost");
     agentSuite(row, {
       "claude-code": caught(row),
       codex: missing("#1638")(row),
-      copilot: caught(row),
-      cursor: caught(row),
+      copilot: unmeasured(row),
+      cursor: unmeasured(row),
     });
   },
   "frontmatter-value": (row) => {

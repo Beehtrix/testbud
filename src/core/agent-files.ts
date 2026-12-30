@@ -13,8 +13,8 @@
  * as an agent charged it "missing required frontmatter", told the author to
  * name it, and counted it in the Safety ring (#1123).
  *
- * A dialect without the rules keeps the old reading: every file is an agent,
- * so an adapter written before this field behaves as it did.
+ * A dialect without the rules has every file read as an agent, and nothing
+ * charged for the fields one lacks.
  */
 import {
   loadFrontmatter,
@@ -23,36 +23,12 @@ import {
 } from "./frontmatter-read.js";
 import { foldersOf, projectHome } from "./layout-lists.js";
 import type { PluginLayout } from "./layout.js";
-
-/**
- * Who loads an agent file: only the project it sits in (a `project`
- * folder of the layout, read by whoever works in the repo), or a plugin (its own
- * directories, or a file its manifest lists).
- *
- * @beta
- */
-export type AgentFileScope = "project" | "plugin";
-
-/**
- * What the harness does with a file in an agents directory whose frontmatter
- * has no `name`: reads it as documentation and skips it, or registers it.
- *
- * @beta
- */
-export type UnnamedAgentFile = "documentation" | "agent";
-
-/**
- * A harness's agent-registration rules, with the vendor artifact they were
- * read from.
- *
- * @beta
- */
-export interface AgentFileRules {
-  /** What an unnamed file is, per scope. */
-  readonly unnamed: Readonly<Record<AgentFileScope, UnnamedAgentFile>>;
-  /** e.g. `"code.claude.com/docs/en/sub-agents, read 2026-12-09"`. */
-  readonly capturedFrom: string;
-}
+import type {
+  AgentFileRules,
+  AgentFileScope,
+  UndescribedAgentFile,
+  UnnamedAgentFile,
+} from "./agent-file-rules.js";
 
 /** The one dialect fact {@link agentFileVerdict} reads, beside the frontmatter rules. */
 export interface AgentFileDialect extends FrontmatterDialect {
@@ -88,6 +64,62 @@ function hasName(data: Readonly<Record<string, unknown>> | null): boolean {
   const name = data?.name;
   if (name === undefined || name === null) return false;
   return typeof name !== "string" || name.trim() !== "";
+}
+
+/** A field of a subagent file's header that a harness may ask for. */
+type AgentField = "name" | "description";
+
+/** What becomes of an agent file, as far as its fields decide it. */
+export type AgentLoad =
+  | { readonly kind: "loads"; readonly lacks: readonly AgentField[] }
+  /**
+   * `lacks` holds the fields the harness wanted, never none. It is charged, so
+   * it cannot be said without the measurement it rests on.
+   */
+  | {
+      readonly kind: "left-out";
+      readonly lacks: readonly AgentField[];
+      readonly capturedFrom: string;
+    }
+  /** The dialect does not say what the harness does without one of `lacks`. */
+  | { readonly kind: "unknown"; readonly lacks: readonly AgentField[] };
+
+/** Whether a file that lacks a field is an agent, by the word its dialect has for it. */
+const IS_AGENT: Readonly<
+  Record<UnnamedAgentFile | UndescribedAgentFile, boolean>
+> = { agent: true, documentation: false, "not-loaded": false };
+
+/** Whether the harness loads a file that lacks `field`; `undefined` when nobody said. */
+function loadsWithout(
+  field: AgentField,
+  scope: AgentFileScope,
+  { unnamed, undescribed }: AgentFileRules,
+): boolean | undefined {
+  const word = field === "name" ? unnamed[scope] : undescribed?.[scope];
+  return word && IS_AGENT[word];
+}
+
+/**
+ * Whether the harness loads an agent file with these fields. One that lacks a
+ * field and loads is a thing to say, not a subagent that is missing; and where
+ * the dialect is silent nothing is claimed.
+ */
+export function agentLoad(
+  fields: Readonly<Partial<Record<AgentField, string>>>,
+  scope: AgentFileScope,
+  { experimental_agentFiles: rules }: AgentFileDialect,
+): AgentLoad {
+  const lacks = (["name", "description"] as const).filter(
+    (field) => (fields[field] ?? "") === "",
+  );
+  if (lacks.length === 0) return { kind: "loads", lacks };
+  if (rules === undefined) return { kind: "unknown", lacks };
+  const loads = (field: AgentField) => loadsWithout(field, scope, rules);
+  const wanted = lacks.filter((field) => loads(field) === false);
+  const { capturedFrom } = rules;
+  if (wanted.length > 0)
+    return { kind: "left-out", lacks: wanted, capturedFrom };
+  return { kind: lacks.every(loads) ? "loads" : "unknown", lacks };
 }
 
 /** One line for a file the harness reads as documentation. */

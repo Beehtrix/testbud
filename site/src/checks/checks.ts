@@ -145,12 +145,12 @@ export const CHECKS: Record<string, CheckDoc> = {
   "subagent-frontmatter": {
     slug: "subagent-frontmatter",
     title: "Subagent frontmatter",
-    gist: "A subagent is missing a required name or description, or has an invalid model or color, so it won't register or quietly uses a default.",
+    gist: "A subagent has no name or description, or has an invalid model or color, so it may not load, or quietly uses a default.",
     what: [
-      "A subagent needs `name` and `description` frontmatter to register at all. A skill can do without them, a subagent can't: without them Claude Code has no agent to start. A `model:` or `color:` value with a typo quietly falls back to the default.",
+      "Claude Code skips a project's subagent that has no `description`. A plugin's subagent loads without one, but then nothing tells the model when to use it. A `model:` or `color:` value with a typo quietly falls back to the default.",
     ],
-    why: "A subagent that doesn't register can never be started, so all its work is lost. A wrong model value means it runs on a model you didn't choose.",
-    fix: "Add the required `name` and `description`, and fix any misspelled `model` or `color` value. `claude plugin validate` also warns about a missing description, but it passes a misspelled `model:` value (tested with Claude Code 2.1.263).",
+    why: "A subagent that doesn't load can never be started, so all its work is lost. A wrong model value means it runs on a model you didn't choose.",
+    fix: "Add a `name` and a `description`, and fix any misspelled `model` or `color` value. `claude plugin validate` also warns about a missing description, but it passes a misspelled `model:` value (tested with Claude Code 2.1.263).",
     category: "Integrity",
   },
 };

@@ -48,6 +48,12 @@ export type Finding<P extends string = never> = Held<{
    * is not one: no price says it is free, this says it is not broken.
    */
   readonly advisory?: true;
+  /**
+   * The most `lint` may make of it, whatever the rule's severity: it is not
+   * certain that something is broken. A rule decides this together with the
+   * price (`./weight-by-kind.ts`).
+   */
+  readonly ceiling?: "warn";
   /** The fix `audit` and `optimize` recommend; absent when they recommend none. */
   readonly fix?: FindingFix;
   /** The finding and its edit in a few words, for the first screen. */
@@ -75,18 +81,19 @@ export interface FindingFix {
 }
 
 /**
- * What the finding is about, unless its sentence already quotes it: `[]` or the
- * subject alone. Only a quoted name counts: a skill called `a` is in every
- * sentence.
+ * What the finding is about, unless its sentence already quotes it or it is the
+ * name of the file, which every line opens with: `[]` or the subject alone. Only
+ * a quoted name counts: a skill called `a` is in every sentence.
  */
 export function unsaidSubject(
-  { subject }: Pick<AnyFinding, "subject">,
+  { subject, path }: Pick<AnyFinding, "subject" | "path">,
   sentence: string,
 ): readonly string[] {
   const isQuoted = ['"', "`"].some((q) =>
     sentence.includes(`${q}${subject}${q}`),
   );
-  return isQuoted ? [] : [subject];
+  const isTheFile = `/${path}`.endsWith(`/${subject}`);
+  return isQuoted || isTheFile ? [] : [subject];
 }
 
 /** `subject: message`, or the message alone when it quotes the subject. */

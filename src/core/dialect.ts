@@ -25,9 +25,10 @@ import type { OnDemandFileLimit } from "./on-demand-limits.js";
 import type { SkillListingRules } from "./skill-listing.js";
 import type { FrontmatterLoadRules } from "./frontmatter-read.js";
 import type { HookMatcherSubjects } from "./matcher-facts.js";
-import type { AgentFileRules } from "./agent-files.js";
+import type { AgentFileRules } from "./agent-file-rules.js";
 import type { SkillLoadRules } from "./skill-load-rules.js";
 import type { McpToolNames } from "./mcp-names.js";
+import type { McpRunNames } from "./mcp-run-names.js";
 
 /**
  * Every SKILL.md frontmatter key the COMPILER knows how to render, in the order
@@ -289,7 +290,8 @@ export interface HarnessDialect {
    * by scope — {@link AgentFileRules}. Claude Code reads an unnamed file in a
    * project's own agents directory as documentation and skips it, and loads
    * every file of a plugin's. The scan reads it before counting, charging or
-   * grading an agent (#1123). Absent ⇒ every file there is an agent, as before.
+   * grading an agent (#1123). Absent ⇒ every file there is an agent, and
+   * nothing is charged for a field one lacks.
    */
   readonly experimental_agentFiles?: AgentFileRules;
 
@@ -301,6 +303,14 @@ export interface HarnessDialect {
    * left out.
    */
   readonly experimental_skillLoad?: SkillLoadRules;
+
+  /**
+   * What a session calls a declared MCP server: {@link McpRunNames}. A harness
+   * may start a plugin's server under a longer name, and a hook that uses the
+   * short one never runs (#1648). Absent ⇒ not known, and nothing is said of a
+   * hook's server.
+   */
+  readonly experimental_mcpRunNames?: McpRunNames;
 }
 
 /**

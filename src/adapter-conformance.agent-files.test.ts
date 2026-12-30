@@ -7,7 +7,7 @@
 import { expect, test } from "vitest";
 import { omit } from "remeda";
 import type { HarnessAdapter } from "./core/adapter.js";
-import type { AgentFileRules } from "./core/agent-files.js";
+import type { AgentFileRules } from "./core/agent-file-rules.js";
 import type { PluginLayout } from "./core/layout.js";
 import { runAdapterConformance } from "./adapter-conformance.js";
 import { sharedSuite } from "./testing/harnesses.test-support.js";

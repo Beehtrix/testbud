@@ -49,6 +49,8 @@ your agent runs does not matter to them. `lint` reads the agents listed in `.tes
 Test layer drives the real `claude` / `codex` CLI. You can even
 [teach it your own harness](authoring-an-adapter.md).
 
+It follows [the newest release of each](../STABILITY.md#which-claude-code-and-codex-versions-does-it-work-with).
+
 Separately, testbud reads plugins packaged to
 [Agent Plugins](https://agent-plugins.org). That is a **packaging format, not
 another agent**, a plugin shipped that way still runs inside Claude Code, Codex

@@ -19,6 +19,7 @@ import { pathToFileURL } from "node:url";
 import { Console } from "node:console";
 import { Writable } from "node:stream";
 import { failureText } from "../core/failure-text.js";
+import { assertFreshBuild } from "./build-record.io.js";
 
 /** How the run ended: the two endings `run` reports, or an error it let out. */
 export type CliEnd = "stopped" | "finished" | "threw";
@@ -34,9 +35,8 @@ export type CliResult = {
 type Env = Readonly<Record<string, string | undefined>>;
 type Sink = Readonly<Writable>;
 
-const BUILT_MAIN = pathToFileURL(
-  resolve(import.meta.dirname, "..", "..", "dist", "cli-main.js"),
-).href;
+const ROOT = resolve(import.meta.dirname, "..", "..");
+const BUILT_MAIN = pathToFileURL(resolve(ROOT, "dist", "cli-main.js")).href;
 
 const setEnv = (k: string, v: string | undefined): void => {
   if (v === undefined) Reflect.deleteProperty(process.env, k);
@@ -136,6 +136,7 @@ type Run = (argv: readonly string[]) => Promise<unknown>;
  * import of a path is untyped and the host imports no app module.
  */
 async function loadRun(): Promise<Run> {
+  assertFreshBuild(ROOT);
   const mod: unknown = await import(BUILT_MAIN);
   const run: unknown = Reflect.get(Object(mod), "run");
   if (typeof run !== "function")

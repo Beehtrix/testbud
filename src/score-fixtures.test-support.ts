@@ -198,7 +198,7 @@ const skills = (
 
 /** `n` findings in one list, each in a file of its own. */
 const listed =
-  (field: keyof ScanReport) =>
+  (field: keyof ScanReport, more: object = {}) =>
   (n: number): Fragment => ({
     [field]: times(n, (i) => {
       const path = `${field}/${String(i)}.md`;
@@ -211,6 +211,7 @@ const listed =
         suggestion: null,
         kind: "wrong-field",
         scriptPath: null,
+        ...more,
       };
     }),
   });
@@ -268,10 +269,10 @@ export const FINDINGS: Readonly<Record<PriceId, (n: number) => Fragment>> = {
       })),
     }),
   }),
-  frontmatter: listed("frontmatterIssues"),
+  frontmatter: listed("frontmatterIssues", { load: "left-out" }),
   "frontmatter-value": listed("frontmatterValueIssues"),
   "mcp-server": listed("mcpIssues"),
-  "mcp-hook": listed("mcpHookIssues"),
+  "mcp-hook": listed("mcpHookIssues", { kind: "incomplete" }),
   fence: (n) => ({
     skills: skills(n, { fenceIssue: { line: 1, message: "no `---`" } }),
   }),

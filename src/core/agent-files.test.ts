@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import {
   agentFileRuleProblems,
   agentFileVerdict,
-  type AgentFileRules,
+  agentLoad,
 } from "./agent-files.js";
+import type { AgentFileRules } from "./agent-file-rules.js";
 import type { PluginLayout } from "./layout.js";
 import { thirdHarness } from "../third-harness.test-support.js";
 
@@ -76,4 +77,32 @@ test("rule problems: an agent-less layout, no project folder, no capturedFrom", 
     agentFileRuleProblems({ ...RULES, capturedFrom: " " }, layout).length,
     1,
   );
+});
+
+test("a file that lacks a field its scope asks for is left out, and says which", () => {
+  const both = { name: "n", description: "d" };
+  const strict = { kind: "left-out", capturedFrom: "a probe" } as const;
+  const unsaid = { kind: "unknown" } as const;
+  const loads = { kind: "loads" } as const;
+  const undescribed = { project: "not-loaded", plugin: "agent" } as const;
+  const lax = { experimental_agentFiles: { ...RULES, undescribed } };
+  const rows = [
+    [both, "project", lax, { ...loads, lacks: [] }],
+    [{ name: "n" }, "project", lax, { ...strict, lacks: ["description"] }],
+    [{ description: "d" }, "project", lax, { ...strict, lacks: ["name"] }],
+    [{}, "project", lax, { ...strict, lacks: ["name", "description"] }],
+    // Guards (#1650): a plugin's subagent charged as missing, though it loads.
+    [{ name: "n" }, "plugin", lax, { ...loads, lacks: ["description"] }],
+    [{ name: "" }, "plugin", lax, { ...loads, lacks: ["name", "description"] }],
+    // Guards: a user charged for what nobody measured on their harness.
+    [{}, "plugin", dialect, { ...unsaid, lacks: ["name", "description"] }],
+    [{ name: "n" }, "project", {}, { ...unsaid, lacks: ["description"] }],
+    [{}, "plugin", {}, { ...unsaid, lacks: ["name", "description"] }],
+    [both, "plugin", {}, { ...loads, lacks: [] }],
+    // One field nobody measured hides no charge for the other.
+    [{}, "project", dialect, { ...strict, lacks: ["name"] }],
+  ] as const;
+  rows.forEach(([fields, scope, by, answer]) => {
+    assert.deepEqual(agentLoad(fields, scope, by), answer);
+  });
 });

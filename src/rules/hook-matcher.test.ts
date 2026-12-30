@@ -32,6 +32,7 @@ const EVERY_KIND: readonly Matcher["kind"][] = [
   "no-tool-name",
   "mcp-form",
   "mcp-narrow",
+  "mcp-other-name",
   "mcp-undeclared",
   "not-a-source",
 ];
@@ -51,6 +52,11 @@ describe("a dead hook matcher names the matcher and its fix", () => {
     if (brief !== undefined) expect(brief.problem).toContain('"Wrte"');
     // Guards: a known fix dropped from the edit.
     if (brief?.edit?.startsWith("use")) expect(brief.edit).toContain('"Write"');
+  });
+
+  it("costs nothing where the user may have the server, and says so", () => {
+    expect(said({ kind: "mcp-undeclared" })).not.toHaveProperty("price");
+    expect(said({ kind: "mcp-other-name" })?.price).toBe("dead-matcher");
   });
 
   it("keeps the full message where only it names the fix", () => {
