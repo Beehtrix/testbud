@@ -61,7 +61,7 @@ describe("the list and the answers", () => {
     expect(outside).toEqual([]);
   });
 
-  it("name every stored slice, each at its repository's commit", () => {
+  it("name every stored slice, each at the commit its folder says", () => {
     const onDisk = readdirSync(DOGFOOD).filter((name) => name.includes("@"));
     expectSame(
       slices.map((s) => s.stored.slice),
@@ -69,7 +69,9 @@ describe("the list and the answers", () => {
     );
     const elsewhere = slices.filter(
       ({ repo, stored }) =>
-        !repo.commit.startsWith(stored.slice.split("@")[1] ?? "-"),
+        !(stored.commit ?? repo.commit).startsWith(
+          stored.slice.split("@")[1] ?? "-",
+        ),
     );
     expect(elsewhere).toEqual([]);
   });

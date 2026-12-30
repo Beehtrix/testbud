@@ -172,6 +172,12 @@ const fetched = (
     }),
   );
 
+/** One repository, beside whatever the folder holds. */
+export function downloadOne(pinned: Pinned, route: Route): Promise<Download> {
+  mkdirSync(route.into, { recursive: true });
+  return Effect.runPromise(fetched(pinned, route));
+}
+
 /** Drops what the list no longer names, so a cache restored from an older list does not grow. */
 function dropOthers(into: string, wanted: readonly Pinned[]): void {
   const names = new Set(wanted.map(dirName));

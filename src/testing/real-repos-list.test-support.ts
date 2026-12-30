@@ -28,6 +28,8 @@ const Folder = Schema.String.check(
 /** A copy of a few of the repository's files, in `test/dogfood/<slice>`. */
 const StoredShape = Schema.Struct({
   slice: Schema.String,
+  /** The commit it was cut from, when that is not the repository's. */
+  commit: Schema.optionalKey(Commit),
   /** The folders of `slice` that are plugins, each audited alone. */
   plugins: Schema.optionalKey(Schema.Array(Folder)),
   /**
