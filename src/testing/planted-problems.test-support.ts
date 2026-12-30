@@ -9,6 +9,7 @@ import { dirname } from "node:path";
 
 import type { HarnessAdapter } from "../core/adapter.js";
 import { sessionCheckCommand } from "../core/hook-command.js";
+import type { HookProtocol } from "../core/hook-protocol.js";
 import type { PluginLayout } from "../core/layout.js";
 import { projectHome } from "../core/layout-lists.js";
 import { tomlSettingsCodec } from "../core/settings-codec.js";
@@ -24,7 +25,8 @@ export type Row = PriceId | FreeProblem;
 /** The files a problem adds to {@link healthyRepo}, or replaces in it. */
 export type Plant = (adapter: HarnessAdapter) => Files;
 
-const USE = "Use when the user asks for the notes of a release";
+/** The description every planted unit carries. */
+export const USE = "Use when the user asks for the notes of a release";
 
 const markdown = (fields: readonly string[], body = "Do it.\n"): string =>
   ["---", ...fields, "---", body].join("\n");
@@ -105,17 +107,33 @@ interface HookLine {
   readonly command?: string;
 }
 
+/**
+ * One hook in the shape the agent reads. Where it skips the shape testbud
+ * writes, that shape is dead even without the planted mistake, and the plant
+ * would prove nothing.
+ * TODO(#1040): use `registration` alone once testbud writes what is read.
+ */
+function wired(
+  protocol: HookProtocol,
+  event: string,
+  { matcher, command = "echo hi" }: HookLine,
+): object {
+  if (protocol.writtenHooksDoNotRun === undefined)
+    return protocol.registration(event, matcher, command);
+  const hooks = [{ type: "command", command }];
+  const entry = matcher === undefined ? { hooks } : { matcher, hooks };
+  return { hooks: { [event]: [entry] } };
+}
+
 const hook =
-  ({ on, matcher, command = "echo hi" }: HookLine): Plant =>
+  (line: HookLine): Plant =>
   (adapter) => {
     // An agent without shell hooks writes no file, which its cell refuses.
     if (!adapter.shellHooks) return {};
     const { hookProtocol, layout } = adapter;
-    const event = eventOf(adapter, on);
+    const event = eventOf(adapter, line.on);
     return {
-      [hooksPath(layout)]: JSON.stringify(
-        hookProtocol.registration(event, matcher, command),
-      ),
+      [hooksPath(layout)]: JSON.stringify(wired(hookProtocol, event, line)),
     };
   };
 

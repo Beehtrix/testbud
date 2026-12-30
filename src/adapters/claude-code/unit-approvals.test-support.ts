@@ -74,6 +74,11 @@ export const APPROVALS: Readonly<Record<string, Approval>> = {
     frontmatter: "allowed-tools: WebFetch\n",
     unasked: ["read", "fetch"],
   },
+  // The skill the audit's own grid plants (`../../planted-problems.test.ts`).
+  "all three": {
+    frontmatter: "allowed-tools: Read, WebFetch, Bash\n",
+    unasked: ["read", "shell", "fetch"],
+  },
   "one web host": {
     frontmatter: "allowed-tools: WebFetch(domain:example.com)\n",
     unasked: ["read"],
