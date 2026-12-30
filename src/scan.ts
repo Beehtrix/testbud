@@ -1516,7 +1516,7 @@ export function scanPlugin(
     hashOf: sha256short,
     specExists: (specFile) => hookDisk.exists(resolve(stampRoot, specFile)),
   });
-  const read = readSurfaces(loadedFiles(loaded, cls, resolve(dir)), {
+  const read = readSurfaces(loadedFiles(loaded, cls, view.root), {
     view,
     ...own,
     excludes: opts.excludes,

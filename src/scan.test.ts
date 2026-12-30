@@ -193,6 +193,25 @@ test("scanPlugin resolves a .claude/skills skill's bundled resource on real disk
   }
 });
 
+test("scanPlugin does not count bundled copies as competing skills (#1589)", () => {
+  const dir = makePluginDir("scan-bundled-skills");
+  try {
+    const skill =
+      "---\nname: solo\ndescription: A single skill pointed at directly here\n---\n# solo\n";
+    write(dir, "SKILL.md", skill);
+    write(dir, "a-plugin/skills/a/SKILL.md", skill);
+    write(dir, "b-plugin/skills/a/SKILL.md", skill);
+    const report = scanOne(diskView(dir), CC);
+    assert.deepEqual(
+      report.skills.map((s) => s.path),
+      ["SKILL.md"],
+    );
+    assert.deepEqual(report.descriptionOverlaps, []);
+  } finally {
+    cleanupTmpDir(dir);
+  }
+});
+
 test("scanPlugin loads a single skill directory passed directly", () => {
   const dir = makePluginDir("scan-oneskill");
   try {

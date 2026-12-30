@@ -164,7 +164,12 @@ export type ListedFiles = { readonly [K in Kind]: readonly ListedFile[] };
 
 /** DISCOVER and PARSE of every kind for one harness. */
 export function readSurfaces(listed: ListedFiles, at: ReadAt): ReadSurfaces {
-  const skill = readKind("skill", listed.skill, at);
+  // The loader bundles the entire tree for a single-skill target. A nested
+  // skills/ directory is part of that bundle, not another discovery root.
+  const rootSkill = listed.skill.find(
+    (f) => f.entry.path === SESSION_SKILL_FILE,
+  );
+  const skill = readKind("skill", rootSkill ? [rootSkill] : listed.skill, at);
   const agent = readKind("agent", listed.agent, at);
   const command = readKind("command", listed.command, at);
   const all = [skill, agent, command];
