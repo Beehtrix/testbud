@@ -20,7 +20,13 @@ import {
 } from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
 import { foldersOf, suffixesOf } from "./core/layout-lists.js";
+import type { PluginManifest } from "./core/plugin-manifest.js";
 import { isLoadable } from "./core/surface-files.js";
+import {
+  parseListing,
+  type Listing,
+  type NamedEntry,
+} from "./manifest-listing.js";
 import { basename, join, normalize, relative } from "./posix-path.js";
 
 /**
@@ -87,16 +93,6 @@ export interface OverlayReaders<F> {
   readonly notADir: F;
 }
 
-/** A manifest key's value, parsed once: a list of paths, or named entries. */
-type Listing =
-  | { readonly kind: "paths"; readonly paths: readonly string[] }
-  | { readonly kind: "named"; readonly entries: readonly NamedEntry[] };
-
-/** One entry of the object form: a file to read, or the text itself. */
-type NamedEntry =
-  | { readonly name: string; readonly source: string }
-  | { readonly name: string; readonly content: string };
-
 /** One manifest key being read: the readers, the surface it feeds, how its files are named, and what the key allows. */
 interface KeyRead<F> {
   readonly r: OverlayReaders<F>;
@@ -104,31 +100,6 @@ interface KeyRead<F> {
   /** The ending a named entry's file gets: the longest, so its name is cut back whole. */
   readonly suffix: string;
   readonly key: ManifestSurfaceKey;
-}
-
-const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** An object-form entry, or nothing when it names neither a source nor content. */
-function namedEntry(name: string, spec: unknown): readonly NamedEntry[] {
-  if (!isRecord(spec)) return [];
-  const { source, content } = spec;
-  if (typeof content === "string") return [{ name, content }];
-  return typeof source === "string" ? [{ name, source }] : [];
-}
-
-/** Parse a key's value: a path, a list of them, or (where allowed) named entries. */
-function parseListing(value: unknown, key: ManifestSurfaceKey): Listing {
-  if (key.entries === "file-or-dir" && key.namedObject && isRecord(value))
-    return {
-      kind: "named",
-      entries: Object.entries(value).flatMap(([n, v]) => namedEntry(n, v)),
-    };
-  const items: readonly unknown[] = Array.isArray(value) ? value : [value];
-  return {
-    kind: "paths",
-    paths: items.filter((v): v is string => typeof v === "string"),
-  };
 }
 
 /**
@@ -275,25 +246,21 @@ const overlaidFolder = (
  * default directory. A key the manifest does not set yields nothing, so the
  * default directory is read exactly as before.
  */
-export function manifestOverlays<F>(
+export const manifestOverlays = <F>(
   layout: PluginLayout,
-  manifest: Readonly<Record<string, unknown>> | null,
+  manifest: PluginManifest,
   r: OverlayReaders<F>,
-): readonly ManifestOverlay<F>[] {
-  const manifestPath = layout.manifests
-    .map(({ path }) => join(r.root, path))
-    .find((path) => r.kindOf(path) !== "missing");
-  return manifestPath === undefined
-    ? []
-    : overlaysOf(layout, {
-        listing: manifest ?? {},
-        writtenIn: manifestPath,
+): readonly ManifestOverlay<F>[] =>
+  manifest.kind === "read"
+    ? overlaysOf(layout, {
+        listing: manifest.manifest,
+        writtenIn: join(r.root, manifest.path),
         r,
-      });
-}
+      })
+    : [];
 
 /** Something that lists a plugin's files: a manifest, or a marketplace's entry, which takes the same keys. */
-interface ListedBy<F> {
+export interface ListedBy<F> {
   readonly listing: Readonly<Record<string, unknown>>;
   /** The file it is written in, the origin of text it holds itself. */
   readonly writtenIn: string;
@@ -328,14 +295,41 @@ export function listedFiles<F>(
   layout: PluginLayout,
   by: ListedBy<F>,
 ): readonly string[] {
-  const discovery = skillDiscoveryOf(layout);
   return overlaysOf(layout, by).flatMap(({ kind, folder, tree }) =>
     Object.entries(tree.origin)
-      .filter(([rel]) =>
-        kind === "skill"
-          ? sessionSkillDirs(rel, discovery) !== null
-          : isLoadable(kind, folder, rel),
-      )
+      .filter(([rel]) => isEntryAt(layout, { kind, folder }, rel))
       .map(([, path]) => path),
   );
+}
+
+/** Whether a session has the file at `rel` in `folder` as an entry of its own. */
+export const isEntryAt = (
+  layout: PluginLayout,
+  { kind, folder }: Pick<ManifestOverlay<never>, "kind" | "folder">,
+  rel: string,
+): boolean =>
+  kind === "skill"
+    ? sessionSkillDirs(rel, skillDiscoveryOf(layout)) !== null
+    : isLoadable(kind, folder, rel);
+
+/** The files and folders `listing` names for `kind`, less those outside `root`. */
+export function namedFor(
+  layout: PluginLayout,
+  kind: SurfaceKind,
+  {
+    listing,
+    root,
+  }: Pick<ListedBy<never>, "listing"> & { readonly root: string },
+): readonly string[] {
+  const key = layout.manifestSurfaces?.[kind];
+  if (key === undefined) return [];
+  const listed = parseListing(listing[key.key], key);
+  const entries =
+    listed.kind === "paths"
+      ? listed.paths
+      : listed.entries.flatMap((e) => ("source" in e ? [e.source] : []));
+  return entries.flatMap((entry) => {
+    const at = resolveListed({ root, key }, entry);
+    return "path" in at ? [at.path] : [];
+  });
 }

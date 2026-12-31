@@ -135,6 +135,21 @@ describe("a deep SKILL.md that is not a misplaced skill", () => {
     expect(left(r)).toEqual([]);
   });
 
+  it("a refused one keeps only the skill its own folder is", () => {
+    const whole = `${SKILLS}/p/SKILL.md`;
+    const own = `${SKILLS}/p/skills/x/SKILL.md`;
+    const refused = { [`${SKILLS}/p/${MANIFEST}`]: { name: "p", version: 3 } };
+    // Guards (#1735): a skill nobody is offered, graded as one that loads.
+    const alone = scan(repo([GOOD, own], refused));
+    expect(read(alone)).toEqual([GOOD]);
+    expect(left(alone)).toEqual([own]);
+    // Without its manifest the folder is a skill, and the rest its material.
+    const r = scan(repo([GOOD, whole, own], refused));
+    expect(read(r)).toEqual(expect.arrayContaining([GOOD, whole]));
+    expect(read(r)).not.toContain(own);
+    expect(left(r)).toEqual([]);
+  });
+
   it.each(["examples/x", "examples/skills/x", "skills/x"])(
     "a skill's own material in %s is neither read nor reported",
     (inside) => {
@@ -160,8 +175,7 @@ describe("a plugin's own skills", () => {
     ["no skills key", {}],
     ["the default folder named", { skills: "./skills/" }],
     ["another folder named", { skills: ["./more"] }],
-    ["a path it refuses", { skills: ["../skills/group"] }],
-    ["a key of another shape", { skills: 1 }],
+    ["a path that leads out", { skills: ["./../skills/group"] }],
   ])("a grouped one is reported with %s", (_, manifest) => {
     const r = plugin(["skills/good/SKILL.md", DEEP], manifest);
     // Guards: a skill of a published plugin that nobody is ever offered.

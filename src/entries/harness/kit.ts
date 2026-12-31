@@ -160,6 +160,8 @@ export type {
 } from "../../core/surface-source.js";
 // `PluginLayout.experimental_load`: what a harness loads in one repository.
 export type * from "../../core/load.js";
+// `PluginLayout.experimental_readManifest`: which plugin manifests it refuses.
+export type { ManifestRead, ReadManifest } from "../../core/plugin-manifest.js";
 // `PluginLayout.experimental_enabledPlugins`: the plugins its settings switch on.
 export type * from "../../core/enabled-plugins.js";
 // `PluginLayout.experimental_hookSwitches`: what switches its hooks off.

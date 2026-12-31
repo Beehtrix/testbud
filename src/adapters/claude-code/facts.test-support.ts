@@ -90,6 +90,10 @@ const layout = sourcesOf(claudeCodeLayoutStated)({
     "instructionChain",
   ],
   evidence: {
+    experimental_readManifest: {
+      kind: "tested",
+      by: "manifest-forms.binary.test.ts",
+    },
     initRows: { kind: "judgement", why: "what `testbud init` writes" },
   },
 });

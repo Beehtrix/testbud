@@ -114,6 +114,7 @@ test("surface discovery + hook-token are layout-driven (non-CC harness)", () => 
     dir,
     "my-manifest.json",
     JSON.stringify({
+      name: "p",
       hooks: {
         PostToolUse: [
           { hooks: [{ command: "$MY_PLUGIN_ROOT/hooks/present.sh" }] },

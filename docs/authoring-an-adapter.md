@@ -518,6 +518,45 @@ works in the repository, `plugin` is someone who installed it.
 - **Do not throw.** A function that throws stops the run. The conformance kit tries
   it on an empty repository and on broken files.
 
+### Optional: a manifest the harness refuses
+
+Some harnesses drop a whole plugin for one bad value in its manifest. Its skills
+then load for nobody, however good their files are. If yours does, add
+`experimental_readManifest` to the layout:
+
+<!-- testbud:check -->
+
+```ts
+import type { ReadManifest } from "testbud/harness/kit";
+
+const jsonOf = (text: string): Record<string, unknown> | null => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+
+export const readManifest: ReadManifest = (text) => {
+  const manifest = jsonOf(text);
+  return typeof manifest?.name === "string"
+    ? { kind: "read", manifest }
+    : { kind: "refused", why: 'it has no "name"' };
+};
+```
+
+testbud then grades none of the plugin's files, and names each one with your
+reason. What the repository loads by itself is still graded.
+
+- **Refuse only what you saw the harness refuse.** A plugin wrongly called refused
+  is not checked at all, and its author is told that it is broken.
+- **Do not throw.** A broken file is a refusal, or not one: say which. The
+  conformance kit tries the function on broken texts.
+- **Without the function, no manifest is refused.** It is read with its own codec,
+  and one that does not parse counts as empty.
+- **Plugins in other folders.** `experimental_load` gets `plugin(folder)`, which
+  reads the manifest there with the same function.
+
 ### Optional: integration tests
 
 Set `harnessTesting: true` once testbud can spawn your binary against a mock

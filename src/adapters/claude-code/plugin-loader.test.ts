@@ -187,6 +187,7 @@ test("the plugin manifest wins when both it and .claude/settings.json exist", ()
     writeFileSync(
       join(root, ".claude-plugin", "plugin.json"),
       JSON.stringify({
+        name: "p",
         hooks: {
           Stop: [{ hooks: [{ type: "command", command: "echo manifest" }] }],
         },

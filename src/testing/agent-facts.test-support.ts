@@ -49,6 +49,8 @@ type IsoDate = `${number}-${number}-${number}`;
 export type Evidence =
   /** The program was asked; asked again every night. */
   | { readonly kind: "observed"; readonly probe: ProbeId }
+  /** A test beside the adapter asks the program, and compares the whole answer. */
+  | { readonly kind: "tested"; readonly by: `${string}.binary.test.ts` }
   /** A page of the vendor's that a person read. Nothing reads it again. */
   | {
       readonly kind: "vendor-doc";

@@ -60,7 +60,9 @@ const WITH_HOOKS = ADAPTERS.flatMap(({ name, layout }) =>
 describe.each(WITH_HOOKS)("$name, $path", ({ layout, path, scope }) => {
   /** A hook file of a plugin runs only where the repository is one. */
   const claim: Files =
-    scope === "plugin" ? { [layout.manifests[0]?.path ?? ""]: "{}" } : {};
+    scope === "plugin"
+      ? { [layout.manifests[0]?.path ?? ""]: '{"name":"p"}' }
+      : {};
 
   test("the hook file alone is what a session runs", () => {
     // Guards: a repository with a hook file and nothing else read as empty.

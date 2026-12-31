@@ -116,7 +116,6 @@ describe("root folders of a repository that is no plugin", () => {
 describe("root folders of a plugin keep their grade", () => {
   it.each([
     ["its manifest", { [MANIFEST]: '{"name":"p"}' }],
-    ["a manifest that does not parse", { [MANIFEST]: "{" }],
     [
       "a marketplace entry",
       { [MARKETPLACE]: listing({ name: "p", source: "./" }) },
@@ -124,15 +123,6 @@ describe("root folders of a plugin keep their grade", () => {
   ])("named by %s", (_, claim) => {
     // Guards (P0): a real plugin that silently loses its grade.
     expect(split(repo({ ...parts(), ...claim }))).toEqual(ALL_READ);
-  });
-
-  it("listed by a marketplace above it, with no manifest of its own", () => {
-    const dir = repo({
-      ...parts("plugins/p"),
-      [MARKETPLACE]: listing({ name: "p", source: "./plugins/p" }),
-    });
-    // Guards (P0): `audit plugins/p`, the command the root's own audit prints.
-    expect(split(join(dir, "plugins/p"))).toEqual(ALL_READ);
   });
 
   it("only the vendor-neutral manifest, and not another tool's plugin.json", () => {
@@ -344,5 +334,43 @@ describe("the hooks of a repository", () => {
     const dir = repo(files);
     const excludes = excludeSet(dir, ["hooks/**"]);
     expect(hooksOf(dir, { excludes }).left).toEqual([]);
+  });
+});
+
+describe("root folders of a plugin its manifest refuses", () => {
+  it("a SKILL.md among its commands is named too", () => {
+    const among = "commands/grp/SKILL.md";
+    const files = { [among]: HEADER, [MANIFEST]: "{" };
+    const { notLoadedSurfaces } = scanOne(
+      diskView(repo(files)),
+      claudeCodeAdapter,
+    );
+    // Guards: a file dropped without a word.
+    expect(notLoadedSurfaces?.map((n) => n.entry.path)).toEqual([among]);
+  });
+
+  it.each(["{", '{"name":"p","skills":3}'])(
+    "a refused one has none: %s",
+    (text) => {
+      const own = ".claude/skills/y/SKILL.md";
+      const files = { ...parts(), [own]: HEADER, [MANIFEST]: text };
+      // Guards (#1735): a grade for a plugin that brings nothing to anyone.
+      expect(split(repo(files)).read).toEqual([own]);
+      const { notLoadedSurfaces = [] } = scanOne(
+        diskView(repo(files)),
+        claudeCodeAdapter,
+      );
+      expect(notLoadedSurfaces).toHaveLength(PARTS.length);
+      for (const { why } of notLoadedSurfaces) expect(why).toContain(MANIFEST);
+    },
+  );
+
+  it("listed by a marketplace above it, with no manifest of its own", () => {
+    const dir = repo({
+      ...parts("plugins/p"),
+      [MARKETPLACE]: listing({ name: "p", source: "./plugins/p" }),
+    });
+    // Guards (P0): `audit plugins/p`, the command the root's own audit prints.
+    expect(split(join(dir, "plugins/p"))).toEqual(ALL_READ);
   });
 });

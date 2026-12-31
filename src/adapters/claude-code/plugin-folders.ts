@@ -23,33 +23,15 @@ import type {
   SurfaceEntry,
 } from "../../entries/harness/kit.js";
 import { pluginMcp } from "./mcp-servers.js";
-import { claudeCodeSkillDepth, dropIns, type Split } from "./skill-depth.js";
+import { dirsOf, REACHED, SURFACES, type Surface } from "./reached.js";
+import type { Split } from "./skill-depth.js";
 import {
-  filesOfPlugin,
   hasManifest,
   listedByManifest,
   listedByMarketplaces,
 } from "./skill-paths.js";
 
-/** The kinds that are an entry each, with where the layout and a session hold them. */
-const SURFACES = [
-  { kind: "skill", field: "skills" },
-  { kind: "agent", field: "agents" },
-  { kind: "command", field: "commands" },
-] as const;
-type Surface = (typeof SURFACES)[number];
-
 const SKILL_FILE = "SKILL.md";
-
-/** The folders of one kind, a plugin's or the project's own. */
-const dirsOf = (
-  { layout }: LoadInput,
-  { kind }: Surface,
-  scope: "project" | "plugin",
-): readonly string[] =>
-  (layout.surfaces[kind] ?? [])
-    .filter((f) => f.scope === scope)
-    .map(({ dir }) => dir);
 
 const isUnder =
   (path: string) =>
@@ -57,10 +39,7 @@ const isUnder =
     path.startsWith(`${dir}/`);
 
 /** Whether the repository itself is a plugin, by its own word or a marketplace's. */
-const isPlugin = (
-  input: RepositoryInput,
-  plugins: readonly string[],
-): boolean =>
+const isPlugin = (input: LoadInput, plugins: readonly string[]): boolean =>
   hasManifest(input, "") ||
   plugins.includes(".") ||
   input.pluginBy !== undefined;
@@ -207,14 +186,8 @@ function splitOf(surface: Surface, input: LoadInput): Split {
     plugin: plugin?.[surface.field] ?? [],
     notLoaded: notLoaded.filter((n) => n.surface === surface.kind),
   };
-  const reached =
-    surface.kind === "skill"
-      ? claudeCodeSkillDepth(listed, input)
-      : {
-          ...listed,
-          project: [...listed.project, ...ofDropIns(surface, input)],
-        };
   const isOfPlugin = isPlugin(input, listedByMarketplaces(input).plugins);
+  const reached = REACHED[surface.kind](listed, input, isOfPlugin);
   const split = isOfPlugin
     ? inPlugin(reached, surface, input)
     : inNoPlugin(reached, surface, input);
@@ -222,23 +195,6 @@ function splitOf(surface: Surface, input: LoadInput): Split {
     ? rootSkillIn(split, isOfPlugin, input)
     : split;
 }
-
-/**
- * The agents or commands a plugin put whole into `.claude/skills/` brings. A
- * `SKILL.md` among its commands is offered as a skill, among its agents as one.
- */
-const ofDropIns = (
-  surface: Surface,
-  input: LoadInput,
-): readonly SurfaceEntry[] =>
-  dropIns(input)
-    .flatMap((root) => filesOfPlugin(input, root, surface.kind))
-    .filter((path) => path.endsWith(".md"))
-    .filter(
-      (path) =>
-        surface.kind !== "command" || posix.basename(path) !== SKILL_FILE,
-    )
-    .map((path) => ({ path }));
 
 const NONE: SessionLoad = {
   hooks: [],

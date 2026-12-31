@@ -34,6 +34,7 @@
 import { unique, uniqueBy } from "remeda";
 
 import { futureArm, seal } from "./core/future.js";
+import type { PluginManifest } from "./core/plugin-manifest.js";
 import { hookBlocksOf, manifestIn } from "./hook-blocks.js";
 import { chosenHooks } from "./core/hook-normalize.js";
 import * as Result from "effect/Result";
@@ -135,6 +136,8 @@ export type PluginNotLoadedReason =
       readonly kind: "manifest-path";
       readonly problem: ManifestPathProblem;
     }
+  /** The harness loads nothing of the plugin. `why`: what is wrong in the manifest. */
+  | { readonly kind: "manifest-refused"; readonly why: string }
   | { readonly kind: "~future"; readonly "~unconstructible": never };
 
 /**
@@ -228,11 +231,11 @@ export interface LoadedPlugin {
 
 /**
  * A layout with its manifest, parsed ONCE per load and handed to every reader
- * of it (hooks, listed surfaces, MCP, LSP). `null`: no manifest, or unreadable.
+ * of it (hooks, listed surfaces, MCP, LSP).
  */
 interface ManifestRead {
   readonly layout: PluginLayout;
-  readonly manifest: Readonly<Record<string, unknown>> | null;
+  readonly manifest: PluginManifest;
 }
 
 /** One entry of {@link LoadedPlugin.notLoaded}. */
@@ -287,6 +290,8 @@ export function describeNotLoaded({ path, reason }: NotLoaded): string {
       return reason.problem === "escapes-plugin"
         ? `${path}: not loaded, the manifest path leaves the plugin root`
         : `${path}: not loaded, a manifest path must start with ./`;
+    case "manifest-refused":
+      return `${path}: not loaded, and the whole plugin with it: ${reason.why}`;
     case "~future":
       return futureArm(reason);
   }
@@ -552,12 +557,30 @@ function loadFrom({
     ...(surfaces.projectOnly.length > 0
       ? { projectOnly: surfaces.projectOnly }
       : {}),
-    notLoaded: oncePerPath([...instruction.notLoaded, ...surfaces.notLoaded]),
+    notLoaded: oncePerPath([
+      ...refusedIn(view, read),
+      ...instruction.notLoaded,
+      ...surfaces.notLoaded,
+    ]),
     lspServers: declaresLspServers(view, read),
   });
   const { entries, seen } = surfaces;
   return { loaded: plugin, entries, seen, warningsWithout };
 }
+
+/** The manifest itself, when the harness refuses it. */
+const refusedIn = (
+  { root }: FileView,
+  { manifest }: ManifestRead,
+): readonly NotLoaded[] =>
+  manifest.kind === "refused"
+    ? [
+        {
+          path: join(root, manifest.path),
+          reason: { kind: "manifest-refused", why: manifest.why },
+        },
+      ]
+    : [];
 
 /** The layout's instruction file at the root, keyed by its layout path; empty when absent or excluded. */
 function instructionTree(
@@ -1130,7 +1153,9 @@ function declaresLspServers(
   if (lsp === undefined) return false;
   const { exists } = hookDiskOf(view);
   if (lsp.files.some((file) => exists(join(view.root, file)))) return true;
-  return manifest?.[lsp.manifestKey] !== undefined;
+  return (
+    manifest.kind === "read" && manifest.manifest[lsp.manifestKey] !== undefined
+  );
 }
 
 type HooksObj = { hooks?: Record<string, unknown[]> };

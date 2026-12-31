@@ -126,6 +126,7 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   // An entry left out was read all the same.
   experimental_load: ({ surfaces }) =>
     surfaces.notLoaded.map((s) => s.entry.path),
+  experimental_readManifest: noFiles("how a manifest is read"),
   manifestSurfaces: noFiles("another place `surfaces` are listed"),
   lspServers: noFiles("nothing in it is checked"),
   rules: ruleFiles,

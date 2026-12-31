@@ -22,6 +22,7 @@
 import { posix } from "node:path";
 
 import type {
+  LoadInput,
   NotLoadedFile,
   RepositoryInput,
   SurfaceEntry,
@@ -69,8 +70,8 @@ const homesIn = (
     .filter((f) => f.scope === scope)
     .map(({ dir }) => ({ dir, scope }));
 
-/** The plugins put whole into a project's skills folder. */
-export const dropIns = (input: RepositoryInput): readonly string[] => {
+/** The plugins put whole into a project's skills folder, a refused one too. */
+export const dropIns = (input: LoadInput): readonly string[] => {
   const folders = homesIn(input, "project").flatMap(({ dir }) =>
     input.repo.files(dir).map(
       (path) =>
@@ -85,17 +86,22 @@ export const dropIns = (input: RepositoryInput): readonly string[] => {
 
 /** The folders the plugin at `root` keeps skills in. */
 const homesOfPlugin =
-  (input: RepositoryInput) =>
+  (input: LoadInput) =>
   (root: string): readonly Home[] =>
     homesIn(input, "plugin").map((home) => ({
       ...home,
       dir: posix.join(root, home.dir),
     }));
 
-function placesOf(input: RepositoryInput): Places {
+const isTaken =
+  ({ plugin }: LoadInput) =>
+  (dir: string): boolean =>
+    plugin(dir).kind === "plugin";
+
+function placesOf(input: LoadInput): Places {
   const project = homesIn(input, "project");
   const market = listedByMarketplaces(input);
-  const inside = dropIns(input);
+  const inside = dropIns(input).filter(isTaken(input));
   const isPlugin = hasManifest(input, "") || market.plugins.includes(".");
   const homesInside = inside.flatMap(homesOfPlugin(input));
   const namedInside = inside.flatMap((root) => listedByManifest(input, root));
@@ -156,11 +162,7 @@ const above = ({ home, folders }: Placed): readonly string[] =>
     .filter((dir) => home.scope === "plugin" || dir !== home.dir);
 
 /** Whether it is part of a plugin of its own, below the home. */
-function isInPlugin(
-  skill: Placed,
-  at: Places,
-  input: RepositoryInput,
-): boolean {
+function isInPlugin(skill: Placed, at: Places, input: LoadInput): boolean {
   const { home, folders, path } = skill;
   // In a project's folder Claude Code looks for a manifest one folder down, and no deeper.
   const within =
@@ -176,7 +178,7 @@ function isInPlugin(
 const isInSkill = (skill: Placed, { repo }: RepositoryInput): boolean =>
   above(skill).some((dir) => repo.read(`${dir}/${SKILL_FILE}`) !== null);
 
-const isLeft = (skill: Placed, at: Places, input: RepositoryInput): boolean =>
+const isLeft = (skill: Placed, at: Places, input: LoadInput): boolean =>
   !isInPlace(skill) &&
   !isNamed(skill, at.named) &&
   !isInPlugin(skill, at, input);
@@ -196,6 +198,19 @@ const placeOf = ({ folders }: Placed): string => {
 const orNamed = ({ scope }: Home): string =>
   scope === "plugin" ? ` and the folders the manifest's "skills" names` : "";
 
+/**
+ * Why the plugin it is in brings nothing. A `SKILL.md` at the root of a refused
+ * plugin still loads: without the manifest its folder is a skill like another.
+ */
+function refusalFor(
+  { home, folders }: Placed,
+  input: LoadInput,
+): string | undefined {
+  if (home.scope !== "project" || folders.length < 2) return undefined;
+  const at = input.plugin(posix.join(home.dir, ...folders.slice(0, 1)));
+  return at.kind === "refused" ? at.why : undefined;
+}
+
 const leftOut = (skill: Placed): NotLoadedFile => ({
   surface: "skill",
   entry: { path: skill.path },
@@ -214,12 +229,14 @@ type Verdict =
  * The ONE answer for every `SKILL.md`, whether a list already has it or not:
  * two answers once disagreed about a skill's own material.
  */
-function verdictOn(skill: Placed, at: Places, input: RepositoryInput): Verdict {
-  if (!isLeft(skill, at, input) || !isInSight(skill, input))
+function verdictOn(skill: Placed, at: Places, input: LoadInput): Verdict {
+  const refusal = refusalFor(skill, input);
+  if (refusal === undefined && !isLeft(skill, at, input))
     return { kind: "can-load" };
-  return isInSkill(skill, input)
-    ? { kind: "material" }
-    : { kind: "left", file: leftOut(skill) };
+  if (!isInSight(skill, input)) return { kind: "can-load" };
+  if (isInSkill(skill, input)) return { kind: "material" };
+  const file = leftOut(skill);
+  return { kind: "left", file: { ...file, why: refusal ?? file.why } };
 }
 
 /** The entries of one kind in each session, and those neither has. */
@@ -229,7 +246,7 @@ export interface Split {
   readonly notLoaded: readonly NotLoadedFile[];
 }
 
-const oncePerPath = (
+export const oncePerPath = (
   entries: readonly SurfaceEntry[],
 ): readonly SurfaceEntry[] =>
   entries.filter((e, i) => entries.findIndex((o) => o.path === e.path) === i);
@@ -250,10 +267,7 @@ const isBroughtInside = (skill: Placed, at: Places): boolean =>
   isNamed(skill, at.namedInside) || at.homesInside.includes(skill.home);
 
 /** `listed` without the skills Claude Code never reaches, which it names. */
-export function claudeCodeSkillDepth(
-  listed: Split,
-  input: RepositoryInput,
-): Split {
+export function claudeCodeSkillDepth(listed: Split, input: LoadInput): Split {
   const at = placesOf(input);
   const others = unlisted(at, listed, input);
   const verdictsOn = ({ path }: SurfaceEntry): readonly Verdict[] =>

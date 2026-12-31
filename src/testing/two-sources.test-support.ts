@@ -40,14 +40,17 @@ export function twoHookFiles(layout: PluginLayout): Files {
   };
 }
 
-/** `servers` where `file` declares them, in the file's own format, with `rest` beside. */
+/**
+ * `servers` where `file` declares them, in the file's own format, with `rest`
+ * beside. It has a name in it, without which a harness may refuse a manifest.
+ */
 export function declaring(
   { path, codec, key: [top, ...deeper] }: McpFile,
   servers: unknown,
   rest: Readonly<Record<string, unknown>> = {},
 ): Files {
   const under = deeper.reduceRight((v, k) => ({ [k]: v }), servers);
-  return { [path]: codec.render({ ...rest, [top]: under }) };
+  return { [path]: codec.render({ name: "p", ...rest, [top]: under }) };
 }
 
 /**

@@ -72,10 +72,14 @@ const layout: PluginLayout = {
   },
 };
 
+/** A manifest its harness took. */
+const readAs = (manifest: Readonly<Record<string, unknown>>) =>
+  ({ kind: "read", manifest, path: "manifest.json" }) as const;
+
 const overlays = (
   manifest: Readonly<Record<string, unknown>>,
   files: Readonly<Record<string, string>>,
-) => manifestOverlays(layout, manifest, readers(files));
+) => manifestOverlays(layout, readAs(manifest), readers(files));
 
 const one = (
   manifest: Readonly<Record<string, unknown>>,
@@ -163,7 +167,7 @@ describe("manifestOverlays: refusals", () => {
   test("an excluded listed path is skipped, not refused", () => {
     const o = manifestOverlays(
       layout,
-      { agents: ["./a.md", "./b.md"] },
+      readAs({ agents: ["./a.md", "./b.md"] }),
       readers({ "a.md": "A", "b.md": "B" }, (p) => p === "/p/b.md"),
     );
     // Guards: a manifest listing that slips a file past `exclude` (#1103).
@@ -182,7 +186,11 @@ describe("manifestOverlays: refusals", () => {
   test("a layout that lists no manifest surfaces reads none", () => {
     const bare = { ...layout, manifestSurfaces: undefined };
     expect(
-      manifestOverlays(bare, { agents: ["./a.md"] }, readers({ "a.md": "A" })),
+      manifestOverlays(
+        bare,
+        readAs({ agents: ["./a.md"] }),
+        readers({ "a.md": "A" }),
+      ),
     ).toEqual([]);
   });
 });

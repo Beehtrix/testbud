@@ -11,6 +11,7 @@
  * implementation is `claudeCodeLayout` in `src/adapters/claude-code/layout.ts`.
  */
 import type { Load } from "./load.js";
+import type { ReadManifest } from "./plugin-manifest.js";
 import type { SurfaceSources } from "./surface-source.js";
 import type { OutputStyleRules } from "./output-style.js";
 import type { EnabledPluginsReader } from "./enabled-plugins.js";
@@ -245,6 +246,12 @@ export interface PluginLayout {
    * repository (absent = every file listed here loads). See {@link Load}.
    */
   readonly experimental_load?: Load;
+  /**
+   * How this harness reads a plugin manifest, where it refuses some (absent =
+   * it refuses none, and reads them with their own codec). See
+   * {@link ReadManifest}.
+   */
+  readonly experimental_readManifest?: ReadManifest;
   /**
    * The plugins a repository's committed settings switch on. Absent means the
    * harness has no such setting.

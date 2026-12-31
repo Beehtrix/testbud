@@ -2,9 +2,15 @@
  * What a list of sources refuses. Each `@ts-expect-error` is a mistake `tsc` stops, and
  * `tsc` also fails when one of them stops being an error.
  */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
+import { ADAPTERS } from "../adapter-registry.js";
+
 import { sourcesOf } from "./agent-facts.test-support.js";
+import { EVERY_AGENTS_FACTS } from "./every-agents-facts.test-support.js";
 import { answerFrom } from "./mcp-tool-names.test-support.js";
 import { skillAnswer } from "./skill-load-probe.test-support.js";
 
@@ -44,6 +50,16 @@ describe("the sources of an object's facts", () => {
       sourcesOf(typed),
     ]).toHaveLength(6);
   });
+});
+
+// Guards: a fact called tested by a file that is not there any more.
+it.each(ADAPTERS)("$name's tested facts name a test beside it", ({ name }) => {
+  const { dialect, layout, hookProtocol } = EVERY_AGENTS_FACTS[name];
+  const tests = [dialect, layout, hookProtocol]
+    .flatMap(({ evidence }) => Object.values(evidence))
+    .flatMap((row) => (row.kind === "tested" ? [row.by] : []));
+  const beside = join(import.meta.dirname, "../adapters", name);
+  expect(tests.filter((by) => !existsSync(join(beside, by)))).toEqual([]);
 });
 
 // Guards: a crashed or slow agent recorded as one that offers nothing.

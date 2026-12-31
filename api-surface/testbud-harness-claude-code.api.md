@@ -172,6 +172,11 @@ export type PluginNotLoadedReason = {
 } | {
     readonly kind: "manifest-path";
     readonly problem: ManifestPathProblem;
+}
+/** The harness loads nothing of the plugin. `why`: what is wrong in the manifest. */
+| {
+    readonly kind: "manifest-refused";
+    readonly why: string;
 } | {
     readonly kind: "~future";
     readonly "~unconstructible": never;
