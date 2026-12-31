@@ -4,7 +4,7 @@
  * In a project it loads `.claude/skills/<name>/SKILL.md`; in a plugin,
  * `skills/<name>/SKILL.md`. Nothing deeper loads, and a `SKILL.md` directly in
  * `.claude/skills/` does not load either. Seen on 2.1.187 and 2.1.358, and held
- * by `../../loading-oracle.binary.test.ts`.
+ * by `../../loading-oracle.real-agent.test.ts`.
  *
  * REPORTED ONLY WHEN NO START LOADS IT, so these are left alone:
  * - what a manifest or a marketplace entry names. `"skills": ["./skills/group"]`

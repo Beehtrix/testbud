@@ -92,7 +92,7 @@ const layout = sourcesOf(claudeCodeLayoutStated)({
   evidence: {
     experimental_readManifest: {
       kind: "tested",
-      by: "manifest-forms.binary.test.ts",
+      by: "manifest-forms.real-agent.test.ts",
     },
     initRows: { kind: "judgement", why: "what `testbud init` writes" },
   },

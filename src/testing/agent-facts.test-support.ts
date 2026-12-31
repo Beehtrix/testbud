@@ -7,7 +7,7 @@
  *     HOLD    a pure test holds the fact to the recorded answer
  *
  * Every night the newest agents are asked again, and an answer that is not the
- * recorded one is a red night. `npx vitest run src/agent-facts.binary.test.ts -u`
+ * recorded one is a red night. `npx vitest run src/agent-facts.real-agent.test.ts -u`
  * records the new answer; HOLD is then red until the adapter says the same.
  *
  * Covered: the dialect, the layout and the hook protocol of every registered
@@ -50,7 +50,7 @@ export type Evidence =
   /** The program was asked; asked again every night. */
   | { readonly kind: "observed"; readonly probe: ProbeId }
   /** A test beside the adapter asks the program, and compares the whole answer. */
-  | { readonly kind: "tested"; readonly by: `${string}.binary.test.ts` }
+  | { readonly kind: "tested"; readonly by: `${string}.real-agent.test.ts` }
   /** A page of the vendor's that a person read. Nothing reads it again. */
   | {
       readonly kind: "vendor-doc";

@@ -1,6 +1,6 @@
 /**
  * What Claude Code makes of a `SKILL.md` in a commands folder (2.1.358, held by
- * `./manifest-forms.binary.test.ts`).
+ * `./manifest-forms.real-agent.test.ts`).
  *
  * In a plugin the folder that holds it is one skill, called as the folder is,
  * and all else in the folder is that skill's material. In the project's own

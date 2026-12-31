@@ -1,6 +1,6 @@
 /**
  * Which plugin manifests Claude Code refuses (2.1.358, held by
- * `./manifest-forms.binary.test.ts`). One bad value in a `plugin.json` and the
+ * `./manifest-forms.real-agent.test.ts`). One bad value in a `plugin.json` and the
  * plugin brings nothing: no skill, agent, command, hook or MCP server.
  *
  * Only what was seen to be refused is refused here. The published schema of the

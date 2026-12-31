@@ -1,6 +1,6 @@
 /**
  * What the reader says of a manifest: the clause a person reads. Which manifests
- * are refused is held to the program in `./manifest-forms.binary.test.ts`.
+ * are refused is held to the program in `./manifest-forms.real-agent.test.ts`.
  */
 import { expect, it } from "vitest";
 

@@ -3,7 +3,7 @@
  * `agents/`, `commands/` and `hooks/`.
  *
  * It reads them only of a plugin (2.1.358, held by
- * `../../loading-oracle.binary.test.ts`). In any other repository an `agents/`
+ * `../../loading-oracle.real-agent.test.ts`). In any other repository an `agents/`
  * is a folder like `docs/`, so what is in it is reported and never graded. The
  * root is a plugin when it has a manifest, its own or the vendor-neutral one,
  * or when a marketplace lists the root itself. A marketplace file alone says
@@ -158,7 +158,7 @@ const isRootSkillLoaded = (input: LoadInput): boolean => {
  * offers it when it has no `skills/` folder, or when its manifest names the
  * root. In any other repository no session does, so it stands for a folder that
  * is one skill, which is said of one with no other skill (2.1.358, held by
- * `../../loading-oracle.binary.test.ts`).
+ * `../../loading-oracle.real-agent.test.ts`).
  */
 function rootSkillIn(split: Split, isOfPlugin: boolean, input: LoadInput) {
   const isRoot = ({ path }: SurfaceEntry): boolean => path === SKILL_FILE;
@@ -223,7 +223,7 @@ function surfacesIn(input: LoadInput): LoadAnswer {
 /**
  * The hooks. A plugin's are the manifest's own, every file it names and
  * `hooks/hooks.json`, all together; a session in the repository runs the
- * settings' alone (2.1.358, held by `./hook-loading.binary.test.ts`).
+ * settings' alone (2.1.358, held by `./hook-loading.real-agent.test.ts`).
  */
 function hooksIn(input: LoadInput): LoadAnswer {
   const { plugin, project, notLoaded } = input.listed;
