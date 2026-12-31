@@ -1,0 +1,36 @@
+{
+  "codex": {
+    "gaps": [
+      "experimental_agentFiles",
+      "experimental_sessionAgent",
+      "experimental_enabledPlugins",
+      "experimental_redirectTargets",
+      "experimental_sources"
+    ]
+  },
+  "copilot": {
+    "gaps": [
+      "experimental_agentFiles",
+      "experimental_frontmatterLoad",
+      "experimental_mcpRunNames",
+      "experimental_sessionAgent",
+      "experimental_answerEffect",
+      "experimental_enabledPlugins",
+      "experimental_hookShellTool",
+      "experimental_redirectTargets",
+      "experimental_sources"
+    ]
+  },
+  "cursor": {
+    "gaps": [
+      "experimental_frontmatterLoad",
+      "experimental_mcpRunNames",
+      "experimental_sessionAgent",
+      "experimental_answerEffect",
+      "experimental_enabledPlugins",
+      "experimental_hookSwitches",
+      "experimental_redirectTargets",
+      "experimental_sources"
+    ]
+  }
+}

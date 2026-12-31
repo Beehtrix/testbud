@@ -1,9 +1,10 @@
 /**
- * Two lists may only become shorter, judged against the base branch's copy, as
+ * Three lists may only become shorter, judged against the base branch's copy, as
  * `scripts/check-undecided-shrink.ts` does for its file: the facts about an
  * agent that say no source yet, held to the adapters by
- * `src/agent-facts.test.ts`, and the optional fields no agent has to answer for,
- * held to their table by `src/testing/stated-facts.test.ts`.
+ * `src/agent-facts.test.ts`; and the facts an agent has no answer about and the
+ * optional fields none has to answer for, both held to their table by
+ * `src/testing/stated-facts.test.ts`.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -15,6 +16,8 @@ import { addedFacts, OldFacts } from "./lib/old-facts.ts";
 /** Each list, and what a new name on it needs instead. */
 const LISTS = {
   "test/agent-facts/grandfathered.json": "a new fact needs evidence",
+  "test/agent-facts/older-gaps.json":
+    "each of the agents needs an answer in STATED_FACTS",
   "test/agent-facts/older-fields.json":
     "a new field needs a row in STATED_FACTS",
 };

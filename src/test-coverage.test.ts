@@ -333,6 +333,13 @@ test("a skill is held to the test bar as deep as the harness looks", () => {
   // Guards: a skill the scan grades and the coverage report never mentions.
   assert.deepEqual(names(groupedSkills), ["a", "b", "l"]);
   assert.deepEqual(names(ownFolders), ["a", "l"]);
+  const noLimit = { minDepth: 0, maxDepth: Infinity, skipHidden: false };
+  assert.deepEqual(names({ ...ownFolders, skillDiscovery: noLimit }), [
+    "4",
+    "a",
+    "b",
+    "l",
+  ]);
   cleanupTmpDir(dir);
 });
 

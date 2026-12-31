@@ -59,7 +59,12 @@ const Answer = Schema.Struct({
       success: Schema.Struct({
         context: Schema.Struct({
           subagents: Schema.optional(
-            Schema.Array(Schema.Struct({ name: Schema.String })),
+            Schema.Array(
+              Schema.Struct({
+                name: Schema.String,
+                path: Schema.optional(Schema.String),
+              }),
+            ),
           ),
           skills: Schema.optional(
             Schema.Array(
@@ -244,10 +249,22 @@ async function contextOf(session: AgentSession): Promise<Context> {
   }
 }
 
-export const cursorOffers: SkillOffer = async (session) =>
-  ((await contextOf(session)).skills ?? [])
+const offered = ({ skills = [] }: Context): readonly string[] =>
+  skills
     .filter((s) => s.parseError === undefined && s.onlyByHand !== true)
-    .map((s) => basename(dirname(s.path)));
+    .map((s) => s.path);
+
+export const cursorOffers: SkillOffer = async (session) =>
+  offered(await contextOf(session)).map((path) => basename(dirname(path)));
+
+/** The files of the skills it offers and of the subagents it has. */
+export async function cursorFiles(session: AgentSession) {
+  const context = await contextOf(session);
+  return {
+    skills: offered(context),
+    agents: (context.subagents ?? []).flatMap(({ path }) => path ?? []),
+  };
+}
 
 /** The names of the subagents it has: its own, a project's and a plugin's. */
 export const cursorAgents = async (

@@ -27,7 +27,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import picomatch from "picomatch";
 import {
@@ -42,29 +42,34 @@ import {
 } from "remeda";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-/* eslint-disable local/no-harness-names -- a harness is asked in its own words, by the probe in its own folder; `suite` below fails to compile until a new harness has one */
+/* eslint-disable local/no-harness-names -- a harness is asked in its own words, by the probe in its own folder; `agentSuite` below fails to compile until a new harness has one */
 import { claudeLoads } from "./adapters/claude-code/loaded-session.test-support.js";
 import { codexLoads } from "./adapters/codex/loaded-session.test-support.js";
+import { copilotLoads } from "./testing/copilot-loaded-session.test-support.js";
+import { cursorLoads } from "./testing/cursor-loaded-session.test-support.js";
 /* eslint-enable local/no-harness-names */
-import type { TestableAdapter } from "./core/harness-test-spec.js";
+import type { HarnessAdapter } from "./core/adapter.js";
 import type { SurfaceKind } from "./core/layout.js";
 import type { FileFolder, FolderScope } from "./core/layout-files.js";
 import { foldersOf } from "./core/layout-lists.js";
 import type { ReadSurfaces } from "./core/read-surface.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
-import { REGISTERED_LAYOUTS } from "./layout-registry.js";
 import { loadForScan } from "./plugin-loader.js";
 import { loadedFiles, readSurfaces } from "./read-surfaces.js";
+import { programOf } from "./testing/agent-programs.test-support.js";
 import { testOnAgent } from "./testing/binaries.test-support.js";
-import { suite } from "./testing/harnesses.test-support.js";
+import { AGENTS, agentSuite } from "./testing/harnesses.test-support.js";
 import type {
   AgentSession,
   KnownLimit,
+  Loaded,
+  LoadedByKind,
   LoadingProbe,
   SessionName,
 } from "./testing/loaded-session.test-support.js";
 import {
+  BARE,
   CARRIER,
   loadingMatrix,
   NESTED,
@@ -77,13 +82,16 @@ const KINDS = ["skill", "agent", "command"] as const;
 // The agent reports real paths, and a Mac's temp folder is a link.
 const tmp = realpathSync(makeTmpDir("loading-oracle"));
 const REPO = join(tmp, "repo");
-/** The same files with no plugin manifest at the root: a repository that is no plugin. */
+/**
+ * The same files with no plugin manifest at the root: a repository that is no
+ * plugin. Nor is there a `SKILL.md` of a skills folder's own, below which one
+ * agent reads nothing.
+ */
 const LOOSE = join(tmp, "loose");
 const EMPTY = join(tmp, "empty");
-const MATRIX = loadingMatrix(REGISTERED_LAYOUTS, UNSUPPORTED_TOOLS);
-const ROOT_MANIFESTS = REGISTERED_LAYOUTS.flatMap((l) =>
-  l.manifests.map((m) => m.path),
-);
+const LAYOUTS = AGENTS.map(({ layout }) => layout);
+const MATRIX = loadingMatrix(LAYOUTS, UNSUPPORTED_TOOLS);
+const ROOT_MANIFESTS = LAYOUTS.flatMap((l) => l.manifests.map((m) => m.path));
 const PATH_OF: ReadonlyMap<string, string> = new Map(
   MATRIX.flatMap(({ id, path }) => (id === null ? [] : [[id, path] as const])),
 );
@@ -95,7 +103,10 @@ beforeAll(() => {
   execFileSync("git", ["init", "--quiet", REPO]);
   writeMatrix(
     LOOSE,
-    MATRIX.filter(({ path }) => !ROOT_MANIFESTS.includes(path)),
+    MATRIX.filter(
+      ({ id, path }) =>
+        !ROOT_MANIFESTS.includes(path) && id?.startsWith(BARE) !== true,
+    ),
   );
   execFileSync("git", ["init", "--quiet", LOOSE]);
   mkdirSync(EMPTY);
@@ -142,7 +153,7 @@ const STARTED: Readonly<Record<SessionName, string>> = {
 
 /** What testbud reads in `folder`, as its scan does. */
 function readingOf(
-  { layout, dialect }: TestableAdapter,
+  { layout, dialect }: HarnessAdapter,
   folder: string,
   repo = REPO,
 ): ReadSurfaces {
@@ -155,7 +166,7 @@ function readingOf(
 
 /** The files of one kind testbud says the agent has in this start. */
 function readBy(
-  adapter: TestableAdapter,
+  adapter: HarnessAdapter,
   kind: SurfaceKind,
   { reads, as, repo }: Start,
 ): readonly string[] {
@@ -180,7 +191,7 @@ function readBy(
 
 /** The files testbud says the agent never loads, below the folders of this start. */
 const reportedIn = (
-  adapter: TestableAdapter,
+  adapter: HarnessAdapter,
   { reads, repo }: Start,
 ): readonly string[] =>
   reads.flatMap((folder) =>
@@ -222,33 +233,50 @@ const readDespite = (
   return read.filter((path) => isMissed(path));
 };
 
+/** The files of the repository at `root` among `paths`, from its root. */
+const within = (root: string, paths: readonly string[]): readonly string[] =>
+  paths
+    .filter((path) => path.startsWith(`${root}/`))
+    .map((path) => relative(root, path));
+
+function filesOf(loaded: Loaded, root: string): readonly string[] | undefined {
+  switch (loaded.kind) {
+    case "lists":
+      // A name no file here has is the agent's own, built in.
+      return inOrder(loaded.names.flatMap((name) => PATH_OF.get(name) ?? []));
+    case "files":
+      return inOrder(within(root, loaded.paths));
+    case "does-not-say":
+      return undefined;
+  }
+}
+
 /** The kinds the agent's answer names, with the matrix files each holds. */
 function loadedIn(
-  answer: ReturnType<LoadingProbe["ask"]>,
+  answer: LoadedByKind,
+  root = REPO,
 ): Partial<Record<SurfaceKind, readonly string[]>> {
   return pipe(
     answer,
-    mapValues((loaded) =>
-      loaded.kind === "lists"
-        ? // A name no file here has is the agent's own, built in.
-          inOrder(loaded.names.flatMap((name) => PATH_OF.get(name) ?? []))
-        : undefined,
-    ),
+    mapValues((loaded) => filesOf(loaded, root)),
     pickBy(isDefined),
   );
 }
 
 const loadsAsRead =
   (probe: LoadingProbe) =>
-  (adapter: TestableAdapter): void => {
-    const it = testOnAgent(adapter.runtime);
+  (adapter: HarnessAdapter): void => {
+    const it = testOnAgent(programOf(adapter));
     const has = (scope: FolderScope): boolean =>
       KINDS.some((kind) => foldersOf(adapter.layout, kind, scope).length > 0);
     // A harness with no plugin folder has no installed plugin to start with.
     for (const [name, start] of entries(STARTS).filter(([, s]) => has(s.as)))
-      it(STARTED[name], () => {
+      it(STARTED[name], async () => {
         const home = join(tmp, "home", adapter.name, name);
-        const loaded = loadedIn(probe.ask({ ...start.session, home }));
+        const loaded = loadedIn(
+          await probe.ask({ ...start.session, home }),
+          start.repo,
+        );
         // THE CONTROL: an agent that answered nothing would agree with anything.
         expect(Object.values(loaded).flat()).not.toEqual([]);
         const limitsOn = (kind: SurfaceKind) =>
@@ -274,7 +302,7 @@ const loadsAsRead =
   };
 
 /** The skills in the harness's own folders that testbud neither reads nor reports. */
-function passedOver(adapter: TestableAdapter): readonly string[] {
+function passedOver(adapter: HarnessAdapter): readonly string[] {
   const { skill, notLoaded } = readingOf(adapter, "");
   const own = foldersOf(adapter.layout, "skill").map((f) => `${f.dir}/`);
   const files = MATRIX.map((f) => f.path).filter(
@@ -296,7 +324,7 @@ function passedOver(adapter: TestableAdapter): readonly string[] {
  */
 const saysWhatItLeaves =
   (except: string) =>
-  (adapter: TestableAdapter): void => {
+  (adapter: HarnessAdapter): void => {
     test(`each skill in the folders of ${adapter.name} is read or reported`, () => {
       const isExcepted = picomatch(except, { dot: true });
       expect(passedOver(adapter).filter((p) => !isExcepted(p))).toEqual([]);
@@ -304,17 +332,26 @@ const saysWhatItLeaves =
   };
 
 /* eslint-disable local/no-harness-names -- the probes imported above */
-suite("the agent loads what testbud reads, and nothing else", {
+agentSuite("the agent loads what testbud reads, and nothing else", {
   "claude-code": loadsAsRead(claudeLoads),
   codex: loadsAsRead(codexLoads),
+  copilot: loadsAsRead(copilotLoads),
+  cursor: loadsAsRead(cursorLoads),
 });
-suite("testbud passes no skill over in silence", {
+agentSuite("testbud passes no skill over in silence", {
   // A plugin put in the skills folder: a skill among its agents or commands.
   // What a skill carries inside it is its own material, so nothing is said of it.
   "claude-code": saysWhatItLeaves(
     `.claude/skills/{drop-in/{agents,commands},${CARRIER}-*/*}/**`,
   ),
-  // The two rules of its own depth: a hidden folder, and one folder too deep.
-  codex: saysWhatItLeaves("**/skills/{.hidden,d1/d2/d3/d4/d5/d6}/**"),
+  // Its own rules of depth: a hidden folder, and one folder too deep.
+  // And the plugin's own `skills/`, which the manifest here replaces with the
+  // folders it names: its author said so, as with `agents` in Claude Code. The
+  // same holds for the two below.
+  codex: saysWhatItLeaves("{**/skills/{.hidden,d1/d2/d3/d4/d5/d6},skills}/**"),
+  copilot: saysWhatItLeaves("{**/skills/.hidden,skills}/**"),
+  cursor: saysWhatItLeaves(
+    "{**/skills/{.hidden,d1/d2/d3/d4/d5/d6/d7/d8/d9/d10},skills}/**",
+  ),
 });
 /* eslint-enable local/no-harness-names */

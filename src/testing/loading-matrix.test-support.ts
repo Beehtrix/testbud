@@ -3,7 +3,7 @@
  * uniquely named skill and one uniquely named markdown file in every folder
  * some tool reads, so a name in the agent's answer points at one path.
  *
- * GENERATED from the registered layouts and the list of tools testbud knows
+ * GENERATED from the layouts of every agent the tests know and the list of tools testbud knows
  * and does not support, so a folder added to either is a row here with no edit.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -61,10 +61,14 @@ function surfaceDirs(
   return unique([...named, ...shaped]);
 }
 
+/** The most folders laid out for an agent that reads to any depth. */
+const DEEPEST = 12;
+
 /** Folders between a skills folder and a skill's own, from none to one too many. */
 const depths = (layout: PluginLayout): readonly string[] => [
-  ...Array.from({ length: skillDiscoveryOf(layout).maxDepth + 1 }, (_, n) =>
-    Array.from({ length: n }, (__, i) => `d${i + 1}`).join("/"),
+  ...Array.from(
+    { length: Math.min(skillDiscoveryOf(layout).maxDepth, DEEPEST) + 1 },
+    (_, n) => Array.from({ length: n }, (__, i) => `d${i + 1}`).join("/"),
   ),
   ".hidden",
 ];
@@ -83,6 +87,11 @@ const dropIns = (layout: PluginLayout, name = DROP_IN): readonly string[] =>
   layout.manifests.length === 0
     ? []
     : projectSkillDirs(layout).map((dir) => join(dir, name));
+
+/** How the name of a skills folder's own `SKILL.md` starts. */
+export const BARE = "bare-";
+/** How the name of a markdown file that is no skill starts. */
+export const PAGE = "page-";
 
 /** A skill that carries examples of other skills, agents and commands inside it. */
 export const CARRIER = "carrier";
@@ -181,16 +190,16 @@ export function loadingMatrix(
       surfaceFile(`skill-${n}`, join(home, `skill-${n}`, "SKILL.md")),
     ),
     // A `SKILL.md` that is the skills folder's own: no folder of its own at all.
-    ...layouts
-      .flatMap(projectSkillDirs)
-      .map((dir, n) => surfaceFile(`bare-${n}`, join(dir, "SKILL.md"))),
+    ...unique(layouts.flatMap(projectSkillDirs)).map((dir, n) =>
+      surfaceFile(`${BARE}${n}`, join(dir, "SKILL.md")),
+    ),
     // One that is the repository's own, as if the whole of it were one skill.
     surfaceFile("whole", "SKILL.md"),
     ...layouts
       .flatMap(carriers)
       .map((dir) => surfaceFile(basename(dir), join(dir, "SKILL.md"))),
     ...unique(homes).map((home, n) =>
-      surfaceFile(`page-${n}`, join(home, `page-${n}.md`)),
+      surfaceFile(`${PAGE}${n}`, join(home, `${PAGE}${n}.md`)),
     ),
     ...layouts.flatMap((layout) =>
       ["", ...dropIns(layout)].flatMap((home) => manifestsIn(layout, home)),

@@ -535,9 +535,13 @@ function spelledPath(view: FileView, skillDir: string): string | undefined {
   return parent === undefined ? undefined : resolve(parent, at.entry.target);
 }
 
-/** The skills folder `dir`, one glob for each depth the harness looks at. */
+/** The skills folder `dir`: a glob for each depth the harness looks at, or one for no limit. */
 function skillGlobs(dir: string, layout: PluginLayout): readonly string[] {
   const { minDepth, maxDepth } = skillDiscoveryOf(layout);
+  if (!Number.isFinite(maxDepth)) {
+    const least = range(0, minDepth).map(() => "*");
+    return [[dir, ...least, "**", SESSION_SKILL_FILE].join("/")];
+  }
   return range(minDepth, maxDepth + 1).map((depth) =>
     [dir, ...range(0, depth).map(() => "*"), SESSION_SKILL_FILE].join("/"),
   );

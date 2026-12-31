@@ -391,7 +391,7 @@ export const SURFACE_KINDS = ["skill", "agent", "command"] as const;
 export interface SkillDiscovery {
   /** Fewest directories between the skills folder and a `SKILL.md`. */
   readonly minDepth: number;
-  /** Most directories between the skills folder and a `SKILL.md`. */
+  /** Most directories between the skills folder and a `SKILL.md`; `Infinity` for no limit. */
   readonly maxDepth: number;
   /** Whether a directory whose name starts with `.` is skipped. */
   readonly skipHidden: boolean;

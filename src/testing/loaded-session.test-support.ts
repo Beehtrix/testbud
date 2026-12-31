@@ -18,6 +18,8 @@ export interface AgentSession {
 /** The names the agent gives what it loaded, or why its answer has none. */
 export type Loaded =
   | { readonly kind: "lists"; readonly names: readonly string[] }
+  /** The files themselves, by their real paths. */
+  | { readonly kind: "files"; readonly paths: readonly string[] }
   | { readonly kind: "does-not-say"; readonly why: string };
 
 /** The starts the oracle asks about. */
@@ -36,16 +38,19 @@ export interface KnownLimit {
   readonly why: string;
 }
 
+/** What the agent says of each kind. */
+export type LoadedByKind = Readonly<Record<SurfaceKind, Loaded>>;
+
 /** One harness's real agent, as the oracle asks it. */
 export interface LoadingProbe {
-  readonly ask: (
-    session: AgentSession,
-  ) => Readonly<Record<SurfaceKind, Loaded>>;
+  readonly ask: (session: AgentSession) => LoadedByKind | Promise<LoadedByKind>;
   readonly limits: readonly KnownLimit[];
 }
 
 /** An agent names a plugin's entry `plugin:folder:name`; the last part is the file's own. */
-export const lists = (names: readonly string[]): Loaded => ({
+export const lists = (
+  names: readonly string[],
+): Extract<Loaded, { readonly kind: "lists" }> => ({
   kind: "lists",
   names: names.map((name) => name.split(":").at(-1) ?? name),
 });
