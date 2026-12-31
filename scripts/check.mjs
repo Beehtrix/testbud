@@ -146,9 +146,9 @@ export const CI_JOBS_NOT_COVERED = [
   },
   {
     job: "loading-nightly",
-    cmd: "npx vitest run --project unit .binary.test.ts",
+    cmd: "npx vitest run --project unit --tags-filter=real-binary",
     ciOnly: true,
-    why: "platform.yml, nightly: every `*.binary.test.ts` against the newest agents — the unit project runs the same files on the installed ones",
+    why: "platform.yml, nightly: every test that starts a real agent, against the newest ones — the unit project runs the same tests on the installed ones",
   },
   {
     job: "nightly-issue",
@@ -159,6 +159,11 @@ export const CI_JOBS_NOT_COVERED = [
     job: "harness",
     cmd: "npm run test:harness",
     why: "the deterministic harness tier — needs the claude binary",
+  },
+  {
+    job: "real-repos",
+    cmd: "npm run test:real-repos",
+    why: "every charge on the whole repositories of test/real-repos against its checked answer — downloads about 800 MB the first time",
   },
   {
     job: "container",
@@ -262,6 +267,16 @@ const READERS = [
   {
     name: "suppressions-shrink",
     cmd: "node scripts/check-suppressions-shrink.mjs",
+  },
+  // And for the charges on real repositories that nobody has judged yet.
+  {
+    name: "undecided-shrink",
+    cmd: "node scripts/check-undecided-shrink.ts",
+  },
+  // And for the facts about an agent that say no source yet.
+  {
+    name: "old-facts-shrink",
+    cmd: "node scripts/check-old-facts-shrink.ts",
   },
   { name: "typedoc", cmd: "npx typedoc" },
   { name: "doc-links", cmd: "npm run docs:links" },

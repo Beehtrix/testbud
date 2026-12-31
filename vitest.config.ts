@@ -27,6 +27,8 @@ const sourceTier = {
 
 export default defineConfig({
   test: {
+    // `testWithBinary` puts it on every test that starts a real agent; the nightly run selects by it.
+    tags: [{ name: "real-binary" }],
     projects: [
       {
         ...sourceTier,
@@ -55,6 +57,8 @@ export default defineConfig({
             ...configDefaults.exclude,
             "src/**/*.integration.test.ts",
             "src/**/*.e2e.test.ts",
+            // It downloads: vitest.real-repos.config.ts runs it.
+            "src/**/*.whole.test.ts",
           ],
         },
       },

@@ -1,4 +1,4 @@
-<!-- testbud:sha256:cf2f63042227917a compiled from CLAUDE.md.spec.ts -->
+<!-- testbud:sha256:c08934fab4d556dc compiled from CLAUDE.md.spec.ts -->
 
 # CLAUDE.md
 
@@ -10,7 +10,7 @@ Positioned in the harness engineering frame coined early 2026: Agent = Model + H
 
 The sharper, structural form of "deterministic constraints" is the CATEGORY line: markdown is inert prose, but a typed `.spec.ts` is a PROGRAM, so the whole PL/formal-methods toolbox applies to the harness — and none of it can apply to a markdown file. testbud is a COMPILER/VERIFIER for agent harnesses. What that buys, concretely: UNSAFE HARNESSES DON'T COMPILE — a config that leaks, exceeds its declared effect floor, hands off mismatched data, or mutates out of order is a TYPE error at edit time, not a runtime surprise a linter notices after the fact (SHIPPED: typed purity — `purity:'pure'+'Bash'` won't tsc — and typed composition); the keystone is TYPE-SAFE PIPELINING — `pipe(producer, pipeStep(agent, needs({…})))` cross-references at compile time that step N's ok SUPPLIES step N+1's needs, so a multi-agent pipeline DOESN'T COMPILE IF THE HANDOFFS DON'T LINE UP. The enforcement is GRADUATED/OPT-IN, never all-or-nothing — the Level 0/1/2 ladder, the plain `agent()` vs the opt-in typed `testbud/harness/claude-code` import, the `purity:'dangerously-unrestricted'` escape hatch — progressive like TypeScript's `strict`, not a wall.
 
-THE ADOPTION FRONT DOOR is `testbud audit` — "Lighthouse for your harness": one zero-config command → SIX DETERMINISTIC category RINGS (`src/audit-score.ts` `CategoryKey`): FOUR are GRADED and sum into the A–F headline — Truthfulness/Triggering/Structure/SAFETY — and two are ADVISORY, printed and never summed (Tested, Evaluated; `advisory: true`), because a repo with no tests must read as unmeasured rather than as failing + each finding's fix inline + a shareable HTML report. A plain `audit` is a DETERMINISTIC READ — safe to run anywhere (even a prod-wired repo), IDENTICAL on every OS, none of the scanned repo's code executes (it asks the user's own git/npm/claude for versions, and `lint`, unlike audit, loads the linter configs: #1153). It is a LOCAL report (like Lighthouse), NOT a CI step — CI uses `testbud lint`. The TWO executing checks — live MCP resolution (do referenced tools resolve on the real server?) + trigger-rate (do your skills FIRE?) — sit behind ONE CONSENT (the read-vs-run axis, `src/scan-trigger-suggest.ts` `decideExecute`): at a TTY `audit` ASKS on every run (a bundled prompt that DISCLOSES confinement + cost) and REMEMBERS only a no in `.testbudrc.json` (`audit.measure: false`; a stale `true` is ignored with a warning); headless (`--json`/CI/non-interactive/agent) it stays a read + a one-line nudge (never hangs, never silently executes). It runs the executing checks only when a human can consent; AUTOMATION tests the harness via the `testbud` testing API + skills, never the report verb. THE SAFETY BATTERY (do your hooks actually block?) is DELIBERATELY NOT an audit ring (narrowed 2026-06-27, founder "no half-made shit pre-release"): running ARBITRARY hooks safely needs cross-platform confinement and that's parked: that confinement now exists on both OSes (srt), but making the battery an audit ring is a separate decision not yet taken — so rather than ship a Linux-confined/Mac-unconfined ring, the battery lives in the `testbud/hook/testing` testing API (`guardrail-check`/`runGuardrail`) where you opt in EXPLICITLY (a test you wrote, no zero-config-safety promise to break). ⚠️ THE BATTERY IS NOT THE SAFETY RING, and conflating them cost this file an untrue sentence for months: the Safety ring SHIPS TODAY, fed by the STATIC lethal-trifecta capability check (`lethalTrifectaIssues` → `report.trifectaFindings`), which reads a tool-SET and executes nothing, so no confinement gates it. What confinement gates is adding a RUN-BACKED input to that ring — do your hooks actually block? — and that is what stays parked. Everything renders FROM the versioned `AuditReport` JSON (`src/audit-report.ts`, `schemaVersion`), never from the HTML: the local React/shadcn single-file report and `audit --json` for CI. The report UI is a real Vite + React + shadcn app (`report/`) built to ONE self-contained file the CLI fills with the JSON (React runs in the reader's browser; the CLI ships only the built template + stays runtime-dep-light), and its components are presentational so any other renderer works off the same JSON contract.
+THE ADOPTION FRONT DOOR is `testbud audit` — "Lighthouse for your harness": one zero-config command → SIX DETERMINISTIC category RINGS (`src/audit-score.ts` `CategoryKey`): FOUR are GRADED and sum into the A–F headline — Truthfulness/Triggering/Structure/SAFETY — and two are ADVISORY, printed and never summed (Tested, Evaluated; `advisory: true`), because a repo with no tests must read as unmeasured rather than as failing + each finding's fix inline + a shareable HTML report. A plain `audit` is a DETERMINISTIC READ — safe to run anywhere (even a prod-wired repo), IDENTICAL on every OS, none of the scanned repo's code executes (it asks the user's own git/npm/claude for versions, and `lint`, unlike audit, loads the linter configs: #1153). It is a LOCAL report (like Lighthouse), NOT a CI step — CI uses `testbud lint`. The TWO executing checks — live MCP resolution (do referenced tools resolve on the real server?) + trigger-rate (do your skills FIRE?) — sit behind ONE CONSENT (the read-vs-run axis, `src/scan-trigger-suggest.ts` `decideExecute`): at a TTY `audit` ASKS on every run (a bundled prompt that DISCLOSES confinement + cost) and REMEMBERS only a no in `.testbudrc.json` (`audit.measure: false`; a stale `true` is ignored with a warning); headless (`--json`/CI/non-interactive/agent) it stays a read + a one-line nudge (never hangs, never silently executes). It runs the executing checks only when a human can consent; AUTOMATION tests the harness via the `testbud` testing API + skills, never the report verb. THE SAFETY BATTERY (do your hooks actually block?) is DELIBERATELY NOT an audit ring (narrowed 2026-06-27, founder "no half-made shit pre-release"): running ARBITRARY hooks safely needs cross-platform confinement and that's parked: that confinement now exists on both OSes (srt), but making the battery an audit ring is a separate decision not yet taken — so rather than ship a Linux-confined/Mac-unconfined ring, the battery lives in the `testbud/hook/testing` testing API (`guardrail-check`/`runGuardrail`) where you opt in EXPLICITLY (a test you wrote, no zero-config-safety promise to break). ⚠️ THE BATTERY IS NOT THE SAFETY RING, and conflating them cost this file an untrue sentence for months: the Safety ring SHIPS TODAY, fed by the STATIC lethal-trifecta capability check (`lethalTrifectaIssues` → `report.trifectaFindings`), which reads a tool-SET and executes nothing, so no confinement gates it; its findings are warnings that cost 0 points until they are proven (#1696). What confinement gates is adding a RUN-BACKED input to that ring — do your hooks actually block? — and that is what stays parked. Everything renders FROM the versioned `AuditReport` JSON (`src/audit-report.ts`, `schemaVersion`), never from the HTML: the local React/shadcn single-file report and `audit --json` for CI. The report UI is a real Vite + React + shadcn app (`report/`) built to ONE self-contained file the CLI fills with the JSON (React runs in the reader's browser; the CLI ships only the built template + stays runtime-dep-light), and its components are presentational so any other renderer works off the same JSON contract.
 
 The cross-referencing engine is what the tool is built on: `enforce("@typescript-eslint/no-floating-promises")` verifies the rule exists AND is enabled in your linter config. Same for ESLint, Ruff, Clippy, Pylint, RuboCop, Stylelint, Cedar policies (for AWS Bedrock AgentCore and other Cedar-using runtimes), and the JVM/Go ecosystem — detekt, ktlint, Checkstyle, golangci-lint. The rule name is resolved against each linter's own catalog rather than matched as a string, and the enabled state is read from the project's config.
 
@@ -91,14 +91,14 @@ DOCS (see the doc-tiers rule):
 
 TESTS + FIXTURES + BENCHMARKS:
 
-- `test/` — test DATA + tier config, NOT the unit tests (those are `src/**/*.test.ts`). Holds `test/dogfood/` (SHA-pinned vendored real plugins — see the dogfood-vendoring-policy rule), `test/fixtures/` (the E2E example-project), `test/{e2e,runners,types}/`.
+- `test/` — test DATA + tier config, NOT the unit tests (those are `src/**/*.test.ts`). Holds `test/dogfood/` (SHA-pinned vendored real plugins — see the dogfood-vendoring-policy rule), `test/real-repos/` (the one list of real repositories, and a checked answer for every charge `audit` makes on them), `test/fixtures/` (the E2E example-project), `test/{e2e,runners,types}/`.
 - `examples/` — user-facing copy-paste `*.harness.ts`/`*.eval.ts` demos + compiled example specs; the CLI-fallback on-ramp.
 - `bench/` — the real-model A/B benchmark corpus, deliberately OUTSIDE the vitest sweep (run by node, on your sub). Its free `corpus/verify*.mjs` self-checks are CI-gated.
 
 BUILD + TOOLING + GENERATED:
 
 - `scripts/` — the BUILD pipeline only (`api-extractor.mjs`, `build-report.mjs`), invoked by `npm run build`/CI.
-- `tools/` — HUMAN-run maintenance scripts, never in CI. Each documented in `tools/README.md` (what + WHEN-run + live/dead status): live corpus-maintenance (`refresh-vendor.sh`, `dogfood-sweep.sh`), pre-launch `fp-sweep.sh`, and the demo-asset tooling (`demo.sh`, `make-demo-gif.py`) for the demo assets.
+- `tools/` — HUMAN-run maintenance scripts, never in CI. Each documented in `tools/README.md` (what + WHEN-run + live/dead status): live corpus-maintenance (`refresh-vendor.sh`, `update-real-repos.ts`), and the demo-asset tooling (`demo.sh`, `make-demo-gif.py`) for the demo assets.
 - `api-surface/` — the committed public-API surface snapshots (`*.api.md`), one per exported entry point. A generated CONTRACT (lockfile-class), reviewed as a diff, never hand-edited: CI diffs the live `.d.ts` surface against these (the API surface gate) and fails a PR that changes a public export until `npm run api:report` regenerates + commits it. Distinct from the human API REFERENCE (TypeDoc → GitHub Pages).
 - `.github/` — CI workflows (`ci.yml` is the gate). `.testbud/` — testbud's own output: runtime state is gitignored (hook observations, the runs ledger, caches); `generated.d.ts`, the compiled hooks and the eval locks are committed.
 
@@ -111,6 +111,7 @@ BUILD + TOOLING + GENERATED:
 - `npm run lint` — Run ESLint on src/
 - `npm run test:harness` — Build + run the deterministic harness tests (`*.harness.*`) on the in-repo CLI — needs the claude CLI, no API key
 - `npm run test:eval` — Build + run the real-model harness evals (`*.eval.*`) on the in-repo CLI — needs claude + model auth
+- `npm run test:real-repos` — Build + hold every charge `audit` makes on the repositories of `test/real-repos/` to its checked answer — downloads about 800 MB the first time; `npm run real-repos:update` rewrites the two data files
 - `npm run test:vitest` — Build + run the cross-runner matcher constraints under vitest (`test/runners/*.vitest.mjs`)
 - `npm run test:jest` — Build + run the cross-runner matcher constraints under jest (`test/runners/*.jest.cjs`)
 - `npm run test:node-runner` — Build + run the shared `check.*` cases under node:test (`test/runners/checks.node-test.mjs`)
@@ -197,7 +198,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Model The Harness Not The Disk
 
-**Guidance only** — Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact is measured on the real program and says where (`capturedFrom`); one nobody measured is unknown and never costs points. [Details](docs/contributing/rules.md#model-the-harness-not-the-disk)
+**Guidance only** — Model what the harness does, as its adapter declares: which files it loads, in what order and scope, which fields it honours or ignores; a file it does not load gets a reason, never a silent drop. A harness fact says in its adapter's `facts.test-support.ts` where it comes from; one nobody measured is unknown and never costs points. [Details](docs/contributing/rules.md#model-the-harness-not-the-disk)
 
 ### A Fix Is Proven By Relinting
 
@@ -217,11 +218,11 @@ BUILD + TOOLING + GENERATED:
 
 ### Measured Before It Counts
 
-**Guidance only** — A new rule enters a graded group only with a measured false-positive rate on a held-out labelled sample: none for `structural`, precision ≥ 90% for any other graded group; without one it stays `experimental`, shown but never scored. [Details](docs/contributing/rules.md#measured-before-it-counts)
+**Guidance only** — A new rule enters a graded group only with a measured false-positive rate on a held-out labelled sample: none for `structural`, precision ≥ 90% for others; else it stays `experimental`. A finding costs points only once the agent's own program shows it true; until then, or if it guesses intent, it is `UNSURE`: free. [Details](docs/contributing/rules.md#measured-before-it-counts)
 
 ### Harness Parity And Extensibility
 
-**Guidance only** — Any new capability is designed for every harness and for extension from the start, before you write code. [Details](docs/contributing/rules.md#harness-parity-and-extensibility)
+**Guidance only** — Design a new capability for all four agents (Claude Code, Codex, Copilot, Cursor) up front; an unmeasured fact is an issue in `STATED_FACTS`. [Details](docs/contributing/rules.md#harness-parity-and-extensibility)
 
 ### Adapter Aware Lint Rules
 
@@ -229,7 +230,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Test Both Harnesses
 
-**Guidance only** — testbud is MULTI-HARNESS, so a test of a HARNESS-FACING capability must cover BOTH adapters (Claude Code AND Codex), never just Claude Code by default. [Details](docs/contributing/rules.md#test-both-harnesses)
+**Guidance only** — A test of a harness-facing capability covers all four agents through `agentSuite`; an open cell names its issue. [Details](docs/contributing/rules.md#test-both-harnesses)
 
 ### Test Both Platforms
 
@@ -281,11 +282,11 @@ BUILD + TOOLING + GENERATED:
 
 ### Before You Open A Pull Request
 
-**Guidance only** — Before changing what a rule, a file kind, a command or a config key means, or when opening a pull request, read the "Before you open a pull request" section of CONTRIBUTING.md. [Details](docs/contributing/rules.md#before-you-open-a-pull-request)
+**Guidance only** — Before changing what a rule, file kind, command or config key means, or when opening a pull request, read "Before you open a pull request" in CONTRIBUTING.md. Before undrafting a PR that adds or changes an export, command, config key or report field (fixes too), run the `ship-a-feature` skill and answer: will this shape force a breaking change later? [Details](docs/contributing/rules.md#before-you-open-a-pull-request)
 
 ### Lead With Easy Adoption
 
-**Guidance only** — Public docs — and the README's FIRST SCREEN especially — must make CLEAR and UP-FRONT that adopting testbud is LOW-FRICTION because SKILLS + HOOKS do the mechanical work for you. [Details](docs/contributing/rules.md#lead-with-easy-adoption)
+**Guidance only** — Public docs — and the README's FIRST SCREEN especially — must make CLEAR and UP-FRONT that adopting testbud is LOW-FRICTION: SKILLS + HOOKS do the mechanical work. [Details](docs/contributing/rules.md#lead-with-easy-adoption)
 
 ### Progressive Adoption
 
@@ -309,7 +310,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Surface Architecture Decisions
 
-**Guidance only** — The user is often flying BLIND on structure — they cannot see WHERE you put a file, whether a thing is CORE vs an ADAPTER vs a PORT, or whether you extended something vs created a sibling. [Details](docs/contributing/rules.md#surface-architecture-decisions)
+**Guidance only** — Tell the user WHERE you put a file, whether a thing is CORE, an ADAPTER or a PORT, and whether you extended something or created a sibling: they cannot see it. [Details](docs/contributing/rules.md#surface-architecture-decisions)
 
 ### Doc Per Rule
 
@@ -357,7 +358,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Ts Essentials
 
-**Guidance only** — USE `ts-essentials` — it is installed as a RUNTIME dependency (`package.json` `dependencies`, `^10.2.1`), so import what it ships instead of hand-rolling an equivalent. [Details](docs/contributing/rules.md#ts-essentials)
+**Guidance only** — USE `ts-essentials`, a RUNTIME dependency: import what it ships instead of hand-rolling an equivalent. [Details](docs/contributing/rules.md#ts-essentials)
 
 ### Jsdoc Is The Api Reference
 
@@ -370,7 +371,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Prod Grade Gha Cli
 
-**Guidance only** — The CLI and the GitHub Action are production-grade, first-class surfaces — for most users CI is how testbud actually runs — and must be kept that way, not treated as afterthoughts. The Action holds no logic: its bash maps inputs to CLI flags and posts what the CLI printed. [Details](docs/contributing/rules.md#prod-grade-gha-cli)
+**Guidance only** — The CLI and the GitHub Action are production-grade, first-class surfaces — for most users CI is how testbud actually runs — and must be kept that way. The Action holds no logic: its bash maps inputs to CLI flags and posts what the CLI printed. [Details](docs/contributing/rules.md#prod-grade-gha-cli)
 
 ### Cohesive Cli Surface
 
@@ -382,7 +383,7 @@ BUILD + TOOLING + GENERATED:
 
 ### Dual Language Tests
 
-**Guidance only** — Harness/eval test SCRIPTS must run whether authored in JavaScript (`.mjs` / `.cjs` / `.js`) or TypeScript (`.ts` / `.mts` / `.cts`) — neither language is second-class. [Details](docs/contributing/rules.md#dual-language-tests)
+**Guidance only** — Harness/eval test SCRIPTS must run whether authored in JavaScript (`.mjs` / `.cjs` / `.js`) or TypeScript (`.ts` / `.mts` / `.cts`). [Details](docs/contributing/rules.md#dual-language-tests)
 
 ### One Schema Not Two Guards
 
