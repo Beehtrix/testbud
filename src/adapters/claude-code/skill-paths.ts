@@ -67,6 +67,11 @@ type Kind = "skill" | "agent" | "command";
 const keyFor = ({ layout }: RepositoryInput, kind: Kind): string =>
   layout.manifestSurfaces?.[kind]?.key ?? `${kind}s`;
 
+const mayNameFiles = ({ layout }: RepositoryInput, kind: Kind): boolean => {
+  const key = layout.manifestSurfaces?.[kind];
+  return key?.entries === "file-or-dir" && key.namedObject;
+};
+
 /** The files and folders the manifest of the plugin at `root` names for `kind`. */
 export const listedByManifest = (
   input: RepositoryInput,
@@ -76,7 +81,11 @@ export const listedByManifest = (
   input.layout.manifests.flatMap(({ path, codec }) => {
     const at = posix.join(root, path);
     const manifest = recordAt(input, at, (text) => codec.parse(text));
-    return pathsIn(manifest[keyFor(input, kind)], root);
+    const value = manifest[keyFor(input, kind)];
+    // Files by name are a command's to have: as agents, the plugin is refused.
+    return isRecord(value) && !mayNameFiles(input, kind)
+      ? []
+      : pathsIn(value, root);
   });
 
 /** Whether the manifest of the plugin at `root` has a key read in place of `kind`'s folder. */
@@ -102,14 +111,13 @@ export function filesOfPlugin(
   const own = (layout.surfaces[kind] ?? [])
     .filter((f) => f.scope === "plugin")
     .map(({ dir }) => posix.join(root, dir));
-  const places = isFolderReplaced(input, root, kind)
-    ? listedByManifest(input, root, kind)
-    : own;
-  return places.flatMap((place) =>
-    place.endsWith(".md") && repo.read(place) !== null
-      ? [place]
-      : repo.files(place),
-  );
+  if (!isFolderReplaced(input, root, kind))
+    return own.flatMap((dir) => repo.files(dir));
+  const isFileOnly = layout.manifestSurfaces?.[kind]?.entries === "file";
+  return listedByManifest(input, root, kind).flatMap((place) => {
+    if (place.endsWith(".md") && repo.read(place) !== null) return [place];
+    return isFileOnly ? [] : repo.files(place);
+  });
 }
 
 /** Whether `folder` has a plugin manifest. */

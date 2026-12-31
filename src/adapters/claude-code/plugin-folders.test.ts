@@ -272,6 +272,21 @@ describe("a folder put whole into .claude/skills/", () => {
     ]);
   });
 
+  // `agents` takes files alone and `commands` a folder too; nothing of a plugin
+  // whose `agents` says otherwise loads (2.1.358), so none of it is graded.
+  it.each([
+    ["a folder of agents", { agents: ["./own"] }, []],
+    ["agents by name", { agents: { y: { source: "./own/y.md" } } }, []],
+    ["a folder of commands", { commands: "./own" }, [COMMAND]],
+  ])("brings what the key may hold: %s", (_, keys, read) => {
+    const manifest = JSON.stringify({ name: "d", ...keys });
+    const files = {
+      [`${at}/own/y.md`]: HEADER,
+      [`${at}/${MANIFEST}`]: manifest,
+    };
+    expect(split(repo(files)).read).toEqual(read);
+  });
+
   it("brings no agent and no command when it is only a skill", () => {
     const top = `${at}/SKILL.md`;
     const dir = repo({ ...parts(at), [top]: HEADER });
