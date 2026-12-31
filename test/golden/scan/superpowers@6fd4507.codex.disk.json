@@ -9,7 +9,7 @@
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
-          "hooks": 0,
+          "hooks": 1,
           "mcp": false
         },
         "safetyUnits": 2,
@@ -57,9 +57,55 @@
       "configured": 0
     },
     "hooks": [],
-    "hookInventory": [],
-    "declaredHooks": [],
-    "handWrittenHooks": [],
+    "hookInventory": [
+      {
+        "harness": {
+          "name": "codex",
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
+        },
+        "declaredBy": "plugin",
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start",
+        "line": {
+          "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "handWrittenHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "staleHooks": [],
     "hookEventIssues": [],
     "hookBlockFindings": [],
@@ -84,6 +130,12 @@
     "checkedFiles": [
       {
         "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
         "harnesses": [
           "codex"
         ]
@@ -307,7 +359,7 @@
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
-            "hooks": 0,
+            "hooks": 1,
             "mcp": false
           }
         }
@@ -334,7 +386,12 @@
           "key": "Structure",
           "score": 100,
           "weight": 1,
-          "findings": []
+          "findings": [
+            "1 hand-written hook line not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ],
+          "advisoryFindings": [
+            "1 hand-written hook line not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ]
         },
         {
           "key": "Safety",
@@ -367,9 +424,9 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: clean. Nothing blocking, nothing flagged.",
-      "headline": "Clean.",
-      "detail": "Nothing blocking, nothing flagged.",
+      "sentence": "A: nothing blocks the grade.",
+      "headline": "Nothing blocks the grade.",
+      "detail": null,
       "lead": null,
       "grade": "A",
       "pointsToNextGrade": null,
@@ -380,7 +437,7 @@
     "inventory": {
       "skills": 2,
       "agents": 0,
-      "hooks": 0,
+      "hooks": 1,
       "commands": 0,
       "outputStyles": "not-supported",
       "mcp": false,
@@ -419,7 +476,7 @@
       }
     ],
     "coverage": {
-      "checked": 3,
+      "checked": 4,
       "skipped": []
     }
   }

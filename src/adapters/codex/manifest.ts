@@ -2,7 +2,7 @@
  * What Codex makes of a `plugin.json` (0.180.0, held by
  * `./manifest-forms.real-agent.test.ts`). One it refuses is never installed, so the
  * plugin brings nothing. Of one it takes, it ignores a `skills` it cannot use and
- * reads the plugin's own `skills/`.
+ * reads the plugin's own `skills/`, and a `hooks` likewise.
  *
  * Only what was seen to be refused is refused here. What this passes and Codex
  * does not is a miss, and the test lists each one it knows.
@@ -114,10 +114,38 @@ function foldersOf(skills: unknown): readonly string[] {
   return isTexts(named) ? named.filter(isFollowed) : [];
 }
 
-/** `manifest` without a `skills` that Codex ignores. */
-function asTaken({ skills, ...rest }: Json): Json {
+/** The block in what a file of hooks holds: `{ "hooks": { … } }` and a `description`. */
+function blockIn(held: unknown): Json | null {
+  if (!isRecord(held)) return null;
+  const { hooks = {}, description, ...others } = held;
+  const isOne =
+    isRecord(hooks) &&
+    (description == null || isText(description)) &&
+    Object.keys(others).length === 0;
+  return isOne ? hooks : null;
+}
+
+/**
+ * What `hooks` registers, as Codex takes it: paths, or the blocks themselves;
+ * none when it reads the plugin's own file. A block with no `hooks` key around
+ * it is none, and a list of both kinds is not taken either.
+ */
+function hooksOf(hooks: unknown): readonly unknown[] {
+  const listed: readonly unknown[] = Array.isArray(hooks) ? hooks : [hooks];
+  if (isTexts(listed)) return listed.filter(isFollowed);
+  const blocks = listed.map(blockIn);
+  return blocks.includes(null) ? [] : blocks;
+}
+
+/** `manifest` without a `skills` or a `hooks` that Codex ignores. */
+function asTaken({ skills, hooks, ...rest }: Json): Json {
   const folders = foldersOf(skills);
-  return folders.length === 0 ? rest : { ...rest, skills: folders };
+  const registered = hooksOf(hooks);
+  return {
+    ...rest,
+    ...(folders.length === 0 ? {} : { skills: folders }),
+    ...(registered.length === 0 ? {} : { hooks: registered }),
+  };
 }
 
 /** The JSON of `written`; `undefined` when it is none. */

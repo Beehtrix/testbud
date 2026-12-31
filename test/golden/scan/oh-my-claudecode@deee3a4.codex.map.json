@@ -9,7 +9,7 @@
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
-          "hooks": 0,
+          "hooks": 2,
           "mcp": true
         },
         "safetyUnits": 2,
@@ -57,9 +57,98 @@
       "configured": 0
     },
     "hooks": [],
-    "hookInventory": [],
-    "declaredHooks": [],
-    "handWrittenHooks": [],
+    "hookInventory": [
+      {
+        "harness": {
+          "name": "codex",
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
+        },
+        "declaredBy": "plugin",
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs",
+        "line": {
+          "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "harness": {
+          "name": "codex",
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
+        },
+        "declaredBy": "plugin",
+        "file": "hooks/hooks.json",
+        "event": "UserPromptSubmit",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs",
+        "line": {
+          "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "handWrittenHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": "hooks/hooks.json",
+        "event": "UserPromptSubmit",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "staleHooks": [],
     "hookEventIssues": [],
     "hookBlockFindings": [],
@@ -84,6 +173,12 @@
     "checkedFiles": [
       {
         "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
         "harnesses": [
           "codex"
         ]
@@ -194,7 +289,7 @@
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
-            "hooks": 0,
+            "hooks": 2,
             "mcp": true
           }
         }
@@ -222,10 +317,12 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 surface dir none of this repo's harnesses read: agents (2). Another tool may load them, so this doesn't change your grade"
+            "1 surface dir none of this repo's harnesses read: agents (2). Another tool may load them, so this doesn't change your grade",
+            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
           ],
           "advisoryFindings": [
-            "1 surface dir none of this repo's harnesses read: agents (2). Another tool may load them, so this doesn't change your grade"
+            "1 surface dir none of this repo's harnesses read: agents (2). Another tool may load them, so this doesn't change your grade",
+            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
           ]
         },
         {
@@ -259,9 +356,9 @@
       "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "A: clean. Nothing blocking, nothing flagged.",
-      "headline": "Clean.",
-      "detail": "Nothing blocking, nothing flagged.",
+      "sentence": "A: nothing blocks the grade.",
+      "headline": "Nothing blocks the grade.",
+      "detail": null,
       "lead": null,
       "grade": "A",
       "pointsToNextGrade": null,
@@ -272,7 +369,7 @@
     "inventory": {
       "skills": 2,
       "agents": 0,
-      "hooks": 0,
+      "hooks": 2,
       "commands": 0,
       "outputStyles": "not-supported",
       "mcp": true,
@@ -328,7 +425,7 @@
       }
     ],
     "coverage": {
-      "checked": 4,
+      "checked": 5,
       "skipped": [
         {
           "path": "agents/code-reviewer.md",

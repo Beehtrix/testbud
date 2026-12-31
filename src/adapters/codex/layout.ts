@@ -57,6 +57,7 @@ import {
   tomlSettingsCodec,
 } from "../../core/settings-codec.js";
 import { codexInstructionChain } from "./instruction-chain.js";
+import { STANDARD_HOOKS } from "./hooks.js";
 import { codexInitRows } from "./init-rows.js";
 import { codexManifest, isRecord, MANIFEST } from "./manifest.js";
 import { codexLoad } from "./mcp-servers.js";
@@ -106,7 +107,11 @@ export const codexLayoutStated = {
   settings: {
     repo: [{ path: CONFIG_FILE, codec: tomlSettingsCodec }],
   },
-  hookFiles: [{ kind: "file", path: ".codex/hooks.json", scope: "project" }],
+  hookFiles: [
+    { kind: "file", path: ".codex/hooks.json", scope: "project" },
+    // Not beside a `hooks` of the manifest: `codexLoad` leaves it then.
+    { kind: "file", path: STANDARD_HOOKS, scope: "plugin" },
+  ],
   experimental_hookSwitches: codexHookSwitches,
   experimental_load: codexLoad,
   // `.mcp.json` is a plugin's: `codexLoad` answers for it.

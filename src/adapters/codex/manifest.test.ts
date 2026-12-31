@@ -36,3 +36,26 @@ it("drops the paths Codex ignores, and a skills with no other", () => {
     manifest: { name: "p", skills: ["./a"] },
   });
 });
+
+it.each([
+  ["./h.json", ["./h.json"]],
+  [["./a.json", "../b.json"], ["./a.json"]],
+  [{ hooks: { Stop: [] } }, [{ Stop: [] }]],
+  [{}, [{}]],
+])("takes hooks as Codex does: %j", (hooks, taken) => {
+  expect(codexManifest(named({ hooks }))).toEqual({
+    kind: "read",
+    manifest: { name: "p", hooks: taken },
+  });
+});
+
+it.each(["h.json", [], 3, { Stop: [] }, { hooks: 3 }, ["./a.json", {}]])(
+  "drops the hooks Codex ignores: %j",
+  (hooks) => {
+    // Guards (P0): the plugin's own hooks/hooks.json unread because of them.
+    expect(codexManifest(named({ hooks }))).toEqual({
+      kind: "read",
+      manifest: { name: "p" },
+    });
+  },
+);

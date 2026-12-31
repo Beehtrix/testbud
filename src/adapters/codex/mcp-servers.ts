@@ -16,6 +16,7 @@ import type {
   McpConfig,
   SessionLoad,
 } from "../../entries/harness/kit.js";
+import { withCodexHooks } from "./hooks.js";
 import { codexManifest, isRecord, MANIFEST, type Json } from "./manifest.js";
 import { codexSkills } from "./skills.js";
 
@@ -83,7 +84,7 @@ function pluginMcp(input: LoadInput): readonly McpConfig[] {
 /** What Codex loads in a repository, for `experimental_load`. */
 export const codexLoad: Load = (input) => {
   const { kinds, repo } = input;
-  const listed = codexSkills(input);
+  const listed = withCodexHooks(input, codexSkills(input));
   if (!kinds.includes("mcp")) return listed;
   if (repo.read(MANIFEST) !== null)
     return {
