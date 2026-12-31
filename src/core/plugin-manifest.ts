@@ -45,10 +45,12 @@ type ManifestFile = PluginLayout["manifests"][number];
 function readOf(
   { codec }: ManifestFile,
   text: string,
-  read: ReadManifest = (t) => ({ kind: "read", manifest: codec.parse(t) }),
+  read: PluginLayout["experimental_readManifest"],
 ): ManifestRead {
   try {
-    return read(text);
+    return typeof read === "function"
+      ? read(text)
+      : { kind: "read", manifest: codec.parse(text) };
   } catch {
     return { kind: "read", manifest: {} };
   }

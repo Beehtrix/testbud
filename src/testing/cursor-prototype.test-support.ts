@@ -141,6 +141,8 @@ const layout: PluginLayout = {
   settings: { repo: [{ path: HOOKS_JSON, codec: json }] },
   mcpFiles: [{ path: ".cursor/mcp.json", codec: json, key: ["mcpServers"] }],
   manifests: [{ path: ".cursor-plugin/plugin.json", codec: json }],
+  // Held to the real program by `./cursor-manifest.real-agent.test.ts`.
+  experimental_readManifest: "refuses-none",
   pluginRootTokens: ["${CURSOR_PLUGIN_ROOT}"],
   hookScriptsDir: ".cursor/hooks",
   // No `hookFailureWiring`: `failClosed` blocks a call whose hook printed

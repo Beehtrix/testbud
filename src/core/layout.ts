@@ -247,11 +247,11 @@ export interface PluginLayout {
    */
   readonly experimental_load?: Load;
   /**
-   * How this harness reads a plugin manifest, where it refuses some (absent =
-   * it refuses none, and reads them with their own codec). See
-   * {@link ReadManifest}.
+   * How this harness reads a plugin manifest: a function where it refuses some
+   * (see {@link ReadManifest}), `"refuses-none"` where it was tried and takes
+   * them all. Absent means nobody looked, so testbud calls no manifest refused.
    */
-  readonly experimental_readManifest?: ReadManifest;
+  readonly experimental_readManifest?: ReadManifest | "refuses-none";
   /**
    * The plugins a repository's committed settings switch on. Absent means the
    * harness has no such setting.

@@ -1332,7 +1332,7 @@ export interface PluginLayout {
     readonly experimental_hookShellTool?: string;
     readonly experimental_hookSwitches?: HookSwitchesReader;
     readonly experimental_load?: Load;
-    readonly experimental_readManifest?: ReadManifest;
+    readonly experimental_readManifest?: ReadManifest | "refuses-none";
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly experimental_sources?: SurfaceSources;
     readonly folderInstructionFiles?: readonly string[];

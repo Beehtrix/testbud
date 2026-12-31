@@ -552,8 +552,11 @@ reason. What the repository loads by itself is still graded.
   is not checked at all, and its author is told that it is broken.
 - **Do not throw.** A broken file is a refusal, or not one: say which. The
   conformance kit tries the function on broken texts.
-- **Without the function, no manifest is refused.** It is read with its own codec,
-  and one that does not parse counts as empty.
+- **If your harness takes every manifest, write `"refuses-none"`** in place of the
+  function. Leave the field out only when you have not tried: testbud then calls
+  no manifest refused, and nobody mistakes that for an answer.
+- **Without the function, a manifest is read with its own codec.** One that does
+  not parse counts as empty.
 - **Plugins in other folders.** `experimental_load` gets `plugin(folder)`, which
   reads the manifest there with the same function.
 

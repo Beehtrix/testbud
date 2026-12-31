@@ -171,9 +171,7 @@ export const STATED_FACTS = {
     "claude-code": STATED,
     codex: "#1747",
     copilot: "#1747",
-    cursor: {
-      none: "cursor-manifest.real-agent.test.ts",
-    },
+    cursor: STATED,
   },
   experimental_redirectTargets: {
     "claude-code": STATED,

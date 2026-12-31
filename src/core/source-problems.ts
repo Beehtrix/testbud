@@ -138,13 +138,17 @@ function loadProblems(layout: PluginLayout): readonly string[] {
 }
 
 /** Every text `experimental_readManifest` throws on, where it must say what the harness does. */
-const manifestProblems = (layout: PluginLayout): readonly string[] =>
-  GARBAGE.flatMap((text) =>
+function manifestProblems({
+  experimental_readManifest: read,
+}: PluginLayout): readonly string[] {
+  if (typeof read !== "function") return [];
+  return GARBAGE.flatMap((text) =>
     thrownBy(
       `layout.experimental_readManifest threw on ${JSON.stringify(text)}: say { kind: "refused" } when the harness refuses it`,
-      () => layout.experimental_readManifest?.(text),
+      () => read(text),
     ),
   );
+}
 
 /** Every way the layout's own sources fail on a stranger's files, in words for their author. */
 export function sourceProblems(layout: PluginLayout): readonly string[] {

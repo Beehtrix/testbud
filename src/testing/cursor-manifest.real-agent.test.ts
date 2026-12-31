@@ -1,6 +1,6 @@
 /**
  * Cursor refuses no plugin for its manifest, unlike Claude Code, Codex and
- * Copilot (#1747), so its adapter has nothing to say in `experimental_readManifest`.
+ * Copilot (#1747), so its adapter says `"refuses-none"` in `experimental_readManifest`.
  * Of the 17 manifests tried by hand on cursor-agent 2026.12.23-045d656, these are
  * the ones another agent refuses, and one that shows a plugin's skill can be
  * missing from the answer.
