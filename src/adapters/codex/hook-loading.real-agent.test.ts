@@ -38,6 +38,8 @@ const formsOf = (block: Block): Readonly<Record<string, unknown>> => ({
   "not written": undefined,
   "another file": "./h/other.json",
   "the standard file": `./${STANDARD_HOOKS}`,
+  "the standard file with a dot": "./hooks/./hooks.json",
+  "the standard file with two slashes": "./hooks//hooks.json",
   "a missing file": "./gone.json",
   "a folder": "./hooks",
   "a path without ./": "h/other.json",

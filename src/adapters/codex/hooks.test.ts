@@ -48,10 +48,16 @@ it("is read in a plugin, and left where the manifest names other hooks", () => {
   );
 });
 
-it("is not counted twice where the manifest names it", () => {
-  const named = manifest({ hooks: `./${STANDARD_HOOKS}` });
-  expect(read(named)).toEqual({ loaded: [STANDARD_HOOKS], left: [] });
-});
+it.each(["./hooks/hooks.json", "./hooks/./hooks.json", "./hooks//hooks.json"])(
+  "is read once where the manifest names it %s",
+  (hooks) => {
+    // Guards (P0): hooks that run, gone from the audit by a spelling.
+    expect(read(manifest({ hooks }))).toEqual({
+      loaded: [STANDARD_HOOKS],
+      left: [],
+    });
+  },
+);
 
 it("is left, with the reason, in a plugin Codex refuses", () => {
   expect(read(manifest({ version: 3 })).left).toHaveLength(1);

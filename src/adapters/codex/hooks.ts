@@ -6,6 +6,8 @@
  * 🔴 NO `remeda` AND NO SCHEMA LIBRARY HERE: a compiled hook loads the layout
  * this is part of.
  */
+import { posix } from "node:path";
+
 import type { LoadAnswer, LoadInput } from "../../entries/harness/kit.js";
 import { codexManifest, MANIFEST } from "./manifest.js";
 
@@ -18,9 +20,13 @@ function namedHooks(written: string): unknown {
   return read.kind === "read" ? read.manifest["hooks"] : undefined;
 }
 
-/** Whether `hooks` names the standard file itself. */
+/** Whether `hooks` names the standard file itself, however it is spelled. */
 const namesStandard = (hooks: unknown): boolean =>
-  Array.isArray(hooks) && hooks.includes(`./${STANDARD_HOOKS}`);
+  Array.isArray(hooks) &&
+  hooks.some(
+    (hook) =>
+      typeof hook === "string" && posix.normalize(hook) === STANDARD_HOOKS,
+  );
 
 /** Why Codex leaves the standard file; `null` when it reads it. */
 function whyLeft(manifest: string | null): string | null {
