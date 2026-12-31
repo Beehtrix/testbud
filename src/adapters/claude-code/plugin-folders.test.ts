@@ -183,10 +183,100 @@ describe("a root the owner names below one of these folders", () => {
     // Guards: a folder the owner named in the config, reported as not loaded.
     const own = "agents/team/agents/y.md";
     const dir = repo({ [AGENT]: HEADER, [own]: HEADER });
-    const { read, left } = split(dir, ["agents/team"]);
-    expect(read).toEqual([own]);
-    // TODO(#725): the file is listed through both folders, so `left` names the repeat too.
-    expect(left).toContain(AGENT);
+    expect(split(dir, ["agents/team"])).toEqual({ read: [own], left: [AGENT] });
+  });
+});
+
+const inOrder = (paths: readonly string[]): readonly string[] =>
+  [...paths].sort((a, b) => a.localeCompare(b));
+
+const TOP = "SKILL.md";
+const OWN = ".claude/skills/own/SKILL.md";
+const plugin = (more: object = {}) => ({
+  [MANIFEST]: JSON.stringify({ name: "p", ...more }),
+});
+const market = { [MARKETPLACE]: listing({ name: "p", source: "./" }) };
+
+/** A repository, what a scan reads of it and what it leaves. */
+interface RootCase {
+  readonly name: string;
+  readonly files: Readonly<Record<string, string>>;
+  readonly expected: ReturnType<typeof split>;
+}
+const ROOT_CASES: readonly RootCase[] = [
+  {
+    name: "alone is the skill somebody points at",
+    files: { [TOP]: HEADER },
+    expected: { read: [TOP], left: [] },
+  },
+  {
+    name: "is not one beside the project's own",
+    files: { [TOP]: HEADER, [OWN]: HEADER },
+    expected: { read: [OWN], left: [TOP] },
+  },
+  {
+    name: "is a plugin's skill where it has no skills folder",
+    files: { [TOP]: HEADER, [OWN]: HEADER, ...plugin() },
+    expected: { read: [TOP, OWN], left: [] },
+  },
+  {
+    name: "gives way to a plugin's skills folder",
+    files: { [TOP]: HEADER, ...parts(), ...plugin() },
+    expected: { read: PARTS, left: [TOP] },
+  },
+  {
+    // Guards (P0): skills people install, taken for the root skill's material.
+    name: "gives way to it when only the marketplace says it is a plugin",
+    files: { [TOP]: HEADER, ...parts(), ...market },
+    expected: { read: PARTS, left: [TOP] },
+  },
+  {
+    name: "gives way to a skills folder with nothing that loads",
+    files: { [TOP]: HEADER, "skills/a/b/SKILL.md": HEADER, ...plugin() },
+    expected: { read: [], left: ["skills/a/b/SKILL.md", TOP] },
+  },
+  {
+    name: "stays beside it when the manifest names the root",
+    files: { [TOP]: HEADER, [SKILL]: HEADER, ...plugin({ skills: ["./"] }) },
+    expected: { read: [TOP, SKILL], left: [] },
+  },
+];
+
+describe("a SKILL.md at the root", () => {
+  it.each(ROOT_CASES)("$name", ({ files, expected }) => {
+    const { read, left } = split(repo(files));
+    expect({ read: inOrder(read), left: inOrder(left) }).toEqual({
+      read: inOrder(expected.read),
+      left: inOrder(expected.left),
+    });
+  });
+
+  it("is one skill when the project's folder links to the repository", () => {
+    const dir = repo({ [TOP]: HEADER, ".claude/skills/.keep": "" });
+    symlinkSync("../..", join(dir, ".claude/skills/whole"));
+    expect(split(dir).read).toHaveLength(1);
+  });
+});
+
+describe("a folder put whole into .claude/skills/", () => {
+  const at = ".claude/skills/dropped";
+
+  it("brings its agents and commands when it is a plugin", () => {
+    const manifest = JSON.stringify({ name: "d" });
+    const dir = repo({ ...parts(at), [`${at}/${MANIFEST}`]: manifest });
+    // Guards (P0): what a person really has, gone from the report.
+    expect(split(dir).read).toEqual([
+      `${at}/${SKILL}`,
+      `${at}/${AGENT}`,
+      COMMAND,
+    ]);
+  });
+
+  it("brings no agent and no command when it is only a skill", () => {
+    const top = `${at}/SKILL.md`;
+    const dir = repo({ ...parts(at), [top]: HEADER });
+    // Guards (#1505): a skill's templates graded as commands somebody runs.
+    expect(split(dir)).toEqual({ read: [top], left: [] });
   });
 });
 

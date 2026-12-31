@@ -12,6 +12,7 @@ import { posix } from "node:path";
 
 import type {
   Load,
+  LoadAnswer,
   LoadInput,
   McpConfig,
   SessionLoad,
@@ -84,9 +85,34 @@ function pluginMcp(input: LoadInput): readonly McpConfig[] {
   return input.repo.read(STANDARD) === null ? [] : [serversAt(input, STANDARD)];
 }
 
+const ROOT_SKILL = "SKILL.md";
+
+/**
+ * The listed skills without the `SKILL.md` at the root, which no session offers
+ * (0.180.0). It stands for a folder that is one skill, so it stays where there
+ * is no other, and in a plugin, which was not asked about.
+ */
+function skillsIn({ listed, repo }: LoadInput): LoadAnswer {
+  const { skills } = listed.project;
+  const others = skills.filter(({ path }) => path !== ROOT_SKILL);
+  const isKept = others.length === 0 || repo.read(MANIFEST) !== null;
+  if (isKept || others.length === skills.length) return listed;
+  const left = {
+    surface: "skill" as const,
+    entry: { path: ROOT_SKILL },
+    why: `Codex offers no ${ROOT_SKILL} at a repository's root: move it to .agents/skills/<name>/`,
+  };
+  return {
+    ...listed,
+    project: { ...listed.project, skills: others },
+    notLoaded: [...listed.notLoaded, left],
+  };
+}
+
 /** What Codex loads in a repository, for `experimental_load`. */
 export const codexLoad: Load = (input) => {
-  const { kinds, listed, repo } = input;
+  const { kinds, repo } = input;
+  const listed = skillsIn(input);
   if (!kinds.includes("mcp")) return listed;
   if (repo.read(MANIFEST) !== null)
     return {

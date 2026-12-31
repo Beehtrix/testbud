@@ -29,6 +29,8 @@ export interface ReadAt {
   readonly roots: readonly string[];
   readonly dialect: MarkdownDialect;
   readonly excludes?: ExcludeSet;
+  /** The text of each file the loader read, by path; see `withSeen`. */
+  readonly seen?: ReadonlyMap<string, string>;
   /** Only what a session in the repository has; absent: what either session has. */
   readonly session?: "project";
 }

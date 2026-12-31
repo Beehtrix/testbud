@@ -32,9 +32,9 @@ import {
 } from "./core/surface-discovery.js";
 import type { ExcludeSet } from "./exclude.js";
 import { REGISTERED_LAYOUTS } from "./layout-registry.js";
-import type { LoadedPlugin } from "./plugin-loader.js";
+import type { ReadSurfaces } from "./core/read-surface.js";
+import type { LoadedEntry, LoadedPlugin } from "./plugin-loader.js";
 import { namedPlugins } from "./plugin-setups.js";
-import type { SurfaceClassifier } from "./scan-core.js";
 import { basename, dirname, relative, resolve } from "./posix-path.js";
 import { realFilesOf, type RealFiles } from "./same-file.js";
 import {
@@ -48,9 +48,12 @@ export interface UnreadInput {
   /** Every harness of the run, the one scanning included. */
   readonly run: readonly DeclaredRootScope[];
   readonly excludes: ExcludeSet | undefined;
-  /** What the scanning harness loaded, and how its paths are told apart. */
+  /** The files the loader read, by their key. */
   readonly loaded: Pick<LoadedPlugin, "sources">;
-  readonly cls: SurfaceClassifier;
+  /** What the scanning harness's folders hold, loaded or not. */
+  readonly entries: readonly LoadedEntry[];
+  /** What it loads, the entries an adapter added included. */
+  readonly surfaces: Pick<ReadSurfaces, DiscoveredKind>;
   /** Every agent file the scan read, by path: none of them is unread. */
   readonly checked: readonly string[];
 }
@@ -62,15 +65,13 @@ function nameOf(kind: DiscoveredKind, path: string): string {
     : `${kind}:${basename(path).replace(/\.[^.]+$/, "")}`;
 }
 
-/** The kind of a loaded file, or `undefined` for one that is no surface. */
-function kindOf(
-  cls: SurfaceClassifier,
-  key: string,
-): DiscoveredKind | undefined {
-  if (cls.isSkill(key)) return "skill";
-  if (cls.isAgent(key)) return "agent";
-  return cls.isCommand(key) ? "command" : undefined;
-}
+/** Whether `path` is inside the folder of one of `skills`: its own material. */
+const isMaterialOf =
+  (skills: readonly string[]) =>
+  (path: string): boolean =>
+    skills
+      .map(dirname)
+      .some((folder) => folder === "." || path.startsWith(`${folder}/`));
 
 /** The text of a file below its frontmatter; empty when it cannot be read. */
 function bodyOf(view: FileView, path: string): string {
@@ -95,12 +96,12 @@ interface Loaded {
 function loadedOf(
   view: FileView,
   files: RealFiles,
-  { loaded, cls }: UnreadInput,
+  { entries, surfaces: { skill, agent, command } }: UnreadInput,
 ): Loaded {
-  const surfaces = Object.entries(loaded.sources).flatMap(([key, path]) => {
-    const kind = kindOf(cls, key);
-    return kind === undefined ? [] : [{ kind, path }];
-  });
+  const surfaces = [...entries, ...skill, ...agent, ...command].flatMap(
+    ({ surface: kind, onDisk: path }) =>
+      kind === "rule" || path === undefined ? [] : [{ kind, path }],
+  );
   return {
     real: unique(surfaces.map((s) => files.real(s.path))),
     copies: unique(surfaces.map((s) => copyId(view, s))),
@@ -182,6 +183,21 @@ export interface UnreadFiles {
   readonly otherTools: readonly OtherToolFile[];
 }
 
+/** Whether something accounts for `path`, whatever the harness loaded. */
+function isAccountedFor(
+  view: FileView,
+  files: RealFiles,
+  { run, surfaces }: UnreadInput,
+): (path: string) => boolean {
+  const ofPlugin = insidePlugin(view, files, run);
+  const isMaterial = isMaterialOf(surfaces.skill.map((s) => s.entry.path));
+  return (path) =>
+    ownedElsewhere(run, path) ||
+    ofPlugin(path) ||
+    isMaterial(path) ||
+    otherToolOf(UNSUPPORTED_TOOLS, path) !== undefined;
+}
+
 /** Every agent file no harness of `input.run` reads, as this scan sees it. */
 export function unreadFilesIn(view: FileView, input: UnreadInput): UnreadFiles {
   const paths = boundedSurfacePaths(view, input.excludes);
@@ -191,11 +207,9 @@ export function unreadFilesIn(view: FileView, input: UnreadInput): UnreadFiles {
   );
   const loaded = loadedOf(view, files, input);
   const repeated = repeats(view, files, new Set(paths));
-  const ofPlugin = insidePlugin(view, files, input.run);
+  const accountedFor = isAccountedFor(view, files, input);
   const covered = (surface: DiscoveredSurface): boolean =>
-    ownedElsewhere(input.run, surface.path) ||
-    ofPlugin(surface.path) ||
-    otherToolOf(UNSUPPORTED_TOOLS, surface.path) !== undefined ||
+    accountedFor(surface.path) ||
     loaded.copies.includes(copyId(view, surface)) ||
     loaded.real.includes(files.real(surface.path)) ||
     repeated(surface.path);

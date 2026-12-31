@@ -12,9 +12,8 @@
  * - what is in a plugin of its own: a folder with a manifest put whole into
  *   `.claude/skills/` is read as a plugin, with its own `skills/`;
  * - what is inside a skill, which is that skill's own material;
- * - what this pass cannot read, such as a skills folder linked from outside the
- *   repository. A manifest there reads the same as no manifest, so nothing is
- *   said and the file stays as it was listed;
+ * - what this pass cannot read. A manifest there reads the same as no manifest,
+ *   so nothing is said and the file stays as it was listed;
  * - a plugin's `skills/SKILL.md`. It LOADS, as the skill called `skills`, and
  *   hides every other skill of the folder.
  *
@@ -49,6 +48,8 @@ interface Places {
   readonly named: readonly string[];
   /** Those of them a plugin inside `.claude/skills/` names, which no other list has. */
   readonly namedInside: readonly string[];
+  /** The skills folders of the plugins inside `.claude/skills/`. */
+  readonly homesInside: readonly Home[];
   /** Folders a marketplace entry names as plugins of their own. */
   readonly plugins: readonly string[];
 }
@@ -69,11 +70,8 @@ const homesIn = (
     .map(({ dir }) => ({ dir, scope }));
 
 /** The plugins put whole into a project's skills folder. */
-const dropIns = (
-  input: RepositoryInput,
-  project: readonly Home[],
-): readonly string[] => {
-  const folders = project.flatMap(({ dir }) =>
+export const dropIns = (input: RepositoryInput): readonly string[] => {
+  const folders = homesIn(input, "project").flatMap(({ dir }) =>
     input.repo.files(dir).map(
       (path) =>
         `${dir}/${path
@@ -97,9 +95,9 @@ const homesOfPlugin =
 function placesOf(input: RepositoryInput): Places {
   const project = homesIn(input, "project");
   const market = listedByMarketplaces(input);
-  const inside = dropIns(input, project);
+  const inside = dropIns(input);
   const isPlugin = hasManifest(input, "") || market.plugins.includes(".");
-  const roots = [...(isPlugin ? [""] : []), ...inside];
+  const homesInside = inside.flatMap(homesOfPlugin(input));
   const namedInside = inside.flatMap((root) => listedByManifest(input, root));
   const named = [
     ...listedByManifest(input, ""),
@@ -109,12 +107,14 @@ function placesOf(input: RepositoryInput): Places {
   return {
     // The project's last: a plugin put inside it has folders of its own.
     homes: [
-      ...roots.flatMap(homesOfPlugin(input)),
+      ...(isPlugin ? homesOfPlugin(input)("") : []),
+      ...homesInside,
       ...named.map((dir): Home => ({ dir, scope: "plugin" })),
       ...project,
     ],
     named,
     namedInside,
+    homesInside,
     plugins: market.plugins.filter(isFolder),
   };
 }
@@ -245,6 +245,10 @@ function unlisted(at: Places, listed: Split, { repo }: RepositoryInput) {
     .map((path) => ({ path }));
 }
 
+/** Whether a plugin inside the skills folder brings it: no list has those. */
+const isBroughtInside = (skill: Placed, at: Places): boolean =>
+  isNamed(skill, at.namedInside) || at.homesInside.includes(skill.home);
+
 /** `listed` without the skills Claude Code never reaches, which it names. */
 export function claudeCodeSkillDepth(
   listed: Split,
@@ -256,12 +260,11 @@ export function claudeCodeSkillDepth(
     placed(path, at.homes).map((skill) => verdictOn(skill, at, input));
   const canLoad = (entry: SurfaceEntry): boolean =>
     verdictsOn(entry).every(({ kind }) => kind === "can-load");
-  // Only what a manifest inside the skills folder names: no list has it.
-  const named = others.filter(({ path }) =>
-    placed(path, at.homes).some((skill) => isNamed(skill, at.namedInside)),
+  const brought = others.filter(({ path }) =>
+    placed(path, at.homes).some((skill) => isBroughtInside(skill, at)),
   );
   return {
-    project: [...listed.project, ...named].filter(canLoad),
+    project: [...listed.project, ...brought].filter(canLoad),
     plugin: listed.plugin.filter(canLoad),
     notLoaded: [
       ...listed.notLoaded,

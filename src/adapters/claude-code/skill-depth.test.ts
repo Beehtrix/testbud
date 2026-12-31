@@ -90,30 +90,25 @@ describe("a skill where a project does not load one", () => {
 });
 
 describe("a skills folder that is a link out of the repository", () => {
-  // Its manifests are out of sight here, so whether they are there is unknown.
-  it.each([
-    [
-      "of a plugin",
-      "p/skills/x/SKILL.md",
-      { [`p/${MANIFEST}`]: { name: "p" } },
-    ],
-    ["in a group", "group/deep/SKILL.md", {}],
-  ])("a skill %s stays as it was listed", (_, path, others) => {
+  const linked = (skills: readonly string[], others: Others = {}): string => {
     const dir = repo([]);
     mkdirSync(join(dir, ".claude"));
-    symlinkSync(repo(["good/SKILL.md", path], others), join(dir, SKILLS));
-    // Guards (P0): what cannot be read taken for what is not there.
-    expect(left(scan(dir))).toEqual([]);
+    symlinkSync(repo(skills, others), join(dir, SKILLS));
+    return dir;
+  };
+
+  it("a plugin's skill is read", () => {
+    const plugin = { [`p/${MANIFEST}`]: { name: "p" } };
+    const r = scan(linked(["good/SKILL.md", "p/skills/x/SKILL.md"], plugin));
+    // Guards (P0): what is behind a link taken for what is not there.
+    expect(read(r)).toEqual([GOOD, `${SKILLS}/p/skills/x/SKILL.md`]);
+    expect(left(r)).toEqual([]);
   });
 
-  it("the plugin's skill is still read", () => {
-    const dir = repo([]);
-    const shared = repo(["p/skills/x/SKILL.md"], {
-      [`p/${MANIFEST}`]: { name: "p" },
-    });
-    mkdirSync(join(dir, ".claude"));
-    symlinkSync(shared, join(dir, SKILLS));
-    expect(read(scan(dir))).toEqual([`${SKILLS}/p/skills/x/SKILL.md`]);
+  it("a skill in a group is reported, not read", () => {
+    const r = scan(linked(["good/SKILL.md", "group/deep/SKILL.md"]));
+    expect(read(r)).toEqual([GOOD]);
+    expect(left(r)).toEqual([`${SKILLS}/group/deep/SKILL.md`]);
   });
 });
 

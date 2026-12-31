@@ -9,6 +9,8 @@ import { foldersOf, stemIn } from "./layout-lists.js";
 import type { FileFolder } from "./layout-files.js";
 import {
   SESSION_SKILL_FILE,
+  sessionSkillDirs,
+  skillDiscoveryOf,
   type PluginLayout,
   type SurfaceKind,
 } from "./layout.js";
@@ -40,6 +42,34 @@ export const isRefusedMarkdown = (
   rel: string,
 ): boolean =>
   kind !== "skill" && rel.endsWith(".md") && !isLoadable(kind, folder, rel);
+
+/** A folder a harness reads one kind of file from. */
+export interface KindFolder {
+  readonly kind: LoadedKind;
+  readonly folder: FileFolder;
+}
+
+/**
+ * What the harness calls the skill, agent, command or rule at `rel` inside
+ * `folder`; `null` for a file that is none, only material of the entry it is in.
+ *
+ * The folder says the kind and the layout how deep an entry may sit, so a
+ * `commands/` inside a skill holds no command. It takes the path INSIDE the
+ * folder on purpose: a whole path would be searched for folder names again.
+ */
+export function entryNameIn(
+  layout: Pick<PluginLayout, "skillDiscovery">,
+  { kind, folder }: KindFolder,
+  rel: string,
+): string | null {
+  if (kind === "skill") {
+    const dirs = sessionSkillDirs(rel, skillDiscoveryOf(layout));
+    return dirs === null ? null : (dirs.at(-1) ?? lastSegment(folder.dir));
+  }
+  const stem = stemIn(folder, rel);
+  if (stem === null) return null;
+  return kind === "agent" ? stem.replaceAll("/", ":") : lastSegment(stem);
+}
 
 /** A path under a declared folder, split there. */
 export interface InFolder {

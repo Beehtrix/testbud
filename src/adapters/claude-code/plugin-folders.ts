@@ -20,9 +20,10 @@ import type {
   LoadInput,
   RepositoryInput,
   SessionLoad,
+  SurfaceEntry,
 } from "../../entries/harness/kit.js";
 import { pluginMcp } from "./mcp-servers.js";
-import { claudeCodeSkillDepth, type Split } from "./skill-depth.js";
+import { claudeCodeSkillDepth, dropIns, type Split } from "./skill-depth.js";
 import {
   hasManifest,
   listedByManifest,
@@ -36,6 +37,8 @@ const SURFACES = [
   { kind: "command", field: "commands" },
 ] as const;
 type Surface = (typeof SURFACES)[number];
+
+const SKILL_FILE = "SKILL.md";
 
 /** The folders of one kind, a plugin's or the project's own. */
 const dirsOf = (
@@ -157,6 +160,44 @@ function inPlugin(split: Split, { kind }: Surface, input: LoadInput): Split {
   return { ...split, plugin: [...split.plugin, ...shared] };
 }
 
+/** Whether an installed plugin offers the `SKILL.md` at its root. */
+const isRootSkillLoaded = (input: LoadInput): boolean => {
+  const named = [
+    ...listedByManifest(input, ""),
+    ...listedByMarketplaces(input).skills,
+  ];
+  return named.length > 0
+    ? named.includes(".")
+    : dirsOf(input, SURFACES[0], "plugin").every(
+        (dir) => input.repo.files(dir).length === 0,
+      );
+};
+
+/**
+ * `split` with the `SKILL.md` at the root only where a person has it. A plugin
+ * offers it when it has no `skills/` folder, or when its manifest names the
+ * root. In any other repository no session does, so it stands for a folder that
+ * is one skill, which is said of one with no other skill (2.1.358, held by
+ * `../../loading-oracle.binary.test.ts`).
+ */
+function rootSkillIn(split: Split, isOfPlugin: boolean, input: LoadInput) {
+  const isRoot = ({ path }: SurfaceEntry): boolean => path === SKILL_FILE;
+  const isOther = (entry: SurfaceEntry): boolean => !isRoot(entry);
+  const root = [...split.project, ...split.plugin].filter(isRoot).slice(0, 1);
+  const others = {
+    project: split.project.filter(isOther),
+    plugin: split.plugin.filter(isOther),
+  };
+  const isKept = isOfPlugin
+    ? isRootSkillLoaded(input)
+    : [...others.project, ...others.plugin].length === 0;
+  if (isKept)
+    return { ...split, ...others, plugin: [...root, ...others.plugin] };
+  const why = `Claude Code offers a ${SKILL_FILE} at the root only of a plugin that has no skills folder: move it to a folder of its own beside the other skills`;
+  const left = root.map((entry) => ({ surface: "skill" as const, entry, why }));
+  return { ...others, notLoaded: [...split.notLoaded, ...left] };
+}
+
 /** One kind, as Claude Code loads it. */
 function splitOf(surface: Surface, input: LoadInput): Split {
   const { project, plugin, notLoaded } = input.listed;
@@ -166,11 +207,40 @@ function splitOf(surface: Surface, input: LoadInput): Split {
     notLoaded: notLoaded.filter((n) => n.surface === surface.kind),
   };
   const reached =
-    surface.kind === "skill" ? claudeCodeSkillDepth(listed, input) : listed;
-  return isPlugin(input, listedByMarketplaces(input).plugins)
+    surface.kind === "skill"
+      ? claudeCodeSkillDepth(listed, input)
+      : {
+          ...listed,
+          project: [...listed.project, ...ofDropIns(surface, input)],
+        };
+  const isOfPlugin = isPlugin(input, listedByMarketplaces(input).plugins);
+  const split = isOfPlugin
     ? inPlugin(reached, surface, input)
     : inNoPlugin(reached, surface, input);
+  return surface.kind === "skill"
+    ? rootSkillIn(split, isOfPlugin, input)
+    : split;
 }
+
+/**
+ * The agents or commands a plugin put whole into `.claude/skills/` brings. A
+ * `SKILL.md` among its commands is offered as a skill, among its agents as one.
+ */
+const ofDropIns = (
+  surface: Surface,
+  input: LoadInput,
+): readonly SurfaceEntry[] =>
+  dropIns(input)
+    .flatMap((root) =>
+      dirsOf(input, surface, "plugin").map((dir) => posix.join(root, dir)),
+    )
+    .flatMap((dir) => input.repo.files(dir))
+    .filter((path) => path.endsWith(".md"))
+    .filter(
+      (path) =>
+        surface.kind !== "command" || posix.basename(path) !== SKILL_FILE,
+    )
+    .map((path) => ({ path }));
 
 const NONE: SessionLoad = {
   hooks: [],

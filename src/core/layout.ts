@@ -447,7 +447,7 @@ export function sessionSkillDirs(
  * 12.5% of its subagents — so the number was not merely incomplete, it was
  * flattering. Twelve real malformed-frontmatter defects sat in the unread 87.5%.
  *
- * The readers are the scan classifier (`makeClassifier`, scan-core.ts) and the
+ * The readers are the loader (`entryNameIn`, surface-files.ts) and the
  * coverage discoverer (`test-coverage.ts`).
  * They disagreed silently because each spelled the rule itself; they now quote
  * this. A fourth reader that hard-codes a depth is the defect coming back.

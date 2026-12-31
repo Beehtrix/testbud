@@ -52,15 +52,6 @@ const PATHS = [
 const ENTRIES = KEYS.flatMap((key) => PATHS.map((path) => ({ key, path })));
 type Entry = (typeof ENTRIES)[number];
 
-/**
- * `plugin.json` entries that load nothing, whose folders `audit` does not name:
- * the loader takes all that lies under a folder listed as skills (#1679). Held
- * to what happens both ways, so the list goes when that is fixed.
- */
-const KNOWN_MISSES: readonly Entry[] = ["./", `./${DIR}`, `./${DIR}/`].map(
-  (path) => ({ key: "skills", path }),
-);
-
 const WRITTEN: Readonly<Record<string, (listed: object) => Laid>> = {
   "a manifest": (listed) => ({
     files: (log) => ({ ...inside(log), ...manifest(listed) }),
@@ -121,12 +112,6 @@ async function disagreed(
   return entries.filter((_, i) => !agreed[i]);
 }
 
-const isKnownMiss = (where: string, entry: Entry): boolean =>
-  where === "a manifest" && KNOWN_MISSES.some((k) => isDeepEqual(k, entry));
-
-const missesIn = (where: string, entries: readonly Entry[]): readonly Entry[] =>
-  entries.filter((entry) => isKnownMiss(where, entry));
-
 const PARTS = Object.keys(WRITTEN).flatMap((where) =>
   chunk(ENTRIES, 6).map((entries, i) => ({ where, entries, part: i + 1 })),
 );
@@ -136,7 +121,7 @@ describe("what audit calls misplaced in the manifest folder", () => {
   PARTS.forEach(({ where, entries, part }) => {
     // Guards: a folder called misplaced that loads, or one passed over that does not.
     it(`is what no session loads, by the path in ${where} (${String(part)})`, async () => {
-      expect(await disagreed(where, entries)).toEqual(missesIn(where, entries));
+      expect(await disagreed(where, entries)).toEqual([]);
     }, 60_000);
   });
 });

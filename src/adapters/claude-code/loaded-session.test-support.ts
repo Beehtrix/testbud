@@ -91,24 +91,16 @@ function initOf(session: AgentSession): typeof InitLine.Type {
 const AS_COMMAND =
   "Claude Code lists a SKILL.md in a plugin's commands folder as a skill; testbud reads every file there as a command";
 
-/**
- * A plugin put whole into `.claude/skills/` brings its agents and commands too.
- * testbud reads such a folder for its skills alone.
- */
-const partsOfDropIn = (session: SessionName): readonly KnownLimit[] =>
-  (
-    [
-      ["agent", "agents/**"],
-      ["command", "commands/**/!(SKILL).md"],
-      ["skill", "commands/**/SKILL.md"],
-    ] as const
-  ).map(([surface, files]) => ({
-    in: session,
-    surface,
-    files: `.claude/skills/${DROP_IN}/${files}`,
-    is: "loaded, not read",
-    why: "testbud reads a plugin in a skills folder for its skills alone",
-  }));
+/** The same of a plugin put whole into `.claude/skills/`, where it is not read at all. */
+const skillsAmongCommands = (session: SessionName): KnownLimit => ({
+  in: session,
+  surface: "skill",
+  files: `.claude/skills/${DROP_IN}/commands/**/SKILL.md`,
+  is: "loaded, not read",
+  why: "Claude Code lists a SKILL.md in a plugin's commands folder as a skill; testbud reads none there",
+});
+
+const KINDS = ["skill", "agent", "command"] as const;
 
 export const claudeLoads: LoadingProbe = {
   ask: (session) => {
@@ -121,24 +113,17 @@ export const claudeLoads: LoadingProbe = {
     };
   },
   limits: [
-    ...partsOfDropIn("root"),
-    ...partsOfDropIn("loose"),
-    {
-      in: "loose",
-      surface: "command",
-      files:
-        ".claude/skills/{no-manifest/commands/**,drop-in/commands/**/SKILL.md}",
-      is: "read, not loaded",
-      // TODO(#1505): a commands folder inside a skills folder is read as commands.
-      why: "testbud takes any commands folder below .claude/skills/ for commands",
-    },
-    {
-      in: "nested",
-      surface: "skill",
-      files: `.claude/skills/${DROP_IN}/**`,
-      is: "read, not loaded",
-      why: "a plugin in a skills folder loads in a session of that folder's own project, not in one started below it; testbud's reading of the root is of a session at the root",
-    },
+    skillsAmongCommands("root"),
+    skillsAmongCommands("loose"),
+    ...KINDS.map(
+      (surface): KnownLimit => ({
+        in: "nested",
+        surface,
+        files: `.claude/skills/${DROP_IN}/**`,
+        is: "read, not loaded",
+        why: "a plugin in a skills folder loads in a session of that folder's own project, not in one started below it; testbud's reading of the root is of a session at the root",
+      }),
+    ),
     {
       in: "installed",
       surface: "skill",

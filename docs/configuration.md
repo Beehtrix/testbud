@@ -137,6 +137,15 @@ testbud lists these as not loaded, as advice that costs no points:
 
 - a skill in a group, `.claude/skills/<group>/<name>/` or `skills/<group>/<name>/`
 - a `SKILL.md` directly in `.claude/skills/`
+- a `SKILL.md` at the root of a repo that has other skills. Codex does not load it
+  either. Claude Code does in a plugin with no `skills/` folder, or one whose
+  `plugin.json` lists `"skills": ["./"]`
+
+What a skill carries inside its own folder (examples, templates) is that skill's
+material: testbud reads no agent or command there, and no second skill either,
+except for Codex, which loads one. A folder in `.claude/skills/` with its own
+`.claude-plugin/plugin.json` is a plugin: its skills, agents and commands are read,
+through a link too.
 
 A plugin can load its group by naming it in `plugin.json`:
 `"skills": ["./skills/<group>"]`. Codex loads grouped skills with no such line,

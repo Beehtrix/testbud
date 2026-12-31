@@ -7,7 +7,7 @@
  * and does not support, so a folder added to either is a row here with no edit.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { flatMap, pipe, unique } from "remeda";
 
@@ -84,6 +84,15 @@ const dropIns = (layout: PluginLayout, name = DROP_IN): readonly string[] =>
     ? []
     : projectSkillDirs(layout).map((dir) => join(dir, name));
 
+/** A skill that carries examples of other skills, agents and commands inside it. */
+export const CARRIER = "carrier";
+
+/** The folder of such a skill in every project skills folder. */
+const carriers = (layout: PluginLayout): readonly string[] =>
+  projectSkillDirs(layout).map((dir, n) =>
+    join(dir, `${CARRIER}-${layout.name}-${n}`),
+  );
+
 const pluginDirs = (layout: PluginLayout): readonly string[] =>
   KINDS.flatMap((kind) => foldersOf(layout, kind, "plugin").map((f) => f.dir));
 
@@ -153,7 +162,15 @@ export function loadingMatrix(
       pluginDirs(layout).map((dir) => join(home, dir)),
     ),
   );
-  const homes = [...homesOf(layouts, tools), ...inDropIns];
+  const inCarriers = layouts.flatMap((layout) =>
+    carriers(layout).flatMap((home) =>
+      SURFACE_SHAPES.flatMap(({ dir }) => [
+        join(home, dir),
+        join(home, "examples", dir),
+      ]),
+    ),
+  );
+  const homes = [...homesOf(layouts, tools), ...inDropIns, ...inCarriers];
   const skills = unique([
     ...homes,
     ...layouts.flatMap(deepSkillHomes),
@@ -167,6 +184,11 @@ export function loadingMatrix(
     ...layouts
       .flatMap(projectSkillDirs)
       .map((dir, n) => surfaceFile(`bare-${n}`, join(dir, "SKILL.md"))),
+    // One that is the repository's own, as if the whole of it were one skill.
+    surfaceFile("whole", "SKILL.md"),
+    ...layouts
+      .flatMap(carriers)
+      .map((dir) => surfaceFile(basename(dir), join(dir, "SKILL.md"))),
     ...unique(homes).map((home, n) =>
       surfaceFile(`page-${n}`, join(home, `page-${n}.md`)),
     ),

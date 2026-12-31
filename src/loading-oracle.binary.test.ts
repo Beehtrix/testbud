@@ -54,9 +54,8 @@ import type { ReadSurfaces } from "./core/read-surface.js";
 import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import { diskView } from "./host/disk-view.io.js";
 import { REGISTERED_LAYOUTS } from "./layout-registry.js";
-import { loadPlugin } from "./plugin-loader.js";
+import { loadForScan } from "./plugin-loader.js";
 import { loadedFiles, readSurfaces } from "./read-surfaces.js";
-import { makeClassifier } from "./scan-core.js";
 import { testWithBinary } from "./testing/binaries.test-support.js";
 import { suite } from "./testing/harnesses.test-support.js";
 import type {
@@ -66,6 +65,7 @@ import type {
   SessionName,
 } from "./testing/loaded-session.test-support.js";
 import {
+  CARRIER,
   loadingMatrix,
   NESTED,
   writeMatrix,
@@ -148,7 +148,7 @@ function readingOf(
 ): ReadSurfaces {
   const view = diskView(join(repo, folder));
   return readSurfaces(
-    loadedFiles(loadPlugin(view, layout), makeClassifier(layout), view.root),
+    loadedFiles(loadForScan(view, layout).entries, view.root),
     { view, layout, dialect, roots: [] },
   );
 }
@@ -161,7 +161,6 @@ function readBy(
 ): readonly string[] {
   const isIn = (folders: readonly FileFolder[]) => (path: string) =>
     folders.some(({ dir }) => path.startsWith(`${dir}/`));
-  const isInKind = isIn(foldersOf(adapter.layout, kind, "project"));
   const isInAny = isIn(
     KINDS.flatMap((k) => foldersOf(adapter.layout, k, "project")),
   );
@@ -169,7 +168,7 @@ function readBy(
   // the ones no project folder holds.
   // With no plugin at the root there is one start, so all testbud reads is in it.
   const isInScope = (path: string): boolean =>
-    repo === LOOSE || (as === "project" ? isInKind(path) : !isInAny(path));
+    repo === LOOSE || (as === "project") === isInAny(path);
   return reads.flatMap((folder) => {
     const read = readingOf(adapter, folder, repo)[kind];
     return read
@@ -211,6 +210,18 @@ function expectedOf(
   ]);
 }
 
+/** The files a limit says testbud misses and it reads: the limit is over. */
+const readDespite = (
+  read: readonly string[],
+  limits: readonly KnownLimit[],
+): readonly string[] => {
+  const isMissed = picomatch(
+    limits.filter((l) => l.is === "loaded, not read").map((l) => l.files),
+    { dot: true },
+  );
+  return read.filter((path) => isMissed(path));
+};
+
 /** The kinds the agent's answer names, with the matrix files each holds. */
 function loadedIn(
   answer: ReturnType<LoadingProbe["ask"]>,
@@ -247,6 +258,11 @@ const loadsAsRead =
             expectedOf(readBy(adapter, kind, start), limitsOn(kind)),
           ),
         );
+        expect(
+          KINDS.flatMap((kind) =>
+            readDespite(readBy(adapter, kind, start), limitsOn(kind)),
+          ),
+        ).toEqual([]);
         // Guards (P0): a skill somebody uses, reported as one that never loads.
         expect(
           intersection(
@@ -294,8 +310,9 @@ suite("the agent loads what testbud reads, and nothing else", {
 });
 suite("testbud passes no skill over in silence", {
   // A plugin put in the skills folder: a skill among its agents or commands.
+  // What a skill carries inside it is its own material, so nothing is said of it.
   "claude-code": saysWhatItLeaves(
-    ".claude/skills/drop-in/{agents,commands}/**",
+    `.claude/skills/{drop-in/{agents,commands},${CARRIER}-*/*}/**`,
   ),
   // The two rules of its own depth: a hidden folder, and one folder too deep.
   codex: saysWhatItLeaves("**/skills/{.hidden,d1/d2/d3/d4/d5/d6}/**"),

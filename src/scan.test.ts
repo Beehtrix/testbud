@@ -20,7 +20,7 @@ import {
 } from "./scan.js";
 import { COVERAGE_ARTIFACT_VERSION, surfaceSha } from "./coverage-artifact.js";
 import { loadPlugin } from "./adapters/claude-code/plugin-loader.js";
-import { cleanupTmpDir } from "./core/test-utils.js";
+import { cleanupTmpDir, makeTmpDir } from "./core/test-utils.js";
 import {
   asPlugin,
   makePluginDir,
@@ -260,6 +260,50 @@ test("sharedDirs resolve against sharedDirsRoot, not a scoped subdir (P1-4 + P0-
     cleanupTmpDir(repo);
   }
 });
+
+// Guards (#1589, #1505): what a skill carries inside it (an example, a template)
+// read as an agent or a command of the repository, and graded.
+for (const adapter of ADAPTERS) {
+  const skillsDir = projectHome(adapter.layout, "skill");
+  if (skillsDir === null) continue;
+  test(`a skill's own material is no agent or command (${adapter.name})`, () => {
+    const dir = makePluginDir("scan-material");
+    const text = "---\nname: a\ndescription: Used when asked for a\n---\n# a\n";
+    try {
+      write(dir, `${skillsDir}/own/SKILL.md`, text);
+      const folders = (["agent", "command"] as const)
+        .flatMap((kind) => foldersOf(adapter.layout, kind))
+        .map((f) => f.dir);
+      for (const folder of [...folders, "agents", "commands", "prompts"])
+        write(dir, `${skillsDir}/own/examples/${folder}/a.md`, text);
+      const r = scanOne(diskView(dir), adapter);
+      assert.deepEqual(
+        [r.skills.map((s) => s.path), r.agents, r.commands],
+        [[`${skillsDir}/own/SKILL.md`], [], 0],
+      );
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+  test(`a SKILL.md at the root is not graded beside a skill that loads (${adapter.name})`, () => {
+    const dir = makeTmpDir("scan-root-skill");
+    const text = "---\nname: a\ndescription: Used when asked for a\n---\n# a\n";
+    try {
+      write(dir, `${skillsDir}/own/SKILL.md`, text);
+      write(dir, "SKILL.md", text);
+      const r = scanOne(diskView(dir), adapter);
+      assert.deepEqual(
+        [
+          r.skills.map((s) => s.path),
+          r.notLoadedSurfaces?.map((s) => s.entry.path),
+        ],
+        [[`${skillsDir}/own/SKILL.md`], ["SKILL.md"]],
+      );
+    } finally {
+      cleanupTmpDir(dir);
+    }
+  });
+}
 
 // #382: a skill ref that resolves only from the repo root is a NOTE, not a miss.
 // The detector is harness-neutral, but where a skill lives is a layout fact, so

@@ -31,7 +31,7 @@
  * `src/adapters/claude-code/plugin-loader.ts` defaults it to `claudeCodeLayout`
  * to preserve `loadPlugin(dir)` ergonomics and the public `testbud/*` exports).
  */
-import { unique } from "remeda";
+import { unique, uniqueBy } from "remeda";
 
 import { futureArm, seal } from "./core/future.js";
 import { hookBlocksOf, manifestIn } from "./hook-blocks.js";
@@ -69,6 +69,7 @@ import {
   type LinkHop,
 } from "./core/view-walk.js";
 import {
+  entryNameIn,
   isLoadable,
   isRefusedMarkdown,
   type LoadedKind,
@@ -81,11 +82,14 @@ import {
   type FolderRead,
 } from "./core/surface-scopes.js";
 
-/** How many files of each kind were materialized. */
 /** What one materialization pass produced, and what the warnings need of it. */
 interface MaterializedSurfaces {
   /** Every file to write, with where it was read. */
   readonly files: readonly LoadedFile[];
+  /** The skills, agents, commands and rules among all that was read. */
+  readonly entries: readonly LoadedEntry[];
+  /** Every file read, by where it is; see {@link PluginForScan.seen}. */
+  readonly seen: ReadonlyMap<string, string>;
   /** The files by folder, for the warnings; none for a directory that is one skill. */
   readonly folders: readonly FreshFolder[];
   /** The keys only the project scope reads; see {@link LoadedPlugin.projectOnly}. */
@@ -99,6 +103,19 @@ interface LoadedFile {
   readonly key: string;
   readonly text: string;
   readonly onDisk: string;
+}
+
+/**
+ * A skill, agent, command or rule. It is one because of the folder it was read
+ * from: no reader concludes the kind from a path again, so what a skill carries
+ * inside it (examples, templates) is no entry to any of them.
+ */
+export interface LoadedEntry extends LoadedFile {
+  readonly surface: LoadedKind;
+  /** What the harness calls it by where it is. */
+  readonly loadedAs: string;
+  /** Only a session in the repository has it; see {@link LoadedPlugin.projectOnly}. */
+  readonly projectOnly: boolean;
 }
 
 /**
@@ -429,6 +446,13 @@ export const loadPlugin = (
 /** {@link loadPlugin}, for a caller that then learns which files do not load. */
 export interface PluginForScan {
   readonly loaded: LoadedPlugin;
+  /** Every skill, agent, command and rule file, whether or not a run gets it. */
+  readonly entries: readonly LoadedEntry[];
+  /**
+   * The text of every file read from a folder, by its path in the repository. A
+   * linked skill folder is followed, so an adapter is shown what is behind it.
+   */
+  readonly seen: ReadonlyMap<string, string>;
   /** Its warnings, saying nothing of the files at these paths on disk. */
   readonly warningsWithout: (left: ReadonlySet<string>) => readonly string[];
 }
@@ -531,7 +555,8 @@ function loadFrom({
     notLoaded: oncePerPath([...instruction.notLoaded, ...surfaces.notLoaded]),
     lspServers: declaresLspServers(view, read),
   });
-  return { loaded: plugin, warningsWithout };
+  const { entries, seen } = surfaces;
+  return { loaded: plugin, entries, seen, warningsWithout };
 }
 
 /** The layout's instruction file at the root, keyed by its layout path; empty when absent or excluded. */
@@ -766,7 +791,12 @@ const holdsLoadable = ({ kind, folder, tree }: ReadFolder): boolean =>
 /** A folder with the files of it that no earlier folder already loaded. */
 interface FreshFolder {
   readonly read: ReadFolder;
-  readonly files: readonly LoadedFile[];
+  readonly files: readonly FolderFile[];
+}
+
+/** A file of a folder, and its path inside it. */
+interface FolderFile extends LoadedFile {
+  readonly rel: string;
 }
 
 /**
@@ -791,6 +821,7 @@ function freshFolders(
     const files = Object.entries(tree.files)
       .filter(([rel]) => !taken.has(entryIdentity(view, read, rel)))
       .map(([rel, text]) => ({
+        rel,
         key: keyOf(at, rel),
         text,
         onDisk: sourceOf(tree, rel, join(view.root, folder.dir)),
@@ -843,29 +874,139 @@ const isProjectSurface = (r: FolderRead): boolean =>
  * text and are never counted: they are instructions, not something a run
  * invokes, so they do not make a machine out of an empty directory (#175).
  *
- * `<root>/SKILL.md` is a directory that IS one skill, so pointing at it works.
+ * A `SKILL.md` at the root makes the directory one skill, so pointing at it
+ * works. That is said of a directory with no skill in its folders: a harness
+ * that finds some there does not read the one at the root.
  */
 function materializeSurfaces(
   at: LoadAt,
   manifest: ManifestRead["manifest"],
   surfaceRoots: readonly string[] | undefined,
 ): MaterializedSurfaces {
-  const { view, layout } = at;
+  const { layout } = at;
   const overlays = manifestOverlays(layout, manifest, overlayReaders(at));
   const reads = folderReads(layout, normalizeSurfaceRoots(surfaceRoots)).map(
     (read) => overlaid(readFolder(at, read), overlays),
   );
-  // Every folder read above, whether or not it is materialized below: a file it
-  // found and could not read is reported either way.
-  const notLoaded = reads.flatMap((r) => r.tree.notLoaded);
-  const single = singleSkill(at);
-  if (single !== null)
-    return { ...single, notLoaded: [...notLoaded, ...single.notLoaded] };
   const fresh = freshFolders(at, reads.filter(holdsLoadable));
+  const projectOnly = projectOnlyKeys(at.view, reads, fresh);
+  const held = entriesOf(at, fresh, projectOnly);
+  const root = rootSkill(at, held);
+  const single = held.some(isSkill) ? null : singleSkill(at);
+  const run = single ?? { ...inFolders(fresh), projectOnly };
   return {
-    files: fresh.flatMap((f) => f.files),
-    folders: fresh.filter(({ read }) => read.kind !== "rule"),
-    projectOnly: projectOnlyKeys(view, reads, fresh),
+    ...run,
+    entries: [...root.entries, ...held],
+    seen: seenIn(at, reads),
+    notLoaded: [...unreadIn(reads), ...root.notLoaded, ...run.notLoaded],
+  };
+}
+
+/** What was found and could not be read, whether or not a run gets the folder. */
+const unreadIn = (reads: readonly ReadFolder[]) =>
+  reads.flatMap((r) => r.tree.notLoaded);
+
+/** Every file of `reads`, by its path under the root. */
+const seenIn = (
+  { view: { root } }: LoadAt,
+  reads: readonly ReadFolder[],
+): ReadonlyMap<string, string> =>
+  new Map(
+    reads.flatMap(({ folder, tree }) =>
+      Object.entries(tree.files).map(([rel, text]) => {
+        const onDisk = sourceOf(tree, rel, join(root, folder.dir));
+        return [relative(root, onDisk), text] as const;
+      }),
+    ),
+  );
+
+/** What a run gets of the folders. */
+const inFolders = (fresh: readonly FreshFolder[]) => ({
+  files: fresh.flatMap((f) => f.files),
+  folders: fresh.filter(({ read }) => read.kind !== "rule"),
+  notLoaded: [],
+});
+
+const isSkill = ({ surface }: LoadedEntry): boolean => surface === "skill";
+
+/**
+ * Each entry once: a file two folders hold is the first one's. Only a manifest
+ * holds several of a kind, each under a name of its own.
+ */
+function eachOnce(
+  { view, layout }: LoadAt,
+  entries: readonly LoadedEntry[],
+): readonly LoadedEntry[] {
+  const manifests = layout.manifests.map((m) => join(view.root, m.path));
+  return uniqueBy(entries, ({ surface, onDisk, loadedAs }) =>
+    JSON.stringify([
+      surface,
+      onDisk,
+      manifests.includes(onDisk) ? loadedAs : "",
+    ]),
+  );
+}
+
+/** The files of `fresh` that are a skill, agent, command or rule of their own. */
+const entriesOf = (
+  at: LoadAt,
+  fresh: readonly FreshFolder[],
+  projectOnly: readonly string[],
+): readonly LoadedEntry[] =>
+  eachOnce(
+    at,
+    fresh.flatMap(({ read, files }) =>
+      files.flatMap(({ rel, ...file }) => {
+        const loadedAs = entryNameIn(at.layout, read, rel);
+        return loadedAs === null
+          ? []
+          : [
+              {
+                ...file,
+                surface: read.kind,
+                loadedAs,
+                projectOnly: projectOnly.includes(file.key),
+              },
+            ];
+      }),
+    ),
+  );
+
+/** Whether one of the `held` skills is the same real file. */
+const isHeld = (
+  view: FileView,
+  path: string,
+  held: readonly LoadedEntry[],
+): boolean => {
+  const real = (file: string): string => view.realpath(file) ?? file;
+  return held.some((e) => isSkill(e) && real(e.onDisk) === real(path));
+};
+
+/**
+ * The `SKILL.md` at the root as an entry, for a harness with skills. Whether it
+ * loads is the adapter's answer. None when a folder already holds the same file,
+ * through a link or because the manifest lists the root.
+ */
+function rootSkill(
+  { view, layout, excluded, rootName }: LoadAt,
+  held: readonly LoadedEntry[],
+): Pick<MaterializedSurfaces, "entries" | "notLoaded"> {
+  const onDisk = join(view.root, SESSION_SKILL_FILE);
+  const isOne =
+    foldersOf(layout, "skill").length > 0 && hookDiskOf(view).exists(onDisk);
+  if (!isOne || isHeld(view, onDisk, held))
+    return { entries: [], notLoaded: [] };
+  const at = { view, base: view.root, excluded };
+  const { files, notLoaded } = entryTree(at, onDisk, NO_DIR_LINKS);
+  const as = {
+    surface: "skill",
+    loadedAs: rootName,
+    projectOnly: false,
+  } as const;
+  return {
+    entries: Object.entries(files).map(([key, text]) => {
+      return { ...as, key, text, onDisk };
+    }),
     notLoaded,
   };
 }
@@ -874,7 +1015,9 @@ function materializeSurfaces(
  * The whole directory as one skill, when it holds a `SKILL.md` and the harness
  * has skills: its bundled resources (scripts, references, assets) ship too.
  */
-function singleSkill(at: LoadAt): MaterializedSurfaces | null {
+function singleSkill(
+  at: LoadAt,
+): Omit<MaterializedSurfaces, "entries" | "seen"> | null {
   const { view, layout, excluded, rootName } = at;
   const { root } = view;
   const home =

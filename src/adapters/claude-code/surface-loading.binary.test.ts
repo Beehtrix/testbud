@@ -4,23 +4,22 @@
  * plugin. When this fails, the reading is wrong or stale: fix
  * `./plugin-folders.ts`, not the case.
  *
- * WHAT IT DOES NOT COVER: a plugin put into `.claude/skills/` and the depths a
+ * WHAT IT DOES NOT COVER: a plugin copied into `.claude/skills/` and the depths a
  * skill loads at (`../../loading-oracle.binary.test.ts`), and a marketplace.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 
 import { mapValues } from "remeda";
 import { afterAll, describe, expect } from "vitest";
 
 import { cleanupTmpDir, makeTmpDir } from "../../core/test-utils.js";
 import type { LoadAnswer } from "../../core/load.js";
-import { makeUnionClassifier } from "../../scan-core.js";
 import { answerFor } from "../../found-surfaces.js";
 import { diskView } from "../../host/disk-view.io.js";
 import { loadForScan } from "../../plugin-loader.js";
 import { loadedFiles } from "../../read-surfaces.js";
-import { repoOf } from "../../surface-repo.js";
+import { repoOf, withSeen } from "../../surface-repo.js";
 import { testWithBinary } from "../../testing/binaries.test-support.js";
 import { claudeCodeLayout } from "./layout.js";
 import { claudeLoads } from "./loaded-session.test-support.js";
@@ -45,24 +44,87 @@ const BOTH = {
   "extra/listed-skill/SKILL.md": headed("listed-skill"),
 };
 
-const REPOSITORIES: Readonly<Record<string, Readonly<Record<string, string>>>> =
-  {
-    "no plugin": BOTH,
-    "a plugin": { ...BOTH, ...manifest({}) },
-    "a plugin whose manifest lists a skill": {
-      ...BOTH,
-      ...manifest({ skills: ["./extra/listed-skill"] }),
+/** The whole repository as one skill. */
+const TOP = { "SKILL.md": headed("whole-repo") };
+const OWN = {
+  ".claude/skills/own-skill/SKILL.md": headed("own-skill"),
+};
+
+/** A plugin put into another folder, with one of each kind. */
+const inside = (dir: string) => ({
+  [`${dir}/${MANIFEST}`]: JSON.stringify({ name: "p", version: "1.0.0" }),
+  [`${dir}/skills/in-skill/SKILL.md`]: headed("in-skill"),
+  [`${dir}/agents/in-agent.md`]: headed("in-agent"),
+  [`${dir}/commands/in-command.md`]: "Do it.\n",
+});
+
+/** A repository, and the files of it that no session has. */
+interface Repository {
+  readonly files: Readonly<Record<string, string>>;
+  /** A link's path to the folder it leads to. */
+  readonly links?: Readonly<Record<string, string>>;
+  readonly left: readonly string[];
+}
+
+const REPOSITORIES: Readonly<Record<string, Repository>> = {
+  "no plugin": {
+    files: BOTH,
+    left: [
+      "skills/root-skill/SKILL.md",
+      "agents/root-agent.md",
+      "commands/root-command.md",
+    ],
+  },
+  "a plugin": { files: { ...BOTH, ...manifest({}) }, left: [] },
+  "a plugin whose manifest lists a skill": {
+    files: { ...BOTH, ...manifest({ skills: ["./extra/listed-skill"] }) },
+    left: [],
+  },
+  "a plugin whose manifest lists the project's skills": {
+    files: { ...BOTH, ...manifest({ skills: ["./.claude/skills"] }) },
+    left: [],
+  },
+  "no plugin, with a SKILL.md at the root": {
+    files: { ...OWN, ...TOP },
+    left: ["SKILL.md"],
+  },
+  "a plugin with a SKILL.md at the root and a skills folder": {
+    files: { ...BOTH, ...TOP, ...manifest({}) },
+    left: ["SKILL.md"],
+  },
+  "a plugin with a SKILL.md at the root and no skills folder": {
+    files: { ...OWN, ...TOP, ...manifest({}) },
+    left: [],
+  },
+  "a plugin whose manifest lists the root beside its skills folder": {
+    files: { ...BOTH, ...TOP, ...manifest({ skills: ["./"] }) },
+    left: [],
+  },
+  // Guards (P0): what is behind a link, taken for what is not there.
+  "a plugin linked into the project's skills": {
+    files: { ...OWN, ...inside("vendor/p") },
+    links: { ".claude/skills/p": "vendor/p" },
+    left: [],
+  },
+  "a skills folder that is a link, with a plugin in it": {
+    files: {
+      "shared/own-skill/SKILL.md": headed("own-skill"),
+      "shared/group/deep-skill/SKILL.md": headed("deep-skill"),
+      ...inside("shared/p"),
     },
-    "a plugin whose manifest lists the project's skills": {
-      ...BOTH,
-      ...manifest({ skills: ["./.claude/skills"] }),
-    },
-  };
+    links: { ".claude/skills": "shared" },
+    left: [".claude/skills/group/deep-skill/SKILL.md"],
+  },
+};
 
 /** The names the files above go by; any other is the agent's own. */
-const NAMES = Object.keys(BOTH).map((path) => nameOf(path));
+const NAMES = Object.values(REPOSITORIES)
+  .flatMap(({ files }) => Object.keys(files))
+  .filter((path) => path.endsWith(".md"))
+  .map((path) => nameOf(path));
 
 function nameOf(path: string): string {
+  if (path === "SKILL.md") return "whole-repo";
   return basename(path) === "SKILL.md"
     ? basename(dirname(path))
     : basename(path, ".md");
@@ -76,11 +138,16 @@ afterAll(() => {
   cleanupTmpDir(tmp);
 });
 
-function laid(name: string, files: Readonly<Record<string, string>>) {
+function laid(name: string, { files, links = {} }: Repository) {
   const at = join(tmp, name.replaceAll(/\W/g, "-"));
   Object.entries(files).forEach(([path, text]) => {
     mkdirSync(dirname(join(at, "repo", path)), { recursive: true });
     writeFileSync(join(at, "repo", path), text);
+  });
+  Object.entries(links).forEach(([path, target]) => {
+    const link = join(at, "repo", path);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(relative(dirname(link), join(at, "repo", target)), link);
   });
   mkdirSync(join(at, "empty"));
   return at;
@@ -115,14 +182,14 @@ const FIELDS = {
 function answersFor(at: string) {
   const layout = claudeCodeLayout;
   const view = diskView(join(at, "repo"));
-  const { loaded } = loadForScan(view, layout);
-  const listed = loadedFiles(loaded, makeUnionClassifier([layout]), view.root);
+  const { entries, seen } = loadForScan(view, layout);
+  const listed = loadedFiles(entries, view.root);
   const asked = {
     view,
     layout,
     roots: [],
     dialect: {},
-    repo: repoOf({ view }),
+    repo: withSeen(repoOf({ view }), seen),
   };
   const answers = mapValues(
     listed,
@@ -141,28 +208,23 @@ function answersFor(at: string) {
 
 describe("each session has what testbud says it has", () => {
   const it = testWithBinary(claudeCodeRuntime.agentBinary);
-  for (const [name, files] of Object.entries(REPOSITORIES))
+  for (const [name, repository] of Object.entries(REPOSITORIES))
     it(name, () => {
-      const at = laid(name, files);
+      const at = laid(name, repository);
       const { readFor, left } = answersFor(at);
       // THE CONTROL: a session with nothing would agree with an empty reading.
-      expect(readFor("project").skill).toEqual(["own-skill"]);
+      expect(readFor("project").skill).toContain("own-skill");
       expect(hasIn(at, "project")).toEqual(readFor("project"));
-      if (MANIFEST in files) {
+      if (MANIFEST in repository.files) {
         // Guards (P0): a skill people installed, reported as one nobody has.
         expect(hasIn(at, "plugin")).toEqual(readFor("plugin"));
-        expect(left).toEqual([]);
       } else {
         expect(readFor("plugin")).toEqual({
           skill: [],
           agent: [],
           command: [],
         });
-        expect(left).toEqual([
-          "skills/root-skill/SKILL.md",
-          "agents/root-agent.md",
-          "commands/root-command.md",
-        ]);
       }
+      expect(left).toEqual(repository.left);
     });
 });
