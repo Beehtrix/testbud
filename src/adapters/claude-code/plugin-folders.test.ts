@@ -19,6 +19,8 @@ import { claudeCodeAdapter } from "./adapter.js";
 const MANIFEST = ".claude-plugin/plugin.json";
 const MARKETPLACE = ".claude-plugin/marketplace.json";
 
+const NEUTRAL = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+
 const HEADER =
   "---\nname: x\ndescription: Use when asked for x.\n---\n\nDo it.\n";
 const SKILL = "skills/x/SKILL.md";
@@ -113,6 +115,43 @@ describe("root folders of a repository that is no plugin", () => {
   });
 });
 
+describe("a commands folder with a SKILL.md, by what says it is a plugin", () => {
+  const WHOLE = "commands/SKILL.md";
+  const MATERIAL = "commands/material.md";
+  const DEEP = "skills/group/deep/SKILL.md";
+  const files = { [WHOLE]: HEADER, [MATERIAL]: HEADER, [DEEP]: HEADER };
+
+  it.each([
+    ["its manifest", { [MANIFEST]: '{"name":"p"}' }],
+    [
+      "a marketplace entry",
+      { [MARKETPLACE]: listing({ name: "p", source: "./" }) },
+    ],
+    [
+      "the vendor-neutral manifest",
+      { "plugin.json": JSON.stringify({ $schema: NEUTRAL, name: "p" }) },
+    ],
+  ])("is one skill of the plugin named by %s", (_, claim) => {
+    // Guards (P0): the one skill of a plugin, gone from every list.
+    expect(split(repo({ ...files, ...claim }))).toEqual({
+      read: [WHOLE],
+      left: [DEEP],
+    });
+  });
+
+  it("is one skill where the owner declares the repository's root", () => {
+    const dir = repo({ [WHOLE]: HEADER, [MATERIAL]: HEADER });
+    expect(split(dir, ["."])).toEqual({ read: [WHOLE], left: [] });
+  });
+
+  it("is said not to load, file by file, in no plugin", () => {
+    expect(split(repo({ [WHOLE]: HEADER, [MATERIAL]: HEADER }))).toEqual({
+      read: [],
+      left: [WHOLE, MATERIAL],
+    });
+  });
+});
+
 describe("root folders of a plugin keep their grade", () => {
   it.each([
     ["its manifest", { [MANIFEST]: '{"name":"p"}' }],
@@ -126,8 +165,7 @@ describe("root folders of a plugin keep their grade", () => {
   });
 
   it("only the vendor-neutral manifest, and not another tool's plugin.json", () => {
-    const $schema =
-      "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+    const $schema = NEUTRAL;
     const neutral = JSON.stringify({ $schema, name: "p" });
     // Guards: docs/for-plugin-authors.md, "no flag, no config".
     expect(split(repo({ ...parts(), "plugin.json": neutral }))).toEqual(

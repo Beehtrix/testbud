@@ -66,11 +66,58 @@ const inside = (dir: string, more: object = {}) => ({
 
 /** A repository, and the files of it that no session has. */
 interface Repository {
+  /** Whether it is a plugin; a manifest of its own says so without this. */
+  readonly isPlugin?: true;
   readonly files: Readonly<Record<string, string>>;
   /** A link's path to the folder it leads to. */
   readonly links?: Readonly<Record<string, string>>;
   readonly left: readonly string[];
 }
+
+/** A commands folder that is one skill, whole, and that skill's material. */
+const DEEP = "skills/group/deep-skill/SKILL.md";
+const COMMANDS_SKILL = {
+  "commands/SKILL.md": headed("commands"),
+  "commands/material.md": "Read it.\n",
+};
+/** What says that a repository is a plugin when it has no manifest of its own. */
+const NO_MANIFEST = {
+  "a marketplace": {
+    ".claude-plugin/marketplace.json": JSON.stringify({
+      name: "m",
+      owner: { name: "o" },
+      plugins: [{ name: "p", source: "./" }],
+    }),
+  },
+  "the neutral manifest": {
+    "plugin.json": JSON.stringify({
+      $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+      name: "p",
+      version: "1.0.0",
+      description: "A plugin.",
+    }),
+  },
+};
+const SHAPES: Readonly<Record<string, Repository>> = {
+  "with one of each kind": { files: BOTH, left: [] },
+  "with a SKILL.md at the root and a skills folder": {
+    files: { ...BOTH, ...TOP },
+    left: ["SKILL.md"],
+  },
+  "with a SKILL.md at the root and no skills folder": { files: TOP, left: [] },
+  "whose commands folder is a skill": {
+    files: { ...COMMANDS_SKILL, [DEEP]: headed("deep-skill") },
+    left: [DEEP],
+  },
+  "with a skill among its commands": {
+    files: {
+      "commands/root-command.md": "Do it.\n",
+      "commands/named-command/SKILL.md": headed("named-command"),
+      "commands/named-command/material.md": "Read it.\n",
+    },
+    left: [],
+  },
+};
 
 const REPOSITORIES: Readonly<Record<string, Repository>> = {
   "no plugin": {
@@ -105,6 +152,19 @@ const REPOSITORIES: Readonly<Record<string, Repository>> = {
   "a plugin whose manifest lists the root beside its skills folder": {
     files: { ...BOTH, ...TOP, ...manifest({ skills: ["./"] }) },
     left: [],
+  },
+  // Guards (P0): the one skill of a plugin, gone from every list.
+  ...Object.fromEntries(
+    Object.entries(NO_MANIFEST).flatMap(([by, says]) =>
+      Object.entries(SHAPES).map(([shape, { files, left }]) => [
+        `a plugin only ${by} names, ${shape}`,
+        { files: { ...OWN, ...files, ...says }, left, isPlugin: true as const },
+      ]),
+    ),
+  ),
+  "no plugin, with a SKILL.md in a commands folder": {
+    files: { ...OWN, ...COMMANDS_SKILL },
+    left: Object.keys(COMMANDS_SKILL),
   },
   // Guards: an agent nobody has, graded in place of the one the manifest names.
   "a plugin in the project's skills whose manifest lists its files": {
@@ -286,7 +346,7 @@ describe("each session has what testbud says it has", () => {
       // THE CONTROL: a session with nothing would agree with an empty reading.
       expect(readFor("project").skill).toContain("own-skill");
       expect(hasIn(at, "project")).toEqual(readFor("project"));
-      if (MANIFEST in repository.files) {
+      if (repository.isPlugin ?? MANIFEST in repository.files) {
         // Guards (P0): a skill people installed, reported as one nobody has.
         expect(hasIn(at, "plugin")).toEqual(readFor("plugin"));
       } else {

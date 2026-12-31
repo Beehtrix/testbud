@@ -29,6 +29,7 @@ import type {
 } from "../../entries/harness/kit.js";
 import {
   hasManifest,
+  isPluginHere,
   listedByManifest,
   listedByMarketplaces,
 } from "./skill-paths.js";
@@ -102,7 +103,7 @@ function placesOf(input: LoadInput): Places {
   const project = homesIn(input, "project");
   const market = listedByMarketplaces(input);
   const inside = dropIns(input).filter(isTaken(input));
-  const isPlugin = hasManifest(input, "") || market.plugins.includes(".");
+  const isPlugin = isPluginHere(input, market.plugins);
   const homesInside = inside.flatMap(homesOfPlugin(input));
   const namedInside = inside.flatMap((root) => listedByManifest(input, root));
   const named = [

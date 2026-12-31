@@ -27,6 +27,7 @@ import { dirsOf, REACHED, SURFACES, type Surface } from "./reached.js";
 import type { Split } from "./skill-depth.js";
 import {
   hasManifest,
+  isPluginHere,
   listedByManifest,
   listedByMarketplaces,
 } from "./skill-paths.js";
@@ -37,12 +38,6 @@ const isUnder =
   (path: string) =>
   (dir: string): boolean =>
     path.startsWith(`${dir}/`);
-
-/** Whether the repository itself is a plugin, by its own word or a marketplace's. */
-const isPlugin = (input: LoadInput, plugins: readonly string[]): boolean =>
-  hasManifest(input, "") ||
-  plugins.includes(".") ||
-  input.pluginBy !== undefined;
 
 /** A file, and the plugin folder it is in. */
 interface Placed {
@@ -178,6 +173,9 @@ function rootSkillIn(split: Split, isOfPlugin: boolean, input: LoadInput) {
   return { ...others, notLoaded: [...split.notLoaded, ...left] };
 }
 
+/** Whether the owner has it read as a plugin, which it is not. */
+const isReadAnyway = ({ roots }: LoadInput): boolean => roots.includes(".");
+
 /** One kind, as Claude Code loads it. */
 function splitOf(surface: Surface, input: LoadInput): Split {
   const { project, plugin, notLoaded } = input.listed;
@@ -186,8 +184,12 @@ function splitOf(surface: Surface, input: LoadInput): Split {
     plugin: plugin?.[surface.field] ?? [],
     notLoaded: notLoaded.filter((n) => n.surface === surface.kind),
   };
-  const isOfPlugin = isPlugin(input, listedByMarketplaces(input).plugins);
-  const reached = REACHED[surface.kind](listed, input, isOfPlugin);
+  const isOfPlugin = isPluginHere(input, listedByMarketplaces(input).plugins);
+  const reached = REACHED[surface.kind](
+    listed,
+    input,
+    isOfPlugin || isReadAnyway(input),
+  );
   const split = isOfPlugin
     ? inPlugin(reached, surface, input)
     : inNoPlugin(reached, surface, input);
@@ -228,8 +230,8 @@ function surfacesIn(input: LoadInput): LoadAnswer {
 function hooksIn(input: LoadInput): LoadAnswer {
   const { plugin, project, notLoaded } = input.listed;
   const isRead =
-    isPlugin(input, listedByMarketplaces(input).plugins) ||
-    input.roots.includes(".");
+    isPluginHere(input, listedByMarketplaces(input).plugins) ||
+    isReadAnyway(input);
   if (isRead || plugin === undefined) return input.listed;
   const left = plugin.hooks.map(({ file }) => ({
     surface: "hook" as const,
@@ -242,7 +244,7 @@ function hooksIn(input: LoadInput): LoadAnswer {
 /** The MCP servers: `project`'s own file, and a plugin's when it is one. */
 const mcpIn = (input: LoadInput): Pick<LoadAnswer, "project" | "plugin"> => ({
   project: { ...NONE, mcp: input.listed.project.mcp },
-  ...(isPlugin(input, listedByMarketplaces(input).plugins)
+  ...(isPluginHere(input, listedByMarketplaces(input).plugins)
     ? { plugin: { ...NONE, mcp: pluginMcp(input) } }
     : {}),
 });

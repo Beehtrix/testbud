@@ -84,6 +84,18 @@ export function filesOfPlugin(
 export const hasManifest = ({ plugin }: LoadInput, folder: string): boolean =>
   plugin(folder).kind !== "none";
 
+/**
+ * Whether the repository is a plugin: by its own manifest, by one of the
+ * `plugins` its marketplace lists, or by what else says so. The one answer.
+ */
+export const isPluginHere = (
+  input: LoadInput,
+  plugins: readonly string[],
+): boolean =>
+  hasManifest(input, "") ||
+  plugins.includes(".") ||
+  input.pluginBy !== undefined;
+
 /** What the marketplace files name. */
 interface MarketplaceFolders {
   /** Each plugin that is a folder here; `.` is the repository itself. */

@@ -43,19 +43,35 @@ export const dirsOf = (
 
 const asEntry = (path: string): SurfaceEntry => ({ path });
 
-/** The commands folder of the plugin at `root`, by what each file is there. */
+/** The files in the plugin folders of one kind below `root`, whatever a manifest says. */
+const inOwnFolders = (
+  input: LoadInput,
+  surface: Surface,
+  root: string,
+): readonly string[] =>
+  dirsOf(input, surface, "plugin")
+    .flatMap((dir) => input.repo.files(posix.join(root, dir)))
+    .filter((path) => path.endsWith(".md"));
+
+/**
+ * The commands folder of the plugin at `root`, by what each file is there. One
+ * with no manifest (a marketplace names it, or the neutral `plugin.json`) has
+ * its own folders.
+ */
 const commandsOf = (input: LoadInput, root: string) =>
   inCommands(
-    filesOfPlugin(input, root, "command"),
+    input.plugin(root).kind === "none"
+      ? inOwnFolders(input, SURFACES[2], root)
+      : filesOfPlugin(input, root, "command"),
     listedByManifest(input, root, "command"),
   );
 
 /** The skills in the commands folders of the plugins: the root's own, when it is one, and those inside. */
-const skillsAsCommands = (input: LoadInput, isOfPlugin: boolean) => ({
+const skillsAsCommands = (input: LoadInput, isReadAsPlugin: boolean) => ({
   project: dropIns(input)
     .flatMap((root) => commandsOf(input, root).folders)
     .map(asEntry),
-  plugin: isOfPlugin ? commandsOf(input, "").folders.map(asEntry) : [],
+  plugin: isReadAsPlugin ? commandsOf(input, "").folders.map(asEntry) : [],
 });
 
 /** The files of a plugin inside `.claude/skills/` that is refused, each with the reason. */
@@ -71,20 +87,21 @@ const refusedInside = (
       input.repo.read(`${root}/${SKILL_FILE}`) !== null
     )
       return [];
-    return dirsOf(input, surface, "plugin")
-      .flatMap((dir) => input.repo.files(posix.join(root, dir)))
-      .filter((path) => path.endsWith(".md"))
-      .map((path) => ({ surface: surface.kind, entry: { path }, why: at.why }));
+    return inOwnFolders(input, surface, root).map((path) => ({
+      surface: surface.kind,
+      entry: { path },
+      why: at.why,
+    }));
   });
 
 /** The skills, with those that are a folder of commands. */
 function skillsReached(
   listed: Split,
   input: LoadInput,
-  isOfPlugin: boolean,
+  isReadAsPlugin: boolean,
 ): Split {
   const deep = claudeCodeSkillDepth(listed, input);
-  const more = skillsAsCommands(input, isOfPlugin);
+  const more = skillsAsCommands(input, isReadAsPlugin);
   return {
     project: oncePerPath([...deep.project, ...more.project]),
     plugin: oncePerPath([...deep.plugin, ...more.plugin]),
@@ -103,15 +120,35 @@ const agentsReached = (listed: Split, input: LoadInput): Split => ({
   notLoaded: [...listed.notLoaded, ...refusedInside(SURFACES[1], input)],
 });
 
-/** The commands, less those that are a skill or its material. */
-function commandsReached(listed: Split, input: LoadInput): Split {
-  const own = inCommands(listed.project.map(({ path }) => path));
-  const isOwn = new Set([...own.folders, ...own.files]);
-  const plugin = inCommands(
-    listed.plugin.map(({ path }) => path),
+/** The commands of the root plugin, less those that are a skill or its material. */
+function ofPlugin(
+  { plugin }: Split,
+  input: LoadInput,
+  isReadAsPlugin: boolean,
+): readonly SurfaceEntry[] {
+  // Where no plugin loads, each file is one that does not, and is named so.
+  if (!isReadAsPlugin || input.plugin("").kind === "refused") return plugin;
+  const { files } = inCommands(
+    plugin.map(({ path }) => path),
     listedByManifest(input, "", "command"),
   );
-  const isPlugins = new Set(plugin.files);
+  return plugin.filter(({ path }) => files.includes(path));
+}
+
+/** The commands, less those that are a skill or its material. */
+function commandsReached(
+  listed: Split,
+  input: LoadInput,
+  isReadAsPlugin: boolean,
+): Split {
+  const own = inCommands(listed.project.map(({ path }) => path));
+  // An owner may have the root's folders listed as the project's own.
+  const skills = skillsAsCommands(input, isReadAsPlugin).plugin;
+  const isOwn = new Set(
+    [...own.folders, ...own.files].filter(
+      (path) => !skills.some((skill) => skill.path === path),
+    ),
+  );
   const inside = dropIns(input).flatMap(
     (root) => commandsOf(input, root).files,
   );
@@ -120,10 +157,7 @@ function commandsReached(listed: Split, input: LoadInput): Split {
       ...listed.project.filter(({ path }) => isOwn.has(path)),
       ...inside.map(asEntry),
     ],
-    // Of a refused plugin each file is one that does not load, and is named so.
-    plugin: listed.plugin.filter(
-      ({ path }) => isPlugins.has(path) || input.plugin("").kind === "refused",
-    ),
+    plugin: ofPlugin(listed, input, isReadAsPlugin),
     notLoaded: [...listed.notLoaded, ...refusedInside(SURFACES[2], input)],
   };
 }
@@ -132,7 +166,7 @@ function commandsReached(listed: Split, input: LoadInput): Split {
 export const REACHED: Readonly<
   Record<
     Surface["kind"],
-    (listed: Split, input: LoadInput, isOfPlugin: boolean) => Split
+    (listed: Split, input: LoadInput, isReadAsPlugin: boolean) => Split
   >
 > = {
   skill: skillsReached,
