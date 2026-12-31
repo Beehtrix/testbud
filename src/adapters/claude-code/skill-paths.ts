@@ -40,10 +40,19 @@ const isTaken = (listed: string): boolean =>
   (listed === "." || listed.startsWith("./")) &&
   staysInside(posix.normalize(listed));
 
+/** What a manifest's key lists: one path, several, or files by name (`{"a": {"source": "./a.md"}}`). */
+const itemsIn = (value: unknown): readonly unknown[] => {
+  if (Array.isArray(value)) return value;
+  return isRecord(value)
+    ? Object.values(value)
+        .filter(isRecord)
+        .map((named) => named["source"])
+    : [value];
+};
+
 /** The path or paths `value` lists, below `root`, without those Claude Code refuses. */
 function pathsIn(value: unknown, root: string): readonly string[] {
-  const items: readonly unknown[] = Array.isArray(value) ? value : [value];
-  return items
+  return itemsIn(value)
     .filter((v): v is string => typeof v === "string")
     .filter(isTaken)
     .map((v) => folder(posix.join(root, v)));
@@ -69,6 +78,39 @@ export const listedByManifest = (
     const manifest = recordAt(input, at, (text) => codec.parse(text));
     return pathsIn(manifest[keyFor(input, kind)], root);
   });
+
+/** Whether the manifest of the plugin at `root` has a key read in place of `kind`'s folder. */
+const isFolderReplaced = (
+  input: RepositoryInput,
+  root: string,
+  kind: Kind,
+): boolean =>
+  input.layout.manifestSurfaces?.[kind]?.combine === "replaces" &&
+  input.layout.manifests.some(({ path, codec }) => {
+    const at = posix.join(root, path);
+    const manifest = recordAt(input, at, (text) => codec.parse(text));
+    return manifest[keyFor(input, kind)] !== undefined;
+  });
+
+/** The files the plugin at `root` keeps `kind` in, or its manifest names instead. */
+export function filesOfPlugin(
+  input: RepositoryInput,
+  root: string,
+  kind: Kind,
+): readonly string[] {
+  const { layout, repo } = input;
+  const own = (layout.surfaces[kind] ?? [])
+    .filter((f) => f.scope === "plugin")
+    .map(({ dir }) => posix.join(root, dir));
+  const places = isFolderReplaced(input, root, kind)
+    ? listedByManifest(input, root, kind)
+    : own;
+  return places.flatMap((place) =>
+    place.endsWith(".md") && repo.read(place) !== null
+      ? [place]
+      : repo.files(place),
+  );
+}
 
 /** Whether `folder` has a plugin manifest. */
 export const hasManifest = (

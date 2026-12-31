@@ -50,9 +50,15 @@ const OWN = {
   ".claude/skills/own-skill/SKILL.md": headed("own-skill"),
 };
 
-/** A plugin put into another folder, with one of each kind. */
-const inside = (dir: string) => ({
-  [`${dir}/${MANIFEST}`]: JSON.stringify({ name: "p", version: "1.0.0" }),
+/** A plugin put into another folder, with one of each kind and two its manifest may list. */
+const inside = (dir: string, more: object = {}) => ({
+  [`${dir}/${MANIFEST}`]: JSON.stringify({
+    name: "p",
+    version: "1.0.0",
+    ...more,
+  }),
+  [`${dir}/custom/named-agent.md`]: headed("named-agent"),
+  [`${dir}/custom/named-command.md`]: "Do it.\n",
   [`${dir}/skills/in-skill/SKILL.md`]: headed("in-skill"),
   [`${dir}/agents/in-agent.md`]: headed("in-agent"),
   [`${dir}/commands/in-command.md`]: "Do it.\n",
@@ -98,6 +104,30 @@ const REPOSITORIES: Readonly<Record<string, Repository>> = {
   },
   "a plugin whose manifest lists the root beside its skills folder": {
     files: { ...BOTH, ...TOP, ...manifest({ skills: ["./"] }) },
+    left: [],
+  },
+  // Guards: an agent nobody has, graded in place of the one the manifest names.
+  "a plugin in the project's skills whose manifest lists its files": {
+    files: {
+      ...OWN,
+      ...inside(".claude/skills/p", {
+        agents: ["./custom/named-agent.md"],
+        commands: ["./custom/named-command.md"],
+      }),
+    },
+    left: [],
+  },
+  "a plugin in the project's skills whose manifest names a command": {
+    files: {
+      ...OWN,
+      ...inside(".claude/skills/p", {
+        commands: { "named-command": { source: "./custom/named-command.md" } },
+      }),
+    },
+    left: [],
+  },
+  "a plugin in the project's skills whose manifest lists no agent": {
+    files: { ...OWN, ...inside(".claude/skills/p", { agents: [] }) },
     left: [],
   },
   // Guards (P0): what is behind a link, taken for what is not there.

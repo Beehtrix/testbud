@@ -25,6 +25,7 @@ import type {
 import { pluginMcp } from "./mcp-servers.js";
 import { claudeCodeSkillDepth, dropIns, type Split } from "./skill-depth.js";
 import {
+  filesOfPlugin,
   hasManifest,
   listedByManifest,
   listedByMarketplaces,
@@ -231,10 +232,7 @@ const ofDropIns = (
   input: LoadInput,
 ): readonly SurfaceEntry[] =>
   dropIns(input)
-    .flatMap((root) =>
-      dirsOf(input, surface, "plugin").map((dir) => posix.join(root, dir)),
-    )
-    .flatMap((dir) => input.repo.files(dir))
+    .flatMap((root) => filesOfPlugin(input, root, surface.kind))
     .filter((path) => path.endsWith(".md"))
     .filter(
       (path) =>
