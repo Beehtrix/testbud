@@ -1,0 +1,46 @@
+{
+  "every agent": {
+    "dialect": [
+      "knownMcpServers",
+      "noEffectHookEvents",
+      "permissionDecisionHookEvents",
+      "sideEffectingTools",
+      "unboundedTools",
+      "hookEventVocabulary",
+      "instructionBudget",
+      "onDemandFileLimit",
+      "skillListing",
+      "eventCapabilities",
+      "subagentToolVocabulary",
+      "mainSessionAgentKeys"
+    ],
+    "layout": [
+      "rules",
+      "settings",
+      "hookFiles",
+      "marketplaces",
+      "folderInstructionFiles",
+      "manifestSurfaces",
+      "lspServers",
+      "outputStyles",
+      "skillDiscovery",
+      "hookScriptsDir",
+      "projectRootTokens",
+      "hookFailureWiring",
+      "initRows"
+    ],
+    "hookProtocol": [
+      "matcherStyle",
+      "haltsTurnField",
+      "condition",
+      "canary",
+      "initHooks",
+      "projectDirExpr",
+      "projectDirBase",
+      "legacyInitHooks",
+      "legacyHookPlugin",
+      "writtenHooksDoNotRun",
+      "mergeInitHooks"
+    ]
+  }
+}
