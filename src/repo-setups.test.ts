@@ -31,9 +31,9 @@ const setups = (files: Files, exclude: readonly string[] = []) =>
 const others = (files: Files, exclude?: readonly string[]) =>
   setups(files, exclude).others.map((o) => o.dir);
 const STYLES = projectFolder(owning.layout, "output-style");
-const hookFile = (sharing.layout.hookFiles ?? [])
-  .flatMap((h) => (h.kind === "file" ? [h.path] : []))
-  .join("");
+const [hookFile = ""] = (sharing.layout.hookFiles ?? []).flatMap((h) =>
+  h.kind === "file" && h.scope === "project" ? [h.path] : [],
+);
 const [ownRule = ""] = owning.layout.folderInstructionFiles ?? [];
 const [sharedRule = ""] = sharing.layout.folderInstructionFiles ?? [];
 
