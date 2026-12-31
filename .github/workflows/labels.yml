@@ -1,0 +1,36 @@
+name: Labels
+
+# Syncs .github/labels.yml to the repository's labels. A pull request that edits either file
+# gets a dry run, which prints what a merge would change; the push to main applies it.
+# `paths:` is safe here: no job of this workflow is a required check.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/labels.yml
+      - .github/workflows/labels.yml
+  pull_request:
+    paths:
+      - .github/labels.yml
+      - .github/workflows/labels.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    # The action reads one YAML file through the API and makes a few label calls: no
+    # checkout, no install. Re-measure on the first runs.
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: crazy-max/ghaction-github-labeler@092cfbf23c7572d3b5d55be3d667ede3df412e52 # v7.0.0
+        with:
+          files: .github/labels.yml
+          # Never delete a label that is missing from the file: an issue keeps its label.
+          skip-delete: true
+          dry-run: ${{ github.event_name == 'pull_request' }}
