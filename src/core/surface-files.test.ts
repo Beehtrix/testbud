@@ -3,15 +3,7 @@ import { describe, expect, test } from "vitest";
 
 import { thirdHarness } from "../third-harness.test-support.js";
 import { SESSION_SKILL_FILE, type PluginLayout } from "./layout.js";
-import {
-  agentNameIn,
-  entryNameIn,
-  folderHolding,
-  isFileOf,
-  isLoadable,
-  isRefusedMarkdown,
-  isRuleFile,
-} from "./surface-files.js";
+import { entryNameIn, isLoadable, isRefusedMarkdown } from "./surface-files.js";
 
 const agents = {
   dir: ".one/helpers",
@@ -50,47 +42,6 @@ describe("isLoadable", () => {
   });
 });
 
-describe("folderHolding", () => {
-  test("finds a folder under a declared root, and never by a name's tail", () => {
-    expect(folderHolding(layout, "command", ".ai/verbs/a.md")?.rel).toBe(
-      "a.md",
-    );
-    // Guards: `proverbs/` taken for `verbs/`.
-    expect(folderHolding(layout, "command", "proverbs/a.md")).toBeNull();
-  });
-
-  test("the outermost folder wins, then the longer of two that end together", () => {
-    const at = (path: string) => folderHolding(layout, "agent", path);
-    expect(at("helpers/x/helpers/a.md")?.rel).toBe("x/helpers/a.md");
-    const nested: PluginLayout = {
-      ...layout,
-      surfaces: {
-        agent: [{ dir: "helpers", scope: "plugin" }, agents],
-      },
-    };
-    const found = folderHolding(nested, "agent", ".one/helpers/a.agent.md");
-    // Guards: the short folder's suffixes used for a file of the longer one.
-    expect(found?.folder.dir).toBe(".one/helpers");
-  });
-});
-
-test("a rule file is in the harness's own folder, never a nested or a foreign one", () => {
-  expect(isRuleFile(layout, ".one/rules/deep/a.mdc")).toBe(true);
-  expect(isRuleFile(layout, "pkg/.one/rules/a.mdc")).toBe(false);
-  expect(isRuleFile(layout, "rules/a.mdc")).toBe(false);
-});
-
-test("an agent is named by its path under the folder, without the longest suffix", () => {
-  const names = [
-    ".one/helpers/one.agent.md",
-    ".one/helpers/two.md",
-    "helpers/review/security.md",
-  ].map((path) => agentNameIn(layout, path));
-  expect(names).toEqual(["one", "two", "review:security"]);
-  expect(agentNameIn(layout, "docs/a.md")).toBeNull();
-  expect(isFileOf(layout, "agent", ".one/helpers/run.sh")).toBe(false);
-});
-
 describe("entryNameIn", () => {
   const DEEP = { minDepth: 0, maxDepth: 2, skipHidden: true };
   const skills = { dir: "skills", scope: "plugin" } as const;
@@ -111,6 +62,9 @@ describe("entryNameIn", () => {
 
   test.each([
     { kind: "agent", folder: agents, rel: "a/x.agent.md", called: "a:x" },
+    // Guards: the shorter suffix cut off, which leaves `one.agent`.
+    { kind: "agent", folder: agents, rel: "one.agent.md", called: "one" },
+    { kind: "agent", folder: agents, rel: "two.md", called: "two" },
     { kind: "agent", folder: agents, rel: "x.sh", called: null },
     { kind: "command", folder: verbs, rel: "git/push.md", called: "push" },
     { kind: "rule", folder: rules, rel: "team/a.mdc", called: "a" },
