@@ -883,11 +883,9 @@ function materializeSurfaces(
   manifest: ManifestRead["manifest"],
   surfaceRoots: readonly string[] | undefined,
 ): MaterializedSurfaces {
-  const { layout } = at;
-  const overlays = manifestOverlays(layout, manifest, overlayReaders(at));
-  const reads = folderReads(layout, normalizeSurfaceRoots(surfaceRoots)).map(
-    (read) => overlaid(readFolder(at, read), overlays),
-  );
+  const walked = walkedFolders(at, surfaceRoots);
+  const overlays = manifestOverlays(at.layout, manifest, overlayReaders(at));
+  const reads = walked.map((read) => overlaid(read, overlays));
   const fresh = freshFolders(at, reads.filter(holdsLoadable));
   const projectOnly = projectOnlyKeys(at.view, reads, fresh);
   const held = entriesOf(at, fresh, projectOnly);
@@ -897,7 +895,7 @@ function materializeSurfaces(
   return {
     ...run,
     entries: [...root.entries, ...held],
-    seen: seenIn(at, reads),
+    seen: seenIn(at, walked),
     notLoaded: [...unreadIn(reads), ...root.notLoaded, ...run.notLoaded],
   };
 }
@@ -906,18 +904,31 @@ function materializeSurfaces(
 const unreadIn = (reads: readonly ReadFolder[]) =>
   reads.flatMap((r) => r.tree.notLoaded);
 
-/** Every file of `reads`, by its path under the root. */
+/**
+ * Every file of the `walked` folders, by its path under the root. Before a
+ * manifest's entries are laid over them: the text of an inline command has the
+ * manifest as its place, and is not the manifest's text.
+ */
 const seenIn = (
   { view: { root } }: LoadAt,
-  reads: readonly ReadFolder[],
+  walked: readonly ReadFolder[],
 ): ReadonlyMap<string, string> =>
   new Map(
-    reads.flatMap(({ folder, tree }) =>
-      Object.entries(tree.files).map(([rel, text]) => {
-        const onDisk = sourceOf(tree, rel, join(root, folder.dir));
-        return [relative(root, onDisk), text] as const;
-      }),
+    walked.flatMap(({ folder, tree }) =>
+      Object.entries(tree.files).map(
+        ([rel, text]) =>
+          [relative(root, join(root, folder.dir, rel)), text] as const,
+      ),
     ),
+  );
+
+/** Every folder the layout and the owner declare, as the walk finds it. */
+const walkedFolders = (
+  at: LoadAt,
+  surfaceRoots: readonly string[] | undefined,
+): readonly ReadFolder[] =>
+  folderReads(at.layout, normalizeSurfaceRoots(surfaceRoots)).map((read) =>
+    readFolder(at, read),
   );
 
 /** What a run gets of the folders. */
@@ -930,8 +941,9 @@ const inFolders = (fresh: readonly FreshFolder[]) => ({
 const isSkill = ({ surface }: LoadedEntry): boolean => surface === "skill";
 
 /**
- * Each entry once: a file two folders hold is the first one's. Only a manifest
- * holds several of a kind, each under a name of its own.
+ * Each entry once: a file two folders hold is the first one's, and so is one a
+ * manifest gives two names (Claude Code 2.1.358 offers the first alone). Only
+ * the manifest itself holds several of a kind, each under a name of its own.
  */
 function eachOnce(
   { view, layout }: LoadAt,

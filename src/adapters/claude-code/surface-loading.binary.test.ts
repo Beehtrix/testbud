@@ -206,8 +206,49 @@ function answersFor(at: string) {
   };
 }
 
+/** Three commands a manifest writes out, two of them of one file, beside a listed group. */
+const WRITTEN: Repository = {
+  files: {
+    ...OWN,
+    "shared.md": "Do it.\n",
+    "skills/group/deep-skill/SKILL.md": headed("deep-skill"),
+    ...manifest({
+      commands: {
+        first: { source: "./shared.md" },
+        second: { source: "./shared.md" },
+        said: { content: "Do it." },
+      },
+      skills: ["./skills/group"],
+    }),
+  },
+  left: [],
+};
+
 describe("each session has what testbud says it has", () => {
   const it = testWithBinary(claudeCodeRuntime.agentBinary);
+  it("the commands a manifest writes out", () => {
+    const at = laid("written out", WRITTEN);
+    const has = claudeLoads.ask({
+      home: join(at, "home"),
+      cwd: join(at, "empty"),
+      plugin: join(at, "repo"),
+    }).command;
+    const names =
+      has.kind === "lists" ? has.names.map((n) => n.split(":").at(-1)) : [];
+    const { entries } = loadForScan(
+      diskView(join(at, "repo")),
+      claudeCodeLayout,
+    );
+    // Guards: a second name for one file, counted though no session offers it.
+    expect(
+      ["first", "second", "said"].filter((n) => names.includes(n)),
+    ).toEqual(
+      entries.filter((e) => e.surface === "command").map((e) => e.loadedAs),
+    );
+    // Guards (P0): the text of an inline command, taken for the manifest's own.
+    expect(answersFor(at).readFor("plugin").skill).toEqual(["deep-skill"]);
+    expect(hasIn(at, "plugin")).toMatchObject({ skill: ["deep-skill"] });
+  });
   for (const [name, repository] of Object.entries(REPOSITORIES))
     it(name, () => {
       const at = laid(name, repository);
