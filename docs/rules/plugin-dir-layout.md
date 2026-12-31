@@ -83,9 +83,10 @@ you've confirmed there are no pre-existing violations.
 
 ## Scope
 
-Claude Code plugins (`.claude-plugin/plugin.json`). testbud does not read Codex
-plugins yet, so it says nothing about `.codex-plugin/`. Which directories count, and
-which manifest keys may name one, come from the harness's own layout.
+Claude Code plugins (`.claude-plugin/plugin.json`) and Codex plugins
+(`.codex-plugin/plugin.json`). For Codex the one directory that counts is `skills/`:
+its plugins bring no agents or commands. Which directories count, and which manifest
+keys may name one, come from the harness's own layout.
 
 ## Fix
 

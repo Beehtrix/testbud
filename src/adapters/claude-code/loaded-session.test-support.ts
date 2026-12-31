@@ -109,8 +109,8 @@ export function listedWith(
   };
 }
 
-export const claudeLoads: LoadingProbe = {
-  ask: (session) => mapValues(listedWith(session), lists),
+export const claudeLoads = {
+  ask: (session: AgentSession) => mapValues(listedWith(session), lists),
   limits: [
     ...KINDS.map(
       (surface): KnownLimit => ({
@@ -122,4 +122,4 @@ export const claudeLoads: LoadingProbe = {
       }),
     ),
   ],
-};
+} satisfies LoadingProbe;

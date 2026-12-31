@@ -83,19 +83,21 @@ describe("the subagent files a session has", () => {
     const { requests } = await runSession({
       at,
       cwd: join(at, "repo"),
-      plugin: {
-        name: "planted",
-        files: {
-          ".codex-plugin/plugin.json": JSON.stringify({
-            name: "planted",
-            version: "1.0.0",
-            description: "d",
-          }),
-          "skills/dig/SKILL.md":
-            "---\nname: dig\ndescription: Use for digging\n---\nBody\n",
-          ...files("agents"),
+      plugins: [
+        {
+          name: "planted",
+          files: {
+            ".codex-plugin/plugin.json": JSON.stringify({
+              name: "planted",
+              version: "1.0.0",
+              description: "d",
+            }),
+            "skills/dig/SKILL.md":
+              "---\nname: dig\ndescription: Use for digging\n---\nBody\n",
+            ...files("agents"),
+          },
         },
-      },
+      ],
     });
     const sent = requests.join("\n");
     // Guards: a plugin that did not load, or a session with no agents at all.

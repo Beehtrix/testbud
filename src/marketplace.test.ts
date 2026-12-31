@@ -76,7 +76,10 @@ for (const adapter of LISTED) {
           { name: "a", source: "./plugins/a" },
           // two more NAMES aliasing the same dir — must count once (the han shape)
           { name: "a-alias", source: "./plugins/a" },
-          { name: "a-again", source: "./plugins/a" },
+          {
+            name: "a-again",
+            source: { source: "local", path: "./plugins/a" },
+          },
           { name: "ext1", source: { source: "url", url: "https://x/y.git" } },
           { name: "ext2", source: { source: "github", repo: "p/q" } },
           { name: "gone", source: "./plugins/gone" }, // string path, absent → external
