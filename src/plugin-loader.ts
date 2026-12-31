@@ -874,9 +874,9 @@ const isProjectSurface = (r: FolderRead): boolean =>
  * text and are never counted: they are instructions, not something a run
  * invokes, so they do not make a machine out of an empty directory (#175).
  *
- * A `SKILL.md` at the root makes the directory one skill, so pointing at it
- * works. That is said of a directory with no skill in its folders: a harness
- * that finds some there does not read the one at the root.
+ * A `SKILL.md` at the root makes the directory one skill beside what its folders
+ * hold, so pointing at it works. That is said of a directory that ships no skill
+ * in a folder: a harness that finds one there does not read the one at the root.
  */
 function materializeSurfaces(
   at: LoadAt,
@@ -890,13 +890,14 @@ function materializeSurfaces(
   const projectOnly = projectOnlyKeys(at.view, reads, fresh);
   const held = entriesOf(at, fresh, projectOnly);
   const root = rootSkill(at, held);
-  const single = held.some(isSkill) ? null : singleSkill(at);
-  const run = single ?? { ...inFolders(fresh), projectOnly };
+  const whole = held.some(isShippedSkill) ? NO_FILES : wholeAsSkill(at);
   return {
-    ...run,
+    files: [...whole.files, ...fresh.flatMap((f) => f.files)],
+    folders: fresh.filter(({ read }) => read.kind !== "rule"),
+    projectOnly,
     entries: [...root.entries, ...held],
     seen: seenIn(at, walked),
-    notLoaded: [...unreadIn(reads), ...root.notLoaded, ...run.notLoaded],
+    notLoaded: [...unreadIn(reads), ...root.notLoaded, ...whole.notLoaded],
   };
 }
 
@@ -931,14 +932,11 @@ const walkedFolders = (
     readFolder(at, read),
   );
 
-/** What a run gets of the folders. */
-const inFolders = (fresh: readonly FreshFolder[]) => ({
-  files: fresh.flatMap((f) => f.files),
-  folders: fresh.filter(({ read }) => read.kind !== "rule"),
-  notLoaded: [],
-});
-
 const isSkill = ({ surface }: LoadedEntry): boolean => surface === "skill";
+
+/** A skill that goes where the plugin goes, not one only its repository has. */
+const isShippedSkill = (entry: LoadedEntry): boolean =>
+  isSkill(entry) && !entry.projectOnly;
 
 /**
  * Each entry once: a file two folders hold is the first one's, and so is one a
@@ -1027,9 +1025,9 @@ function rootSkill(
  * The whole directory as one skill, when it holds a `SKILL.md` and the harness
  * has skills: its bundled resources (scripts, references, assets) ship too.
  */
-function singleSkill(
+function wholeAsSkill(
   at: LoadAt,
-): Omit<MaterializedSurfaces, "entries" | "seen"> | null {
+): Pick<MaterializedSurfaces, "files" | "notLoaded"> {
   const { view, layout, excluded, rootName } = at;
   const { root } = view;
   const home =
@@ -1038,7 +1036,7 @@ function singleSkill(
     home === undefined ||
     !hookDiskOf(view).exists(join(root, SESSION_SKILL_FILE))
   )
-    return null;
+    return NO_FILES;
   // No `walkableRootIn` here on purpose: `root` is the directory the CALLER
   // named (`testbud audit <dir>`), not one this walk discovered, and refusing
   // to read the path someone explicitly pointed at is not a containment rule.
@@ -1048,13 +1046,10 @@ function singleSkill(
     text,
     onDisk: join(root, rel),
   }));
-  return {
-    files,
-    folders: [],
-    projectOnly: [],
-    notLoaded: tree.notLoaded,
-  };
+  return { files, notLoaded: tree.notLoaded };
 }
+
+const NO_FILES = { files: [], notLoaded: [] } as const;
 
 /**
  * The warning for a directory that yields neither hooks nor files. True of the
