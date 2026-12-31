@@ -387,7 +387,7 @@ const everyKind = eachChargedKind({
     ),
   },
   "plugin-dir-layout": {
-    "unread-folder": oneAgent(heldByItsOwn("manifest-folder")),
+    "unread-folder": everyAgent(heldByItsOwn("manifest-folder")),
   },
 });
 

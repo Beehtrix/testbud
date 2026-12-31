@@ -44,26 +44,14 @@
             "kind": "not-supported"
           },
           "skillListing": {
-            "kind": "counted",
-            "total": 92,
-            "files": [
-              {
-                "path": ".agents/skills/linked/SKILL.md",
-                "size": 48
-              },
-              {
-                "path": ".agents/skills/real/SKILL.md",
-                "size": 44
-              }
-            ]
+            "kind": "none"
           },
-          "total": 141,
+          "total": 49,
           "skillListingLimit": {
             "kind": "limit",
             "limit": 8000,
             "onExceed": "omits-skills"
-          },
-          "skillNamesOnly": "features.omit_skill_descriptions = false"
+          }
         }
       }
     ],
@@ -106,19 +94,25 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": "AGENTS.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".agents/skills/linked/SKILL.md",
+        "path": "skills/linked/SKILL.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".agents/skills/real/SKILL.md",
+        "path": "skills/real/SKILL.md",
         "harnesses": [
           "codex"
         ]
@@ -131,7 +125,7 @@
     "skills": [
       {
         "name": "linked",
-        "path": ".agents/skills/linked/SKILL.md",
+        "path": "skills/linked/SKILL.md",
         "hasDescription": true,
         "description": "A skill folder linked in from a shared tree",
         "userInvoked": false,
@@ -146,7 +140,7 @@
       },
       {
         "name": "real",
-        "path": ".agents/skills/real/SKILL.md",
+        "path": "skills/real/SKILL.md",
         "hasDescription": true,
         "description": "A skill that lives in the repo itself",
         "userInvoked": false,
@@ -292,7 +286,7 @@
         "harness": "codex",
         "alwaysLoaded": {
           "unit": "bytes",
-          "total": 141,
+          "total": 49,
           "parts": [
             {
               "part": "instructions",
@@ -311,25 +305,14 @@
             },
             {
               "part": "skill-listing",
-              "kind": "counted",
-              "total": 92,
-              "files": [
-                {
-                  "path": ".agents/skills/linked/SKILL.md",
-                  "size": 48
-                },
-                {
-                  "path": ".agents/skills/real/SKILL.md",
-                  "size": 44
-                }
-              ]
+              "kind": "none"
             }
           ]
         }
       }
     ],
     "coverage": {
-      "checked": 3,
+      "checked": 4,
       "skipped": []
     }
   }

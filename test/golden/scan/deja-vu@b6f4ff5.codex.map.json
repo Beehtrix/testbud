@@ -83,6 +83,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": "codex-plugin/.mcp.json",
         "harnesses": [
           "codex"
@@ -100,6 +106,12 @@
       },
       {
         "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "message": "codex-plugin/skills: not loaded, gone before it could be read",
         "harnesses": [
           "codex"
         ]
@@ -247,7 +259,7 @@
       }
     ],
     "coverage": {
-      "checked": 1,
+      "checked": 2,
       "skipped": []
     }
   }

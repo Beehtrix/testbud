@@ -44,26 +44,14 @@
             "kind": "not-supported"
           },
           "skillListing": {
-            "kind": "counted",
-            "total": 94,
-            "files": [
-              {
-                "path": ".agents/skills/hidden/SKILL.md",
-                "size": 48
-              },
-              {
-                "path": ".agents/skills/shown/SKILL.md",
-                "size": 46
-              }
-            ]
+            "kind": "none"
           },
-          "total": 148,
+          "total": 54,
           "skillListingLimit": {
             "kind": "limit",
             "limit": 8000,
             "onExceed": "omits-skills"
-          },
-          "skillNamesOnly": "features.omit_skill_descriptions = false"
+          }
         }
       }
     ],
@@ -106,19 +94,25 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": "AGENTS.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".agents/skills/hidden/SKILL.md",
+        "path": "skills/hidden/SKILL.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".agents/skills/shown/SKILL.md",
+        "path": "skills/shown/SKILL.md",
         "harnesses": [
           "codex"
         ]
@@ -131,7 +125,7 @@
     "skills": [
       {
         "name": "hidden",
-        "path": ".agents/skills/hidden/SKILL.md",
+        "path": "skills/hidden/SKILL.md",
         "hasDescription": true,
         "description": "A skill the exclude list drops",
         "userInvoked": false,
@@ -146,7 +140,7 @@
       },
       {
         "name": "shown",
-        "path": ".agents/skills/shown/SKILL.md",
+        "path": "skills/shown/SKILL.md",
         "hasDescription": true,
         "description": "A skill the exclude list leaves alone",
         "userInvoked": false,
@@ -292,7 +286,7 @@
         "harness": "codex",
         "alwaysLoaded": {
           "unit": "bytes",
-          "total": 148,
+          "total": 54,
           "parts": [
             {
               "part": "instructions",
@@ -311,25 +305,14 @@
             },
             {
               "part": "skill-listing",
-              "kind": "counted",
-              "total": 94,
-              "files": [
-                {
-                  "path": ".agents/skills/hidden/SKILL.md",
-                  "size": 48
-                },
-                {
-                  "path": ".agents/skills/shown/SKILL.md",
-                  "size": 46
-                }
-              ]
+              "kind": "none"
             }
           ]
         }
       }
     ],
     "coverage": {
-      "checked": 3,
+      "checked": 4,
       "skipped": []
     }
   }

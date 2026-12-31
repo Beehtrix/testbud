@@ -12,7 +12,7 @@ import type {
   SurfaceSource,
   SurfaceSources,
 } from "./core/surface-source.js";
-import { readerOf } from "./third-harness.test-support.js";
+import { readerOf, withoutPlugins } from "./third-harness.test-support.js";
 
 export const FILE = ".odd/agent.json";
 
@@ -79,7 +79,7 @@ export const SOURCES: SurfaceSources = {
 
 const base = readerOf("AGENTS.md");
 export const layout: PluginLayout = {
-  ...base.layout,
+  ...withoutPlugins(base.layout),
   name: "odd",
   surfaces: {},
   owns: { files: [], dirs: [".odd"] },

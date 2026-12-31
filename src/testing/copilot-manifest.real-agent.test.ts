@@ -66,6 +66,8 @@ const FOLDERS = {
   "skills/.hid/SKILL.md": "hid",
   "c/cust/SKILL.md": "cust",
   "d/other/SKILL.md": "other",
+  // Beside a manifest, where no plugin's skill loads from.
+  ".plugin/skills/stray/SKILL.md": "stray",
 };
 
 interface Asked {

@@ -5,14 +5,14 @@
       {
         "name": "codex",
         "read": {
-          "skills": 0,
+          "skills": 2,
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
           "hooks": 0,
           "mcp": false
         },
-        "safetyUnits": 0,
+        "safetyUnits": 2,
         "instructions": null,
         "instructionWeight": {
           "unit": "bytes",
@@ -47,10 +47,10 @@
     "commands": 0,
     "outputStyles": "not-supported",
     "instructionImportsChecked": 0,
-    "untested": 0,
-    "untestedHarness": 0,
-    "unevaluated": 0,
-    "evaluable": 0,
+    "untested": 2,
+    "untestedHarness": 2,
+    "unevaluated": 2,
+    "evaluable": 2,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
@@ -81,7 +81,26 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/screen-reader-testing/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/wcag-audit-patterns/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "skippedFiles": [],
     "unclaimedSurfaces": [
       {
@@ -113,35 +132,42 @@
         "harnesses": [
           "codex"
         ]
+      }
+    ],
+    "warnings": [],
+    "agents": [],
+    "skills": [
+      {
+        "name": "screen-reader-testing",
+        "path": "skills/screen-reader-testing/SKILL.md",
+        "hasDescription": true,
+        "description": "Test web applications with screen readers including VoiceOver, NVDA, and JAWS. Use when validating screen reader compatibility, debugging accessibility issues, or ensuring assistive technology support.",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       },
       {
-        "dir": "skills",
-        "kind": "skill",
-        "files": [
-          "skills/screen-reader-testing/SKILL.md",
-          "skills/wcag-audit-patterns/SKILL.md"
-        ],
-        "readBy": [
-          "claude-code"
-        ],
-        "homes": [
-          ".agents/skills"
-        ],
+        "name": "wcag-audit-patterns",
+        "path": "skills/wcag-audit-patterns/SKILL.md",
+        "hasDescription": true,
+        "description": "Conduct WCAG 2.2 accessibility audits with automated testing, manual verification, and remediation guidance. Use when auditing websites for accessibility, fixing WCAG violations, or implementing accessible design patterns.",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
         "harnesses": [
           "codex"
         ]
       }
     ],
-    "warnings": [
-      {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
-    "agents": [],
-    "skills": [],
     "puritySummary": {
       "pure": 0,
       "bounded": 0,
@@ -166,7 +192,7 @@
         {
           "name": "codex",
           "read": {
-            "skills": 0,
+            "skills": 2,
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
@@ -178,85 +204,83 @@
       "dir": "<ROOT>"
     },
     "score": {
-      "overall": null,
-      "grade": null,
-      "instructionsOnly": false,
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Triggering",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
-          "score": null,
+          "score": 100,
           "weight": 1,
           "findings": [
-            "no loadable plugin surface"
+            "2 surface dirs none of this repo's harnesses read: agents (1), commands (1). Another tool may load them, so this doesn't change your grade"
+          ],
+          "advisoryFindings": [
+            "2 surface dirs none of this repo's harnesses read: agents (1), commands (1). Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
           "key": "Safety",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Tested",
-          "score": null,
+          "score": 0,
           "weight": 1,
+          "advisory": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
           "key": "Evaluated",
           "score": null,
           "weight": 1,
+          "advisory": true,
+          "notMeasured": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces never measured with a real model",
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
       ],
-      "empty": true,
-      "notScored": {
-        "kind": "no-surface"
-      }
+      "empty": false,
+      "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "No loadable harness surface, so nothing to grade yet.",
-      "headline": "No loadable harness surface, so nothing to grade yet.",
-      "detail": null,
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
       "lead": null,
-      "grade": null,
+      "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []
     },
     "recommendations": [],
     "inventory": {
-      "skills": 0,
+      "skills": 2,
       "agents": 0,
       "hooks": 0,
       "commands": 0,
       "outputStyles": "not-supported",
       "mcp": false,
-      "untested": 0,
-      "untestedHarness": 0,
-      "unevaluated": 0,
+      "untested": 2,
+      "untestedHarness": 2,
+      "unevaluated": 2,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
@@ -282,15 +306,6 @@
             "path": "commands",
             "subject": "1 command",
             "message": "none of your agents (codex) reads it. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move it to `prompts/`.",
-            "harnesses": [
-              "codex"
-            ]
-          },
-          {
-            "kind": "finding",
-            "path": "skills",
-            "subject": "2 skills",
-            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move them to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]
@@ -324,7 +339,7 @@
       }
     ],
     "coverage": {
-      "checked": 0,
+      "checked": 3,
       "skipped": [
         {
           "path": "agents/ui-visual-validator.md",
@@ -332,14 +347,6 @@
         },
         {
           "path": "commands/accessibility-audit.md",
-          "reason": "unread-folder"
-        },
-        {
-          "path": "skills/screen-reader-testing/SKILL.md",
-          "reason": "unread-folder"
-        },
-        {
-          "path": "skills/wcag-audit-patterns/SKILL.md",
           "reason": "unread-folder"
         }
       ]

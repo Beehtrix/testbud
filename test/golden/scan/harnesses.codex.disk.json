@@ -5,14 +5,14 @@
       {
         "name": "claude-code",
         "read": {
-          "skills": 1,
+          "skills": 2,
           "agents": 0,
           "commands": 0,
           "outputStyles": 0,
           "hooks": 0,
           "mcp": false
         },
-        "safetyUnits": 1,
+        "safetyUnits": 2,
         "instructions": {
           "file": "CLAUDE.md",
           "state": "hand-written",
@@ -44,9 +44,16 @@
             "kind": "none"
           },
           "skillListing": {
-            "kind": "none"
+            "kind": "counted",
+            "total": 55,
+            "files": [
+              {
+                "path": ".claude/skills/own-claude-code/SKILL.md",
+                "size": 55
+              }
+            ]
           },
-          "total": 49,
+          "total": 104,
           "skillListingLimit": {
             "kind": "limit",
             "limit": 6000,
@@ -119,10 +126,10 @@
     "commands": 0,
     "outputStyles": 0,
     "instructionImportsChecked": 0,
-    "untested": 3,
-    "untestedHarness": 3,
-    "unevaluated": 3,
-    "evaluable": 3,
+    "untested": 4,
+    "untestedHarness": 4,
+    "unevaluated": 4,
+    "evaluable": 4,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
@@ -148,9 +155,47 @@
     "descriptionBudgetIssues": [],
     "trifectaFindings": [
       {
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
         "kind": "skill",
         "name": "extra-claude-code",
+        "finding": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": ".claude/skills/own-claude-code/SKILL.md",
+        "kind": "skill",
+        "name": "own-claude-code",
         "finding": {
           "severity": "advisory",
           "legs": {
@@ -194,21 +239,33 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".claude-plugin/plugin.json",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
         "path": "CLAUDE.md",
         "harnesses": [
           "claude-code"
         ]
       },
       {
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
         "harnesses": [
           "claude-code"
         ]
       },
       {
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
         "harnesses": [
           "claude-code"
+        ]
+      },
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
         ]
       },
       {
@@ -237,9 +294,53 @@
     "skills": [
       {
         "name": "extra-claude-code",
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
         "hasDescription": true,
         "description": "A skill under a declared extra root",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "name": "own-claude-code",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
+        "hasDescription": true,
+        "description": "A skill in this harness's own folder",
         "userInvoked": false,
         "resourceIssues": [],
         "allowedTools": [],
@@ -315,18 +416,6 @@
       "bounded": 0,
       "unrestricted": 0
     },
-    "notLoadedSurfaces": [
-      {
-        "surface": "skill",
-        "entry": {
-          "path": "skills/own-claude-code/SKILL.md"
-        },
-        "why": "Claude Code reads skills/ only in a plugin, and this repository is none: add .claude-plugin/plugin.json, or set \"roots\": [\".\"] for claude-code in .testbudrc.json to have it read anyway",
-        "harnesses": [
-          "claude-code"
-        ]
-      }
-    ],
     "mcp": false,
     "lsp": false,
     "ownTestSignal": false,
@@ -371,7 +460,7 @@
         {
           "name": "claude-code",
           "read": {
-            "skills": 1,
+            "skills": 2,
             "agents": 0,
             "commands": 0,
             "outputStyles": 0,
@@ -420,10 +509,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 skill or subagent could read private data, take in outside content and send data out if your session allows it (not scored)"
+            "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
           ],
           "advisoryFindings": [
-            "1 skill or subagent could read private data, take in outside content and send data out if your session allows it (not scored)"
+            "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
           ],
           "advisoryGroups": [
             {
@@ -433,7 +522,8 @@
                 "claude-code"
               ],
               "names": [
-                "extra-claude-code"
+                "extra-claude-code",
+                "own-claude-code"
               ]
             }
           ]
@@ -444,7 +534,7 @@
           "weight": 1,
           "advisory": true,
           "findings": [
-            "3 surfaces with no testbud harness (deterministic, free)"
+            "4 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
@@ -454,7 +544,7 @@
           "advisory": true,
           "notMeasured": true,
           "findings": [
-            "3 surfaces never measured with a real model",
+            "4 surfaces never measured with a real model",
             "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
@@ -474,14 +564,14 @@
     },
     "recommendations": [],
     "inventory": {
-      "skills": 3,
+      "skills": 4,
       "agents": 0,
       "hooks": 0,
       "commands": 0,
       "mcp": false,
-      "untested": 3,
-      "untestedHarness": 3,
-      "unevaluated": 3,
+      "untested": 4,
+      "untestedHarness": 4,
+      "unevaluated": 4,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
@@ -494,8 +584,18 @@
         "findings": [
           {
             "kind": "finding",
-            "path": ".ai/skills/extra-claude-code/SKILL.md",
+            "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
             "subject": "extra-claude-code",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited",
+            "advisory": true,
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": ".claude/skills/own-claude-code/SKILL.md",
+            "subject": "own-claude-code",
             "message": "no `disallowed-tools:` line, so every session tool is inherited",
             "advisory": true,
             "harnesses": [
@@ -510,7 +610,7 @@
         "harness": "claude-code",
         "alwaysLoaded": {
           "unit": "chars",
-          "total": 49,
+          "total": 104,
           "parts": [
             {
               "part": "instructions",
@@ -529,7 +629,14 @@
             },
             {
               "part": "skill-listing",
-              "kind": "none"
+              "kind": "counted",
+              "total": 55,
+              "files": [
+                {
+                  "path": ".claude/skills/own-claude-code/SKILL.md",
+                  "size": 55
+                }
+              ]
             }
           ]
         }
@@ -571,18 +678,8 @@
       }
     ],
     "coverage": {
-      "checked": 6,
+      "checked": 8,
       "skipped": []
-    },
-    "notLoaded": [
-      {
-        "path": "skills/own-claude-code/SKILL.md",
-        "surface": "skill",
-        "why": "Claude Code reads skills/ only in a plugin, and this repository is none: add .claude-plugin/plugin.json, or set \"roots\": [\".\"] for claude-code in .testbudrc.json to have it read anyway",
-        "harnesses": [
-          "claude-code"
-        ]
-      }
-    ]
+    }
   }
 }

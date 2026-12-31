@@ -44,22 +44,14 @@
             "kind": "not-supported"
           },
           "skillListing": {
-            "kind": "counted",
-            "total": 38,
-            "files": [
-              {
-                "path": ".agents/skills/x/SKILL.md",
-                "size": 38
-              }
-            ]
+            "kind": "none"
           },
-          "total": 92,
+          "total": 54,
           "skillListingLimit": {
             "kind": "limit",
             "limit": 8000,
             "onExceed": "omits-skills"
-          },
-          "skillNamesOnly": "features.omit_skill_descriptions = false"
+          }
         }
       }
     ],
@@ -102,13 +94,19 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": "AGENTS.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".agents/skills/x/SKILL.md",
+        "path": "skills/x/SKILL.md",
         "harnesses": [
           "codex"
         ]
@@ -121,7 +119,7 @@
     "skills": [
       {
         "name": "x",
-        "path": ".agents/skills/x/SKILL.md",
+        "path": "skills/x/SKILL.md",
         "hasDescription": true,
         "description": "A skill beside the folder files",
         "userInvoked": false,
@@ -267,7 +265,7 @@
         "harness": "codex",
         "alwaysLoaded": {
           "unit": "bytes",
-          "total": 92,
+          "total": 54,
           "parts": [
             {
               "part": "instructions",
@@ -286,21 +284,14 @@
             },
             {
               "part": "skill-listing",
-              "kind": "counted",
-              "total": 38,
-              "files": [
-                {
-                  "path": ".agents/skills/x/SKILL.md",
-                  "size": 38
-                }
-              ]
+              "kind": "none"
             }
           ]
         }
       }
     ],
     "coverage": {
-      "checked": 2,
+      "checked": 3,
       "skipped": []
     }
   }

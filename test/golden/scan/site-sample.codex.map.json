@@ -5,14 +5,14 @@
       {
         "name": "codex",
         "read": {
-          "skills": 0,
+          "skills": 2,
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
           "hooks": 0,
           "mcp": false
         },
-        "safetyUnits": 0,
+        "safetyUnits": 2,
         "instructions": null,
         "instructionWeight": {
           "unit": "bytes",
@@ -47,10 +47,10 @@
     "commands": 0,
     "outputStyles": "not-supported",
     "instructionImportsChecked": 0,
-    "untested": 0,
-    "untestedHarness": 0,
-    "unevaluated": 0,
-    "evaluable": 0,
+    "untested": 2,
+    "untestedHarness": 2,
+    "unevaluated": 2,
+    "evaluable": 2,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
@@ -72,7 +72,21 @@
     "malformedFrontmatter": [],
     "skillMetaIssues": [],
     "skillFenceIssues": [],
-    "descriptionOverlaps": [],
+    "descriptionOverlaps": [
+      {
+        "a": "\"deploy\" (skills/deploy/SKILL.md)",
+        "b": "\"release\" (skills/release/SKILL.md)",
+        "paths": [
+          "skills/deploy/SKILL.md",
+          "skills/release/SKILL.md"
+        ],
+        "similarity": 1,
+        "message": "skills \"deploy\" (skills/deploy/SKILL.md) and \"release\" (skills/release/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "descriptionBudgetIssues": [],
     "trifectaFindings": [],
     "delegationRisks": [],
@@ -81,7 +95,26 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/deploy/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/release/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "skippedFiles": [],
     "unclaimedSurfaces": [
       {
@@ -97,35 +130,42 @@
         "harnesses": [
           "codex"
         ]
+      }
+    ],
+    "warnings": [],
+    "agents": [],
+    "skills": [
+      {
+        "name": "deploy",
+        "path": "skills/deploy/SKILL.md",
+        "hasDescription": true,
+        "description": "Deploy the application to production when the user asks to deploy or ship the app.",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
       },
       {
-        "dir": "skills",
-        "kind": "skill",
-        "files": [
-          "skills/deploy/SKILL.md",
-          "skills/release/SKILL.md"
-        ],
-        "readBy": [
-          "claude-code"
-        ],
-        "homes": [
-          ".agents/skills"
-        ],
+        "name": "release",
+        "path": "skills/release/SKILL.md",
+        "hasDescription": true,
+        "description": "Deploy the application to production when the user asks to deploy or ship the app.",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
         "harnesses": [
           "codex"
         ]
       }
     ],
-    "warnings": [
-      {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
-    "agents": [],
-    "skills": [],
     "puritySummary": {
       "pure": 0,
       "bounded": 0,
@@ -150,7 +190,7 @@
         {
           "name": "codex",
           "read": {
-            "skills": 0,
+            "skills": 2,
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
@@ -162,85 +202,83 @@
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": null,
-      "grade": null,
-      "instructionsOnly": false,
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Triggering",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
-          "score": null,
+          "score": 100,
           "weight": 1,
           "findings": [
-            "no loadable plugin surface"
+            "1 surface dir none of this repo's harnesses read: agents (1). Another tool may load them, so this doesn't change your grade"
+          ],
+          "advisoryFindings": [
+            "1 surface dir none of this repo's harnesses read: agents (1). Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
           "key": "Safety",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Tested",
-          "score": null,
+          "score": 0,
           "weight": 1,
+          "advisory": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
           "key": "Evaluated",
           "score": null,
           "weight": 1,
+          "advisory": true,
+          "notMeasured": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces never measured with a real model",
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
       ],
-      "empty": true,
-      "notScored": {
-        "kind": "no-surface"
-      }
+      "empty": false,
+      "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "No loadable harness surface, so nothing to grade yet.",
-      "headline": "No loadable harness surface, so nothing to grade yet.",
-      "detail": null,
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
       "lead": null,
-      "grade": null,
+      "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []
     },
     "recommendations": [],
     "inventory": {
-      "skills": 0,
+      "skills": 2,
       "agents": 0,
       "hooks": 0,
       "commands": 0,
       "outputStyles": "not-supported",
       "mcp": false,
-      "untested": 0,
-      "untestedHarness": 0,
-      "unevaluated": 0,
+      "untested": 2,
+      "untestedHarness": 2,
+      "unevaluated": 2,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
@@ -257,15 +295,6 @@
             "path": "agents",
             "subject": "1 subagent",
             "message": "none of your agents (codex) reads it. Add claude-code beside codex to `harnesses` in .testbudrc.json.",
-            "harnesses": [
-              "codex"
-            ]
-          },
-          {
-            "kind": "finding",
-            "path": "skills",
-            "subject": "2 skills",
-            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move them to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]
@@ -299,18 +328,10 @@
       }
     ],
     "coverage": {
-      "checked": 0,
+      "checked": 3,
       "skipped": [
         {
           "path": "agents/reviewer.md",
-          "reason": "unread-folder"
-        },
-        {
-          "path": "skills/deploy/SKILL.md",
-          "reason": "unread-folder"
-        },
-        {
-          "path": "skills/release/SKILL.md",
           "reason": "unread-folder"
         }
       ]

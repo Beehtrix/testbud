@@ -188,28 +188,29 @@ test("a declared root stops being a finding; an undeclared sibling still is", ()
  * 🔴 A DECLARATION SILENCES ONLY WHAT IT MAKES READABLE.
  *
  * `declaredRootClaims` is derived from the DETECTED layout's `surfaceDirs`, so
- * under Codex — whose skills live at `.agents/skills` — declaring `.ai` does not
- * reach `.ai/skills`, and the finding must SURVIVE. Otherwise setting the key
+ * under Codex, which has no agent files, declaring `.ai` does not reach
+ * `.ai/agents`, and the finding must SURVIVE. Otherwise setting the key
  * would buy silence about a directory that is still read by nobody, which is the
  * exact failure this whole module exists to end.
  *
- * The positive half is on the same input: `.ai/.agents/skills` IS what Codex
- * would read under that root, and it is silenced.
+ * The positive half is on the same input: `.ai/.agents/skills` and `.ai/skills`
+ * ARE what Codex reads under that root, and they are silenced.
  */
 test("a declaration reaches only the detected layout's own surface dirs", () => {
   const paths = [
+    ".ai/agents/reviewer.md",
     ".ai/skills/check-dor/SKILL.md",
     ".ai/.agents/skills/beta/SKILL.md",
   ];
   assert.deepEqual(
     unread(paths, [inRun(registered[1], [".ai"])]).map((f) => f.dir),
-    [".ai/skills"],
-    "codex reads `.agents/skills`, so `.ai/skills` is still nobody's",
+    [".ai/agents"],
+    "codex reads no agent files, so `.ai/agents` is still nobody's",
   );
   assert.deepEqual(
     unread(paths, [inRun(registered[0], [".ai"])]).map((f) => f.dir),
     [],
-    "claude-code reads `skills`, so both dirs under `.ai` are covered",
+    "claude-code reads `skills` and `agents`, so every dir under `.ai` is covered",
   );
 });
 
@@ -237,7 +238,7 @@ test("a declared root does not leak to a sibling whose name starts the same", ()
  * declaration, which is a worse product than the silence it replaced.
  */
 test("a root under a harness that reads nothing there is refused, by name", () => {
-  const onDisk = new Set([".ai", ".ai/skills", ".ai/skills/alpha"]);
+  const onDisk = new Set([".ai", ".ai/agents"]);
   const exists = (d: string): boolean => onDisk.has(d);
 
   const refused = unresolvedDeclaredRoots(
@@ -251,7 +252,7 @@ test("a root under a harness that reads nothing there is refused, by name", () =
   assert.match(refused[0], /codex reads no surface there/);
   assert.match(
     refused[0],
-    /Looked for: \.ai\/\.agents\/skills\/, \.ai\/\.codex\/skills\/, \.ai\/prompts\//,
+    /Looked for: \.ai\/\.agents\/skills\/, \.ai\/\.codex\/skills\/, \.ai\/skills\/, \.ai\/prompts\//,
   );
 
   assert.deepEqual(

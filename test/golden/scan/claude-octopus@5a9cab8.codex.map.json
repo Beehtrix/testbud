@@ -5,7 +5,7 @@
       {
         "name": "codex",
         "read": {
-          "skills": 0,
+          "skills": 1,
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
@@ -47,10 +47,10 @@
     "commands": 0,
     "outputStyles": "not-supported",
     "instructionImportsChecked": 0,
-    "untested": 0,
-    "untestedHarness": 0,
-    "unevaluated": 0,
-    "evaluable": 0,
+    "untested": 1,
+    "untestedHarness": 1,
+    "unevaluated": 1,
+    "evaluable": 1,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
@@ -81,36 +81,41 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/flow-define/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "skippedFiles": [],
-    "unclaimedSurfaces": [
-      {
-        "dir": "skills",
-        "kind": "skill",
-        "files": [
-          "skills/flow-define/SKILL.md"
-        ],
-        "readBy": [
-          "claude-code"
-        ],
-        "homes": [
-          ".agents/skills"
-        ],
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
-    "warnings": [
-      {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
+    "unclaimedSurfaces": [],
+    "warnings": [],
     "agents": [],
-    "skills": [],
+    "skills": [
+      {
+        "name": "flow-define",
+        "path": "skills/flow-define/SKILL.md",
+        "hasDescription": true,
+        "description": "Multi-AI requirements scoping using available external providers (Double Diamond Define phase)",
+        "userInvoked": true,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "puritySummary": {
       "pure": 0,
       "bounded": 0,
@@ -135,7 +140,7 @@
         {
           "name": "codex",
           "read": {
-            "skills": 0,
+            "skills": 1,
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
@@ -147,108 +152,86 @@
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": null,
-      "grade": null,
-      "instructionsOnly": false,
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Triggering",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Safety",
           "score": null,
           "weight": 1,
           "findings": [
-            "no loadable plugin surface"
+            "no tool-bearing surface to assess"
           ]
         },
         {
           "key": "Tested",
-          "score": null,
+          "score": 0,
           "weight": 1,
+          "advisory": true,
           "findings": [
-            "no loadable plugin surface"
+            "1 surface with no testbud harness (deterministic, free)"
           ]
         },
         {
           "key": "Evaluated",
           "score": null,
           "weight": 1,
+          "advisory": true,
+          "notMeasured": true,
           "findings": [
-            "no loadable plugin surface"
+            "1 surface never measured with a real model",
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
       ],
-      "empty": true,
-      "notScored": {
-        "kind": "no-surface"
-      }
+      "empty": false,
+      "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "No loadable harness surface, so nothing to grade yet.",
-      "headline": "No loadable harness surface, so nothing to grade yet.",
-      "detail": null,
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
       "lead": null,
-      "grade": null,
+      "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []
     },
     "recommendations": [],
     "inventory": {
-      "skills": 0,
+      "skills": 1,
       "agents": 0,
       "hooks": 0,
       "commands": 0,
       "outputStyles": "not-supported",
       "mcp": false,
-      "untested": 0,
-      "untestedHarness": 0,
-      "unevaluated": 0,
+      "untested": 1,
+      "untestedHarness": 1,
+      "unevaluated": 1,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
         "configured": 0
       }
     },
-    "findings": [
-      {
-        "rule": "unread-surface",
-        "advisory": true,
-        "findings": [
-          {
-            "kind": "finding",
-            "path": "skills",
-            "subject": "1 skill",
-            "message": "none of your agents (codex) reads it. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move it to `.agents/skills/`.",
-            "harnesses": [
-              "codex"
-            ]
-          }
-        ]
-      }
-    ],
     "contextCost": [
       {
         "harness": "codex",
@@ -275,13 +258,8 @@
       }
     ],
     "coverage": {
-      "checked": 0,
-      "skipped": [
-        {
-          "path": "skills/flow-define/SKILL.md",
-          "reason": "unread-folder"
-        }
-      ]
+      "checked": 2,
+      "skipped": []
     }
   }
 }

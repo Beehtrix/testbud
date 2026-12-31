@@ -44,9 +44,16 @@
             "kind": "none"
           },
           "skillListing": {
-            "kind": "none"
+            "kind": "counted",
+            "total": 55,
+            "files": [
+              {
+                "path": ".claude/skills/own-claude-code/SKILL.md",
+                "size": 55
+              }
+            ]
           },
-          "total": 49,
+          "total": 104,
           "skillListingLimit": {
             "kind": "limit",
             "limit": 6000,
@@ -148,7 +155,7 @@
     "descriptionBudgetIssues": [],
     "trifectaFindings": [
       {
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
         "kind": "skill",
         "name": "extra-claude-code",
         "finding": {
@@ -186,7 +193,7 @@
         ]
       },
       {
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
         "kind": "skill",
         "name": "own-claude-code",
         "finding": {
@@ -244,15 +251,21 @@
         ]
       },
       {
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
         "harnesses": [
           "claude-code"
         ]
       },
       {
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
         "harnesses": [
           "claude-code"
+        ]
+      },
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
         ]
       },
       {
@@ -281,7 +294,7 @@
     "skills": [
       {
         "name": "extra-claude-code",
-        "path": ".ai/skills/extra-claude-code/SKILL.md",
+        "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
         "hasDescription": true,
         "description": "A skill under a declared extra root",
         "userInvoked": false,
@@ -325,7 +338,7 @@
       },
       {
         "name": "own-claude-code",
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
         "hasDescription": true,
         "description": "A skill in this harness's own folder",
         "userInvoked": false,
@@ -571,7 +584,7 @@
         "findings": [
           {
             "kind": "finding",
-            "path": ".ai/skills/extra-claude-code/SKILL.md",
+            "path": ".ai/.claude/skills/extra-claude-code/SKILL.md",
             "subject": "extra-claude-code",
             "message": "no `disallowed-tools:` line, so every session tool is inherited",
             "advisory": true,
@@ -581,7 +594,7 @@
           },
           {
             "kind": "finding",
-            "path": "skills/own-claude-code/SKILL.md",
+            "path": ".claude/skills/own-claude-code/SKILL.md",
             "subject": "own-claude-code",
             "message": "no `disallowed-tools:` line, so every session tool is inherited",
             "advisory": true,
@@ -597,7 +610,7 @@
         "harness": "claude-code",
         "alwaysLoaded": {
           "unit": "chars",
-          "total": 49,
+          "total": 104,
           "parts": [
             {
               "part": "instructions",
@@ -616,7 +629,14 @@
             },
             {
               "part": "skill-listing",
-              "kind": "none"
+              "kind": "counted",
+              "total": 55,
+              "files": [
+                {
+                  "path": ".claude/skills/own-claude-code/SKILL.md",
+                  "size": 55
+                }
+              ]
             }
           ]
         }
@@ -658,7 +678,7 @@
       }
     ],
     "coverage": {
-      "checked": 7,
+      "checked": 8,
       "skipped": []
     }
   }

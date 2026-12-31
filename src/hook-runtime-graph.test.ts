@@ -437,10 +437,16 @@ export default experimental_defineReact({
     // `init` installs for each of the two harnesses (`adapters/*/install.js`),
     // import-free data that hangs off the adapter. It costs 0.6 ms in all. The
     // eager driver added 89 modules, so 112 still fails on it.
+    //
+    // Raised 112 → 116 on 2026-12-31, measured at 113, two more than before: how
+    // Codex reads a plugin's manifest and which skills it then has
+    // (`adapters/codex/{manifest,skills}.js`). They import `node:path` alone and
+    // hang off the layout, as Claude Code's own two do. 116 still fails on the
+    // eager driver.
     expect(
       graph.length,
       `react graph grew to ${graph.length} modules — re-measure and justify before raising the bound`,
-    ).toBeLessThan(112);
+    ).toBeLessThan(116);
   });
 
   // The other direction, because an "is absent" assertion that can never fail is

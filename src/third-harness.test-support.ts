@@ -20,6 +20,16 @@ export function readerOf(file: "CLAUDE.md" | "AGENTS.md"): HarnessAdapter {
   return adapter;
 }
 
+/** The layout of a harness that has no plugins, so none of its folders waits for a manifest. */
+export const withoutPlugins = (layout: PluginLayout): PluginLayout => ({
+  ...layout,
+  manifests: [],
+  marketplaces: undefined,
+  manifestSurfaces: undefined,
+  experimental_readManifest: undefined,
+  experimental_load: undefined,
+});
+
 const crossTool = readerOf("AGENTS.md");
 const SETTINGS = "third.json";
 const shared = settingsTarget(crossTool.layout);
@@ -28,7 +38,7 @@ if (shared === undefined)
 const FILE = { path: SETTINGS, codec: shared.codec };
 
 const layout: PluginLayout = {
-  ...crossTool.layout,
+  ...withoutPlugins(crossTool.layout),
   name: "third",
   surfaces: {
     ...crossTool.layout.surfaces,

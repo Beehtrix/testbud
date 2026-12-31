@@ -44,9 +44,16 @@
             "kind": "none"
           },
           "skillListing": {
-            "kind": "none"
+            "kind": "counted",
+            "total": 55,
+            "files": [
+              {
+                "path": ".claude/skills/own-claude-code/SKILL.md",
+                "size": 55
+              }
+            ]
           },
-          "total": 49,
+          "total": 104,
           "skillListingLimit": {
             "kind": "limit",
             "limit": 6000,
@@ -88,7 +95,7 @@
     "descriptionBudgetIssues": [],
     "trifectaFindings": [
       {
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
         "kind": "skill",
         "name": "own-claude-code",
         "finding": {
@@ -146,7 +153,7 @@
         ]
       },
       {
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
         "harnesses": [
           "claude-code"
         ]
@@ -173,24 +180,6 @@
         "harnesses": [
           "claude-code"
         ]
-      },
-      {
-        "dir": ".ai/skills",
-        "kind": "skill",
-        "files": [
-          ".ai/skills/extra-claude-code/SKILL.md"
-        ],
-        "readBy": [],
-        "declare": {
-          "harness": "claude-code",
-          "root": ".ai"
-        },
-        "homes": [
-          ".claude/skills"
-        ],
-        "harnesses": [
-          "claude-code"
-        ]
       }
     ],
     "warnings": [],
@@ -198,7 +187,7 @@
     "skills": [
       {
         "name": "own-claude-code",
-        "path": "skills/own-claude-code/SKILL.md",
+        "path": ".claude/skills/own-claude-code/SKILL.md",
         "hasDescription": true,
         "description": "A skill in this harness's own folder",
         "userInvoked": false,
@@ -310,12 +299,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 surface dir none of this repo's harnesses read: .agents/skills (1). Another tool may load them, so this doesn't change your grade",
-            "testbud does not know which agent reads 1 surface dir: .ai/skills (1). This doesn't change your grade"
+            "1 surface dir none of this repo's harnesses read: .agents/skills (1). Another tool may load them, so this doesn't change your grade"
           ],
           "advisoryFindings": [
-            "1 surface dir none of this repo's harnesses read: .agents/skills (1). Another tool may load them, so this doesn't change your grade",
-            "testbud does not know which agent reads 1 surface dir: .ai/skills (1). This doesn't change your grade"
+            "1 surface dir none of this repo's harnesses read: .agents/skills (1). Another tool may load them, so this doesn't change your grade"
           ]
         },
         {
@@ -397,7 +384,7 @@
         "findings": [
           {
             "kind": "finding",
-            "path": "skills/own-claude-code/SKILL.md",
+            "path": ".claude/skills/own-claude-code/SKILL.md",
             "subject": "own-claude-code",
             "message": "no `disallowed-tools:` line, so every session tool is inherited",
             "advisory": true,
@@ -419,15 +406,6 @@
             "harnesses": [
               "claude-code"
             ]
-          },
-          {
-            "kind": "finding",
-            "path": ".ai/skills",
-            "subject": "1 skill",
-            "message": "testbud does not know which agent reads it (your agents: claude-code). If a tool copies it to your agents, run that tool first. If not: put `{\"harnesses\":{\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.claude/skills/`.",
-            "harnesses": [
-              "claude-code"
-            ]
           }
         ]
       }
@@ -437,7 +415,7 @@
         "harness": "claude-code",
         "alwaysLoaded": {
           "unit": "chars",
-          "total": 49,
+          "total": 104,
           "parts": [
             {
               "part": "instructions",
@@ -456,7 +434,14 @@
             },
             {
               "part": "skill-listing",
-              "kind": "none"
+              "kind": "counted",
+              "total": 55,
+              "files": [
+                {
+                  "path": ".claude/skills/own-claude-code/SKILL.md",
+                  "size": 55
+                }
+              ]
             }
           ]
         }
@@ -468,11 +453,6 @@
         {
           "path": ".agents/skills/own-codex/SKILL.md",
           "reason": "unread-folder"
-        },
-        {
-          "path": ".ai/skills/extra-claude-code/SKILL.md",
-          "reason": "unread-folder",
-          "unknownFolder": ".ai/skills"
         }
       ]
     }

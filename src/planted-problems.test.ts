@@ -263,8 +263,8 @@ const GRID: Readonly<Record<Row, (row: Row) => void>> = {
   "plugin-layout": (row) => {
     agentSuite(row, {
       "claude-code": caught(row),
-      codex: missing("#781")(row),
-      copilot: missing(COPILOT)(row),
+      codex: caught(row),
+      copilot: caught(row),
       cursor: caught(row),
     });
   },
