@@ -92,8 +92,12 @@ export interface LoadAnswer {
   readonly notLoaded: readonly NotLoadedFile[];
 }
 
-/** Paths by kind, relative to the repository; `.` is its root. */
-type PathsByKind = Readonly<
+/**
+ * Paths by kind, relative to the repository; `.` is its root.
+ *
+ * @beta
+ */
+export type PathsByKind = Readonly<
   Record<"skill" | "agent" | "command", readonly string[]>
 >;
 

@@ -81,7 +81,7 @@
         "kind": "server",
         "server": "db",
         "message": "MCP server \"db\" declares neither a \"command\" (stdio) nor a \"url\" (http/sse) — it can't start.",
-        "configFile": ".claude-plugin/plugin.json",
+        "configFile": ".mcp.json",
         "harnesses": [
           "claude-code"
         ]
@@ -127,7 +127,13 @@
     "unclaimedSurfaces": [],
     "warnings": [
       {
-        "message": "plugin declares MCP server(s) (.claude-plugin/plugin.json, .mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "message": "plugin declares MCP server(s) (.mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "message": ".claude-plugin/plugin.json: not loaded, and the whole plugin with it: its \"mcpServers\" has \"db\", which has no command",
         "harnesses": [
           "claude-code"
         ]
@@ -140,6 +146,18 @@
       "bounded": 0,
       "unrestricted": 0
     },
+    "notLoadedSurfaces": [
+      {
+        "surface": "mcp",
+        "entry": {
+          "path": ".claude-plugin/plugin.json"
+        },
+        "why": "the whole plugin is refused for its .claude-plugin/plugin.json: its \"mcpServers\" has \"db\", which has no command",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "mcp": true,
     "lsp": false,
     "ownTestSignal": false,
@@ -274,7 +292,7 @@
         "findings": [
           {
             "kind": "finding",
-            "path": ".claude-plugin/plugin.json",
+            "path": ".mcp.json",
             "subject": "db",
             "message": "MCP server \"db\" declares neither a \"command\" (stdio) nor a \"url\" (http/sse) — it can't start.",
             "price": "mcp-server",
@@ -318,6 +336,16 @@
     "coverage": {
       "checked": 3,
       "skipped": []
-    }
+    },
+    "notLoaded": [
+      {
+        "path": ".claude-plugin/plugin.json",
+        "surface": "mcp",
+        "why": "the whole plugin is refused for its .claude-plugin/plugin.json: its \"mcpServers\" has \"db\", which has no command",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ]
   }
 }

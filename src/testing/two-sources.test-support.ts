@@ -57,7 +57,8 @@ export function declaring(
  * One server name in every file the harness reads servers from. No entry can
  * start, so the finding names the file that won. An entry with no `command` is
  * valid in a settings file (it overrides the user's server), so there the entry
- * is not an object at all.
+ * is not an object at all. A manifest that holds such a server may be refused
+ * whole, and then the file beside it wins.
  */
 export function twoMcpFiles(layout: PluginLayout): Files {
   const settings = new Set(settingsFiles(layout).map((f) => f.path));

@@ -5,14 +5,14 @@
       {
         "name": "claude-code",
         "read": {
-          "skills": 2,
+          "skills": 5,
           "agents": 0,
           "commands": 0,
           "outputStyles": 0,
           "hooks": 0,
           "mcp": false
         },
-        "safetyUnits": 2,
+        "safetyUnits": 5,
         "instructions": {
           "file": "CLAUDE.md",
           "state": "hand-written",
@@ -59,10 +59,10 @@
     "commands": 0,
     "outputStyles": 0,
     "instructionImportsChecked": 0,
-    "untested": 2,
-    "untestedHarness": 2,
-    "unevaluated": 2,
-    "evaluable": 2,
+    "untested": 5,
+    "untestedHarness": 5,
+    "unevaluated": 5,
+    "evaluable": 5,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
@@ -84,13 +84,116 @@
     "malformedFrontmatter": [],
     "skillMetaIssues": [],
     "skillFenceIssues": [],
-    "descriptionOverlaps": [],
+    "descriptionOverlaps": [
+      {
+        "a": "\"linked\" (skills/linked/SKILL.md)",
+        "b": "\"linked\" (commands/shared/linked/SKILL.md)",
+        "paths": [
+          "skills/linked/SKILL.md",
+          "commands/shared/linked/SKILL.md"
+        ],
+        "similarity": 1,
+        "message": "skills \"linked\" (skills/linked/SKILL.md) and \"linked\" (commands/shared/linked/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "a": "\"real\" (skills/real/SKILL.md)",
+        "b": "\"real\" (commands/skills/real/SKILL.md)",
+        "paths": [
+          "skills/real/SKILL.md",
+          "commands/skills/real/SKILL.md"
+        ],
+        "similarity": 1,
+        "message": "skills \"real\" (skills/real/SKILL.md) and \"real\" (commands/skills/real/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "harnesses": [
+          "claude-code"
+        ]
+      }
+    ],
     "descriptionBudgetIssues": [],
     "trifectaFindings": [
       {
         "path": "skills/linked/SKILL.md",
         "kind": "skill",
         "name": "linked",
+        "finding": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "commands/shared/linked/SKILL.md",
+        "kind": "skill",
+        "name": "linked",
+        "finding": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "path": "commands/shared/other/SKILL.md",
+        "kind": "skill",
+        "name": "other",
         "finding": {
           "severity": "advisory",
           "legs": {
@@ -162,6 +265,44 @@
         "harnesses": [
           "claude-code"
         ]
+      },
+      {
+        "path": "commands/skills/real/SKILL.md",
+        "kind": "skill",
+        "name": "real",
+        "finding": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
     "delegationRisks": [],
@@ -194,6 +335,12 @@
         "harnesses": [
           "claude-code"
         ]
+      },
+      {
+        "path": "commands/shared/other/SKILL.md",
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
     "skippedFiles": [],
@@ -206,6 +353,94 @@
         "path": "skills/linked/SKILL.md",
         "hasDescription": true,
         "description": "A skill folder linked in from a shared tree",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "name": "linked",
+        "path": "commands/shared/linked/SKILL.md",
+        "hasDescription": true,
+        "description": "A skill folder linked in from a shared tree",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
+      },
+      {
+        "name": "other",
+        "path": "commands/shared/other/SKILL.md",
+        "hasDescription": true,
+        "description": "Reachable only through a second link hop",
         "userInvoked": false,
         "resourceIssues": [],
         "allowedTools": [],
@@ -288,6 +523,50 @@
         "harnesses": [
           "claude-code"
         ]
+      },
+      {
+        "name": "real",
+        "path": "commands/skills/real/SKILL.md",
+        "hasDescription": true,
+        "description": "A skill that lives in the repo itself",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": {
+          "severity": "advisory",
+          "legs": {
+            "private": [
+              "Read",
+              "Grep",
+              "Glob",
+              "Bash"
+            ],
+            "untrusted": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ],
+            "exfil": [
+              "WebFetch",
+              "WebSearch",
+              "Bash"
+            ]
+          },
+          "fence": "none",
+          "cause": "session",
+          "fix": {
+            "kind": "add-fence"
+          },
+          "unasked": false,
+          "problem": "no `disallowed-tools:` line, so every session tool is inherited",
+          "edit": null,
+          "message": "no `disallowed-tools:` line, so every session tool is inherited"
+        },
+        "harnesses": [
+          "claude-code"
+        ]
       }
     ],
     "puritySummary": {
@@ -327,7 +606,7 @@
         {
           "name": "claude-code",
           "read": {
-            "skills": 2,
+            "skills": 5,
             "agents": 0,
             "commands": 0,
             "outputStyles": 0,
@@ -365,10 +644,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
+            "5 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
           ],
           "advisoryFindings": [
-            "2 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
+            "5 skills or subagents could read private data, take in outside content and send data out if your session allows it (not scored)"
           ],
           "advisoryGroups": [
             {
@@ -379,6 +658,7 @@
               ],
               "names": [
                 "linked",
+                "other",
                 "real"
               ]
             }
@@ -390,7 +670,7 @@
           "weight": 1,
           "advisory": true,
           "findings": [
-            "2 surfaces with no testbud harness (deterministic, free)"
+            "5 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
@@ -400,7 +680,7 @@
           "advisory": true,
           "notMeasured": true,
           "findings": [
-            "2 surfaces never measured with a real model",
+            "5 surfaces never measured with a real model",
             "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
@@ -420,14 +700,14 @@
     },
     "recommendations": [],
     "inventory": {
-      "skills": 2,
+      "skills": 5,
       "agents": 0,
       "hooks": 0,
       "commands": 0,
       "mcp": false,
-      "untested": 2,
-      "untestedHarness": 2,
-      "unevaluated": 2,
+      "untested": 5,
+      "untestedHarness": 5,
+      "unevaluated": 5,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
@@ -450,7 +730,37 @@
           },
           {
             "kind": "finding",
+            "path": "commands/shared/linked/SKILL.md",
+            "subject": "linked",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited",
+            "advisory": true,
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "commands/shared/other/SKILL.md",
+            "subject": "other",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited",
+            "advisory": true,
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
             "path": "skills/real/SKILL.md",
+            "subject": "real",
+            "message": "no `disallowed-tools:` line, so every session tool is inherited",
+            "advisory": true,
+            "harnesses": [
+              "claude-code"
+            ]
+          },
+          {
+            "kind": "finding",
+            "path": "commands/skills/real/SKILL.md",
             "subject": "real",
             "message": "no `disallowed-tools:` line, so every session tool is inherited",
             "advisory": true,
@@ -492,7 +802,7 @@
       }
     ],
     "coverage": {
-      "checked": 4,
+      "checked": 5,
       "skipped": []
     }
   }

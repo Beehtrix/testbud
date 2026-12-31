@@ -1284,6 +1284,9 @@ export interface ParseInput<R extends SurfaceRecord> {
     readonly text: string;
 }
 
+// @beta
+export type PathsByKind = Readonly<Record<"skill" | "agent" | "command", readonly string[]>>;
+
 // @public
 export interface PatternFrom {
     // (undocumented)
@@ -1916,7 +1919,6 @@ export interface WorldWrite {
 
 // Warnings were encountered during analysis:
 //
-// src/core/load.ts:114:7 - (ae-forgotten-export) The symbol "PathsByKind" needs to be exported by the entry point kit.d.ts
 // src/core/skill-fence.ts:76:7 - (ae-forgotten-export) The symbol "SkillSpec" needs to be exported by the entry point kit.d.ts
 // src/core/skill-fence.ts:79:7 - (ae-forgotten-export) The symbol "AgentSpec" needs to be exported by the entry point kit.d.ts
 
