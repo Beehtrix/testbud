@@ -93,6 +93,35 @@ export interface LoadAnswer {
 }
 
 /**
+ * Paths by kind, relative to the repository; `.` is its root.
+ *
+ * @beta
+ */
+export type PathsByKind = Readonly<
+  Record<"skill" | "agent" | "command", readonly string[]>
+>;
+
+/**
+ * The plugin in one folder of the repository. A minor release may add a kind,
+ * which `"~future"` stands for: keep a `default`.
+ *
+ * @beta
+ */
+export type PluginAt =
+  /** The folder has no manifest. */
+  | { readonly kind: "none" }
+  /** Its manifest is one the harness refuses, so it brings nothing. */
+  | { readonly kind: "refused"; readonly why: string }
+  | {
+      readonly kind: "plugin";
+      /** The files and folders its manifest names. */
+      readonly named: PathsByKind;
+      /** The files it brings: from its own folders, or those its manifest names. */
+      readonly files: PathsByKind;
+    }
+  | { readonly kind: "~future"; readonly "~unconstructible": never };
+
+/**
  * What {@link Load} is given. A minor release may add a field.
  *
  * @beta
@@ -109,6 +138,12 @@ export interface LoadInput extends RepositoryInput {
    * without a word.
    */
   readonly listed: LoadAnswer;
+  /**
+   * The plugin in a folder of the repository, `""` for the root: for a harness
+   * that finds plugins in more places than one. The root's own needs no check
+   * for a refusal: testbud drops the `plugin` session of a refused one itself.
+   */
+  readonly plugin: (folder: string) => PluginAt;
 }
 
 /**

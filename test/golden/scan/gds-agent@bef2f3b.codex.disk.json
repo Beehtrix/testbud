@@ -81,7 +81,14 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
@@ -241,7 +248,7 @@
       }
     ],
     "coverage": {
-      "checked": 0,
+      "checked": 1,
       "skipped": []
     }
   }

@@ -5,7 +5,7 @@
  * loaded" there; throwing loses every entry it had found.
  */
 import { SESSION_SKILL_FILE, type PluginLayout } from "./layout.js";
-import type { LoadAnswer, LoadKind, SessionLoad } from "./load.js";
+import type { LoadAnswer, LoadKind, PluginAt, SessionLoad } from "./load.js";
 import { MARKDOWN } from "./markdown-surfaces.js";
 import type {
   FoundSurface,
@@ -119,7 +119,8 @@ function loadProblems(layout: PluginLayout): readonly string[] {
   const load = layout.experimental_load;
   if (load === undefined) return [];
   const asked = (repo: SurfaceRepo, listed: LoadAnswer) => () => {
-    load({ repo, layout, roots: [], kinds: LOAD_KINDS, listed });
+    const plugin = (): PluginAt => ({ kind: "none" });
+    load({ repo, layout, roots: [], kinds: LOAD_KINDS, listed, plugin });
   };
   const nothing: LoadAnswer = { project: NOTHING, notLoaded: [] };
   return [
@@ -136,11 +137,25 @@ function loadProblems(layout: PluginLayout): readonly string[] {
   ];
 }
 
+/** Every text `experimental_readManifest` throws on, where it must say what the harness does. */
+function manifestProblems({
+  experimental_readManifest: read,
+}: PluginLayout): readonly string[] {
+  if (typeof read !== "function") return [];
+  return GARBAGE.flatMap((text) =>
+    thrownBy(
+      `layout.experimental_readManifest threw on ${JSON.stringify(text)}: say { kind: "refused" } when the harness refuses it`,
+      () => read(text),
+    ),
+  );
+}
+
 /** Every way the layout's own sources fail on a stranger's files, in words for their author. */
 export function sourceProblems(layout: PluginLayout): readonly string[] {
   const { skill, agent, command } = layout.experimental_sources ?? {};
   return [
     ...loadProblems(layout),
+    ...manifestProblems(layout),
     ...(skill === undefined ? [] : problemsOf(layout, "skill", skill)),
     ...(agent === undefined ? [] : problemsOf(layout, "agent", agent)),
     ...(command === undefined ? [] : problemsOf(layout, "command", command)),

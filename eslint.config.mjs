@@ -1514,14 +1514,17 @@ export default [
   // then fails here, not in a stranger's package. The last block for these
   // files, so nothing replaces its options.
   {
-    files: ["src/testing/{copilot,cursor}-prototype.test-support.ts"],
+    files: [
+      "src/testing/{copilot,cursor}-{prototype,load,manifest}.test-support.ts",
+      "src/testing/prototype-load.test-support.ts",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",
         {
           patterns: [
             {
-              regex: String.raw`^(?!\.\./entries/harness/kit\.js$)`,
+              regex: String.raw`^(?!(node:path|\.\./entries/harness/kit\.js|\./(copilot|cursor|prototype)-(load|manifest)\.test-support\.js)$)`,
               message:
                 "This adapter proves the public kit is enough: import testbud/harness/kit only. A fact it cannot express is a gap in the kit.",
             },
@@ -1529,6 +1532,13 @@ export default [
         },
       ],
     },
+  },
+  // These agents read the folders of other agents, and say so by name.
+  {
+    files: [
+      "src/testing/{copilot,cursor}-{prototype,manifest,loaded-session}.test-support.ts",
+    ],
+    rules: { "local/no-harness-names": "off" },
   },
   // One real-binary gate (testbud#984). Tests only: the gate itself lives in a
   // `.test-support.ts` file and probes `--version` by design. Restates

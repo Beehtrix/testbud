@@ -19,6 +19,7 @@ import { hookDiskOf, type FileView } from "./core/file-view.js";
 import type { ConfigFile, FolderScope, HookFile } from "./core/layout-files.js";
 import type { PluginLayout } from "./core/layout.js";
 import type { HookConfig, LoadAnswer, NotLoadedFile } from "./core/load.js";
+import { pluginManifest, type PluginManifest } from "./core/plugin-manifest.js";
 import { jsonSettingsCodec } from "./core/settings-codec.js";
 import { answerOf, NOTHING } from "./load-answer.js";
 import { join, relative } from "./posix-path.js";
@@ -55,17 +56,11 @@ function parsedAt(view: FileView, { path, codec }: ConfigFile): Json | null {
   }
 }
 
-/** The layout's manifest: the first that exists. */
-const manifestFile = (
+/** The manifest at the root of `view`, as the layout's harness reads it. */
+export const manifestIn = (
   view: FileView,
-  { manifests }: PluginLayout,
-): ConfigFile | undefined => manifests.find((file) => isThere(view, file.path));
-
-/** What the layout's manifest says, or `null`: none there, or it does not parse. */
-export function manifestIn(view: FileView, layout: PluginLayout): Json | null {
-  const file = manifestFile(view, layout);
-  return file === undefined ? null : parsedAt(view, file);
-}
+  layout: PluginLayout,
+): PluginManifest => pluginManifest(layout, (path) => textAt(view, path));
 
 /**
  * The plugin's own `name`, as its manifest gives it: the namespace a harness
@@ -75,7 +70,8 @@ export function manifestNameIn(
   view: FileView,
   layout: PluginLayout,
 ): string | null {
-  const name = manifestIn(view, layout)?.name;
+  const found = manifestIn(view, layout);
+  const name = found.kind === "read" ? found.manifest["name"] : null;
   return typeof name === "string" ? name : null;
 }
 
@@ -102,9 +98,9 @@ function fromManifest(
   view: FileView,
   layout: PluginLayout,
 ): readonly HookConfig[] {
-  const file = manifestFile(view, layout);
-  const hooks = manifestIn(view, layout)?.hooks;
-  if (file === undefined || hooks === undefined) return [];
+  const file = manifestIn(view, layout);
+  const hooks = file.kind === "read" ? file.manifest["hooks"] : undefined;
+  if (file.kind !== "read" || hooks === undefined) return [];
   const listed: readonly unknown[] = Array.isArray(hooks) ? hooks : [hooks];
   if (!listed.every((item) => isPath(item) || isBlock(item)))
     return [{ file: file.path, hooks }];

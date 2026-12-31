@@ -20,7 +20,9 @@ import {
   type McpServers,
   type McpServersFile,
 } from "./core/mcp-servers-file.js";
+import type { PluginManifest } from "./core/plugin-manifest.js";
 import { jsonSettingsCodec } from "./core/settings-codec.js";
+import { manifestIn } from "./hook-blocks.js";
 import { answerOf, NOTHING } from "./load-answer.js";
 import { join } from "./posix-path.js";
 import { rawRepoOf } from "./surface-repo.js";
@@ -36,7 +38,9 @@ export type UnreadMcpFile =
       readonly manifest: boolean;
     }
   /** It names servers in a place that was not followed, or is not there. */
-  | { readonly kind: "not-modelled"; readonly file: string };
+  | { readonly kind: "not-modelled"; readonly file: string }
+  /** A manifest the harness refuses: its servers start for no one. */
+  | { readonly kind: "refused"; readonly file: string };
 
 /** The declared MCP servers, and the config files whose servers were not read. */
 export interface McpServerSources {
@@ -66,7 +70,8 @@ export interface ServersBySession {
 
 /** Whether a file whose servers were not read is itself a sign of servers. */
 export const hidesServers = (file: UnreadMcpFile): boolean =>
-  file.kind === "not-modelled" || !file.manifest;
+  file.kind === "not-modelled" ||
+  (file.kind === "unparsable" && !file.manifest);
 
 /** One MCP config source and what it says about servers. */
 interface JudgedMcpFile {
@@ -107,6 +112,14 @@ const asLayer = (config: McpServersFile): McpServersFile =>
 
 const holdsItsKey = ({ config }: JudgedMcpFile): boolean =>
   config.kind === "servers" || config.kind === "wrong-shape";
+
+/** The manifest read as its harness does, which may take a text the codec does not. */
+const asReadBy =
+  (manifest: PluginManifest) =>
+  (file: McpFile): McpFile =>
+    manifest.kind === "read" && manifest.path === file.path
+      ? { ...file, codec: { ...file.codec, parse: () => manifest.manifest } }
+      : file;
 
 const judgedIn =
   (view: FileView) =>
@@ -240,6 +253,31 @@ const pathsOf = (
   files: readonly { readonly path: string }[],
 ): ReadonlySet<string> => new Set(files.map((f) => f.path));
 
+/** The sources not read, each once, the refused manifest last. */
+const notReadIn = (
+  layout: PluginLayout,
+  files: readonly JudgedMcpFile[],
+  manifest: PluginManifest,
+): readonly UnreadMcpFile[] =>
+  uniqueBy(
+    [
+      ...files.flatMap(unreadIn(pathsOf(layout.manifests))),
+      ...refusedBy(manifest),
+    ],
+    (u) => u.file,
+  );
+
+const refusedBy = (manifest: PluginManifest): readonly UnreadMcpFile[] =>
+  manifest.kind === "refused" ? [{ kind: "refused", file: manifest.path }] : [];
+
+/** The harness's own files. The manifest is read as the harness reads it. */
+const ownFiles = (
+  view: FileView,
+  layout: PluginLayout,
+  manifest: PluginManifest,
+): readonly ListedMcpFile[] =>
+  layout.mcpFiles.map(asReadBy(manifest)).map(judgedIn(view));
+
 /**
  * The MCP servers the repository declares for `layout`'s harness, in either
  * session: those of the files its adapter says are read, then of the Agent
@@ -251,7 +289,8 @@ export function declaredMcpServers(
   view: FileView,
   layout: PluginLayout,
 ): McpServerSources {
-  const own = layout.mcpFiles.map(judgedIn(view));
+  const manifest = manifestIn(view, layout);
+  const own = ownFiles(view, layout, manifest);
   const standard = standardFiles(view).map(judgedIn(view));
   const sessions = startedFrom({ view, layout }, own);
   const started = [...sessions.plugin, ...sessions.project];
@@ -266,10 +305,7 @@ export function declaredMcpServers(
     bySession: sessionsOf(sessions, standard),
     files: filesIn([...own, ...judged]),
     declaring: unique(started.map((j) => j.file)),
-    unread: uniqueBy(
-      [...broken, ...judged].flatMap(unreadIn(pathsOf(layout.manifests))),
-      (u) => u.file,
-    ),
+    unread: notReadIn(layout, [...broken, ...judged], manifest),
     notLoaded: sessions.notLoaded,
   };
 }

@@ -104,6 +104,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": ".codex/config.toml",
         "harnesses": [
           "codex"
@@ -310,7 +316,7 @@
       }
     ],
     "coverage": {
-      "checked": 2,
+      "checked": 3,
       "skipped": []
     }
   }

@@ -18,19 +18,13 @@ import {
 import { thirdHarness } from "./third-harness.test-support.js";
 import { mapView } from "./core/map-view.js";
 import { loadedFiles, readSurfaces } from "./read-surfaces.js";
-import type { SurfaceClassifier } from "./scan-core.js";
+import type { LoadedEntry } from "./plugin-loader.js";
 
-const under =
-  (dir: string) =>
-  (f: string): boolean =>
-    f.startsWith(`${dir}/`);
-
-const CLS: SurfaceClassifier = {
-  isSkill: under("skills"),
-  isAgent: under("agents"),
-  isCommand: under("commands"),
-  agentName: () => null,
-  isRule: () => false,
+/** The kind each made-up file is loaded as, by its first folder. */
+const surfaceOf = (key: string): LoadedEntry["surface"] => {
+  if (key.startsWith("agents/")) return "agent";
+  if (key.startsWith("rules/")) return "rule";
+  return key.startsWith("commands/") ? "command" : "skill";
 };
 
 const loaded = (path: string): LoadedInstruction => ({
@@ -50,21 +44,32 @@ const views = (
 interface Loaded {
   readonly files?: Readonly<Record<string, string>>;
   readonly sources?: Readonly<Record<string, string>>;
-  readonly cls?: SurfaceClassifier;
 }
 
 const input = ({
   files = {},
   sources = {},
-  cls = CLS,
   ...more
 }: Partial<ReferenceSourceInput> & Loaded): ReferenceSourceInput => ({
-  surfaces: readSurfaces(loadedFiles({ files, sources }, cls, "/repo"), {
-    view: mapView({}, "/repo"),
-    layout: thirdHarness.layout,
-    roots: [],
-    dialect: {},
-  }),
+  surfaces: readSurfaces(
+    loadedFiles(
+      Object.entries(files).map(([key, text]) => ({
+        key,
+        text,
+        onDisk: sources[key] ?? `/repo/${key}`,
+        surface: surfaceOf(key),
+        loadedAs: key,
+        projectOnly: false,
+      })),
+      "/repo",
+    ),
+    {
+      view: mapView({}, "/repo"),
+      layout: thirdHarness.layout,
+      roots: [],
+      dialect: {},
+    },
+  ),
   instructionFiles: {},
   views: views([], []),
   skills: [],
@@ -87,14 +92,14 @@ describe("referenceSources", () => {
     ]);
   });
 
-  it("reads skills, subagents and commands; ignores any other loaded file", () => {
+  it("reads skills, subagents and commands, and no rule", () => {
     const sources = referenceSources(
       input({
         files: {
           "skills/a/SKILL.md": "s",
           "agents/b.md": "g",
           "commands/c.md": "c",
-          "plugin.json": "{}",
+          "rules/d.md": "r",
         },
       }),
     );
@@ -168,8 +173,7 @@ describe("referenceSources — skills and moved surfaces", () => {
   });
 
   it("a skill at the root has no directory of its own", () => {
-    const cls = { ...CLS, isSkill: (f: string) => f === "SKILL.md" };
-    const [s] = referenceSources(input({ cls, files: { "SKILL.md": "s" } }));
+    const [s] = referenceSources(input({ files: { "SKILL.md": "s" } }));
     expect(s?.roots).toEqual([]);
   });
 });

@@ -72,6 +72,18 @@ const layout = sourcesOf(codexLayoutStated)({
     "instructionChain",
   ],
   evidence: {
+    manifestSurfaces: {
+      kind: "tested",
+      by: "manifest-forms.real-agent.test.ts",
+    },
+    experimental_readManifest: {
+      kind: "tested",
+      by: "manifest-forms.real-agent.test.ts",
+    },
+    marketplaces: {
+      kind: "tested",
+      by: "manifest-folder.real-agent.test.ts",
+    },
     initRows: { kind: "judgement", why: "what `testbud init` writes" },
   },
 });
@@ -135,17 +147,19 @@ async function mcpToolNames(at: string) {
     at,
     cwd,
     userConfig: { mcp_servers: servers.user },
-    plugin: {
-      name: PLUGIN,
-      files: {
-        ".codex-plugin/plugin.json": JSON.stringify({
-          name: PLUGIN,
-          version: "1.0.0",
-          description: "A plugin.",
-        }),
-        ".mcp.json": JSON.stringify({ mcpServers: servers.plugin }),
+    plugins: [
+      {
+        name: PLUGIN,
+        files: {
+          ".codex-plugin/plugin.json": JSON.stringify({
+            name: PLUGIN,
+            version: "1.0.0",
+            description: "A plugin.",
+          }),
+          ".mcp.json": JSON.stringify({ mcpServers: servers.plugin }),
+        },
       },
-    },
+    ],
     // One call of the user's server: by the request after it, all are up.
     calls: ["mcp__fx"],
   });

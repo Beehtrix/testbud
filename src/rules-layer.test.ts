@@ -13,17 +13,15 @@
  * a loadable machine (they are instructions, not an invocable surface).
  */
 import { mapView } from "./core/map-view.js";
-import type { LoadedPlugin } from "./plugin-loader.js";
+import type { LoadedEntry } from "./plugin-loader.js";
 import { loadedFiles, readSurfaces } from "./read-surfaces.js";
-import type { SurfaceClassifier } from "./scan-core.js";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { loadPlugin } from "./plugin-loader.js";
+import { loadForScan, loadPlugin } from "./plugin-loader.js";
 import { claudeCodeLayout } from "./adapters/claude-code/layout.js";
-import { makeClassifier } from "./scan-core.js";
 import {
   malformedFrontmatterFor,
   type HarnessFrontmatterDialect,
@@ -60,16 +58,22 @@ function skillAt(dir: string, base: string, name: string): void {
   );
 }
 
+/** What the loader takes for a skill, an agent, a command or a rule in `dir`. */
+const entriesIn = (
+  dir: string,
+  layout = claudeCodeLayout,
+): readonly LoadedEntry[] => loadForScan(diskView(dir), layout).entries;
+
 /** `frontmatter-valid`'s detector over a loaded folder, as the scan calls it. */
-const malformedIn = (loaded: LoadedPlugin, cls: SurfaceClassifier) => {
-  const { skill, agent } = readSurfaces(loadedFiles(loaded, cls, "/r"), {
+const malformedIn = (entries: readonly LoadedEntry[]) => {
+  const { skill, agent } = readSurfaces(loadedFiles(entries, "/r"), {
     view: mapView({}, "/r"),
     layout: thirdHarness.layout,
     roots: [],
     dialect: {},
   });
   const rules = Object.fromEntries(
-    Object.entries(loaded.files).filter(([key]) => cls.isRule(key)),
+    entries.filter((e) => e.surface === "rule").map((e) => [e.key, e.text]),
   );
   return malformedFrontmatterFor([...skill, ...agent], rules, ANY_HARNESS);
 };
@@ -119,9 +123,7 @@ test("frontmatter-valid now sees a broken rule file", () => {
     writeFileSync(join(d, ".claude", "rules", "git.md"), BROKEN_RULE);
   });
   try {
-    const loaded = loadPlugin(diskView(dir), claudeCodeLayout);
-    const cls = makeClassifier(claudeCodeLayout);
-    const issues = malformedIn(loaded, cls);
+    const issues = malformedIn(entriesIn(dir));
     assert.deepEqual(
       issues.map((i) => i.path),
       [".claude/rules/git.md"],
@@ -136,19 +138,15 @@ test("a rule in a SUBDIRECTORY is classified — the dir is read recursively", (
   // WALKED THE DIRECTORY RECURSIVELY, so a nested rule was READ into the file
   // map and classified as nothing: never frontmatter-checked, never counted,
   // never weighed (zernie/testbud#262 §3). Vendor: all `.md` files under a rules
-  // directory are discovered recursively. The depth rule now lives once, in
-  // `RULE_FILE_LEAF_RE`, and both readers quote it.
+  // directory are discovered recursively.
   const dir = withRules((d) => {
     skillAt(d, ".claude", "demo");
     mkdirSync(join(d, ".claude", "rules", "team"), { recursive: true });
     writeFileSync(join(d, ".claude", "rules", "team", "git.md"), BROKEN_RULE);
   });
   try {
-    const loaded = loadPlugin(diskView(dir), claudeCodeLayout);
-    const cls = makeClassifier(claudeCodeLayout);
-    assert.equal(cls.isRule(".claude/rules/team/git.md"), true);
     assert.deepEqual(
-      malformedIn(loaded, cls).map((i) => i.path),
+      malformedIn(entriesIn(dir)).map((i) => i.path),
       [".claude/rules/team/git.md"],
     );
   } finally {
@@ -168,8 +166,7 @@ test("a WELL-FORMED rule file is not flagged", () => {
     );
   });
   try {
-    const loaded = loadPlugin(diskView(dir), claudeCodeLayout);
-    const issues = malformedIn(loaded, makeClassifier(claudeCodeLayout));
+    const issues = malformedIn(entriesIn(dir));
     assert.deepEqual(issues, []);
   } finally {
     cleanupTmpDir(dir);
@@ -185,11 +182,7 @@ test("rules alone are NOT a loadable machine", () => {
     writeFileSync(join(d, ".claude", "rules", "git.md"), BROKEN_RULE);
   });
   try {
-    const loaded = loadPlugin(diskView(dir), claudeCodeLayout);
-    const cls = makeClassifier(claudeCodeLayout);
-    const surfaces = Object.keys(loaded.files).filter(
-      (f) => cls.isSkill(f) || cls.isAgent(f) || cls.isCommand(f),
-    );
+    const surfaces = entriesIn(dir).filter((e) => e.surface !== "rule");
     assert.deepEqual(surfaces, [], "no invocable surface was invented");
   } finally {
     cleanupTmpDir(dir);
@@ -207,7 +200,10 @@ test("a layout WITHOUT rules folders reads nothing and classifies nothing", () =
   try {
     const files = Object.keys(loadPlugin(diskView(dir), noRules).files);
     assert.equal(files.includes(".claude/rules/git.md"), false);
-    assert.equal(makeClassifier(noRules).isRule(".claude/rules/git.md"), false);
+    assert.deepEqual(
+      entriesIn(dir, noRules).filter((e) => e.surface === "rule"),
+      [],
+    );
   } finally {
     cleanupTmpDir(dir);
   }

@@ -83,7 +83,19 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": ".codex/config.toml",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".mcp.json",
         "harnesses": [
           "codex"
         ]
@@ -102,7 +114,7 @@
     "unclaimedSurfaces": [],
     "warnings": [
       {
-        "message": "plugin declares MCP server(s) (.codex/config.toml) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "message": "plugin declares MCP server(s) (.mcp.json, .codex/config.toml) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
         "harnesses": [
           "codex"
         ]
@@ -121,18 +133,6 @@
       "bounded": 0,
       "unrestricted": 0
     },
-    "notLoadedSurfaces": [
-      {
-        "surface": "mcp",
-        "entry": {
-          "path": ".mcp.json"
-        },
-        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
     "mcp": true,
     "lsp": false,
     "ownTestSignal": false,
@@ -268,7 +268,7 @@
       }
     ],
     "coverage": {
-      "checked": 1,
+      "checked": 3,
       "skipped": [
         {
           "path": "opencode.json",
@@ -276,16 +276,6 @@
           "tool": "OpenCode"
         }
       ]
-    },
-    "notLoaded": [
-      {
-        "path": ".mcp.json",
-        "surface": "mcp",
-        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ]
+    }
   }
 }

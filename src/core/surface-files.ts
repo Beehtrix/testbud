@@ -9,6 +9,8 @@ import { foldersOf, stemIn } from "./layout-lists.js";
 import type { FileFolder } from "./layout-files.js";
 import {
   SESSION_SKILL_FILE,
+  sessionSkillDirs,
+  skillDiscoveryOf,
   type PluginLayout,
   type SurfaceKind,
 } from "./layout.js";
@@ -41,38 +43,39 @@ export const isRefusedMarkdown = (
 ): boolean =>
   kind !== "skill" && rel.endsWith(".md") && !isLoadable(kind, folder, rel);
 
+/** A folder a harness reads one kind of file from. */
+export interface KindFolder {
+  readonly kind: LoadedKind;
+  readonly folder: FileFolder;
+}
+
+/**
+ * What the harness calls the skill, agent, command or rule at `rel` inside
+ * `folder`; `null` for a file that is none, only material of the entry it is in.
+ *
+ * The folder says the kind and the layout how deep an entry may sit, so a
+ * `commands/` inside a skill holds no command. It takes the path INSIDE the
+ * folder on purpose: a whole path would be searched for folder names again.
+ */
+export function entryNameIn(
+  layout: Pick<PluginLayout, "skillDiscovery">,
+  { kind, folder }: KindFolder,
+  rel: string,
+): string | null {
+  if (kind === "skill") {
+    const dirs = sessionSkillDirs(rel, skillDiscoveryOf(layout));
+    return dirs === null ? null : (dirs.at(-1) ?? lastSegment(folder.dir));
+  }
+  const stem = stemIn(folder, rel);
+  if (stem === null) return null;
+  return kind === "agent" ? stem.replaceAll("/", ":") : lastSegment(stem);
+}
+
 /** A path under a declared folder, split there. */
 export interface InFolder {
   readonly folder: FileFolder;
   /** The path inside the folder. */
   readonly rel: string;
-}
-
-/** Where `dir/` first ends in `path`, at a segment boundary; -1 when it is not there. */
-function endOf(path: string, dir: string): number {
-  const needle = `/${dir}/`;
-  const at = `/${path}`.indexOf(needle);
-  return at === -1 ? -1 : at + needle.length - 1;
-}
-
-/**
- * The folder of `kind` that `path` is in, wherever the folder sits: a declared
- * root holds the same folders below it (`.ai/skills`). The outermost folder
- * wins, and of two that end at one place the longer, more exact one.
- */
-export function folderHolding(
-  layout: PluginLayout,
-  kind: LoadedKind,
-  path: string,
-): InFolder | null {
-  const found = foldersOf(layout, kind)
-    .map((folder) => ({ folder, end: endOf(path, folder.dir) }))
-    .filter(({ end }) => end !== -1)
-    .sort((a, b) => a.end - b.end || b.folder.dir.length - a.folder.dir.length)
-    .at(0);
-  return found === undefined
-    ? null
-    : { folder: found.folder, rel: path.slice(found.end) };
 }
 
 /** The folder of `kind` at the repository root that `path` is in. */
@@ -87,32 +90,4 @@ export function rootFolderHolding(
   return folder === undefined
     ? null
     : { folder, rel: path.slice(folder.dir.length + 1) };
-}
-
-/** Whether `path` is a file the harness loads as an agent or a command. */
-export function isFileOf(
-  layout: PluginLayout,
-  kind: "agent" | "command",
-  path: string,
-): boolean {
-  const at = folderHolding(layout, kind, path);
-  return at !== null && isLoadable(kind, at.folder, at.rel);
-}
-
-/** Whether `path` is a rule file in the harness's own rules folder. */
-export function isRuleFile(layout: PluginLayout, path: string): boolean {
-  const at = rootFolderHolding(layout, "rule", path);
-  return at !== null && isLoadable("rule", at.folder, at.rel);
-}
-
-/**
- * A subagent's name: its path under the folder, `/` written `:`, without the
- * suffix, so `agents/review/security.md` is `review:security`. A file name alone
- * would not be unique once the folder is read recursively, and the delegation
- * graph keys agents by name. `null` when `path` is no agent file.
- */
-export function agentNameIn(layout: PluginLayout, path: string): string | null {
-  const at = folderHolding(layout, "agent", path);
-  const stem = at === null ? null : stemIn(at.folder, at.rel);
-  return stem === null ? null : stem.replaceAll("/", ":");
 }

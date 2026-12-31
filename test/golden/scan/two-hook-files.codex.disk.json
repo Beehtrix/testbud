@@ -235,6 +235,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": ".codex/hooks.json",
         "harnesses": [
           "codex"
@@ -459,7 +465,7 @@
       }
     ],
     "coverage": {
-      "checked": 3,
+      "checked": 4,
       "skipped": []
     }
   }

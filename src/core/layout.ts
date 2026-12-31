@@ -11,6 +11,7 @@
  * implementation is `claudeCodeLayout` in `src/adapters/claude-code/layout.ts`.
  */
 import type { Load } from "./load.js";
+import type { ReadManifest } from "./plugin-manifest.js";
 import type { SurfaceSources } from "./surface-source.js";
 import type { OutputStyleRules } from "./output-style.js";
 import type { EnabledPluginsReader } from "./enabled-plugins.js";
@@ -246,6 +247,12 @@ export interface PluginLayout {
    */
   readonly experimental_load?: Load;
   /**
+   * How this harness reads a plugin manifest: a function where it refuses some
+   * (see {@link ReadManifest}), `"refuses-none"` where it was tried and takes
+   * them all. Absent means nobody looked, so testbud calls no manifest refused.
+   */
+  readonly experimental_readManifest?: ReadManifest | "refuses-none";
+  /**
    * The plugins a repository's committed settings switch on. Absent means the
    * harness has no such setting.
    *
@@ -384,7 +391,7 @@ export const SURFACE_KINDS = ["skill", "agent", "command"] as const;
 export interface SkillDiscovery {
   /** Fewest directories between the skills folder and a `SKILL.md`. */
   readonly minDepth: number;
-  /** Most directories between the skills folder and a `SKILL.md`. */
+  /** Most directories between the skills folder and a `SKILL.md`; `Infinity` for no limit. */
   readonly maxDepth: number;
   /** Whether a directory whose name starts with `.` is skipped. */
   readonly skipHidden: boolean;
@@ -447,7 +454,7 @@ export function sessionSkillDirs(
  * 12.5% of its subagents — so the number was not merely incomplete, it was
  * flattering. Twelve real malformed-frontmatter defects sat in the unread 87.5%.
  *
- * The readers are the scan classifier (`makeClassifier`, scan-core.ts) and the
+ * The readers are the loader (`entryNameIn`, surface-files.ts) and the
  * coverage discoverer (`test-coverage.ts`).
  * They disagreed silently because each spelled the rule itself; they now quote
  * this. A fourth reader that hard-codes a depth is the defect coming back.

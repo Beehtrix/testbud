@@ -36,8 +36,15 @@ const MarketplaceFile = z
   })
   .readonly();
 
-/** A member vendored in-tree: its `source` is a path, not a url/git/github object. */
-const PathSource = z.object({ source: z.string() });
+/** A member vendored in-tree: its `source` is a path, bare or in a `local` object. */
+const PathSource = z.object({
+  source: z.union([
+    z.string(),
+    z
+      .object({ source: z.literal("local"), path: z.string() })
+      .transform(({ path }) => path),
+  ]),
+});
 
 /** The marketplace at `path`, or `undefined` when there is none, it is not JSON, or it is not a marketplace. */
 function marketplaceAt(

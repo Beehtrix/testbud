@@ -52,18 +52,20 @@ import type { PluginLayout } from "../../core/layout.js";
 import type { HookSwitchesReader } from "../../entries/harness/kit.js";
 import { settingsFiles } from "../../core/layout-lists.js";
 import type { InstructionChain } from "../../core/instruction-chain.js";
-import { tomlSettingsCodec } from "../../core/settings-codec.js";
+import {
+  jsonSettingsCodec,
+  tomlSettingsCodec,
+} from "../../core/settings-codec.js";
 import { codexInstructionChain } from "./instruction-chain.js";
+import { STANDARD_HOOKS } from "./hooks.js";
 import { codexInitRows } from "./init-rows.js";
+import { codexManifest, isRecord, MANIFEST } from "./manifest.js";
 import { codexLoad } from "./mcp-servers.js";
 
 /** Settings, hooks and MCP servers in one file. */
 const CONFIG_FILE = ".codex/config.toml";
 
 const KEYS = ["hooks", "codex_hooks"] as const;
-
-const isTable = (v: unknown): v is Readonly<Record<string, unknown>> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
  * `[features] hooks = false` in `config.toml` stops every hook, those of
@@ -72,7 +74,7 @@ const isTable = (v: unknown): v is Readonly<Record<string, unknown>> =>
  */
 const codexHookSwitches: HookSwitchesReader = ({ path, settings }) => {
   const { features } = settings;
-  if (!path.endsWith(".toml") || !isTable(features)) return [];
+  if (!path.endsWith(".toml") || !isRecord(features)) return [];
   const key = KEYS.find((k) => typeof features[k] === "boolean");
   return key === undefined
     ? []
@@ -95,6 +97,7 @@ export const codexLayoutStated = {
       // skills in it as it lists the ones above, grouped ones too
       // (../../loading-oracle.real-agent.test.ts).
       { dir: ".codex/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
     ],
     // No `agent`: Codex `[agents]` is a TOML concurrency table, not a folder.
     // `prompts/` is a guess kept as it was: custom prompts are documented only
@@ -104,7 +107,11 @@ export const codexLayoutStated = {
   settings: {
     repo: [{ path: CONFIG_FILE, codec: tomlSettingsCodec }],
   },
-  hookFiles: [{ kind: "file", path: ".codex/hooks.json", scope: "project" }],
+  hookFiles: [
+    { kind: "file", path: ".codex/hooks.json", scope: "project" },
+    // Not beside a `hooks` of the manifest: `codexLoad` leaves it then.
+    { kind: "file", path: STANDARD_HOOKS, scope: "plugin" },
+  ],
   experimental_hookSwitches: codexHookSwitches,
   experimental_load: codexLoad,
   // `.mcp.json` is a plugin's: `codexLoad` answers for it.
@@ -115,15 +122,27 @@ export const codexLayoutStated = {
       key: ["mcp_servers"],
     },
   ],
-  // `config.toml` is the settings, not a manifest.
-  manifests: [],
+  // Where it is not there Codex reads another harness's manifest, or none
+  // (0.180.0). Whether that repository is meant for Codex, nothing in it says.
+  manifests: [{ path: MANIFEST, codec: jsonSettingsCodec }],
+  experimental_readManifest: codexManifest,
+  marketplaces: [".agents/plugins/marketplace.json"],
+  // A `skills` it can use is read in place of the folder `skills/` (`./manifest.ts`).
+  manifestSurfaces: {
+    skill: {
+      key: "skills",
+      combine: "replaces",
+      entries: "dir",
+      entryMarker: "SKILL.md",
+    },
+  },
   pluginRootTokens: ["${PLUGIN_ROOT}"],
   initRows: codexInitRows,
   instructionFile: "AGENTS.md",
   // Not `AGENTS.md` or `.agents/`: both are cross-tool standards (agents.md,
   // agentskills.io) that many tools read, so neither says the repository is
   // this harness's.
-  owns: { files: ["AGENTS.override.md"], dirs: [".codex"] },
+  owns: { files: ["AGENTS.override.md"], dirs: [".codex", ".codex-plugin"] },
   // A folder's own instruction files: Codex walks from the root down to the
   // working directory and, in each directory, "checks for `AGENTS.override.md`,
   // then `AGENTS.md`" (vendor page quoted in ./instruction-chain.ts). So a

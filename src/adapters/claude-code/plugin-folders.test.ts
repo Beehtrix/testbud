@@ -19,6 +19,8 @@ import { claudeCodeAdapter } from "./adapter.js";
 const MANIFEST = ".claude-plugin/plugin.json";
 const MARKETPLACE = ".claude-plugin/marketplace.json";
 
+const NEUTRAL = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+
 const HEADER =
   "---\nname: x\ndescription: Use when asked for x.\n---\n\nDo it.\n";
 const SKILL = "skills/x/SKILL.md";
@@ -113,10 +115,46 @@ describe("root folders of a repository that is no plugin", () => {
   });
 });
 
+describe("a commands folder with a SKILL.md, by what says it is a plugin", () => {
+  const WHOLE = "commands/SKILL.md";
+  const MATERIAL = "commands/material.md";
+  const DEEP = "skills/group/deep/SKILL.md";
+  const files = { [WHOLE]: HEADER, [MATERIAL]: HEADER, [DEEP]: HEADER };
+
+  it.each([
+    ["its manifest", { [MANIFEST]: '{"name":"p"}' }],
+    [
+      "a marketplace entry",
+      { [MARKETPLACE]: listing({ name: "p", source: "./" }) },
+    ],
+    [
+      "the vendor-neutral manifest",
+      { "plugin.json": JSON.stringify({ $schema: NEUTRAL, name: "p" }) },
+    ],
+  ])("is one skill of the plugin named by %s", (_, claim) => {
+    // Guards (P0): the one skill of a plugin, gone from every list.
+    expect(split(repo({ ...files, ...claim }))).toEqual({
+      read: [WHOLE],
+      left: [DEEP],
+    });
+  });
+
+  it("is one skill where the owner declares the repository's root", () => {
+    const dir = repo({ [WHOLE]: HEADER, [MATERIAL]: HEADER });
+    expect(split(dir, ["."])).toEqual({ read: [WHOLE], left: [] });
+  });
+
+  it("is said not to load, file by file, in no plugin", () => {
+    expect(split(repo({ [WHOLE]: HEADER, [MATERIAL]: HEADER }))).toEqual({
+      read: [],
+      left: [WHOLE, MATERIAL],
+    });
+  });
+});
+
 describe("root folders of a plugin keep their grade", () => {
   it.each([
     ["its manifest", { [MANIFEST]: '{"name":"p"}' }],
-    ["a manifest that does not parse", { [MANIFEST]: "{" }],
     [
       "a marketplace entry",
       { [MARKETPLACE]: listing({ name: "p", source: "./" }) },
@@ -126,18 +164,8 @@ describe("root folders of a plugin keep their grade", () => {
     expect(split(repo({ ...parts(), ...claim }))).toEqual(ALL_READ);
   });
 
-  it("listed by a marketplace above it, with no manifest of its own", () => {
-    const dir = repo({
-      ...parts("plugins/p"),
-      [MARKETPLACE]: listing({ name: "p", source: "./plugins/p" }),
-    });
-    // Guards (P0): `audit plugins/p`, the command the root's own audit prints.
-    expect(split(join(dir, "plugins/p"))).toEqual(ALL_READ);
-  });
-
   it("only the vendor-neutral manifest, and not another tool's plugin.json", () => {
-    const $schema =
-      "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
+    const $schema = NEUTRAL;
     const neutral = JSON.stringify({ $schema, name: "p" });
     // Guards: docs/for-plugin-authors.md, "no flag, no config".
     expect(split(repo({ ...parts(), "plugin.json": neutral }))).toEqual(
@@ -183,10 +211,115 @@ describe("a root the owner names below one of these folders", () => {
     // Guards: a folder the owner named in the config, reported as not loaded.
     const own = "agents/team/agents/y.md";
     const dir = repo({ [AGENT]: HEADER, [own]: HEADER });
-    const { read, left } = split(dir, ["agents/team"]);
-    expect(read).toEqual([own]);
-    // TODO(#725): the file is listed through both folders, so `left` names the repeat too.
-    expect(left).toContain(AGENT);
+    expect(split(dir, ["agents/team"])).toEqual({ read: [own], left: [AGENT] });
+  });
+});
+
+const inOrder = (paths: readonly string[]): readonly string[] =>
+  [...paths].sort((a, b) => a.localeCompare(b));
+
+const TOP = "SKILL.md";
+const OWN = ".claude/skills/own/SKILL.md";
+const plugin = (more: object = {}) => ({
+  [MANIFEST]: JSON.stringify({ name: "p", ...more }),
+});
+const market = { [MARKETPLACE]: listing({ name: "p", source: "./" }) };
+
+/** A repository, what a scan reads of it and what it leaves. */
+interface RootCase {
+  readonly name: string;
+  readonly files: Readonly<Record<string, string>>;
+  readonly expected: ReturnType<typeof split>;
+}
+const ROOT_CASES: readonly RootCase[] = [
+  {
+    name: "alone is the skill somebody points at",
+    files: { [TOP]: HEADER },
+    expected: { read: [TOP], left: [] },
+  },
+  {
+    name: "is not one beside the project's own",
+    files: { [TOP]: HEADER, [OWN]: HEADER },
+    expected: { read: [OWN], left: [TOP] },
+  },
+  {
+    name: "is a plugin's skill where it has no skills folder",
+    files: { [TOP]: HEADER, [OWN]: HEADER, ...plugin() },
+    expected: { read: [TOP, OWN], left: [] },
+  },
+  {
+    name: "gives way to a plugin's skills folder",
+    files: { [TOP]: HEADER, ...parts(), ...plugin() },
+    expected: { read: PARTS, left: [TOP] },
+  },
+  {
+    // Guards (P0): skills people install, taken for the root skill's material.
+    name: "gives way to it when only the marketplace says it is a plugin",
+    files: { [TOP]: HEADER, ...parts(), ...market },
+    expected: { read: PARTS, left: [TOP] },
+  },
+  {
+    name: "gives way to a skills folder with nothing that loads",
+    files: { [TOP]: HEADER, "skills/a/b/SKILL.md": HEADER, ...plugin() },
+    expected: { read: [], left: ["skills/a/b/SKILL.md", TOP] },
+  },
+  {
+    name: "stays beside it when the manifest names the root",
+    files: { [TOP]: HEADER, [SKILL]: HEADER, ...plugin({ skills: ["./"] }) },
+    expected: { read: [TOP, SKILL], left: [] },
+  },
+];
+
+describe("a SKILL.md at the root", () => {
+  it.each(ROOT_CASES)("$name", ({ files, expected }) => {
+    const { read, left } = split(repo(files));
+    expect({ read: inOrder(read), left: inOrder(left) }).toEqual({
+      read: inOrder(expected.read),
+      left: inOrder(expected.left),
+    });
+  });
+
+  it("is one skill when the project's folder links to the repository", () => {
+    const dir = repo({ [TOP]: HEADER, ".claude/skills/.keep": "" });
+    symlinkSync("../..", join(dir, ".claude/skills/whole"));
+    expect(split(dir).read).toHaveLength(1);
+  });
+});
+
+describe("a folder put whole into .claude/skills/", () => {
+  const at = ".claude/skills/dropped";
+
+  it("brings its agents and commands when it is a plugin", () => {
+    const manifest = JSON.stringify({ name: "d" });
+    const dir = repo({ ...parts(at), [`${at}/${MANIFEST}`]: manifest });
+    // Guards (P0): what a person really has, gone from the report.
+    expect(split(dir).read).toEqual([
+      `${at}/${SKILL}`,
+      `${at}/${AGENT}`,
+      COMMAND,
+    ]);
+  });
+
+  // `agents` takes files alone and `commands` a folder too; nothing of a plugin
+  // whose `agents` says otherwise loads (2.1.358), so none of it is graded.
+  it.each([
+    ["a folder of agents", { agents: ["./own"] }, []],
+    ["agents by name", { agents: { y: { source: "./own/y.md" } } }, []],
+    ["a folder of commands", { commands: "./own" }, [COMMAND]],
+  ])("brings what the key may hold: %s", (_, keys, read) => {
+    const manifest = JSON.stringify({ name: "d", ...keys });
+    const files = {
+      [`${at}/own/y.md`]: HEADER,
+      [`${at}/${MANIFEST}`]: manifest,
+    };
+    expect(split(repo(files)).read).toEqual(read);
+  });
+
+  it("brings no agent and no command when it is only a skill", () => {
+    const top = `${at}/SKILL.md`;
+    const dir = repo({ ...parts(at), [top]: HEADER });
+    // Guards (#1505): a skill's templates graded as commands somebody runs.
+    expect(split(dir)).toEqual({ read: [top], left: [] });
   });
 });
 
@@ -239,5 +372,43 @@ describe("the hooks of a repository", () => {
     const dir = repo(files);
     const excludes = excludeSet(dir, ["hooks/**"]);
     expect(hooksOf(dir, { excludes }).left).toEqual([]);
+  });
+});
+
+describe("root folders of a plugin its manifest refuses", () => {
+  it("a SKILL.md among its commands is named too", () => {
+    const among = "commands/grp/SKILL.md";
+    const files = { [among]: HEADER, [MANIFEST]: "{" };
+    const { notLoadedSurfaces } = scanOne(
+      diskView(repo(files)),
+      claudeCodeAdapter,
+    );
+    // Guards: a file dropped without a word.
+    expect(notLoadedSurfaces?.map((n) => n.entry.path)).toEqual([among]);
+  });
+
+  it.each(["{", '{"name":"p","skills":3}'])(
+    "a refused one has none: %s",
+    (text) => {
+      const own = ".claude/skills/y/SKILL.md";
+      const files = { ...parts(), [own]: HEADER, [MANIFEST]: text };
+      // Guards (#1735): a grade for a plugin that brings nothing to anyone.
+      expect(split(repo(files)).read).toEqual([own]);
+      const { notLoadedSurfaces = [] } = scanOne(
+        diskView(repo(files)),
+        claudeCodeAdapter,
+      );
+      expect(notLoadedSurfaces).toHaveLength(PARTS.length);
+      for (const { why } of notLoadedSurfaces) expect(why).toContain(MANIFEST);
+    },
+  );
+
+  it("listed by a marketplace above it, with no manifest of its own", () => {
+    const dir = repo({
+      ...parts("plugins/p"),
+      [MARKETPLACE]: listing({ name: "p", source: "./plugins/p" }),
+    });
+    // Guards (P0): `audit plugins/p`, the command the root's own audit prints.
+    expect(split(join(dir, "plugins/p"))).toEqual(ALL_READ);
   });
 });

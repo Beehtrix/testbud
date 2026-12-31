@@ -24,8 +24,10 @@ import { uniqueBy } from "remeda";
 import { codexLayout } from "./layout.js";
 import { codexDroppedParts } from "./plugin-parts.io.js";
 
-/** Every folder Codex reads a project's skills from. */
-const SKILL_ROOTS = (codexLayout.surfaces.skill ?? []).map((f) => f.dir);
+/** Every folder Codex reads a project's skills from; a plugin's `skills/` is none. */
+const SKILL_ROOTS = (codexLayout.surfaces.skill ?? [])
+  .filter((f) => f.scope === "project")
+  .map((f) => f.dir);
 
 /** The one of them a new skill goes to: the layout lists it first. */
 function skillHome(): string {

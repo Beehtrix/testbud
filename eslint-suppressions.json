@@ -6166,7 +6166,7 @@
   },
   "src/rules-layer.test.ts": {
     "local/no-harness-names": {
-      "count": 41
+      "count": 32
     },
     "local/no-rule-ids": {
       "count": 1
@@ -7092,7 +7092,7 @@
       "count": 4
     },
     "sonarjs/no-alphabetical-sort": {
-      "count": 3
+      "count": 2
     },
     "sonarjs/reduce-initial-value": {
       "count": 1

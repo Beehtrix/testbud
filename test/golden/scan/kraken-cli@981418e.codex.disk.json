@@ -103,6 +103,12 @@
         "harnesses": [
           "codex"
         ]
+      },
+      {
+        "message": "skills: not loaded, gone before it could be read",
+        "harnesses": [
+          "codex"
+        ]
       }
     ],
     "agents": [],

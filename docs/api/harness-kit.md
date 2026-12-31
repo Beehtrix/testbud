@@ -211,6 +211,8 @@ For a harness whose skills, agents or commands are not one markdown file each, s
 - `Load`: which skills, agents, commands, hooks and MCP servers load in one repository (`PluginLayout.experimental_load`), for a harness where that depends on the repository. [Files that load only sometimes](../authoring-an-adapter.md#optional-files-that-load-only-sometimes) has a worked example.
 - `LoadInput`: what it is given: the repository, the layout, the extra folders, the kinds asked about (`LoadKind`) and the default answer.
 - `LoadAnswer`: what it returns: what a session in the repository has, what one with it installed as a plugin has, and the files neither loads.
+- `PluginAt`: the plugin in one folder of the repository, from `LoadInput.plugin`: none, refused, or its files and the paths its manifest names, both as `PathsByKind`.
+- `ReadManifest`: how the harness reads a plugin manifest (`PluginLayout.experimental_readManifest`), for one that refuses some. Its answer is a `ManifestRead`: `read` with the value, or `refused` with why. [A manifest the harness refuses](../authoring-an-adapter.md#optional-a-manifest-the-harness-refuses) has a worked example.
 - `SessionLoad`, `HookConfig`, `McpConfig`, `NotLoadedFile`: everything one session has, one file that registers hooks, one file that declares MCP servers, and one file left out with the reason.
 - `RepositoryInput`: the repository part of `LoadInput` and `DiscoverInput`.
 - `SurfaceSources`: the kinds the adapter finds or reads itself (`PluginLayout.experimental_sources`), one `SurfaceSource` per kind.

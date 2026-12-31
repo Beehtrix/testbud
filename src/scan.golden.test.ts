@@ -222,7 +222,7 @@ function fillHarnesses(abs: string): void {
   write(abs, ".testbudrc.json", JSON.stringify({ harnesses: declared }));
   instructionFiles(abs, false);
   for (const a of ADAPTERS) {
-    const s = skillDir(a);
+    const s = projectHome(a.layout, "skill") ?? skillDir(a);
     write(
       abs,
       `${s}/own-${a.name}/SKILL.md`,

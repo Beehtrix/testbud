@@ -91,6 +91,7 @@ const PLACES_BY_FIELD: Readonly<Record<keyof PluginLayout, PlacesOf>> = {
   experimental_hookSwitches: noPlace("which settings switch hooks off"),
   experimental_sources: noPlace("how the files of `surfaces` are read"),
   experimental_load: noPlace("which of the listed files load"),
+  experimental_readManifest: noPlace("how a manifest is read"),
   skillDiscovery: noPlace("how skills are found"),
   experimental_redirectTargets: noPlace("how a file points at another"),
   hookScriptsDir: noPlace("scripts, which load only where a hook names them"),

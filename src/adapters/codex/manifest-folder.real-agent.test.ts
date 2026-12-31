@@ -40,7 +40,7 @@ const CASES = {
   },
   "a marketplace names the folder as a plugin": {
     names: {},
-    source: "./plugins/p/.codex-plugin",
+    within: ".codex-plugin",
     inside: true,
     root: false,
   },
@@ -66,8 +66,7 @@ describe("the manifest folder", () => {
         const { requests } = await runSession({
           at,
           cwd: join(at, "repo"),
-          plugin: { name: "planted", files },
-          ...from,
+          plugins: [{ name: "planted", files, ...from }],
         });
         const sent = requests.join("\n");
         // A crowded list keeps a skill's name and drops its description.

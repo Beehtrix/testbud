@@ -72,20 +72,59 @@ const ROWS: Readonly<Record<string, ChargeCase>> = {
   },
 };
 
-/** The layout reads no plugin, so nothing is said of one's folders. */
+const inManifestFolder = (names: object): ChargeCase["files"] => ({
+  ...calling("good"),
+  ".codex-plugin/plugin.json": JSON.stringify({
+    name: "planted",
+    version: "1.0.0",
+    description: "d",
+    ...names,
+  }),
+  ".codex-plugin/skills/dig/SKILL.md":
+    "---\nname: dig\ndescription: Checks a changelog entry for spelling\n---\nBody\n",
+});
+
 const FOLDERS: Readonly<Record<string, ChargeCase>> = {
-  "a skill in a plugin's manifest folder": {
+  "nothing names a skill in the manifest folder": {
+    files: inManifestFolder({}),
+    charged: true,
+    says: ".codex-plugin/",
+  },
+  "the manifest names the folder of that skill": {
+    files: inManifestFolder({ skills: "./.codex-plugin/skills/" }),
+    charged: false,
+  },
+  "the manifest names a skills Codex ignores": {
+    files: inManifestFolder({ skills: ".codex-plugin/skills/" }),
+    charged: true,
+    says: ".codex-plugin/",
+  },
+  "a marketplace names the manifest folder as a plugin": {
+    files: {
+      ...inManifestFolder({}),
+      ".agents/plugins/marketplace.json": JSON.stringify({
+        name: "shelf",
+        plugins: [
+          {
+            name: "planted",
+            source: { source: "local", path: "./.codex-plugin" },
+          },
+        ],
+      }),
+    },
+    charged: false,
+  },
+  "Codex refuses the manifest": {
     files: {
       ...calling("good"),
       ".codex-plugin/plugin.json": JSON.stringify({
         name: "planted",
-        version: "1.0.0",
-        description: "d",
+        version: 3,
       }),
-      ".codex-plugin/skills/dig/SKILL.md":
-        "---\nname: dig\ndescription: Checks a changelog entry for spelling\n---\nBody\n",
+      "skills/dig/SKILL.md": "Nothing says when to use this one.\n",
     },
     charged: false,
+    says: "version",
   },
 };
 

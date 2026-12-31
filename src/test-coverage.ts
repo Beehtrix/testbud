@@ -62,7 +62,7 @@
  */
 
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { range, unique, uniqueBy } from "remeda";
+import { range, sortBy, unique, uniqueBy } from "remeda";
 import { matchesAny } from "./core/glob-ignore.js";
 import { testFileExt } from "./core/test-file-ext.js";
 import { assertNever } from "./core/assert-never.js";
@@ -93,7 +93,7 @@ import {
 } from "./core/layout.js";
 import type { FileFolder } from "./core/layout-files.js";
 import { foldersOf, rootedFolders, suffixesOf } from "./core/layout-lists.js";
-import { agentNameIn } from "./core/surface-files.js";
+import { entryNameIn } from "./core/surface-files.js";
 import {
   countEvidence,
   declaredSurfaceName,
@@ -535,9 +535,13 @@ function spelledPath(view: FileView, skillDir: string): string | undefined {
   return parent === undefined ? undefined : resolve(parent, at.entry.target);
 }
 
-/** The skills folder `dir`, one glob for each depth the harness looks at. */
+/** The skills folder `dir`: a glob for each depth the harness looks at, or one for no limit. */
 function skillGlobs(dir: string, layout: PluginLayout): readonly string[] {
   const { minDepth, maxDepth } = skillDiscoveryOf(layout);
+  if (!Number.isFinite(maxDepth)) {
+    const least = range(0, minDepth).map(() => "*");
+    return [[dir, ...least, "**", SESSION_SKILL_FILE].join("/")];
+  }
   return range(minDepth, maxDepth + 1).map((depth) =>
     [dir, ...range(0, depth).map(() => "*"), SESSION_SKILL_FILE].join("/"),
   );
@@ -660,28 +664,45 @@ function listedSkills(
  */
 const LEGACY_COVERS = "testbud:covers";
 
-function listedAgents(
+/** The agent files in one folder, each with its path from there. */
+const agentFilesIn = (
   { view, basePath }: Under,
+  ignore: readonly string[],
+  folder: FileFolder,
+) =>
+  view
+    .glob(
+      suffixesOf(folder).map((suffix) => `${folder.dir}/**/*${suffix}`),
+      { cwd: basePath, ignore },
+    )
+    .map((path) => ({
+      path,
+      // The scoped name is written in POSIX (`/`).
+      rel: path
+        .split(sep)
+        .join("/")
+        .slice(folder.dir.length + 1),
+      folder,
+    }));
+
+function listedAgents(
+  under: Under,
   ignore: readonly string[],
   harness: HarnessToRead,
 ): readonly ListedFile[] {
-  const homes = surfaceHomes("agent", harness);
-  const found = view.glob(
-    homes.flatMap((home) =>
-      suffixesOf(home).map((suffix) => `${home.dir}/**/*${suffix}`),
-    ),
-    { cwd: basePath, ignore },
+  const found = surfaceHomes("agent", harness).flatMap((folder) =>
+    agentFilesIn(under, ignore, folder),
   );
-  return [...new Set(found)].sort().map((path) => {
-    // The scoped name is written in POSIX (`/`), as the classifier's is.
-    const rel = path.split(sep).join("/");
-    return {
-      key: path,
-      entry: { path },
-      loadedAs: agentNameIn(harness.layout, rel) ?? basename(rel, ".md"),
-      text: hookDiskOf(view).read(join(basePath, path)),
-    };
-  });
+  const once = uniqueBy(found, (f) => f.path);
+  const disk = hookDiskOf(under.view);
+  return sortBy(once, (f) => f.path).map(({ path, rel, folder }) => ({
+    key: path,
+    entry: { path },
+    loadedAs:
+      entryNameIn(harness.layout, { kind: "agent", folder }, rel) ??
+      basename(rel, ".md"),
+    text: disk.read(join(under.basePath, path)),
+  }));
 }
 
 /** The files of each kind the harness's folders list, by any path a test may name. */

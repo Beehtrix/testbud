@@ -88,8 +88,8 @@ export type DiscoveredKind = "skill" | "agent" | "command";
  * These are the CROSS-VENDOR names, not one harness's: Codex's skills live at
  * `.agents/skills`, Claude Code's at `skills` or `.claude/skills` — the same
  * `skills` segment under a different root, which is why the root is the variable
- * and the shape name is not. The tails quote the classifier the scan already
- * uses (`makeClassifier`, scan-core.ts): a skill is `<name>/SKILL.md`, an agent
+ * and the shape name is not. The tails say what the loader already
+ * holds an entry to (`entryNameIn`, surface-files.ts): a skill is `<name>/SKILL.md`, an agent
  * is read RECURSIVELY per {@link AGENT_FILE_LEAF_RE} (do not hard-code a depth
  * here — that header says why), a command is any `.md` below the dir.
  *

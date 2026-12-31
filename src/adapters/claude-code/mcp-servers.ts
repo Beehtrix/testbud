@@ -1,6 +1,6 @@
 /**
  * Which files give Claude Code its MCP servers, in each session (2.1.358, held
- * by `./mcp-loading.binary.test.ts`). In the repository: `.mcp.json` alone. In
+ * by `./mcp-loading.real-agent.test.ts`). In the repository: `.mcp.json` alone. In
  * the installed plugin: `.mcp.json` too, and what the manifest's `mcpServers`
  * holds: the servers, a path of a file with them, or a list of both, the last
  * of the list winning a name, and all of them winning over `.mcp.json`.

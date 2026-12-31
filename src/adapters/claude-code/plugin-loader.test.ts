@@ -6,7 +6,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
-import { join, basename } from "node:path";
+import { join, basename, dirname } from "node:path";
 
 import { loadPlugin, resolveHarness } from "./plugin-loader.js";
 import { claudeCodeLayout } from "./layout.js";
@@ -187,6 +187,7 @@ test("the plugin manifest wins when both it and .claude/settings.json exist", ()
     writeFileSync(
       join(root, ".claude-plugin", "plugin.json"),
       JSON.stringify({
+        name: "p",
         hooks: {
           Stop: [{ hooks: [{ type: "command", command: "echo manifest" }] }],
         },
@@ -630,6 +631,29 @@ test("loadPlugin materializes a single skill dir's WHOLE subtree (bundled resour
     assert.ok(files[skillKey], "SKILL.md materialized");
     assert.ok(files[resKey], "bundled script materialized (not just SKILL.md)");
     assert.equal(sources[resKey], join(root, "scripts", "run.sh"));
+  } finally {
+    cleanupTmpDir(root);
+  }
+});
+
+test("loadPlugin gives a run the root skill beside the repository's own skill and agent", () => {
+  const root = makeTmpDir("root-and-own");
+  try {
+    const put = (path: string): void => {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), "---\nname: x\ndescription: d\n---\n");
+    };
+    const own = join(".claude", "skills", "own", "SKILL.md");
+    const agent = join("agents", "a.md");
+    ["SKILL.md", "notes.md", own, agent].forEach(put);
+    const { files, projectOnly } = loadPlugin(diskView(root));
+    const at = join(".claude", "skills", basename(root));
+    // Guards (P0): a plugin's tests run without the skill they are about.
+    assert.ok(files[join(at, "SKILL.md")]);
+    assert.ok(files[join(at, "notes.md")]);
+    assert.ok(files[own]);
+    assert.ok(files[agent] ?? files[join(".claude", agent)]);
+    assert.deepEqual(projectOnly, [own]);
   } finally {
     cleanupTmpDir(root);
   }

@@ -40,21 +40,25 @@ export function twoHookFiles(layout: PluginLayout): Files {
   };
 }
 
-/** `servers` where `file` declares them, in the file's own format, with `rest` beside. */
+/**
+ * `servers` where `file` declares them, in the file's own format, with `rest`
+ * beside. It has a name in it, without which a harness may refuse a manifest.
+ */
 export function declaring(
   { path, codec, key: [top, ...deeper] }: McpFile,
   servers: unknown,
   rest: Readonly<Record<string, unknown>> = {},
 ): Files {
   const under = deeper.reduceRight((v, k) => ({ [k]: v }), servers);
-  return { [path]: codec.render({ ...rest, [top]: under }) };
+  return { [path]: codec.render({ name: "p", ...rest, [top]: under }) };
 }
 
 /**
  * One server name in every file the harness reads servers from. No entry can
  * start, so the finding names the file that won. An entry with no `command` is
  * valid in a settings file (it overrides the user's server), so there the entry
- * is not an object at all.
+ * is not an object at all. A manifest that holds such a server may be refused
+ * whole, and then the file beside it wins.
  */
 export function twoMcpFiles(layout: PluginLayout): Files {
   const settings = new Set(settingsFiles(layout).map((f) => f.path));

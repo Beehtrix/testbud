@@ -50,7 +50,7 @@ The newest release of an agent is the one testbud follows.
 
 ## Facts about an agent
 
-Each fact in a registered adapter's `dialect.ts`, `layout.ts` and `hook-protocol.ts` says where it comes from, in the `facts.test-support.ts` beside them: `observed` (the program was asked), `vendor-doc` (a page, with the day it was read) or `judgement` (testbud's own call). A fact that does not say so does not compile. The facts older than this rule are on a `grandfathered` list. CI refuses a new name on it (`scripts/check-old-facts-shrink.ts`), and [#1714](https://github.com/zernie/testbud/issues/1714) tracks proving the rest. An observed fact goes through four steps:
+Each fact in a registered adapter's `dialect.ts`, `layout.ts` and `hook-protocol.ts` says where it comes from, in the `facts.test-support.ts` beside them: `observed` (the program was asked), `tested` (a real-agent test compares the two each time, named by its file), `vendor-doc` (a page, with the day it was read) or `judgement` (testbud's own call). A fact that does not say so does not compile. The facts older than this rule are on a `grandfathered` list. CI refuses a new name on it (`scripts/check-old-facts-shrink.ts`), and [#1714](https://github.com/zernie/testbud/issues/1714) tracks proving the rest. An observed fact goes through four steps:
 
 | step   | what happens                                                          | where                                          |
 | ------ | --------------------------------------------------------------------- | ---------------------------------------------- |
@@ -61,6 +61,6 @@ Each fact in a registered adapter's `dialect.ts`, `layout.ts` and `hook-protocol
 
 To prove a grandfathered fact, add a probe to `src/testing/agent-facts.test-support.ts` and an `ask` to each adapter, then replace its name on the list with `observed`. If the vendor publishes the fact as a list or a schema, read that before writing a probe. One thing is left to the reviewer: a probe that asks too little.
 
-A fact nobody measured is left out of the dialect. A check that needs it says `unknown` and takes no points.
+A fact nobody measured is left out of the adapter. A check that needs it says `unknown` and takes no points. What is left out is written down too: `STATED_FACTS` (`src/testing/stated-facts.test-support.ts`) has a cell per fact for Claude Code, Codex, Copilot and Cursor, and a new optional field of the dialect, the layout or the hook protocol does not compile until all four say `"stated"` or name the test that shows the agent has no such thing. An issue number is no answer. The answers that were missing before are in `OLDER_GAPS` beside it, and that list only shrinks.
 
 A test that a feature of testbud works with an agent is not a fact, and needs no source.

@@ -102,6 +102,12 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": "AGENTS.md",
         "harnesses": [
           "codex"
@@ -115,42 +121,7 @@
       }
     ],
     "skippedFiles": [],
-    "unclaimedSurfaces": [
-      {
-        "dir": ".ai/skills",
-        "kind": "skill",
-        "files": [
-          ".ai/skills/extra-claude-code/SKILL.md"
-        ],
-        "readBy": [],
-        "declare": {
-          "harness": "claude-code",
-          "root": ".ai"
-        },
-        "homes": [
-          ".agents/skills"
-        ],
-        "harnesses": [
-          "codex"
-        ]
-      },
-      {
-        "dir": "skills",
-        "kind": "skill",
-        "files": [
-          "skills/own-claude-code/SKILL.md"
-        ],
-        "readBy": [
-          "claude-code"
-        ],
-        "homes": [
-          ".agents/skills"
-        ],
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
+    "unclaimedSurfaces": [],
     "warnings": [],
     "agents": [],
     "skills": [
@@ -238,14 +209,7 @@
           "key": "Structure",
           "score": 100,
           "weight": 1,
-          "findings": [
-            "1 surface dir none of this repo's harnesses read: skills (1). Another tool may load them, so this doesn't change your grade",
-            "testbud does not know which agent reads 1 surface dir: .ai/skills (1). This doesn't change your grade"
-          ],
-          "advisoryFindings": [
-            "1 surface dir none of this repo's harnesses read: skills (1). Another tool may load them, so this doesn't change your grade",
-            "testbud does not know which agent reads 1 surface dir: .ai/skills (1). This doesn't change your grade"
-          ]
+          "findings": []
         },
         {
           "key": "Safety",
@@ -304,32 +268,6 @@
         "configured": 0
       }
     },
-    "findings": [
-      {
-        "rule": "unread-surface",
-        "advisory": true,
-        "findings": [
-          {
-            "kind": "finding",
-            "path": ".ai/skills",
-            "subject": "1 skill",
-            "message": "testbud does not know which agent reads it (your agents: codex). If a tool copies it to your agents, run that tool first. If not: put `{\"harnesses\":{\"codex\":{},\"claude-code\":{\"roots\":[\".ai\"]}}}` in .testbudrc.json, or move it to `.agents/skills/`.",
-            "harnesses": [
-              "codex"
-            ]
-          },
-          {
-            "kind": "finding",
-            "path": "skills",
-            "subject": "1 skill",
-            "message": "none of your agents (codex) reads it. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move it to `.agents/skills/`.",
-            "harnesses": [
-              "codex"
-            ]
-          }
-        ]
-      }
-    ],
     "contextCost": [
       {
         "harness": "codex",
@@ -368,18 +306,8 @@
       }
     ],
     "coverage": {
-      "checked": 2,
-      "skipped": [
-        {
-          "path": ".ai/skills/extra-claude-code/SKILL.md",
-          "reason": "unread-folder",
-          "unknownFolder": ".ai/skills"
-        },
-        {
-          "path": "skills/own-claude-code/SKILL.md",
-          "reason": "unread-folder"
-        }
-      ]
+      "checked": 3,
+      "skipped": []
     }
   }
 }

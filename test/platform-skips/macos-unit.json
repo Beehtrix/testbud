@@ -232,5 +232,65 @@
     "name": "an agent file that lacks a field, on cursor is an agent exactly where testbud says so [skipped: cursor-agent is not on PATH]",
     "kind": "not-installed",
     "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/testing/cursor-manifest.real-agent.test.ts",
+    "name": "a plugin manifest another agent refuses still loads on cursor [skipped: cursor-agent is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else copilot started at the repository's root [skipped: copilot is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for copilot, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else copilot started in a folder of the repository [skipped: copilot is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for copilot, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else copilot started in a repository that is no plugin [skipped: copilot is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for copilot, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else copilot with the repository installed as a plugin [skipped: copilot is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for copilot, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else cursor started at the repository's root [skipped: cursor-agent is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else cursor started in a folder of the repository [skipped: cursor-agent is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else cursor started in a repository that is no plugin [skipped: cursor-agent is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/loading-oracle.real-agent.test.ts",
+    "name": "the agent loads what testbud reads, and nothing else cursor with the repository installed as a plugin [skipped: cursor-agent is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for cursor, only a test one; the nightly loading job runs this test on the newest release"
+  },
+  {
+    "file": "src/testing/copilot-manifest.real-agent.test.ts",
+    "name": "each manifest of a plugin is refused where copilot refuses it, and brings what testbud reads [skipped: copilot is not on PATH]",
+    "kind": "not-installed",
+    "reason": "testbud has no adapter for copilot, only a test one; the nightly loading job runs this test on the newest release"
   }
 ]

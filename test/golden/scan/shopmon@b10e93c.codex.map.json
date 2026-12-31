@@ -10,7 +10,7 @@
           "commands": 0,
           "outputStyles": "not-supported",
           "hooks": 0,
-          "mcp": false
+          "mcp": true
         },
         "safetyUnits": 0,
         "instructions": null,
@@ -81,10 +81,29 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".mcp.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "skippedFiles": [],
     "unclaimedSurfaces": [],
     "warnings": [
+      {
+        "message": "plugin declares MCP server(s) (.mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
+        "harnesses": [
+          "codex"
+        ]
+      },
       {
         "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
         "harnesses": [
@@ -99,19 +118,7 @@
       "bounded": 0,
       "unrestricted": 0
     },
-    "notLoadedSurfaces": [
-      {
-        "surface": "mcp",
-        "entry": {
-          "path": ".mcp.json"
-        },
-        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
-    "mcp": false,
+    "mcp": true,
     "lsp": false,
     "ownTestSignal": false,
     "deadReferences": [],
@@ -135,77 +142,70 @@
             "commands": 0,
             "outputStyles": "not-supported",
             "hooks": 0,
-            "mcp": false
+            "mcp": true
           }
         }
       ],
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": null,
-      "grade": null,
-      "instructionsOnly": false,
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Triggering",
           "score": null,
           "weight": 1,
           "findings": [
-            "no loadable plugin surface"
+            "skill triggering not scored: no skills where the harness loads them"
           ]
         },
         {
           "key": "Structure",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Safety",
           "score": null,
           "weight": 1,
           "findings": [
-            "no loadable plugin surface"
+            "no tool-bearing surface to assess"
           ]
         },
         {
           "key": "Tested",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "advisory": true,
+          "findings": []
         },
         {
           "key": "Evaluated",
           "score": null,
           "weight": 1,
+          "advisory": true,
           "findings": [
-            "no loadable plugin surface"
+            "no surface a real model could be measured on"
           ]
         }
       ],
-      "empty": true,
-      "notScored": {
-        "kind": "no-surface"
-      }
+      "empty": false,
+      "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "No loadable harness surface, so nothing to grade yet.",
-      "headline": "No loadable harness surface, so nothing to grade yet.",
-      "detail": null,
+      "sentence": "A: clean. Nothing blocking, nothing flagged.",
+      "headline": "Clean.",
+      "detail": "Nothing blocking, nothing flagged.",
       "lead": null,
-      "grade": null,
+      "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []
@@ -217,7 +217,7 @@
       "hooks": 0,
       "commands": 0,
       "outputStyles": "not-supported",
-      "mcp": false,
+      "mcp": true,
       "untested": 0,
       "untestedHarness": 0,
       "unevaluated": 0,
@@ -253,18 +253,8 @@
       }
     ],
     "coverage": {
-      "checked": 0,
+      "checked": 2,
       "skipped": []
-    },
-    "notLoaded": [
-      {
-        "path": ".mcp.json",
-        "surface": "mcp",
-        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ]
+    }
   }
 }

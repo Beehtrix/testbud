@@ -31,7 +31,7 @@ describe.each(FILES)("$name: $path", ({ layout, file, path }) => {
 
   test("is declaring whatever is under its key", () => {
     // Guards: a manifest that names a file of servers read as "no MCP".
-    expect(read(declaring(file, { db: {} })).declaring).toEqual([path]);
+    expect(read(declaring(file, running("x"))).declaring).toEqual([path]);
     expect(read(declaring(file, "./servers.json")).declaring).toEqual([path]);
   });
 
@@ -61,7 +61,14 @@ describe.each(FILES)("$name: $path", ({ layout, file, path }) => {
   test("holding an entry with no command", () => {
     // Guards: `enabled = false` alone in a project's settings changes a server
     // of the user's own settings; elsewhere nothing completes the entry.
-    expect(read(declaring(file, { db: { enabled: false } })).servers).toEqual({
+    const got = read(declaring(file, { db: { enabled: false } }));
+    if (layout.manifests.some((m) => m.path === path)) {
+      // A manifest with one is refused whole, so its servers start for no one.
+      expect(got.servers).toEqual({});
+      expect(got.unread).toEqual([{ kind: "refused", file: path }]);
+      return;
+    }
+    expect(got.servers).toEqual({
       db: settingsFiles(layout).some((f) => f.path === path)
         ? { kind: "override" }
         : { kind: "unstartable", why: "no-command-or-url" },

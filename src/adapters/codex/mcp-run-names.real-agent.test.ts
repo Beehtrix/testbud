@@ -33,6 +33,23 @@ afterAll(() => {
 const PLUGIN = "my-plug";
 const NAMES = ["good", "my-dash"];
 
+/** A plugin that declares `mcpServers` and has the files of `more`. */
+const pluginWith = (
+  mcpServers: object,
+  more: Readonly<Record<string, string>>,
+) => ({
+  name: PLUGIN,
+  files: {
+    ".codex-plugin/plugin.json": JSON.stringify({
+      name: PLUGIN,
+      version: "1.0.0",
+      description: "A plugin.",
+    }),
+    ".mcp.json": JSON.stringify({ mcpServers }),
+    ...more,
+  },
+});
+
 /** The same names in both sessions: a plugin's server keeps its own. */
 const reaching = (who: string) => ({
   servers: {
@@ -112,20 +129,12 @@ async function ranIn(
     at,
     cwd,
     userConfig: { mcp_servers: started(["fx"], "user") },
-    plugin: {
-      name: PLUGIN,
-      files: {
-        ".codex-plugin/plugin.json": JSON.stringify({
-          name: PLUGIN,
-          version: "1.0.0",
-          description: "A plugin.",
-        }),
-        ".mcp.json": JSON.stringify({
-          mcpServers: started(declared.plugin?.servers ?? [], "plugin"),
-        }),
-        ...(by === "plugin" ? { "hooks/hooks.json": hooks } : {}),
-      },
-    },
+    plugins: [
+      pluginWith(
+        started(declared.plugin?.servers ?? [], "plugin"),
+        by === "plugin" ? { "hooks/hooks.json": hooks } : {},
+      ),
+    ],
     calls: ["fx", ...declared.project, ...(declared.plugin?.servers ?? [])].map(
       (n) => `mcp__${codexDialect.experimental_mcpRunNames?.inToolName(n)}`,
     ),

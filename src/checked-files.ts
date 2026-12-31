@@ -18,8 +18,8 @@ import type { ReadSurfaces } from "./core/read-surface.js";
 import { folderReader } from "./core/folder-reader.js";
 import { hookFilePaths } from "./hook-blocks.js";
 import { join, relative } from "./posix-path.js";
-import type { LoadedPlugin } from "./plugin-loader.js";
-import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
+import type { LoadedEntry, LoadedPlugin } from "./plugin-loader.js";
+import { reportedSurfacePath } from "./scan-core.js";
 import { realFilesOf } from "./same-file.js";
 import type { CountedLists } from "./scan-counts.js";
 import type { ScanReport } from "./scan-report.js";
@@ -60,7 +60,7 @@ export interface CheckedCoverage {
 interface ScanRead {
   readonly view: FileView;
   readonly loaded: Pick<LoadedPlugin, "files" | "sources" | "hooksFile">;
-  readonly cls: SurfaceClassifier;
+  readonly entries: readonly LoadedEntry[];
   readonly surfaces: ReadSurfaces;
   readonly layout: PluginLayout;
   /** The instruction files the harness loads, imports and local ones included. */
@@ -93,13 +93,11 @@ const present =
       (p) => view.read(join(view.root, p)).kind === "text",
     );
 
-/** The loaded files of the kinds `is` picks, as the repository names them. */
-const loadedAs =
-  (is: (cls: SurfaceClassifier, key: string) => boolean): FilesOf =>
-  ({ loaded: { files, sources }, cls, view }) =>
-    Object.keys(files)
-      .filter((key) => is(cls, key))
-      .map((key) => reportedSurfacePath(key, sources[key], view.root));
+/** The rule files, as the repository names them. */
+const ruleFiles: FilesOf = ({ entries, view }) =>
+  entries
+    .filter(({ surface }) => surface === "rule")
+    .map(({ key, onDisk }) => reportedSurfacePath(key, onDisk, view.root));
 
 /**
  * The checked files each layout field stands for. A `Record` over every field,
@@ -116,8 +114,8 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
     (l.hookFiles ?? []).flatMap((entry) => hookFilePaths(view, entry)),
   ),
   settings: present((l) => l.settings?.repo.map((f) => f.path) ?? []),
-  instructionFile: (read) =>
-    loadedAs((_cls, key) => key === read.layout.instructionFile)(read),
+  instructionFile: ({ loaded: { files }, layout }) =>
+    layout.instructionFile in files ? [layout.instructionFile] : [],
   instructionChain: ({ instructions }) =>
     Object.values(instructions).flatMap(loadedPaths),
   owns: noFiles("which files say a repository is this harness's"),
@@ -128,9 +126,10 @@ const CHECKED_BY_FIELD: Readonly<Record<keyof PluginLayout, FilesOf>> = {
   // An entry left out was read all the same.
   experimental_load: ({ surfaces }) =>
     surfaces.notLoaded.map((s) => s.entry.path),
+  experimental_readManifest: noFiles("how a manifest is read"),
   manifestSurfaces: noFiles("another place `surfaces` are listed"),
   lspServers: noFiles("nothing in it is checked"),
-  rules: loadedAs((cls, key) => cls.isRule(key)),
+  rules: ruleFiles,
   outputStyles: ({ outputStyles }) =>
     outputStyles === "not-supported" ? [] : outputStyles,
   skillDiscovery: noFiles("how skills are found"),

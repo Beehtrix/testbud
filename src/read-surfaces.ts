@@ -36,10 +36,10 @@ import {
   type ReadAt,
   type SearchedAt,
 } from "./found-surfaces.js";
-import type { LoadedPlugin } from "./plugin-loader.js";
+import type { LoadedEntry } from "./plugin-loader.js";
 import { basename, dirname, join } from "./posix-path.js";
-import { reportedSurfacePath, type SurfaceClassifier } from "./scan-core.js";
-import { repoOf } from "./surface-repo.js";
+import { reportedSurfacePath } from "./scan-core.js";
+import { repoOf, withSeen } from "./surface-repo.js";
 
 type Kind = keyof SurfaceRecords;
 type LeftOut = Extract<FoundSurface, { kind: "not-loaded" }>;
@@ -139,7 +139,7 @@ export function readKind<K extends Kind>(
   listed: readonly ListedFile[],
   at: ReadAt,
 ): KindRead<K> {
-  const repo = repoOf(at);
+  const repo = withSeen(repoOf(at), at.seen ?? new Map());
   const { found, failures } = foundBy(kind, listed, { ...at, repo });
   const reading: Reading<K> = {
     surface: kind,
@@ -177,45 +177,29 @@ export function readSurfaces(listed: ListedFiles, at: ReadAt): ReadSurfaces {
   };
 }
 
-/** Which loaded files are of a kind, and what the harness calls one by its place. */
-const IN_FOLDERS: {
-  readonly [K in Kind]: {
-    readonly is: (cls: SurfaceClassifier, key: string) => boolean;
-    readonly named: (cls: SurfaceClassifier, key: string) => string;
-  };
-} = {
-  skill: {
-    is: (c, key) => c.isSkill(key),
-    named: (_, key) => skillFolder(key),
-  },
-  agent: {
-    is: (c, key) => c.isAgent(key),
-    named: (c, key) => c.agentName(key) ?? basename(key, ".md"),
-  },
-  command: {
-    is: (c, key) => c.isCommand(key),
-    named: (_, key) => basename(key, ".md"),
-  },
-};
+const EVERY_KIND = {
+  skill: "skill",
+  agent: "agent",
+  command: "command",
+} as const satisfies { readonly [K in Kind]: K };
 
 /**
- * The skills, agents and commands among the files the loader read. Entries a
- * manifest writes inline share its path, so those carry an id.
+ * The skills, agents and commands the loader read. Entries a manifest writes
+ * inline share its path, so those carry an id.
  */
 export function loadedFiles(
-  { files, sources }: Pick<LoadedPlugin, "files" | "sources">,
-  cls: SurfaceClassifier,
+  entries: readonly LoadedEntry[],
   root: string,
 ): ListedFiles {
-  return mapValues(IN_FOLDERS, ({ is, named }): readonly ListedFile[] => {
-    const own = Object.entries(files)
-      .filter(([key]) => is(cls, key))
-      .map(([key, text]) => ({
+  return mapValues(EVERY_KIND, (kind): readonly ListedFile[] => {
+    const own = entries
+      .filter(({ surface }) => surface === kind)
+      .map(({ key, text, onDisk, loadedAs }) => ({
         key,
         text,
-        onDisk: sources[key],
-        loadedAs: named(cls, key),
-        path: reportedSurfacePath(key, sources[key], root),
+        onDisk,
+        loadedAs,
+        path: reportedSurfacePath(key, onDisk, root),
       }));
     const sharing = groupBy(own, (f) => f.path);
     return own.map(({ path, ...f }) => ({

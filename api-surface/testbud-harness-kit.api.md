@@ -917,6 +917,7 @@ export interface LoadedInstruction {
 export interface LoadInput extends RepositoryInput {
     readonly kinds: readonly LoadKind[];
     readonly listed: LoadAnswer;
+    readonly plugin: (folder: string) => PluginAt;
 }
 
 // @beta
@@ -933,6 +934,17 @@ export interface ManifestKeyBase {
     readonly combine: ManifestSurfaceCombine;
     readonly key: string;
 }
+
+// @beta
+export type ManifestRead = {
+    readonly kind: "read";
+    readonly manifest: Readonly<Record<string, unknown>>;
+}
+/** The harness loads nothing of the plugin. `why`: what is wrong, as one clause. */
+| {
+    readonly kind: "refused";
+    readonly why: string;
+};
 
 // @public
 export type ManifestSurfaceCombine = "replaces" | "adds";
@@ -1272,6 +1284,9 @@ export interface ParseInput<R extends SurfaceRecord> {
     readonly text: string;
 }
 
+// @beta
+export type PathsByKind = Readonly<Record<"skill" | "agent" | "command", readonly string[]>>;
+
 // @public
 export interface PatternFrom {
     // (undocumented)
@@ -1286,6 +1301,25 @@ export interface PlainParsedModelRun extends ParsedModelRun {
     readonly usage: EvalUsage;
 }
 
+// @beta
+export type PluginAt =
+/** The folder has no manifest. */
+    {
+    readonly kind: "none";
+}
+/** Its manifest is one the harness refuses, so it brings nothing. */
+| {
+    readonly kind: "refused";
+    readonly why: string;
+} | {
+    readonly kind: "plugin";
+    readonly named: PathsByKind;
+    readonly files: PathsByKind;
+} | {
+    readonly kind: "~future";
+    readonly "~unconstructible": never;
+};
+
 // @public
 export interface PluginInstall {
     readonly commands: readonly string[];
@@ -1298,6 +1332,7 @@ export interface PluginLayout {
     readonly experimental_hookShellTool?: string;
     readonly experimental_hookSwitches?: HookSwitchesReader;
     readonly experimental_load?: Load;
+    readonly experimental_readManifest?: ReadManifest | "refuses-none";
     readonly experimental_redirectTargets?: (text: string) => readonly string[] | undefined;
     readonly experimental_sources?: SurfaceSources;
     readonly folderInstructionFiles?: readonly string[];
@@ -1341,6 +1376,9 @@ export type PreparedWorld = {
     readonly why: string;
     readonly cure: string;
 };
+
+// @beta
+export type ReadManifest = (text: string) => ManifestRead;
 
 // @beta
 export type ReportedModelRun = Omit<ParsedModelRun, "turns" | "usage" | "costObserved"> & {

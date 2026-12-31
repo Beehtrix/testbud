@@ -44,26 +44,14 @@
             "kind": "not-supported"
           },
           "skillListing": {
-            "kind": "counted",
-            "total": 76,
-            "files": [
-              {
-                "path": ".agents/skills/s/SKILL.md",
-                "size": 38
-              },
-              {
-                "path": ".agents/skills/t/SKILL.md",
-                "size": 38
-              }
-            ]
+            "kind": "none"
           },
-          "total": 130,
+          "total": 54,
           "skillListingLimit": {
             "kind": "limit",
             "limit": 8000,
             "onExceed": "omits-skills"
-          },
-          "skillNamesOnly": "features.omit_skill_descriptions = false"
+          }
         }
       }
     ],
@@ -97,14 +85,14 @@
     "skillFenceIssues": [],
     "descriptionOverlaps": [
       {
-        "a": "\"s\" (.agents/skills/s/SKILL.md)",
-        "b": "\"t\" (.agents/skills/t/SKILL.md)",
+        "a": "\"s\" (skills/s/SKILL.md)",
+        "b": "\"t\" (skills/t/SKILL.md)",
         "paths": [
-          ".agents/skills/s/SKILL.md",
-          ".agents/skills/t/SKILL.md"
+          "skills/s/SKILL.md",
+          "skills/t/SKILL.md"
         ],
         "similarity": 1,
-        "message": "skills \"s\" (.agents/skills/s/SKILL.md) and \"t\" (.agents/skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
+        "message": "skills \"s\" (skills/s/SKILL.md) and \"t\" (skills/t/SKILL.md) have near-identical descriptions (100% alike) — the model can't reliably tell them apart, so the wrong one may fire. Differentiate their descriptions.",
         "harnesses": [
           "codex"
         ]
@@ -120,19 +108,25 @@
     "notLoadedAgents": [],
     "checkedFiles": [
       {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
         "path": "AGENTS.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".agents/skills/s/SKILL.md",
+        "path": "skills/s/SKILL.md",
         "harnesses": [
           "codex"
         ]
       },
       {
-        "path": ".agents/skills/t/SKILL.md",
+        "path": "skills/t/SKILL.md",
         "harnesses": [
           "codex"
         ]
@@ -145,7 +139,7 @@
     "skills": [
       {
         "name": "s",
-        "path": ".agents/skills/s/SKILL.md",
+        "path": "skills/s/SKILL.md",
         "hasDescription": true,
         "description": "Does the work it is given, whenever asked.",
         "userInvoked": false,
@@ -157,11 +151,11 @@
         "stamp": {
           "integrity": {
             "kind": "intact",
-            "specFile": ".agents/skills/s/SKILL.md.spec.ts"
+            "specFile": "skills/s/SKILL.md.spec.ts"
           },
           "optOut": {
             "kind": "accepted",
-            "specFile": ".agents/skills/s/SKILL.md.spec.ts"
+            "specFile": "skills/s/SKILL.md.spec.ts"
           }
         },
         "harnesses": [
@@ -170,7 +164,7 @@
       },
       {
         "name": "t",
-        "path": ".agents/skills/t/SKILL.md",
+        "path": "skills/t/SKILL.md",
         "hasDescription": true,
         "description": "Does the work it is given, whenever asked.",
         "userInvoked": false,
@@ -182,7 +176,7 @@
         "stamp": {
           "integrity": {
             "kind": "tampered",
-            "specFile": ".agents/skills/s/SKILL.md.spec.ts"
+            "specFile": "skills/s/SKILL.md.spec.ts"
           },
           "optOut": {
             "kind": "not-verified",
@@ -263,10 +257,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 compiled skill/agent file(s) edited since compile — edit the spec and recompile (advisory): .agents/skills/t/SKILL.md"
+            "1 compiled skill/agent file(s) edited since compile — edit the spec and recompile (advisory): skills/t/SKILL.md"
           ],
           "advisoryFindings": [
-            "1 compiled skill/agent file(s) edited since compile — edit the spec and recompile (advisory): .agents/skills/t/SKILL.md"
+            "1 compiled skill/agent file(s) edited since compile — edit the spec and recompile (advisory): skills/t/SKILL.md"
           ]
         },
         {
@@ -274,10 +268,10 @@
           "score": 100,
           "weight": 1,
           "findings": [
-            "1 unit(s) accepted as dangerously-unrestricted by their author (author-attested, not scored): .agents/skills/s/SKILL.md"
+            "1 unit(s) accepted as dangerously-unrestricted by their author (author-attested, not scored): skills/s/SKILL.md"
           ],
           "advisoryFindings": [
-            "1 unit(s) accepted as dangerously-unrestricted by their author (author-attested, not scored): .agents/skills/s/SKILL.md"
+            "1 unit(s) accepted as dangerously-unrestricted by their author (author-attested, not scored): skills/s/SKILL.md"
           ]
         },
         {
@@ -336,7 +330,7 @@
         "harness": "codex",
         "alwaysLoaded": {
           "unit": "bytes",
-          "total": 130,
+          "total": 54,
           "parts": [
             {
               "part": "instructions",
@@ -355,25 +349,14 @@
             },
             {
               "part": "skill-listing",
-              "kind": "counted",
-              "total": 76,
-              "files": [
-                {
-                  "path": ".agents/skills/s/SKILL.md",
-                  "size": 38
-                },
-                {
-                  "path": ".agents/skills/t/SKILL.md",
-                  "size": 38
-                }
-              ]
+              "kind": "none"
             }
           ]
         }
       }
     ],
     "coverage": {
-      "checked": 3,
+      "checked": 4,
       "skipped": []
     }
   }

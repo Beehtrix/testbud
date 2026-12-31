@@ -16,8 +16,10 @@ import type {
   McpConfig,
   SessionLoad,
 } from "../../entries/harness/kit.js";
+import { withCodexHooks } from "./hooks.js";
+import { codexManifest, isRecord, MANIFEST, type Json } from "./manifest.js";
+import { codexSkills } from "./skills.js";
 
-const MANIFEST = ".codex-plugin/plugin.json";
 const STANDARD = ".mcp.json";
 const KEY = "mcpServers";
 
@@ -28,11 +30,6 @@ const NONE: SessionLoad = {
   commands: [],
   mcp: [],
 };
-
-type Json = Readonly<Record<string, unknown>>;
-
-const isRecord = (v: unknown): v is Json =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** A JSON file: not there, there and broken, or an object. */
 type JsonFile =
@@ -70,9 +67,9 @@ function serversAt(input: LoadInput, file: string): McpConfig {
 }
 
 /** What the manifest says about servers. */
-function namedIn(input: LoadInput): unknown {
-  const manifest = jsonAt(input, MANIFEST);
-  return manifest.kind === "object" ? manifest.held[KEY] : undefined;
+function namedIn({ repo }: LoadInput): unknown {
+  const manifest = codexManifest(repo.read(MANIFEST) ?? "{}");
+  return manifest.kind === "read" ? manifest.manifest[KEY] : undefined;
 }
 
 /** What an installed plugin starts. */
@@ -86,7 +83,8 @@ function pluginMcp(input: LoadInput): readonly McpConfig[] {
 
 /** What Codex loads in a repository, for `experimental_load`. */
 export const codexLoad: Load = (input) => {
-  const { kinds, listed, repo } = input;
+  const { kinds, repo } = input;
+  const listed = withCodexHooks(input, codexSkills(input));
   if (!kinds.includes("mcp")) return listed;
   if (repo.read(MANIFEST) !== null)
     return {

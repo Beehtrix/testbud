@@ -9,6 +9,8 @@ import { runAdapterConformance } from "./adapter-conformance.js";
 import type { HarnessAdapter } from "./core/adapter.js";
 import type { Load } from "./core/load.js";
 import { mapView } from "./core/map-view.js";
+import type { ReadManifest } from "./core/plugin-manifest.js";
+import { settingsCodecs } from "./core/settings-codec.js";
 import { sessionSkills } from "./read-surfaces.js";
 import { FILE, inJson, layout, odd } from "./json-harness.test-support.js";
 import { scanOne } from "./testing/scan-one.test-support.js";
@@ -80,6 +82,51 @@ describe("an adapter's own answer", () => {
   });
 });
 
+/** Refuses every manifest that says so. */
+const refusing: ReadManifest = (text) =>
+  text.includes("bad")
+    ? { kind: "refused", why: "it is bad" }
+    : { kind: "read", manifest: {} };
+
+describe("a plugin its harness refuses", () => {
+  const PLUGIN = "plugin.json";
+  const reported = (text: string) => {
+    const adapter = answering(load);
+    const asked = {
+      ...adapter.layout,
+      manifests: [{ path: PLUGIN, codec: settingsCodecs.json }],
+      experimental_readManifest: refusing,
+    } as const;
+    const files = mapView(
+      {
+        [FILE]: JSON.stringify({ skills: { review: row, deploy: row } }),
+        [PLUGIN]: text,
+      },
+      "/r",
+    );
+    return scanOne(files, { ...adapter, layout: asked });
+  };
+
+  it("brings nothing, and each file only it had says why", () => {
+    const report = reported("bad");
+    // Guards (P0): the repository's own skill lost with the plugin.
+    expect(report.skills.map((s) => s.name)).toEqual(["review"]);
+    expect(report.notLoadedSurfaces).toContainEqual(
+      expect.objectContaining({
+        entry: entry("deploy"),
+        why: "the whole plugin is refused for its plugin.json: it is bad",
+      }),
+    );
+  });
+
+  it("is read as before when the manifest is taken", () => {
+    expect(reported("good").skills.map((s) => s.name)).toEqual([
+      "deploy",
+      "review",
+    ]);
+  });
+});
+
 describe("the skills a session in the repository lists", () => {
   // Guards: an installed plugin's skills charged to the repository's own context.
   it("leaves out what only an installed plugin has", () => {
@@ -97,6 +144,22 @@ describe("conformance", () => {
 
   it("accepts a layout whose surfaces come from the answer alone", () => {
     expect(about(load)).toEqual([]);
+  });
+
+  it("names a manifest reader that throws", () => {
+    const { layout: own, ...rest } = answering(load);
+    const throwing: ReadManifest = (text) => ({
+      kind: "read",
+      manifest: settingsCodecs.json.parse(text),
+    });
+    const { failures } = runAdapterConformance({
+      ...rest,
+      layout: { ...own, experimental_readManifest: throwing },
+    });
+    // Guards: a broken manifest that stops the audit of somebody's repository.
+    expect(failures).toContainEqual(
+      expect.stringMatching(/experimental_readManifest threw on/),
+    );
   });
 
   it("names one that throws on a file of another shape", () => {

@@ -339,6 +339,16 @@ const unmarkedRoot = (state: ScanInstructions["state"]): ScanInstructions => ({
   references: "unmarked",
 });
 
+it("scanFiles keeps copies bundled with a root skill out of the skill list", () => {
+  const skill = "Deploys the application to production safely.\n";
+  const report = scanFiles({
+    "SKILL.md": skill,
+    "a-plugin/skills/a/SKILL.md": skill,
+    "b-plugin/skills/a/SKILL.md": skill,
+  });
+  expect(report.skills.map((s) => s.path)).toEqual(["SKILL.md"]);
+});
+
 describe("scanFiles — non-plugin and empty inputs", () => {
   it("reports an instruction-only repo (CLAUDE.md, no spec) like scanPlugin would", () => {
     const map = {

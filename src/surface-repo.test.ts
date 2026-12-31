@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { diskView } from "./host/disk-view.io.js";
-import { repoOf } from "./surface-repo.js";
+import { repoOf, withSeen } from "./surface-repo.js";
 import { repoOnDisk } from "./testing/shared-repo.test-support.js";
 
 const outer = repoOnDisk({
@@ -34,5 +34,18 @@ describe("what an adapter's own source may read", () => {
   it("lists a folder without what links lead out to, or back up", () => {
     expect(repo.files(".odd")).toEqual([".odd/a.json", ".odd/b.json"]);
     expect(repo.files("..")).toEqual([]);
+  });
+
+  // Guards: a plugin behind a linked skill folder, taken for one that is not there.
+  it("holds what the loader read through a link", () => {
+    const seen = new Map([[".odd/far/x.json", "{1}"]]);
+    const shown = withSeen(repo, seen);
+    expect(shown.files(".odd")).toEqual([
+      ".odd/a.json",
+      ".odd/b.json",
+      ".odd/far/x.json",
+    ]);
+    expect(shown.read(".odd/far/x.json")).toBe("{1}");
+    expect(shown.read(".odd/out.json")).toBeNull();
   });
 });

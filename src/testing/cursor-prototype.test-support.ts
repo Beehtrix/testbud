@@ -23,6 +23,7 @@ import {
   type McpToolNames,
   type PluginLayout,
 } from "../entries/harness/kit.js";
+import { cursorLoad } from "./cursor-load.test-support.js";
 
 const { json } = settingsCodecs;
 
@@ -118,22 +119,31 @@ const dialect: HarnessDialect = {
   },
 };
 
+const AGENT_FILE = [".md", ".mdc"] as const;
+
 const layout: PluginLayout = {
   name: "cursor",
   surfaces: {
     skill: [
       { dir: ".cursor/skills", scope: "project" },
+      { dir: ".claude/skills", scope: "project" },
+      { dir: ".agents/skills", scope: "project" },
+      { dir: ".codex/skills", scope: "project" },
       { dir: "skills", scope: "plugin" },
     ],
     agent: [
-      { dir: ".cursor/agents", scope: "project" },
-      { dir: "agents", scope: "plugin" },
+      { dir: ".cursor/agents", scope: "project", suffixes: AGENT_FILE },
+      { dir: ".claude/agents", scope: "project", suffixes: AGENT_FILE },
+      { dir: "agents", scope: "plugin", suffixes: AGENT_FILE },
     ],
     command: [
       { dir: ".cursor/commands", scope: "project" },
       { dir: "commands", scope: "plugin" },
     ],
   },
+  // Ten folders between `skills/` and the file are read, eleven are not.
+  skillDiscovery: { minDepth: 0, maxDepth: 10, skipHidden: true },
+  experimental_load: cursorLoad,
   hookFiles: [
     { kind: "file", path: HOOKS_JSON, scope: "project" },
     { kind: "file", path: "hooks/hooks.json", scope: "plugin" },
@@ -141,6 +151,22 @@ const layout: PluginLayout = {
   settings: { repo: [{ path: HOOKS_JSON, codec: json }] },
   mcpFiles: [{ path: ".cursor/mcp.json", codec: json, key: ["mcpServers"] }],
   manifests: [{ path: ".cursor-plugin/plugin.json", codec: json }],
+  // Held to the real program by `./cursor-manifest.real-agent.test.ts`.
+  experimental_readManifest: "refuses-none",
+  manifestSurfaces: {
+    skill: {
+      key: "skills",
+      combine: "replaces",
+      entries: "dir",
+      entryMarker: "SKILL.md",
+    },
+    agent: {
+      key: "agents",
+      combine: "replaces",
+      entries: "file-or-dir",
+      namedObject: false,
+    },
+  },
   pluginRootTokens: ["${CURSOR_PLUGIN_ROOT}"],
   hookScriptsDir: ".cursor/hooks",
   // No `hookFailureWiring`: `failClosed` blocks a call whose hook printed

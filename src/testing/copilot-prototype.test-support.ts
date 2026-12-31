@@ -25,6 +25,11 @@ import {
   type InstructionChain,
   type PluginLayout,
 } from "../entries/harness/kit.js";
+import { copilotLoad } from "./copilot-load.test-support.js";
+import {
+  COPILOT_MANIFESTS,
+  copilotManifest,
+} from "./copilot-manifest.test-support.js";
 
 const { json } = settingsCodecs;
 
@@ -116,17 +121,53 @@ const dialect: HarnessDialect = {
 export const copilotLayout: PluginLayout = {
   name: "copilot",
   surfaces: {
-    skill: [{ dir: ".github/skills", scope: "project" }],
+    skill: [
+      { dir: ".github/skills", scope: "project" },
+      { dir: ".claude/skills", scope: "project" },
+      { dir: ".agents/skills", scope: "project" },
+      { dir: "skills", scope: "plugin" },
+    ],
     agent: [
-      { dir: ".github/agents", scope: "project", suffixes: [".agent.md"] },
+      { dir: ".github/agents", scope: "project" },
+      { dir: ".claude/agents", scope: "project" },
+      { dir: "agents", scope: "plugin" },
+    ],
+    // Offered to the model among the skills.
+    command: [
+      { dir: ".claude/commands", scope: "project" },
+      { dir: "commands", scope: "plugin" },
     ],
   },
+  // 41 folders deep is still read.
+  skillDiscovery: { minDepth: 0, maxDepth: Infinity, skipHidden: true },
+  experimental_load: copilotLoad,
   settings: { repo: [{ path: COPILOT_SETTINGS, codec: json }] },
   hookFiles: [
     { kind: "folder", dir: ".github/hooks", suffix: ".json", scope: "project" },
   ],
   mcpFiles: [],
-  manifests: [],
+  manifests: COPILOT_MANIFESTS.map((path) => ({ path, codec: json })),
+  experimental_readManifest: copilotManifest,
+  manifestSurfaces: {
+    skill: {
+      key: "skills",
+      combine: "replaces",
+      entries: "dir",
+      entryMarker: "SKILL.md",
+    },
+    agent: {
+      key: "agents",
+      combine: "replaces",
+      entries: "file-or-dir",
+      namedObject: false,
+    },
+    command: {
+      key: "commands",
+      combine: "replaces",
+      entries: "file-or-dir",
+      namedObject: false,
+    },
+  },
   pluginRootTokens: [],
   instructionFile: AGENTS_MD,
   owns: { files: [], dirs: [".github/copilot"] },

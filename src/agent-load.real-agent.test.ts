@@ -87,11 +87,8 @@ const agrees = (adapter: HarnessAdapter, agentsOf: Ask): void => {
   );
 };
 
-const claudeAgents: Ask = async (session) => {
-  const { agent } = claudeLoads.ask(session);
-  if (agent.kind === "does-not-say") throw new Error(agent.why);
-  return Promise.resolve(agent.names);
-};
+const claudeAgents: Ask = (session) =>
+  Promise.resolve(claudeLoads.ask(session).agent.names);
 
 /* eslint-disable local/no-harness-names -- the probes imported above */
 /** One for each harness that states the fact. The others are holes in `STATED_FACTS`. */

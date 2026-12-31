@@ -81,19 +81,12 @@ import {
   type CapabilityNode,
 } from "./core/delegation-trifecta.js";
 import { effectSurface } from "./core/effects.js";
-import {
-  sessionSkillDirs,
-  skillDiscoveryOf,
-  type PluginLayout,
-  type SurfaceKind,
-} from "./core/layout.js";
-import { foldersOf } from "./core/layout-lists.js";
+import type { PluginLayout } from "./core/layout.js";
 import {
   agentLoad,
   type AgentFileDialect,
   type AgentLoad,
 } from "./core/agent-files.js";
-import { agentNameIn, isFileOf, isRuleFile } from "./core/surface-files.js";
 import type { AgentRole, HarnessDialect } from "./core/dialect.js";
 import type { FolderScope } from "./core/layout-files.js";
 import {
@@ -160,144 +153,6 @@ export const TRIFECTA_DETECTORS = {
   unit: lethalTrifectaIssues,
   gradesSkillPools: dialectSupportsSkillFence,
 } satisfies TrifectaDetectors;
-
-/**
- * Per-kind surface classifiers, built from the folders the harness's
- * `PluginLayout` lists, each with its own file suffix. Every folder is matched
- * at a real path boundary (start-of-path or a `/`), so a directory whose NAME
- * merely ends in the keyword isn't misclassified: the skill
- * `skills/dispatching-parallel-agents/SKILL.md` must NOT register as an agent
- * named "SKILL" (the `-agents/` substring), which real plugins like
- * obra/superpowers ship. See scan.test.ts for the regression cases.
- */
-export interface SurfaceClassifier {
-  readonly isSkill: (f: string) => boolean;
-  readonly isAgent: (f: string) => boolean;
-  readonly isCommand: (f: string) => boolean;
-  /**
-   * The subagent identity for a path `isAgent` accepts — the layout-scoped name
-   * from {@link agentNameIn}. Lives here because the classifier is already the
-   * one thing holding the layout's folders; a caller deriving the name itself
-   * would be free to derive a different one. Null for a path this classifier
-   * does not call an agent.
-   */
-  readonly agentName: (f: string) => string | null;
-  /**
-   * A path-scoped RULES file (`.claude/rules/<name>.md`): an INSTRUCTION
-   * surface, not an invocable one. Always false for a layout with no `rules`.
-   */
-  readonly isRule: (f: string) => boolean;
-}
-
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** The folders of `kind` as one pattern, or `null` when the harness has none. */
-function dirsPattern(layout: PluginLayout, kind: SurfaceKind): string | null {
-  const dirs = foldersOf(layout, kind).map((f) => escapeRe(f.dir));
-  return dirs.length === 0 ? null : `(?:${dirs.join("|")})`;
-}
-
-/** Whether a path holds the pattern at a path boundary; never, for no pattern. */
-const matcherOf = (pattern: string | null): ((f: string) => boolean) => {
-  if (pattern === null) return () => false;
-  const re = new RegExp(`(?:^|/)${pattern}`);
-  return (f) => re.test(f);
-};
-
-/** The `SKILL.md` files in the layout's skill folders, as deep as the harness looks. */
-function skillFilesOf(layout: PluginLayout): (f: string) => boolean {
-  const homes = foldersOf(layout, "skill").map((f) => `${f.dir}/`);
-  const discovery = skillDiscoveryOf(layout);
-  const isRead = (path: string): boolean =>
-    homes.some(
-      (home) =>
-        path.startsWith(home) &&
-        sessionSkillDirs(path.slice(home.length), discovery) !== null,
-    );
-  return (f) => {
-    const parts = f.split("/");
-    return parts.some((_, from) => isRead(parts.slice(from).join("/")));
-  };
-}
-
-/** `pattern` over the folders of two kinds; `null` when the harness lacks either. */
-const nesting = (
-  outer: string | null,
-  between: string,
-  inner: string | null,
-): string | null =>
-  outer === null || inner === null ? null : `${outer}/${between}${inner}/`;
-
-/**
- * The classifier of one layout.
- *
- * A subagent lives under an agents folder AT ANY DEPTH (the harness reads it
- * recursively), but never under ANOTHER surface's folder. Two real nestings are
- * excluded as false positives:
- *   - `skills/<x>/agents/…`: skill-internal worker docs (Anthropic's skill-creator)
- *   - `commands/agents/…`: a COMMAND namespaced `/agents:…` (ruvnet/claude-flow)
- * and one mirror of them: `agents/<x>/skills/<y>/SKILL.md` is a subagent, since
- * the harness reads skills from its own skills folders and every file under
- * `agents/`, so it is not counted as a skill too.
- *
- * Rules have a home at the repository root and nowhere else, so `.github/rules/`
- * is no rule of a harness that keeps them in `.claude/rules/`.
- */
-export function makeClassifier(layout: PluginLayout): SurfaceClassifier {
-  const skill = dirsPattern(layout, "skill");
-  const agent = dirsPattern(layout, "agent");
-  const command = dirsPattern(layout, "command");
-  const inSkill = skillFilesOf(layout);
-  const skillInAgent = matcherOf(nesting(agent, "(?:.+/)?", skill));
-  const agentInSkill = matcherOf(nesting(skill, ".+/", agent));
-  const agentInCommand = matcherOf(nesting(command, "(?:.+/)?", agent));
-  const isAgent = (f: string): boolean =>
-    isFileOf(layout, "agent", f) && !agentInSkill(f) && !agentInCommand(f);
-  return {
-    isSkill: (f) => inSkill(f) && !skillInAgent(f),
-    isAgent,
-    isCommand: (f) => isFileOf(layout, "command", f),
-    isRule: (f) => isRuleFile(layout, f),
-    agentName: (f) => (isAgent(f) ? agentNameIn(layout, f) : null),
-  };
-}
-
-/**
- * ONE classifier over SEVERAL layouts — a path is a skill if ANY declared
- * harness would read it as one.
- *
- * 🔴 IT EXISTS BECAUSE A MERGED FILE MAP HAS NO SINGLE LAYOUT. A repo declaring
- * `{"harnesses": {"claude-code": {…}, "codex": {}}}` is read under BOTH layouts
- * and the two file maps merge into one, at which point classifying with one
- * layout drops the other's surfaces on the floor — Codex's `prompts/x.md` is not
- * a Claude Code command, and silently counting it as nothing is the same shape of
- * bug as reading no surfaces and grading A (100).
- *
- * `agentName` answers from the FIRST layout that calls the path an agent, so the
- * name is always the one the layout that claimed it would give — never a name
- * derived under a layout that would not have read the file at all.
- *
- * A single-layout list behaves byte-identically to {@link makeClassifier}, which
- * is what lets every existing caller keep passing one layout.
- */
-export function makeUnionClassifier(
-  layouts: readonly PluginLayout[],
-): SurfaceClassifier {
-  const cs = layouts.map(makeClassifier);
-  const any =
-    (pick: (c: SurfaceClassifier) => (f: string) => boolean) =>
-    (f: string): boolean =>
-      cs.some((c) => pick(c)(f));
-  return {
-    isSkill: any((c) => c.isSkill),
-    isAgent: any((c) => c.isAgent),
-    isCommand: any((c) => c.isCommand),
-    isRule: any((c) => c.isRule),
-    agentName: (f) => cs.find((c) => c.isAgent(f))?.agentName(f) ?? null,
-  };
-}
 
 /**
  * The first prose paragraph of a SKILL.md body (after the frontmatter and any

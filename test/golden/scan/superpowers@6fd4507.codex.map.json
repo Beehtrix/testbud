@@ -5,14 +5,14 @@
       {
         "name": "codex",
         "read": {
-          "skills": 0,
+          "skills": 2,
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
-          "hooks": 0,
+          "hooks": 1,
           "mcp": false
         },
-        "safetyUnits": 0,
+        "safetyUnits": 2,
         "instructions": null,
         "instructionWeight": {
           "unit": "bytes",
@@ -47,19 +47,65 @@
     "commands": 0,
     "outputStyles": "not-supported",
     "instructionImportsChecked": 0,
-    "untested": 0,
-    "untestedHarness": 0,
-    "unevaluated": 0,
-    "evaluable": 0,
+    "untested": 2,
+    "untestedHarness": 2,
+    "unevaluated": 2,
+    "evaluable": 2,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
       "configured": 0
     },
     "hooks": [],
-    "hookInventory": [],
-    "declaredHooks": [],
-    "handWrittenHooks": [],
+    "hookInventory": [
+      {
+        "harness": {
+          "name": "codex",
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
+        },
+        "declaredBy": "plugin",
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start",
+        "line": {
+          "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "handWrittenHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "staleHooks": [],
     "hookEventIssues": [],
     "hookBlockFindings": [],
@@ -81,37 +127,68 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/systematic-debugging/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/test-driven-development/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "skippedFiles": [],
-    "unclaimedSurfaces": [
-      {
-        "dir": "skills",
-        "kind": "skill",
-        "files": [
-          "skills/systematic-debugging/SKILL.md",
-          "skills/test-driven-development/SKILL.md"
-        ],
-        "readBy": [
-          "claude-code"
-        ],
-        "homes": [
-          ".agents/skills"
-        ],
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
-    "warnings": [
-      {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ],
+    "unclaimedSurfaces": [],
+    "warnings": [],
     "agents": [],
-    "skills": [],
+    "skills": [
+      {
+        "name": "systematic-debugging",
+        "path": "skills/systematic-debugging/SKILL.md",
+        "hasDescription": true,
+        "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "name": "test-driven-development",
+        "path": "skills/test-driven-development/SKILL.md",
+        "hasDescription": true,
+        "description": "Use when implementing any feature or bugfix, before writing implementation code",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "puritySummary": {
       "pure": 0,
       "bounded": 0,
@@ -136,11 +213,11 @@
         {
           "name": "codex",
           "read": {
-            "skills": 0,
+            "skills": 2,
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
-            "hooks": 0,
+            "hooks": 1,
             "mcp": false
           }
         }
@@ -148,108 +225,89 @@
       "dir": "/__testbud_repo__"
     },
     "score": {
-      "overall": null,
-      "grade": null,
-      "instructionsOnly": false,
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Triggering",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
-          "score": null,
+          "score": 100,
           "weight": 1,
           "findings": [
-            "no loadable plugin surface"
+            "1 hand-written hook line not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ],
+          "advisoryFindings": [
+            "1 hand-written hook line not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
           ]
         },
         {
           "key": "Safety",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Tested",
-          "score": null,
+          "score": 0,
           "weight": 1,
+          "advisory": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
           "key": "Evaluated",
           "score": null,
           "weight": 1,
+          "advisory": true,
+          "notMeasured": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces never measured with a real model",
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
       ],
-      "empty": true,
-      "notScored": {
-        "kind": "no-surface"
-      }
+      "empty": false,
+      "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "No loadable harness surface, so nothing to grade yet.",
-      "headline": "No loadable harness surface, so nothing to grade yet.",
+      "sentence": "A: nothing blocks the grade.",
+      "headline": "Nothing blocks the grade.",
       "detail": null,
       "lead": null,
-      "grade": null,
+      "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []
     },
     "recommendations": [],
     "inventory": {
-      "skills": 0,
+      "skills": 2,
       "agents": 0,
-      "hooks": 0,
+      "hooks": 1,
       "commands": 0,
       "outputStyles": "not-supported",
       "mcp": false,
-      "untested": 0,
-      "untestedHarness": 0,
-      "unevaluated": 0,
+      "untested": 2,
+      "untestedHarness": 2,
+      "unevaluated": 2,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
         "configured": 0
       }
     },
-    "findings": [
-      {
-        "rule": "unread-surface",
-        "advisory": true,
-        "findings": [
-          {
-            "kind": "finding",
-            "path": "skills",
-            "subject": "2 skills",
-            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move them to `.agents/skills/`.",
-            "harnesses": [
-              "codex"
-            ]
-          }
-        ]
-      }
-    ],
     "contextCost": [
       {
         "harness": "codex",
@@ -276,17 +334,8 @@
       }
     ],
     "coverage": {
-      "checked": 0,
-      "skipped": [
-        {
-          "path": "skills/systematic-debugging/SKILL.md",
-          "reason": "unread-folder"
-        },
-        {
-          "path": "skills/test-driven-development/SKILL.md",
-          "reason": "unread-folder"
-        }
-      ]
+      "checked": 4,
+      "skipped": []
     }
   }
 }

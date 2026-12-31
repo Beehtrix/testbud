@@ -191,7 +191,8 @@ const LISTED: Readonly<Record<string, CorpusRepo>> = {
   },
   "manifest: outside paths": {
     files: {
-      ...manifest({ skills: ["../out/a"], agents: ["../out/r.md"] }),
+      // Without the "./" the program refuses the plugin, and no path is read.
+      ...manifest({ skills: ["./../out/a"], agents: ["./../out/r.md"] }),
       "../out/a/SKILL.md": A,
       "../out/r.md": R,
     },

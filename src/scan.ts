@@ -218,7 +218,6 @@ import {
 } from "./coverage-evidence.js";
 import type { PurityLevel, EffectSurface } from "./core/effects.js";
 import {
-  makeUnionClassifier,
   scanAgents,
   scanSkills,
   skillRefSources,
@@ -1451,22 +1450,17 @@ export function scanPlugin(
     answerEffect: opts.answerEffect,
     roots: opts.roots ?? [],
   };
-  const surfaces = makeUnionClassifier([lay]);
   const reading = readingOf(opts.source);
-  const { loaded, warningsWithout } = loadForScan(
-    view,
-    lay,
-    opts.excludes,
-    own.roots,
-    reading.rootName,
-  );
+  const {
+    loaded,
+    entries: everyEntry,
+    seen,
+    warningsWithout,
+  } = loadForScan(view, lay, opts.excludes, own.roots, reading.rootName);
   // A file the harness reads as documentation is not an agent to any check
   // below: not counted, not charged, not graded (#1123). It is named instead.
-  const unregistered = unregisteredAgentFiles(loaded, [own]);
-  const cls = withoutAgents(
-    surfaces,
-    unregistered.map((u) => u.path),
-  );
+  const unregistered = unregisteredAgentFiles(everyEntry, dialect);
+  const entries = withoutAgents(everyEntry, unregistered);
   // Parse the raw `settings.hooks` ONCE at the boundary (parse-don't-validate):
   // tolerant of the Claude Code nested shape AND the Codex flat shape, so every
   // hook detector below consumes typed `HookRegistration[]` instead of re-walking
@@ -1534,10 +1528,11 @@ export function scanPlugin(
     hashOf: sha256short,
     specExists: (specFile) => hookDisk.exists(resolve(stampRoot, specFile)),
   });
-  const read = readSurfaces(loadedFiles(loaded, cls, resolve(dir)), {
+  const read = readSurfaces(loadedFiles(entries, view.root), {
     view,
     ...own,
     excludes: opts.excludes,
+    seen,
   });
   const agents = scanAgents(read.agent, dialect, declaredServers, {
     stamp,
@@ -1558,11 +1553,14 @@ export function scanPlugin(
   // Remap frontmatter-family finding paths from the synthetic materialize key to
   // the real on-disk path (dogfood E1), so diagnostics + GitHub annotations point
   // at a file that exists (the same fix ScanAgent/ScanSkill.path already got).
+  const sources = Object.fromEntries(
+    everyEntry.map(({ key, onDisk }) => [key, onDisk]),
+  );
   const remap = <
     T extends { readonly path: string; readonly message?: string },
   >(
     findings: readonly T[],
-  ): T[] => remapFindingPaths(findings, loaded.sources, resolve(dir));
+  ): T[] => remapFindingPaths(findings, sources, resolve(dir));
   // ONE discovery pass, read three ways: the union (unchanged `untested`), the
   // deterministic tier (`Tested`), and the real-model tier (`Evaluated`). The
   // tiers differ in cost, cadence AND in the question they answer, so collapsing
@@ -1603,7 +1601,7 @@ export function scanPlugin(
   const checked = checkedFilesIn({
     view,
     loaded,
-    cls,
+    entries,
     surfaces: read,
     layout: lay,
     instructions: views,
@@ -1625,7 +1623,8 @@ export function scanPlugin(
     run: opts.run ?? [{ harness: lay.name, layout: lay, roots: own.roots }],
     excludes: opts.excludes,
     loaded,
-    cls: surfaces,
+    entries: everyEntry,
+    surfaces: read,
     checked: checked.map((f) => f.path),
   });
   // What the dead-reference and the command detectors read, assembled once.
@@ -1683,7 +1682,7 @@ export function scanPlugin(
     frontmatterIssues: remap(
       frontmatterIssuesFor(read.agent, {
         dialect,
-        projectOnly: loaded.projectOnly,
+        projectOnly: entries.filter((e) => e.projectOnly).map((e) => e.key),
       }),
     ),
     frontmatterValueIssues: remap(frontmatterValueIssuesFor(read.agent)),
@@ -1753,7 +1752,11 @@ export function scanPlugin(
     malformedFrontmatter: remap(
       malformedFrontmatterFor(
         [...read.skill, ...read.agent],
-        pickBy(loaded.files, (_, key) => cls.isRule(key)),
+        Object.fromEntries(
+          entries
+            .filter((e) => e.surface === "rule")
+            .map((e) => [e.key, e.text]),
+        ),
         dialect,
       ),
     ),

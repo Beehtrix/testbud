@@ -1,6 +1,6 @@
 /**
  * The agent-file DEPTH rule and the identifier it implies — the two things three
- * separate discoverers used to spell for themselves (scan's `makeClassifier`,
+ * separate discoverers used to spell for themselves (the scan's,
  * the disk and the browser coverage readers). Unit-tested here, next to the
  * layout they belong to, so the rule has one home and one set of cases.
  */

@@ -5,14 +5,14 @@
       {
         "name": "codex",
         "read": {
-          "skills": 0,
+          "skills": 2,
           "agents": 0,
           "commands": 0,
           "outputStyles": "not-supported",
-          "hooks": 0,
-          "mcp": false
+          "hooks": 2,
+          "mcp": true
         },
-        "safetyUnits": 0,
+        "safetyUnits": 2,
         "instructions": null,
         "instructionWeight": {
           "unit": "bytes",
@@ -47,19 +47,108 @@
     "commands": 0,
     "outputStyles": "not-supported",
     "instructionImportsChecked": 0,
-    "untested": 0,
-    "untestedHarness": 0,
-    "unevaluated": 0,
-    "evaluable": 0,
+    "untested": 2,
+    "untestedHarness": 2,
+    "unevaluated": 2,
+    "evaluable": 2,
     "coverageEvidence": {
       "executed": 0,
       "colocated": 0,
       "configured": 0
     },
     "hooks": [],
-    "hookInventory": [],
-    "declaredHooks": [],
-    "handWrittenHooks": [],
+    "hookInventory": [
+      {
+        "harness": {
+          "name": "codex",
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
+        },
+        "declaredBy": "plugin",
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs",
+        "line": {
+          "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "harness": {
+          "name": "codex",
+          "pluginRootTokens": [
+            "${PLUGIN_ROOT}"
+          ]
+        },
+        "declaredBy": "plugin",
+        "file": "hooks/hooks.json",
+        "event": "UserPromptSubmit",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs",
+        "line": {
+          "kind": "hand-written"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "declaredHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": "hooks/hooks.json",
+        "declaredBy": "plugin",
+        "names": [
+          "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs"
+        ],
+        "harness": {
+          "name": "codex"
+        },
+        "switched": {
+          "kind": "unknown",
+          "why": "installer"
+        },
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
+    "handWrittenHooks": [
+      {
+        "file": "hooks/hooks.json",
+        "event": "SessionStart",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/session-start.mjs",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "file": "hooks/hooks.json",
+        "event": "UserPromptSubmit",
+        "command": "node \"$CLAUDE_PLUGIN_ROOT\"/scripts/run.cjs \"$CLAUDE_PLUGIN_ROOT\"/scripts/keyword-detector.mjs",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "staleHooks": [],
     "hookEventIssues": [],
     "hookBlockFindings": [],
@@ -81,7 +170,38 @@
     "vocabularyNotes": [],
     "deprecatedKeyFiles": [],
     "notLoadedAgents": [],
-    "checkedFiles": [],
+    "checkedFiles": [
+      {
+        "path": ".codex-plugin/plugin.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "hooks/hooks.json",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/ask/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": "skills/verify/SKILL.md",
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "path": ".mcp.json",
+        "harnesses": [
+          "codex"
+        ]
+      }
+    ],
     "skippedFiles": [],
     "unclaimedSurfaces": [
       {
@@ -98,53 +218,55 @@
         "harnesses": [
           "codex"
         ]
-      },
-      {
-        "dir": "skills",
-        "kind": "skill",
-        "files": [
-          "skills/ask/SKILL.md",
-          "skills/verify/SKILL.md"
-        ],
-        "readBy": [
-          "claude-code"
-        ],
-        "homes": [
-          ".agents/skills"
-        ],
-        "harnesses": [
-          "codex"
-        ]
       }
     ],
     "warnings": [
       {
-        "message": "nothing was loaded (no hooks, CLAUDE.md, skills, agents, or commands) — an integration test of it would run an agent with nothing installed.",
+        "message": "plugin declares MCP server(s) (.mcp.json) — the loaded files do not start it; pass the plugin in `extensions` and the run does.",
         "harnesses": [
           "codex"
         ]
       }
     ],
     "agents": [],
-    "skills": [],
-    "puritySummary": {
-      "pure": 0,
-      "bounded": 0,
-      "unrestricted": 0
-    },
-    "notLoadedSurfaces": [
+    "skills": [
       {
-        "surface": "mcp",
-        "entry": {
-          "path": ".mcp.json"
-        },
-        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
+        "name": "ask",
+        "path": "skills/ask/SKILL.md",
+        "hasDescription": true,
+        "description": "Process-first advisor routing for Claude, Codex, or Gemini via `omc ask`, with artifact capture and no raw CLI assembly",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
+        "harnesses": [
+          "codex"
+        ]
+      },
+      {
+        "name": "verify",
+        "path": "skills/verify/SKILL.md",
+        "hasDescription": true,
+        "description": "Verify that a change really works before you claim completion",
+        "userInvoked": false,
+        "resourceIssues": [],
+        "allowedTools": [],
+        "leftOut": null,
+        "fenceIssue": null,
+        "trifecta": null,
         "harnesses": [
           "codex"
         ]
       }
     ],
-    "mcp": false,
+    "puritySummary": {
+      "pure": 0,
+      "bounded": 0,
+      "unrestricted": 0
+    },
+    "mcp": true,
     "lsp": false,
     "ownTestSignal": false,
     "deadReferences": [],
@@ -163,97 +285,97 @@
         {
           "name": "codex",
           "read": {
-            "skills": 0,
+            "skills": 2,
             "agents": 0,
             "commands": 0,
             "outputStyles": "not-supported",
-            "hooks": 0,
-            "mcp": false
+            "hooks": 2,
+            "mcp": true
           }
         }
       ],
       "dir": "<ROOT>"
     },
     "score": {
-      "overall": null,
-      "grade": null,
-      "instructionsOnly": false,
+      "overall": 100,
+      "grade": "A",
       "categories": [
         {
           "key": "Truthfulness",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Triggering",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Structure",
-          "score": null,
+          "score": 100,
           "weight": 1,
           "findings": [
-            "no loadable plugin surface"
+            "1 surface dir none of this repo's harnesses read: agents (2). Another tool may load them, so this doesn't change your grade",
+            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
+          ],
+          "advisoryFindings": [
+            "1 surface dir none of this repo's harnesses read: agents (2). Another tool may load them, so this doesn't change your grade",
+            "2 hand-written hook lines not checked: testbud does not read what they run; a test that runs them (`runHook`, `testbud test`) checks them (advisory)"
           ]
         },
         {
           "key": "Safety",
-          "score": null,
+          "score": 100,
           "weight": 1,
-          "findings": [
-            "no loadable plugin surface"
-          ]
+          "findings": []
         },
         {
           "key": "Tested",
-          "score": null,
+          "score": 0,
           "weight": 1,
+          "advisory": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces with no testbud harness (deterministic, free)"
           ]
         },
         {
           "key": "Evaluated",
           "score": null,
           "weight": 1,
+          "advisory": true,
+          "notMeasured": true,
           "findings": [
-            "no loadable plugin surface"
+            "2 surfaces never measured with a real model",
+            "not measured: run `npx testbud audit` interactively to measure, or add a `*.eval.mjs` that spreads `triggerRate({ plugin, skill, prompts, irrelevant })` from `testbud/eval` into `defineEval` (`irrelevant` measures the precision side)"
           ]
         }
       ],
-      "empty": true,
-      "notScored": {
-        "kind": "no-surface"
-      }
+      "empty": false,
+      "instructionsOnly": false
     },
     "verdict": {
-      "sentence": "No loadable harness surface, so nothing to grade yet.",
-      "headline": "No loadable harness surface, so nothing to grade yet.",
+      "sentence": "A: nothing blocks the grade.",
+      "headline": "Nothing blocks the grade.",
       "detail": null,
       "lead": null,
-      "grade": null,
+      "grade": "A",
       "pointsToNextGrade": null,
       "fixesToNextGrade": null,
       "perRecommendation": []
     },
     "recommendations": [],
     "inventory": {
-      "skills": 0,
+      "skills": 2,
       "agents": 0,
-      "hooks": 0,
+      "hooks": 2,
       "commands": 0,
       "outputStyles": "not-supported",
-      "mcp": false,
-      "untested": 0,
-      "untestedHarness": 0,
-      "unevaluated": 0,
+      "mcp": true,
+      "untested": 2,
+      "untestedHarness": 2,
+      "unevaluated": 2,
       "coverageEvidence": {
         "executed": 0,
         "colocated": 0,
@@ -270,15 +392,6 @@
             "path": "agents",
             "subject": "2 subagents",
             "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json.",
-            "harnesses": [
-              "codex"
-            ]
-          },
-          {
-            "kind": "finding",
-            "path": "skills",
-            "subject": "2 skills",
-            "message": "none of your agents (codex) reads them. Add claude-code beside codex to `harnesses` in .testbudrc.json, or move them to `.agents/skills/`.",
             "harnesses": [
               "codex"
             ]
@@ -312,7 +425,7 @@
       }
     ],
     "coverage": {
-      "checked": 0,
+      "checked": 5,
       "skipped": [
         {
           "path": "agents/code-reviewer.md",
@@ -321,26 +434,8 @@
         {
           "path": "agents/critic.md",
           "reason": "unread-folder"
-        },
-        {
-          "path": "skills/ask/SKILL.md",
-          "reason": "unread-folder"
-        },
-        {
-          "path": "skills/verify/SKILL.md",
-          "reason": "unread-folder"
         }
       ]
-    },
-    "notLoaded": [
-      {
-        "path": ".mcp.json",
-        "surface": "mcp",
-        "why": "Codex reads .mcp.json only in a plugin, and this repository is none: declare the servers in .codex/config.toml, or add .codex-plugin/plugin.json",
-        "harnesses": [
-          "codex"
-        ]
-      }
-    ]
+    }
   }
 }

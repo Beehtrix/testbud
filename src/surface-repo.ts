@@ -3,6 +3,8 @@
  * (`PluginLayout.experimental_sources`): file names and texts, less every path
  * the repository's config excludes and every one that leaves the repository.
  */
+import { sortBy, unique } from "remeda";
+
 import { listingOf, relativeUnder, type FileView } from "./core/file-view.js";
 import type { SurfaceRepo } from "./core/surface-source.js";
 import { excludedBy, excludeSet, type ExcludeSet } from "./exclude.js";
@@ -66,3 +68,20 @@ export function repoOf({
     read: (path) => (isHidden(path) ? null : textAt(view, path)),
   };
 }
+
+/**
+ * `repo` with the files the loader read, which follows a linked skill folder as
+ * the harness does: without them an adapter took what is behind the link, a
+ * whole plugin perhaps, for what is not there.
+ */
+export const withSeen = (
+  repo: SurfaceRepo,
+  seen: ReadonlyMap<string, string>,
+): SurfaceRepo => ({
+  files: (dir) => {
+    const behind = [...seen.keys()].filter((p) => p.startsWith(`${dir}/`));
+    const all = unique([...repo.files(dir), ...behind]);
+    return sortBy(all, (path) => path);
+  },
+  read: (path) => seen.get(path) ?? repo.read(path),
+});
