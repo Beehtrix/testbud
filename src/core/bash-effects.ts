@@ -531,6 +531,8 @@ export interface NormalizedLeaf {
   readonly head: string;
   /** The program word after wrappers, before basename normalization: `./scripts/rm`, `/bin/rm`, `git`. */
   readonly executable: string;
+  /** The wrapper program words removed before {@link executable}, in order, before basename normalization. */
+  readonly wrapperExecutables: readonly string[];
   /** `[head, ...args]` — every word as bash reads it, `$HOME` as `~`. */
   readonly argv: readonly string[];
   /** The normalized args (argv without the head). */
@@ -1118,11 +1120,14 @@ interface WrapperLayers {
   readonly at: number;
   readonly envAssigns: Map<string, string | null>;
   readonly chdirs: readonly ChdirAt[];
+  /** Indexes of the wrapper heads removed before `at`. */
+  readonly wrapperAt: readonly number[];
 }
 
 function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const envAssigns = new Map<string, string | null>();
   const chdirs: ChdirAt[] = [];
+  const wrapperAt: number[] = [];
   let at = 0;
   for (let guard = 0; guard < 8; guard++) {
     const head = argv[at];
@@ -1159,9 +1164,10 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
       break; // argv[i] is the real command head
     }
     if (i >= argv.length) break; // wrapper with no following command → keep as-is
+    wrapperAt.push(at);
     at = i;
   }
-  return { at, envAssigns, chdirs };
+  return { at, envAssigns, chdirs, wrapperAt };
 }
 
 /**
@@ -1901,18 +1907,25 @@ interface Resolved {
   readonly envAssigns: ReadonlyMap<string, string | null>;
   readonly chdir: string | null;
   readonly chdirWritten: string | null;
+  readonly wrapperExecutables: readonly string[];
+  readonly executable: string;
 }
 
 /** Resolve through any command-wrapper (`env`/`command`/`sudo`/`timeout`/…). */
-function pastWrappers(words: readonly KnownWord[]): Resolved {
+function pastWrappers(
+  words: readonly KnownWord[],
+  raw: readonly KnownWord[],
+): Resolved {
   const values = words.map((w) => w.value);
-  const { at, envAssigns, chdirs } = wrapperLayers(values);
+  const { at, envAssigns, chdirs, wrapperAt } = wrapperLayers(values);
   const written = words.map((w) => w.written);
   return {
     words: words.slice(at),
     envAssigns,
     chdir: chdirOf(values, chdirs),
     chdirWritten: chdirOf(written, chdirs),
+    wrapperExecutables: wrapperAt.map((i) => raw[i]?.value ?? ""),
+    executable: raw[at]?.value ?? "",
   };
 }
 
@@ -1925,25 +1938,14 @@ function pastWrappers(words: readonly KnownWord[]): Resolved {
  * answers about the words it can see, and `readShell` reports the program as
  * hidden.
  */
-function resolveLeaf(words: readonly KnownWord[]): Resolved {
-  const placed = pastWrappers(words);
-  return isKnown(placed.words[0]?.value ?? "")
-    ? placed
-    : pastWrappers(words.filter((w) => isKnown(w.value)));
-}
-
-/** The program word after wrappers, before basename normalization (`./scripts/rm`). */
-function rawExecutable(
-  node: Readonly<ShNode>,
-  slots: readonly KnownWord[],
-): string {
-  const raw = (node.Args ?? []).map(slotOf).filter((w) => isKnown(w.value));
-  const probe = slots.map((w) => w.value);
-  const at = wrapperLayers(probe).at;
-  const index = isKnown(probe[at] ?? DYNAMIC_WORD)
-    ? at
-    : wrapperLayers(probe.filter(isKnown)).at;
-  return raw[index]?.value ?? "";
+function resolveLeaf(
+  words: readonly KnownWord[],
+  raw: readonly KnownWord[],
+): Resolved {
+  const placed = pastWrappers(words, raw);
+  if (isKnown(placed.words[0]?.value ?? "")) return placed;
+  const known = (w: KnownWord): boolean => isKnown(w.value);
+  return pastWrappers(words.filter(known), raw.filter(known));
 }
 
 /**
@@ -1955,9 +1957,19 @@ function normalizeCallExpr(
   redirs: readonly ShRedirect[],
 ): NormalizedLeaf | null {
   if (nodeType(node) !== "CallExpr" || !node.Args?.length) return null;
-  const slots = slotsOf(node.Args);
+  const rawSlots = node.Args.map(slotOf);
+  const slots = rawSlots.map((w, i) =>
+    i === 0 ? { ...w, value: programName(w.value) } : w,
+  );
   if (!isKnown(slots[0]?.value ?? "")) return null; // dynamic head → not normalizable
-  const { words, envAssigns, chdir, chdirWritten } = resolveLeaf(slots);
+  const {
+    words,
+    envAssigns,
+    chdir,
+    chdirWritten,
+    wrapperExecutables,
+    executable,
+  } = resolveLeaf(slots, rawSlots);
   const head = programName(words[0]?.value ?? "");
   const known = words.slice(1).filter((w) => isKnown(w.value));
   const args = known.map((w) => w.value);
@@ -1972,7 +1984,8 @@ function normalizeCallExpr(
   );
   return {
     head,
-    executable: rawExecutable(node, slots),
+    executable,
+    wrapperExecutables,
     argv: [head, ...args],
     args,
     words: known,

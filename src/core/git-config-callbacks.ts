@@ -45,7 +45,7 @@ export function gitConfigCallback(
 }
 
 /** Long `git push` options that consume the next word as their value. */
-const PUSH_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+export const PUSH_VALUE_OPTIONS: ReadonlySet<string> = new Set([
   "--push-option",
   "--repo",
   "--receive-pack",
@@ -123,6 +123,9 @@ export function suppliesPrivateRead(
   leaf: PrivateReadLeaf,
   exact: boolean,
 ): boolean {
-  if (leaf.head === "git") return gitConfigCallback(leaf.args, leaf.assigns);
+  // A granted git command runs in the user's repository with its hooks and
+  // config active (e.g. post-index-change, core.fsmonitor), not under
+  // testbud's gitEnv(); implicit callbacks cannot be ruled out from argv.
+  if (leaf.head === "git") return true;
   return leaf.head === "shred" && (!exact || leaf.hasFlag("random-source"));
 }

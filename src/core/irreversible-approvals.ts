@@ -35,7 +35,11 @@ import {
   type NormalizedLeaf,
 } from "./bash-effects.js";
 import type { AllowedToolEntry } from "./allowed-tools.js";
-import { gitTriggered, suppliesPrivateRead } from "./git-config-callbacks.js";
+import {
+  gitTriggered,
+  PUSH_VALUE_OPTIONS,
+  suppliesPrivateRead,
+} from "./git-config-callbacks.js";
 import { restriction } from "./whole-grant.js";
 
 /** What a pre-approved command destroys. */
@@ -241,22 +245,54 @@ const GIT_IRREVERSIBLE: ReadonlyMap<
   ["clean", { kind: "delete-files", flags: ["force", "f"] }],
 ]);
 
-/** The dry-run setting a single git argument applies, or null when it sets none. */
-function dryRunFlag(arg: string): boolean | null {
-  if (arg === "--dry-run") return true;
-  if (arg === "--no-dry-run") return false;
-  const short = arg.length > 1 && arg.startsWith("-") && !arg.startsWith("--");
-  return short && arg.slice(1).includes("n") ? true : null;
+/** Options that consume the next git clean argument as data. */
+const CLEAN_VALUE_OPTIONS: ReadonlySet<string> = new Set(["--exclude"]);
+
+/** Dry-run setting and next-word consumption of one git argument. */
+interface DryRunStep {
+  readonly flag: boolean | null;
+  readonly skip: boolean;
+}
+
+function dryRunOption(sub: string, arg: string): DryRunStep {
+  if (arg === "--dry-run") return { flag: true, skip: false };
+  if (arg === "--no-dry-run") return { flag: false, skip: false };
+  if (arg.startsWith("--")) {
+    const valueOpts = sub === "push" ? PUSH_VALUE_OPTIONS : CLEAN_VALUE_OPTIONS;
+    return { flag: null, skip: valueOpts.has(arg) };
+  }
+  if (arg.length < 2 || !arg.startsWith("-")) return { flag: null, skip: false };
+  const cluster = arg.slice(1);
+  const marker = sub === "push" ? "o" : sub === "clean" ? "e" : null;
+  const at = marker === null ? -1 : cluster.indexOf(marker);
+  const scanned = at === -1 ? cluster : cluster.slice(0, at);
+  return {
+    flag: scanned.includes("n") ? true : null,
+    skip: at !== -1 && at === cluster.length - 1,
+  };
 }
 
 /** Dry-run state after one git argument; `--` stops option parsing. */
-type DryRunState = { readonly dryRun: boolean; readonly stopped: boolean };
+type DryRunState = {
+  readonly dryRun: boolean;
+  readonly stopped: boolean;
+  readonly skip: boolean;
+};
 
-function nextDryRunState(state: DryRunState, arg: string): DryRunState {
+function nextDryRunState(
+  state: DryRunState,
+  arg: string,
+  sub: string,
+): DryRunState {
   if (state.stopped) return state;
-  if (arg === "--") return { dryRun: state.dryRun, stopped: true };
-  const flag = dryRunFlag(arg);
-  return flag === null ? state : { dryRun: flag, stopped: false };
+  if (state.skip) return { dryRun: state.dryRun, stopped: false, skip: false };
+  if (arg === "--") return { dryRun: state.dryRun, stopped: true, skip: false };
+  const step = dryRunOption(sub, arg);
+  return {
+    dryRun: step.flag === null ? state.dryRun : step.flag,
+    stopped: false,
+    skip: step.skip,
+  };
 }
 
 /**
@@ -265,7 +301,10 @@ function nextDryRunState(state: DryRunState, arg: string): DryRunState {
  */
 function gitDryRun(args: readonly string[], sub: string): boolean {
   if (sub !== "push" && sub !== "clean") return false;
-  return args.reduce(nextDryRunState, { dryRun: false, stopped: false }).dryRun;
+  return args.reduce(
+    (state, arg) => nextDryRunState(state, arg, sub),
+    { dryRun: false, stopped: false, skip: false },
+  ).dryRun;
 }
 
 /** What a `git` leaf destroys, or null. */
@@ -292,9 +331,12 @@ function gitKind(
 }
 
 /** A bare name or a system bin path; a project script (`./scripts/rm`) is not trusted. */
+const isTrustedExecutable = (path: string): boolean =>
+  !path.includes("/") || /^\/(?:usr\/)?s?bin\//.test(path);
+
 const isSystemExecutable = (leaf: NormalizedLeaf): boolean =>
-  !leaf.executable.includes("/") ||
-  /^\/(?:usr\/)?s?bin\//.test(leaf.executable);
+  isTrustedExecutable(leaf.executable) &&
+  leaf.wrapperExecutables.every(isTrustedExecutable);
 
 function sqlKind(leaf: NormalizedLeaf): IrreversibleKind | null {
   if (!SQL_HEADS.has(leaf.head)) return null;

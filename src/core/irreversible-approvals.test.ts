@@ -188,8 +188,10 @@ describe("irreversibleApprovals — effective git push force in exact grants", (
 
 describe("destroysWithoutReading — the commands that supply no shell leg", () => {
   it("holds for destroy-only commands, not for a push", () => {
-    for (const pattern of ["rm -rf:*", "git reset --hard:*", "git clean -f:*"])
-      expect(destroysWithoutReading(pattern), pattern).toBe(true);
+    expect(destroysWithoutReading("rm -rf:*")).toBe(true);
+    // Granted git commands run repository hooks and config, so they can read.
+    expect(destroysWithoutReading("git reset --hard:*")).toBe(false);
+    expect(destroysWithoutReading("git clean -f:*")).toBe(false);
     // A force push sends repository data to a remote: it keeps the exfil leg.
     expect(destroysWithoutReading("git push --force:*")).toBe(false);
     expect(destroysWithoutReading("git status:*")).toBe(false);
@@ -236,9 +238,9 @@ describe("destroysWithoutReading — the commands that supply no shell leg", () 
     ).toBe(false);
     expect(
       destroysWithoutReading("git -c core.fsmonitor= reset --hard:*"),
-    ).toBe(true);
+    ).toBe(false);
     expect(destroysWithoutReading("git -c user.name=x reset --hard:*")).toBe(
-      true,
+      false,
     );
   });
 });
@@ -261,6 +263,39 @@ describe("irreversibleApprovals — push option values are data", () => {
       ]),
     ).toEqual([]);
   });
+
+  it("does not read dry-run flags inside -o data", () => {
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force -oenvironment=production origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force -o n origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force -o --no-dry-run origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force --push-option --no-dry-run origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git push --force --dry-run -o --no-dry-run origin main)"),
+      ]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git clean -f -enode_modules)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["delete-files"]);
+  });
 });
 
 describe("destroysWithoutReading — project scripts and unresolved words", () => {
@@ -272,6 +307,13 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     expect(destroysWithoutReading("/usr/bin/rm -rf:*")).toBe(true);
     expect(destroysWithoutReading("git $OPTS reset --hard")).toBe(false);
     expect(destroysWithoutReading("git $OPTS reset --hard:*")).toBe(false);
-    expect(destroysWithoutReading("git reset --hard")).toBe(true);
+    expect(destroysWithoutReading("git reset --hard")).toBe(false);
+    expect(destroysWithoutReading("./scripts/env rm -rf:*")).toBe(false);
+    expect(
+      destroysWithoutReading('env TOKEN="$TOKEN" ./scripts/rm -rf:*'),
+    ).toBe(false);
+    expect(destroysWithoutReading("env ./scripts/rm -rf:*")).toBe(false);
+    expect(destroysWithoutReading('env TOKEN="$TOKEN" rm -rf:*')).toBe(true);
+    expect(destroysWithoutReading("/usr/bin/env rm -rf:*")).toBe(true);
   });
 });
