@@ -305,6 +305,16 @@ describe("irreversibleApprovals — push option values are data", () => {
         (a) => a.kind,
       ),
     ).toEqual(["delete-files"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git -c clean.requireForce=true clean -efoo)"),
+      ]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([entry("Bash(git clean -e foo -f)")]).map(
+        (a) => a.kind,
+      ),
+    ).toEqual(["delete-files"]);
   });
 });
 
@@ -328,6 +338,12 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     // PATH assignments can redirect a bare program name to a project script.
     expect(destroysWithoutReading("env PATH=./scripts rm -rf:*")).toBe(false);
     expect(destroysWithoutReading('env PATH="$P" rm -rf:*')).toBe(false);
+    expect(
+      destroysWithoutReading("for PATH in ./scripts; do rm -f missing; done"),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading('nice -n "$TOKEN" /bin/rm -f missing'),
+    ).toBe(false);
     expect(destroysWithoutReading("PATH=./scripts rm -rf:*")).toBe(false);
     // Path traversal is resolved by the OS before the prefix check.
     expect(destroysWithoutReading("/usr/bin/../../tmp/rm -rf:*")).toBe(false);

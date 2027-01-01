@@ -1143,6 +1143,8 @@ interface WrapperLayers {
   readonly wrapperAt: readonly number[];
   /** True when a removed `env` wrapper prints its environment (`-v`/`--debug`). */
   readonly wrapperEnvOutput: boolean;
+  /** True when a wrapper option or positional value depends on the run. */
+  readonly unresolvedValueWords: boolean;
 }
 
 /** Options that make GNU `env` print each processing step, including setenv lines. */
@@ -1155,6 +1157,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const chdirs: ChdirAt[] = [];
   const wrapperAt: number[] = [];
   let wrapperEnvOutput = false;
+  let unresolvedValueWords = false;
   let at = 0;
   for (let guard = 0; guard < 8; guard++) {
     const head = argv[at];
@@ -1177,7 +1180,10 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         // discarded, so every relative operand of the wrapped command resolved
         // against the wrong directory downstream.
         chdirs.push(...chdirAt(a, i, chdirOpts));
-        if (valueOpts.has(a)) i++; // skip this option's separate value too
+        if (valueOpts.has(a)) {
+          if (!isKnown(argv[i + 1] ?? "")) unresolvedValueWords = true;
+          i++; // skip this option's separate value too
+        }
         continue;
       }
       if (head === "env" && isAssignmentWord(a)) {
@@ -1186,6 +1192,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         continue;
       }
       if (positionalsToSkip > 0) {
+        if (!isKnown(a)) unresolvedValueWords = true;
         positionalsToSkip--;
         continue;
       }
@@ -1195,7 +1202,14 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
     wrapperAt.push(at);
     at = i;
   }
-  return { at, envAssigns, chdirs, wrapperAt, wrapperEnvOutput };
+  return {
+    at,
+    envAssigns,
+    chdirs,
+    wrapperAt,
+    wrapperEnvOutput,
+    unresolvedValueWords,
+  };
 }
 
 /**
@@ -1510,7 +1524,6 @@ const GROUPING_COMMANDS: ReadonlySet<string> = new Set([
   "IfClause",
   "WhileClause",
   "UntilClause",
-  "ForClause",
   "CaseClause",
   "TimeClause",
   "CoprocClause",
@@ -2006,6 +2019,7 @@ interface Resolved {
   readonly chdirWritten: string | null;
   readonly wrapperExecutables: readonly string[];
   readonly wrapperEnvOutput: boolean;
+  readonly wrapperUnresolvedValueWords: boolean;
   readonly executable: string;
 }
 
@@ -2015,8 +2029,14 @@ function pastWrappers(
   raw: readonly KnownWord[],
 ): Resolved {
   const values = words.map((w) => w.value);
-  const { at, envAssigns, chdirs, wrapperAt, wrapperEnvOutput } =
-    wrapperLayers(values);
+  const {
+    at,
+    envAssigns,
+    chdirs,
+    wrapperAt,
+    wrapperEnvOutput,
+    unresolvedValueWords,
+  } = wrapperLayers(values);
   const written = words.map((w) => w.written);
   return {
     words: words.slice(at),
@@ -2025,6 +2045,7 @@ function pastWrappers(
     chdirWritten: chdirOf(written, chdirs),
     wrapperExecutables: wrapperAt.map((i) => raw[i]?.value ?? ""),
     wrapperEnvOutput,
+    wrapperUnresolvedValueWords: unresolvedValueWords,
     executable: raw[at]?.value ?? "",
   };
 }
@@ -2069,6 +2090,7 @@ function normalizeCallExpr(
     chdirWritten,
     wrapperExecutables,
     wrapperEnvOutput,
+    wrapperUnresolvedValueWords,
     executable,
   } = resolveLeaf(slots, rawSlots);
   const head = programName(words[0]?.value ?? "");
@@ -2087,9 +2109,9 @@ function normalizeCallExpr(
     const read = readWord(w);
     return read.kind === "unknown" && read.prefix.startsWith("-");
   });
-  const unresolvedValueWords = programArgs(node.Args ?? []).some(
-    (w) => readWord(w).kind === "unknown",
-  );
+  const unresolvedValueWords =
+    wrapperUnresolvedValueWords ||
+    programArgs(node.Args ?? []).some((w) => readWord(w).kind === "unknown");
   return {
     head,
     executable,

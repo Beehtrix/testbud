@@ -310,6 +310,52 @@ function gitDryRun(args: readonly string[], sub: string): boolean {
   }).dryRun;
 }
 
+/** A git leaf's arguments after its subcommand, skipping global options and values. */
+function subcommandArgs(args: readonly string[]): readonly string[] {
+  let skip = false;
+  let seen = false;
+  return args.filter((arg) => {
+    if (seen) return true;
+    if (skip) {
+      skip = false;
+      return false;
+    }
+    if (GIT_VALUE_OPTIONS.has(arg)) {
+      skip = true;
+      return false;
+    }
+    if (arg.startsWith("-")) return false;
+    seen = true;
+    return false;
+  });
+}
+
+/** True when `git clean` has a force flag outside an `-e`/`--exclude` payload. */
+function gitCleanForced(args: readonly string[]): boolean {
+  let skip = false;
+  for (const arg of args) {
+    if (skip) {
+      skip = false;
+      continue;
+    }
+    if (arg === "--") break;
+    if (arg === "-e" || arg === "--exclude") {
+      skip = true;
+      continue;
+    }
+    if (arg.startsWith("--exclude=")) continue;
+    if (arg === "--force") return true;
+    if (arg.length < 2 || !arg.startsWith("-") || arg.startsWith("--"))
+      continue;
+    const cluster = arg.slice(1);
+    const e = cluster.indexOf("e");
+    const scanned = e === -1 ? cluster : cluster.slice(0, e);
+    if (scanned.includes("f")) return true;
+    if (e !== -1 && e === cluster.length - 1) skip = true;
+  }
+  return false;
+}
+
 /** What a `git` leaf destroys, or null. */
 function gitKind(
   leaf: NormalizedLeaf,
@@ -325,7 +371,10 @@ function gitKind(
       args: leaf.args,
       sub,
       exact,
-      flagPresent: leaf.hasFlag(...rule.flags),
+      flagPresent:
+        sub === "clean"
+          ? gitCleanForced(subcommandArgs(leaf.args))
+          : leaf.hasFlag(...rule.flags),
     })
   )
     return null;
