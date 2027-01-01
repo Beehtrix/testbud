@@ -473,6 +473,7 @@ function sqlKind(
 
 /** What running one leaf destroys, or null when it is not one of the four. */
 function leafKind(leaf: NormalizedLeaf, ex: boolean): IrreversibleKind | null {
+  if (leaf.inspectionOnly) return null;
   if (!isSystemExecutable(leaf)) return null;
   if (DELETE_HEADS.has(leaf.head))
     return deleteHelpOrVersion(leaf) ? null : "delete-files";

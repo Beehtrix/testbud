@@ -570,6 +570,8 @@ export interface NormalizedLeaf {
    * this is the only record that unresolved assignments may have been printed.
    */
   readonly wrapperEnvOutput: boolean;
+  /** True when a removed `command` wrapper only inspects its operand (`-v`/`-V`). */
+  readonly inspectionOnly: boolean;
   /**
    * Command-level env-assignments that apply to THIS leaf, keyed by variable
    * name → static value (empty string for a naked `NAME=`). Populated from both
@@ -1145,6 +1147,10 @@ interface WrapperLayers {
   readonly wrapperEnvOutput: boolean;
   /** True when a wrapper option or positional value depends on the run. */
   readonly unresolvedValueWords: boolean;
+  /** Indexes of `NAME=value` words consumed by an `env` wrapper. */
+  readonly envAssignmentAt: readonly number[];
+  /** True when a removed `command` wrapper only inspects its operand (`-v`/`-V`). */
+  readonly wrapperInspectsOnly: boolean;
 }
 
 /** Options that make GNU `env` print each processing step, including setenv lines. */
@@ -1158,10 +1164,14 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const wrapperAt: number[] = [];
   let wrapperEnvOutput = false;
   let unresolvedValueWords = false;
+  const envAssignmentAt: number[] = [];
+  let wrapperInspectsOnly = false;
   let at = 0;
   for (let guard = 0; guard < 8; guard++) {
     const head = argv[at];
     if (head === undefined || !WRAPPER_HEADS.has(head)) break;
+    if (head === "command" && inspectsOnly(argv.slice(at)))
+      wrapperInspectsOnly = true;
     const valueOpts = WRAPPER_VALUE_OPTS[head] ?? new Set<string>();
     const chdirOpts = WRAPPER_CHDIR_OPTS[head] ?? new Set<string>();
     let positionalsToSkip = WRAPPER_SKIP_POSITIONALS[head] ?? 0;
@@ -1187,6 +1197,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         continue;
       }
       if (head === "env" && isAssignmentWord(a)) {
+        envAssignmentAt.push(i);
         const [name, value] = splitAssignmentWord(a);
         envAssigns.set(name, value);
         continue;
@@ -1209,6 +1220,8 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
     wrapperAt,
     wrapperEnvOutput,
     unresolvedValueWords,
+    envAssignmentAt,
+    wrapperInspectsOnly,
   };
 }
 
@@ -1530,10 +1543,9 @@ const GROUPING_COMMANDS: ReadonlySet<string> = new Set([
 
 /** True when a leading NAME=value assignment has an expansion that may change state. */
 function hasDynamicAssignment(cmd: Readonly<ShNode>): boolean {
-  return (cmd.Assigns ?? []).some((assignment) => {
-    if (!assignment.Value) return false;
+  const dynamicWord = (word: Readonly<ShNode>): boolean => {
     let dynamic = false;
-    walk(assignment.Value, (node) => {
+    walk(word, (node) => {
       const kind = nodeType(node);
       if (kind && !["Word", "Lit", "SglQuoted", "DblQuoted"].includes(kind)) {
         dynamic = true;
@@ -1542,6 +1554,47 @@ function hasDynamicAssignment(cmd: Readonly<ShNode>): boolean {
       return true;
     });
     return dynamic;
+  };
+  const stateChangingExpansion = (word: Readonly<ShNode>): boolean => {
+    let changing = false;
+    walk(word, (node) => {
+      const kind = nodeType(node);
+      if (!kind || ["Word", "Lit", "SglQuoted", "DblQuoted"].includes(kind))
+        return true;
+      if (kind === "ParamExp") {
+        const fields = node as unknown as Record<string, unknown>;
+        const modified = [
+          "Exp",
+          "Index",
+          "Slice",
+          "Repl",
+          "Excl",
+          "Length",
+          "Width",
+          "Flags",
+          "Modifiers",
+        ].some((key) => {
+          const value = fields[key];
+          return Array.isArray(value) ? value.length > 0 : Boolean(value);
+        });
+        if (!modified) return true;
+      }
+      changing = true;
+      return false;
+    });
+    return changing;
+  };
+  if ((cmd.Assigns ?? []).some((a) => a.Value && dynamicWord(a.Value)))
+    return true;
+  // `env NAME=$((...)) cmd` stores the assignment in Args; wrapperLayers consumes
+  // it, so a state-changing expansion there can alter PATH without a leaf flag.
+  // A plain `NAME="$VAR"` is already tracked as an unresolved assignment.
+  const args = cmd.Args ?? [];
+  if (!args.length) return false;
+  const probe = slotsOf(args).map((w) => w.value);
+  return wrapperLayers(probe).envAssignmentAt.some((i) => {
+    const word = args[i];
+    return word !== undefined && stateChangingExpansion(word);
   });
 }
 
@@ -1695,7 +1748,11 @@ const SHELL_STARTERS: ReadonlySet<string> = new Set([
 function envSplitOption(option: string): boolean {
   if (/^-[^-]*S/.test(option)) return true;
   const name = option.split("=", 1)[0] ?? "";
-  return name.startsWith("--") && "--split-string".startsWith(name);
+  return (
+    name.length > 2 &&
+    name.startsWith("--") &&
+    "--split-string".startsWith(name)
+  );
 }
 
 function wrapperHides(probe: readonly string[], at: number): string | null {
@@ -2038,6 +2095,7 @@ interface Resolved {
   readonly wrapperExecutables: readonly string[];
   readonly wrapperEnvOutput: boolean;
   readonly wrapperUnresolvedValueWords: boolean;
+  readonly wrapperInspectsOnly: boolean;
   readonly executable: string;
 }
 
@@ -2054,6 +2112,7 @@ function pastWrappers(
     wrapperAt,
     wrapperEnvOutput,
     unresolvedValueWords,
+    wrapperInspectsOnly,
   } = wrapperLayers(values);
   const written = words.map((w) => w.written);
   return {
@@ -2064,6 +2123,7 @@ function pastWrappers(
     wrapperExecutables: wrapperAt.map((i) => raw[i]?.value ?? ""),
     wrapperEnvOutput,
     wrapperUnresolvedValueWords: unresolvedValueWords,
+    wrapperInspectsOnly,
     executable: raw[at]?.value ?? "",
   };
 }
@@ -2109,6 +2169,7 @@ function normalizeCallExpr(
     wrapperExecutables,
     wrapperEnvOutput,
     wrapperUnresolvedValueWords,
+    wrapperInspectsOnly,
     executable,
   } = resolveLeaf(slots, rawSlots);
   const head = programName(words[0]?.value ?? "");
@@ -2142,6 +2203,7 @@ function normalizeCallExpr(
     unknownOptionWords,
     unresolvedValueWords,
     wrapperEnvOutput,
+    inspectionOnly: wrapperInspectsOnly,
     assigns,
     hasAssign: (...names) => names.some((n) => assigns.has(n)),
     redirects: normalizeRedirects(redirs),

@@ -433,6 +433,9 @@ describe("destroysWithoutReading — unaccounted constructs and sudo editor mode
 describe("irreversibleApprovals — remaining parser gaps", () => {
   it("keeps legs for assignment expansions and abbreviated wrappers", () => {
     expect(destroysWithoutReading("X=$((PATH=0)) rm -f missing")).toBe(false);
+    expect(
+      destroysWithoutReading("/usr/bin/env X=$((PATH=0)) rm -f missing"),
+    ).toBe(false);
     expect(destroysWithoutReading("env --split-s='cat .env' rm missing")).toBe(
       false,
     );
@@ -458,6 +461,25 @@ describe("irreversibleApprovals — remaining parser gaps", () => {
     expect(
       irreversibleApprovals([entry("Bash(sqlite3 db 'SELECT [DROP] FROM t')")]),
     ).toEqual([]);
+  });
+});
+
+describe("irreversibleApprovals — inspection-only wrappers", () => {
+  it("does not treat command -v/-V as a destructive command", () => {
+    expect(irreversibleApprovals([entry("Bash(command -v /bin/rm)")])).toEqual(
+      [],
+    );
+    expect(
+      irreversibleApprovals([entry("Bash(command -p -V /bin/rm)")]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([entry("Bash(env command -v /bin/rm)")]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([entry("Bash(command /bin/rm -rf /tmp/x)")]).map(
+        (a) => a.kind,
+      ),
+    ).toEqual(["delete-files"]);
   });
 });
 
