@@ -183,6 +183,14 @@ function executableSql(sql: string): string {
   return sql.replace(SQL_NON_EXECUTABLE, " ");
 }
 
+/** SQLite argument text without dot-command lines (their payload is not SQL). */
+function sqliteExecutableSql(sql: string): string {
+  return sql
+    .split(/\r?\n/)
+    .map((line) => (/^\s*\./.test(line) ? "" : line))
+    .join("\n");
+}
+
 /** The Bash tool's name in Claude Code's `allowed-tools` vocabulary. */
 const BASH_TOOL = "Bash";
 
@@ -437,6 +445,7 @@ const isTrustedExecutable = (path: string, pathAssigned: boolean): boolean => {
 };
 
 const isSystemExecutable = (leaf: NormalizedLeaf): boolean => {
+  if (leaf.wrapperChroot) return false;
   const pathAssigned = leaf.assigns.has("PATH");
   return (
     isTrustedExecutable(leaf.executable, pathAssigned) &&
@@ -466,7 +475,10 @@ function sqlKind(
   const reopens = statements.some((sql) => /^\s*\.open(?:\s|$)/i.test(sql));
   if (leaf.head === "sqlite3" && exact && sqliteReadOnly(leaf.args) && !reopens)
     return null;
-  const destructive = (sql: string) => SQL_DESTRUCTIVE.test(executableSql(sql));
+  const destructive = (sql: string) =>
+    SQL_DESTRUCTIVE.test(
+      executableSql(leaf.head === "sqlite3" ? sqliteExecutableSql(sql) : sql),
+    );
   return statements.some(destructive) ? "drop-database" : null;
 }
 

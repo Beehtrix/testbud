@@ -573,6 +573,11 @@ export interface NormalizedLeaf {
   /** True when a removed `command` wrapper only inspects its operand (`-v`/`-V`). */
   readonly inspectionOnly: boolean;
   /**
+   * True when a removed `sudo` wrapper used `-R`/`--chroot`, so the executable
+   * runs inside another root and does not name a host program.
+   */
+  readonly wrapperChroot: boolean;
+  /**
    * Command-level env-assignments that apply to THIS leaf, keyed by variable
    * name → static value (empty string for a naked `NAME=`). Populated from both
    * the leading `CallExpr.Assigns` (`PIP_INDEX_URL=… pip install …`) AND
@@ -1151,6 +1156,57 @@ interface WrapperLayers {
   readonly envAssignmentAt: readonly number[];
   /** True when a removed `command` wrapper only inspects its operand (`-v`/`-V`). */
   readonly wrapperInspectsOnly: boolean;
+  /** True when a removed `sudo` wrapper used `-R`/`--chroot`. */
+  readonly wrapperChroot: boolean;
+}
+
+/** sudo short options that consume a value (the rest of the token, or the next word). */
+const SUDO_VALUE_SHORT: ReadonlySet<string> = new Set([
+  "u",
+  "g",
+  "p",
+  "C",
+  "h",
+  "r",
+  "t",
+  "U",
+  "R",
+  "D",
+  "T",
+  "a",
+  "c",
+]);
+
+/** sudo short options that select shell, login, edit or askpass mode. */
+const SUDO_MODE_SHORT: ReadonlySet<string> = new Set(["s", "i", "A", "e"]);
+
+/** True when a sudo option token selects shell, login, edit or askpass mode. */
+function sudoModeOption(word: string): boolean {
+  if (!word.startsWith("-") || word === "-" || word === "--") return false;
+  if (word.startsWith("--"))
+    return (
+      word === "--shell" ||
+      word === "--login" ||
+      word === "--edit" ||
+      word === "--askpass"
+    );
+  let mode = false;
+  for (const char of word.slice(1)) {
+    if (SUDO_VALUE_SHORT.has(char)) return mode; // rest is a value, not flags
+    if (SUDO_MODE_SHORT.has(char)) mode = true;
+  }
+  return mode;
+}
+
+/** True when a sudo option token selects a chroot (`-R`, `-Rdir`, `--chroot[=]`). */
+function sudoChrootOption(word: string): boolean {
+  if (word === "--chroot" || word.startsWith("--chroot=")) return true;
+  if (!word.startsWith("-") || word.startsWith("--")) return false;
+  for (const char of word.slice(1)) {
+    if (char === "R") return true;
+    if (SUDO_VALUE_SHORT.has(char) && char !== "R") return false;
+  }
+  return false;
 }
 
 /** Options that make GNU `env` print each processing step, including setenv lines. */
@@ -1166,6 +1222,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
   let unresolvedValueWords = false;
   const envAssignmentAt: number[] = [];
   let wrapperInspectsOnly = false;
+  let wrapperChroot = false;
   let at = 0;
   for (let guard = 0; guard < 8; guard++) {
     const head = argv[at];
@@ -1185,6 +1242,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
       }
       if (a.length > 1 && a.startsWith("-")) {
         if (head === "env" && verboseEnvOption(a)) wrapperEnvOutput = true;
+        if (head === "sudo" && sudoChrootOption(a)) wrapperChroot = true;
         // The chdir value is CAPTURED before it is skipped. It was always read
         // here — reading it is how the loop knows to skip past it — and then
         // discarded, so every relative operand of the wrapped command resolved
@@ -1222,6 +1280,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
     unresolvedValueWords,
     envAssignmentAt,
     wrapperInspectsOnly,
+    wrapperChroot,
   };
 }
 
@@ -1765,17 +1824,7 @@ function wrapperHides(probe: readonly string[], at: number): string | null {
   };
   if (at > 0 && region.includes("xargs")) return "xargs";
   if (optionsAfter("env").some(envSplitOption)) return "env";
-  return optionsAfter("sudo").some(
-    (o) =>
-      /^-[a-zA-Z]*[siA]/.test(o) ||
-      /^-[a-zA-Z]*e/.test(o) ||
-      o === "--shell" ||
-      o === "--login" ||
-      o === "--edit" ||
-      o === "--askpass",
-  )
-    ? "sudo"
-    : null;
+  return optionsAfter("sudo").some(sudoModeOption) ? "sudo" : null;
 }
 
 /** `<shell> -c '<literal>'` is read; a script operand is out of scope; the rest hides. */
@@ -2098,6 +2147,7 @@ interface Resolved {
   readonly wrapperEnvOutput: boolean;
   readonly wrapperUnresolvedValueWords: boolean;
   readonly wrapperInspectsOnly: boolean;
+  readonly wrapperChroot: boolean;
   readonly executable: string;
 }
 
@@ -2115,6 +2165,7 @@ function pastWrappers(
     wrapperEnvOutput,
     unresolvedValueWords,
     wrapperInspectsOnly,
+    wrapperChroot,
   } = wrapperLayers(values);
   const written = words.map((w) => w.written);
   return {
@@ -2126,6 +2177,7 @@ function pastWrappers(
     wrapperEnvOutput,
     wrapperUnresolvedValueWords: unresolvedValueWords,
     wrapperInspectsOnly,
+    wrapperChroot,
     executable: raw[at]?.value ?? "",
   };
 }
@@ -2172,6 +2224,7 @@ function normalizeCallExpr(
     wrapperEnvOutput,
     wrapperUnresolvedValueWords,
     wrapperInspectsOnly,
+    wrapperChroot,
     executable,
   } = resolveLeaf(slots, rawSlots);
   const head = programName(words[0]?.value ?? "");
@@ -2206,6 +2259,7 @@ function normalizeCallExpr(
     unresolvedValueWords,
     wrapperEnvOutput,
     inspectionOnly: wrapperInspectsOnly,
+    wrapperChroot,
     assigns,
     hasAssign: (...names) => names.some((n) => assigns.has(n)),
     redirects: normalizeRedirects(redirs),

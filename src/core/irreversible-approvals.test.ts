@@ -412,6 +412,23 @@ describe("destroysWithoutReading — unaccounted constructs and sudo editor mode
     expect(destroysWithoutReading("sudo -u root rm -rf x")).toBe(true);
   });
 
+  it("reads sudo attached option values before looking for editor flags", () => {
+    expect(destroysWithoutReading("sudo -udaemon rm -rf x")).toBe(true);
+    expect(destroysWithoutReading("sudo -uroot /bin/rm -rf x")).toBe(true);
+    expect(destroysWithoutReading("sudo -uuser -e /bin/rm .env")).toBe(false);
+    expect(destroysWithoutReading("sudo -uedit /bin/rm .env")).toBe(true);
+  });
+
+  it("keeps the legs for a sudo chroot executable", () => {
+    expect(destroysWithoutReading("sudo -R ./root /bin/rm -rf x")).toBe(false);
+    expect(destroysWithoutReading("sudo --chroot ./root /bin/rm -rf x")).toBe(
+      false,
+    );
+    expect(destroysWithoutReading("sudo --chroot=./root /bin/rm -rf x")).toBe(
+      false,
+    );
+  });
+
   it("keeps the legs for assignment-only statements", () => {
     expect(destroysWithoutReading("PATH=./scripts; rm -f missing")).toBe(false);
     expect(destroysWithoutReading("LD_PRELOAD=./r.so; rm -f missing")).toBe(
@@ -472,6 +489,16 @@ describe("irreversibleApprovals — remaining parser gaps", () => {
     expect(
       irreversibleApprovals([entry("Bash(sqlite3 db 'SELECT [DROP] FROM t')")]),
     ).toEqual([]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(sqlite3 db '.print DROP TABLE t')"),
+      ]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(sqlite3 db '.print DROP TABLE t' 'DROP TABLE u')"),
+      ]).map((a) => a.kind),
+    ).toEqual(["drop-database"]);
   });
 });
 
