@@ -379,6 +379,9 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     expect(
       destroysWithoutReading("env LD_PRELOAD=./reader.so /bin/rm -f missing"),
     ).toBe(false);
+    expect(
+      destroysWithoutReading('env LD_DEBUG="$TOKEN" /bin/rm -f missing'),
+    ).toBe(false);
     expect(destroysWithoutReading("PATH=./scripts /bin/rm -f missing")).toBe(
       false,
     );
@@ -436,6 +439,9 @@ describe("irreversibleApprovals — remaining parser gaps", () => {
     expect(
       destroysWithoutReading("/usr/bin/env X=$((PATH=0)) rm -f missing"),
     ).toBe(false);
+    expect(destroysWithoutReading("env X=$TOKEN /bin/rm -f missing")).toBe(
+      false,
+    );
     expect(destroysWithoutReading("env --split-s='cat .env' rm missing")).toBe(
       false,
     );
@@ -456,6 +462,11 @@ describe("irreversibleApprovals — remaining parser gaps", () => {
     expect(
       irreversibleApprovals([
         entry("Bash(sqlite3 -readonly db '.open db' 'DROP TABLE t')"),
+      ]).map((a) => a.kind),
+    ).toEqual(["drop-database"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(sqlite3 -append append.db 'DROP TABLE t')"),
       ]).map((a) => a.kind),
     ).toEqual(["drop-database"]);
     expect(

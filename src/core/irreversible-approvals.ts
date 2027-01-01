@@ -108,7 +108,6 @@ const SQLITE_VALUE_OPTIONS: ReadonlySet<string> = new Set([
   "-vfs",
   "-heap",
   "-deserialize",
-  "-append",
 ]);
 
 /** sqlite3 options whose value is a SQL statement the client runs. */

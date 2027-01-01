@@ -6,6 +6,8 @@ import { namesProgram } from "./git-config-programs.js";
 import { HELD_ENV_NAMES } from "./srt-launch.js";
 
 const CODE_LOADING_ENV = new Set(HELD_ENV_NAMES);
+/** Loader variables that print diagnostics, including unresolved values. */
+const DIAGNOSTIC_ENV = new Set(["LD_DEBUG"]);
 
 const CONFIG_ENV_PREFIX = "--config-env=";
 const ATTACHED_CONFIG = /^-c./;
@@ -139,7 +141,7 @@ export function suppliesPrivateRead(
   // executed program load bytes the grant does not name, so the executable
   // path alone does not prove the command reads nothing.
   for (const name of leaf.assigns.keys())
-    if (CODE_LOADING_ENV.has(name)) return true;
+    if (CODE_LOADING_ENV.has(name) || DIAGNOSTIC_ENV.has(name)) return true;
   // A granted git command runs in the user's repository with its hooks and
   // config active (e.g. post-index-change, core.fsmonitor), not under
   // testbud's gitEnv(); implicit callbacks cannot be ruled out from argv.

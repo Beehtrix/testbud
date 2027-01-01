@@ -1594,7 +1594,9 @@ function hasDynamicAssignment(cmd: Readonly<ShNode>): boolean {
   const probe = slotsOf(args).map((w) => w.value);
   return wrapperLayers(probe).envAssignmentAt.some((i) => {
     const word = args[i];
-    return word !== undefined && stateChangingExpansion(word);
+    return (
+      word !== undefined && (stateChangingExpansion(word) || splitsWords(word))
+    );
   });
 }
 
