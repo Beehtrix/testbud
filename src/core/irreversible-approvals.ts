@@ -399,7 +399,8 @@ function gitKind(
     })
   )
     return null;
-  if (exact && sub !== undefined && gitDryRun(leaf.args, sub)) return null;
+  if (exact && sub !== undefined && gitDryRun(subcommandArgs(leaf.args), sub))
+    return null;
   return rule.kind;
 }
 
@@ -426,8 +427,24 @@ const isSystemExecutable = (leaf: NormalizedLeaf): boolean => {
   );
 };
 
-function sqlKind(leaf: NormalizedLeaf): IrreversibleKind | null {
+/** True when sqlite3 opens the database read-only, so writes cannot run. */
+function sqliteReadOnly(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--" || arg === "-" || !arg.startsWith("-")) return false;
+    if (arg === "-readonly" || arg === "--readonly") return true;
+    if (SQLITE_VALUE_OPTIONS.has(arg) || SQLITE_COMMAND_OPTIONS.has(arg)) i++;
+  }
+  return false;
+}
+
+function sqlKind(
+  leaf: NormalizedLeaf,
+  exact: boolean,
+): IrreversibleKind | null {
   if (!SQL_HEADS.has(leaf.head)) return null;
+  if (leaf.head === "sqlite3" && exact && sqliteReadOnly(leaf.args))
+    return null;
   const destructive = (sql: string) => SQL_DESTRUCTIVE.test(executableSql(sql));
   return sqlStatements(leaf.head, leaf.args).some(destructive)
     ? "drop-database"
@@ -439,7 +456,7 @@ function leafKind(leaf: NormalizedLeaf, ex: boolean): IrreversibleKind | null {
   if (!isSystemExecutable(leaf)) return null;
   if (DELETE_HEADS.has(leaf.head))
     return deleteHelpOrVersion(leaf) ? null : "delete-files";
-  return leaf.head === "git" ? gitKind(leaf, ex) : sqlKind(leaf);
+  return leaf.head === "git" ? gitKind(leaf, ex) : sqlKind(leaf, ex);
 }
 
 /** What running the approved command prefix destroys, or null. */

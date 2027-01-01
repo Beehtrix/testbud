@@ -1524,7 +1524,6 @@ const GROUPING_COMMANDS: ReadonlySet<string> = new Set([
   "IfClause",
   "WhileClause",
   "UntilClause",
-  "CaseClause",
   "TimeClause",
   "CoprocClause",
 ]);

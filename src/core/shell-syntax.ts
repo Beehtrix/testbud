@@ -366,8 +366,24 @@ function readPart(part: unknown, inQuotes: boolean, expand: Expand): PartText {
         : same(written);
     case "DblQuoted":
       return readParts(part, true, expand);
-    case "ParamExp":
+    case "ParamExp": {
+      const modified = [
+        "Exp",
+        "Index",
+        "Slice",
+        "Repl",
+        "Excl",
+        "Length",
+        "Width",
+        "Flags",
+        "Modifiers",
+      ].some((key) => {
+        const value = at(part, key);
+        return Array.isArray(value) ? value.length > 0 : Boolean(value);
+      });
+      if (modified) return VARIES;
       return parameterText(text(at(at(part, "Param"), "Value")), expand);
+    }
     default:
       return VARIES; // a substitution, arithmetic, an extended glob, an array
   }

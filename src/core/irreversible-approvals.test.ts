@@ -95,6 +95,7 @@ describe("irreversibleApprovals — silent on safe grants", () => {
       "Bash(git constructor:*)",
       "Bash(git toString:*)",
       "Bash(sqlite3 -readonly drop.db .schema)",
+      "Bash(sqlite3 -readonly db 'DROP TABLE t')",
       "Bash(sqlite3 db \"SELECT 'DROP TABLE x'\")",
       "Bash(sqlite3 db '-- DROP TABLE x; SELECT 1')",
       "Bash(psql -c \"SELECT 'DROP'; SELECT 1\")",
@@ -149,6 +150,14 @@ describe("irreversibleApprovals — exact grants, quotes, SQL and dry-run", () =
         raw,
       ).toEqual(["drop-database"]);
     }
+  });
+
+  it("does not read a git global option value as clean's dry-run flag", () => {
+    expect(
+      irreversibleApprovals([entry("Bash(git -C -n clean -f)")]).map(
+        (a) => a.kind,
+      ),
+    ).toEqual(["delete-files"]);
   });
 
   it("honors the effective dry-run mode on exact Git commands", () => {
@@ -405,6 +414,13 @@ describe("destroysWithoutReading — unaccounted constructs and sudo editor mode
     expect(destroysWithoutReading("LD_PRELOAD=./r.so; rm -f missing")).toBe(
       false,
     );
+  });
+
+  it("keeps the legs for unmodeled case words and expanded HOME modifiers", () => {
+    expect(
+      destroysWithoutReading("case $((PATH=0)) in (*) rm -f missing;; esac"),
+    ).toBe(false);
+    expect(destroysWithoutReading('rmdir -v "${HOME:+$TOKEN}"')).toBe(false);
   });
 
   it("keeps the legs for quoted dynamic operands", () => {
