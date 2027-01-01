@@ -29,11 +29,7 @@
  * miss is a false negative, never a false alarm. The rule built on this is in
  * the `experimental` group: off by default, never in the audit score.
  */
-import {
-  readShell,
-  shellEffects,
-  type NormalizedLeaf,
-} from "./bash-effects.js";
+import { readShell, type NormalizedLeaf } from "./bash-effects.js";
 import type { AllowedToolEntry } from "./allowed-tools.js";
 import {
   gitTriggered,
@@ -475,10 +471,22 @@ function sqlKind(
   const reopens = statements.some((sql) => /^\s*\.open(?:\s|$)/i.test(sql));
   if (leaf.head === "sqlite3" && exact && sqliteReadOnly(leaf.args) && !reopens)
     return null;
-  const destructive = (sql: string) =>
-    SQL_DESTRUCTIVE.test(
-      executableSql(leaf.head === "sqlite3" ? sqliteExecutableSql(sql) : sql),
+  const destructive = (sql: string) => {
+    const executable = executableSql(
+      leaf.head === "sqlite3" ? sqliteExecutableSql(sql) : sql,
     );
+    const checked =
+      leaf.head === "sqlite3"
+        ? executable
+            .split(";")
+            .filter(
+              (statement) =>
+                !/^\s*EXPLAIN(?:\s+QUERY\s+PLAN)?\b/i.test(statement),
+            )
+            .join(";")
+        : executable;
+    return SQL_DESTRUCTIVE.test(checked);
+  };
   return statements.some(destructive) ? "drop-database" : null;
 }
 
@@ -496,7 +504,9 @@ function kindOfCommand(
   command: string,
   exact: boolean,
 ): IrreversibleKind | null {
-  const kinds = shellEffects(command).flatMap((e) =>
+  const reading = readShell(command);
+  if (reading.hidden.length > 0) return null;
+  const kinds = reading.effects.flatMap((e) =>
     e.kind === "leaf" ? [leafKind(e.leaf, exact)] : [],
   );
   return kinds.find((k) => k !== null) ?? null;

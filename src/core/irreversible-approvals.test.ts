@@ -434,6 +434,13 @@ describe("destroysWithoutReading — unaccounted constructs and sudo editor mode
     expect(destroysWithoutReading("LD_PRELOAD=./r.so; rm -f missing")).toBe(
       false,
     );
+    expect(destroysWithoutReading("a=($((PATH=0))) rm -f missing")).toBe(false);
+  });
+
+  it("parses clustered wrapper options and their values", () => {
+    expect(destroysWithoutReading("env -iC rm /bin/cat .env")).toBe(false);
+    expect(destroysWithoutReading("env -iCrm /bin/cat .env")).toBe(false);
+    expect(destroysWithoutReading("env -iC rm /bin/rm -rf x")).toBe(true);
   });
 
   it("keeps the legs for unmodeled case words and expanded HOME modifiers", () => {
@@ -499,6 +506,14 @@ describe("irreversibleApprovals — remaining parser gaps", () => {
         entry("Bash(sqlite3 db '.print DROP TABLE t' 'DROP TABLE u')"),
       ]).map((a) => a.kind),
     ).toEqual(["drop-database"]);
+    expect(
+      irreversibleApprovals([entry("Bash(sqlite3 db 'EXPLAIN DROP TABLE t')")]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(sqlite3 db 'EXPLAIN DROP TABLE t; DROP TABLE u')"),
+      ]).map((a) => a.kind),
+    ).toEqual(["drop-database"]);
   });
 });
 
@@ -518,6 +533,12 @@ describe("irreversibleApprovals — inspection-only wrappers", () => {
         (a) => a.kind,
       ),
     ).toEqual(["delete-files"]);
+  });
+
+  it("does not treat hidden wrapper dispatches as destructive", () => {
+    expect(
+      irreversibleApprovals([entry("Bash(env -S true rm -rf /tmp/victim)")]),
+    ).toEqual([]);
   });
 });
 

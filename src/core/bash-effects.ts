@@ -1014,6 +1014,8 @@ const WRAPPER_CHDIR_OPTS: Readonly<Record<string, ReadonlySet<string>>> = {
 interface ChdirAt {
   readonly index: number;
   readonly attached: boolean;
+  /** A value already read from the option token (for example `-iCdir`). */
+  readonly value?: string;
 }
 
 /**
@@ -1038,9 +1040,11 @@ const chdirOf = (
   argv: readonly string[],
   at: readonly ChdirAt[],
 ): string | null =>
-  at.reduce<string | null>((dir, { index, attached }) => {
+  at.reduce<string | null>((dir, { index, attached, value }) => {
     const word = argv[index];
-    return nestChdir(dir, attached ? word?.slice(word.indexOf("=") + 1) : word);
+    const operand =
+      value ?? (attached ? word?.slice(word.indexOf("=") + 1) : word);
+    return nestChdir(dir, operand);
   }, null);
 
 /** Layer a wrapper's chdir onto the one an outer wrapper already applied. */
@@ -1214,6 +1218,32 @@ function verboseEnvOption(arg: string): boolean {
   return arg === "--debug" || /^-[i0v]*v[i0v]*$/.test(arg);
 }
 
+/**
+ * A value-taking short option inside a clustered token (`env -iC dir` or
+ * `env -iCdir`). GNU getopt-style parsing stops the cluster at the option that
+ * takes a value: the rest of the token is its value, or the next word when the
+ * option is last.
+ */
+function clusteredValueOption(
+  word: string,
+  valueOpts: ReadonlySet<string>,
+): { option: string; attached: string | undefined; consumesNext: boolean } | null {
+  if (!word.startsWith("-") || word.startsWith("--") || word.length <= 2)
+    return null;
+  const chars = word.slice(1);
+  for (let i = 0; i < chars.length; i++) {
+    const option = `-${chars[i]}`;
+    if (!valueOpts.has(option)) continue;
+    const rest = chars.slice(i + 1);
+    return {
+      option,
+      attached: rest.length > 0 ? rest : undefined,
+      consumesNext: rest.length === 0,
+    };
+  }
+  return null;
+}
+
 function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const envAssigns = new Map<string, string | null>();
   const chdirs: ChdirAt[] = [];
@@ -1247,6 +1277,21 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         // here — reading it is how the loop knows to skip past it — and then
         // discarded, so every relative operand of the wrapped command resolved
         // against the wrong directory downstream.
+        const clustered = clusteredValueOption(a, valueOpts);
+        if (clustered) {
+          if (chdirOpts.has(clustered.option)) {
+            if (clustered.attached !== undefined) {
+              chdirs.push({ index: i, attached: true, value: clustered.attached });
+            } else {
+              chdirs.push({ index: i + 1, attached: false });
+            }
+          }
+          if (clustered.consumesNext) {
+            if (!isKnown(argv[i + 1] ?? "")) unresolvedValueWords = true;
+            i++; // skip this option's separate value too
+          }
+          continue;
+        }
         chdirs.push(...chdirAt(a, i, chdirOpts));
         if (valueOpts.has(a)) {
           if (!isKnown(argv[i + 1] ?? "")) unresolvedValueWords = true;
@@ -1643,7 +1688,16 @@ function hasDynamicAssignment(cmd: Readonly<ShNode>): boolean {
     });
     return changing;
   };
-  if ((cmd.Assigns ?? []).some((a) => a.Value && dynamicWord(a.Value)))
+  if (
+    (cmd.Assigns ?? []).some((a) => {
+      const array = (a as { readonly Array?: readonly Readonly<ShNode>[] })
+        .Array;
+      const words = [a.Value, ...(Array.isArray(array) ? array : [])].filter(
+        (w): w is Readonly<ShNode> => Boolean(w),
+      );
+      return words.some((w) => dynamicWord(w));
+    })
+  )
     return true;
   // `env NAME=$((...)) cmd` stores the assignment in Args; wrapperLayers consumes
   // it, so a state-changing expansion there can alter PATH without a leaf flag.
