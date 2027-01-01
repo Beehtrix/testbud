@@ -126,3 +126,18 @@ test("declaration constructs and sudo editor mode keep the shell legs", () => {
     null,
   );
 });
+
+test("assignment-only statements and quoted dynamic operands keep the legs", () => {
+  const dialect = defaultAdapter.dialect;
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(PATH=./scripts; rm -f missing)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+  assert.notEqual(
+    lethalTrifectaIssues(['Bash(rmdir -v "$TOKEN")', "WebFetch"], dialect),
+    null,
+  );
+});

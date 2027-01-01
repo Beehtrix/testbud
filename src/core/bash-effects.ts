@@ -559,6 +559,12 @@ export interface NormalizedLeaf {
    */
   readonly unknownOptionWords: boolean;
   /**
+   * True when any program argument's value depends on the run, quoted or not:
+   * a quoted `"$TOKEN"` is one word, but a command that echoes or diagnoses its
+   * operands (`rmdir -v "$TOKEN"`) can still print its value.
+   */
+  readonly unresolvedValueWords: boolean;
+  /**
    * True when a removed wrapper can print its environment or assignments to
    * stderr (`env -v`, `env --debug`). The wrapper is gone from {@link args}, so
    * this is the only record that unresolved assignments may have been printed.
@@ -1519,7 +1525,17 @@ function hasUnaccountedCommand(file: Readonly<ShNode>): boolean {
     const cmd = node.Cmd;
     if (!cmd) return true;
     const kind = nodeType(cmd);
-    if (kind === "CallExpr" || GROUPING_COMMANDS.has(kind)) return true;
+    if (kind === "CallExpr") {
+      // An assignment-only statement (`PATH=./scripts; rm …`) is a CallExpr
+      // with no Args: it has no leaf, and its persistent shell state is not
+      // modeled, so later leaves cannot be trusted as destroy-only.
+      if (!node.Cmd.Args?.length) {
+        found = true;
+        return false;
+      }
+      return true;
+    }
+    if (GROUPING_COMMANDS.has(kind)) return true;
     found = true;
     return false;
   });
@@ -2071,6 +2087,9 @@ function normalizeCallExpr(
     const read = readWord(w);
     return read.kind === "unknown" && read.prefix.startsWith("-");
   });
+  const unresolvedValueWords = programArgs(node.Args ?? []).some(
+    (w) => readWord(w).kind === "unknown",
+  );
   return {
     head,
     executable,
@@ -2081,6 +2100,7 @@ function normalizeCallExpr(
     flags,
     hasFlag: (...names) => names.some((n) => flags.has(n)),
     unknownOptionWords,
+    unresolvedValueWords,
     wrapperEnvOutput,
     assigns,
     hasAssign: (...names) => names.some((n) => assigns.has(n)),

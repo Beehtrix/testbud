@@ -368,4 +368,32 @@ describe("destroysWithoutReading — unaccounted constructs and sudo editor mode
     expect(destroysWithoutReading("sudo rm -rf x")).toBe(true);
     expect(destroysWithoutReading("sudo -u root rm -rf x")).toBe(true);
   });
+
+  it("keeps the legs for assignment-only statements", () => {
+    expect(destroysWithoutReading("PATH=./scripts; rm -f missing")).toBe(false);
+    expect(destroysWithoutReading("LD_PRELOAD=./r.so; rm -f missing")).toBe(
+      false,
+    );
+  });
+
+  it("keeps the legs for quoted dynamic operands", () => {
+    expect(destroysWithoutReading('rmdir -v "$TOKEN"')).toBe(false);
+    expect(destroysWithoutReading('rm -f "$FILE"')).toBe(false);
+    expect(destroysWithoutReading("rmdir -v /tmp/missing")).toBe(true);
+  });
+});
+
+describe("irreversibleApprovals — help and version modes do not delete", () => {
+  it("ignores --help and --version on delete commands", () => {
+    expect(
+      irreversibleApprovals([
+        entry("Bash(rm --help)"),
+        entry("Bash(rm --version)"),
+        entry("Bash(rmdir --help)"),
+      ]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([entry("Bash(rm -rf /tmp/x)")]).map((a) => a.kind),
+    ).toEqual(["delete-files"]);
+  });
 });

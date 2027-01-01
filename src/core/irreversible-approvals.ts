@@ -367,7 +367,8 @@ function sqlKind(leaf: NormalizedLeaf): IrreversibleKind | null {
 /** What running one leaf destroys, or null when it is not one of the four. */
 function leafKind(leaf: NormalizedLeaf, ex: boolean): IrreversibleKind | null {
   if (!isSystemExecutable(leaf)) return null;
-  if (DELETE_HEADS.has(leaf.head)) return "delete-files";
+  if (DELETE_HEADS.has(leaf.head))
+    return leaf.hasFlag("help", "version") ? null : "delete-files";
   return leaf.head === "git" ? gitKind(leaf, ex) : sqlKind(leaf);
 }
 

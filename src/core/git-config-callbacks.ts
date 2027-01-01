@@ -119,6 +119,7 @@ interface PrivateReadLeaf {
   readonly args: readonly string[];
   readonly assigns: ReadonlyMap<string, string | null>;
   readonly unknownOptionWords: boolean;
+  readonly unresolvedValueWords: boolean;
   readonly wrapperEnvOutput: boolean;
   hasFlag(...names: readonly string[]): boolean;
 }
@@ -131,6 +132,9 @@ export function suppliesPrivateRead(
   // `env -v`/`--debug` prints each setenv line, including an unresolved
   // assignment such as `TOKEN="$TOKEN"`, to stderr before the command runs.
   if (leaf.wrapperEnvOutput) return true;
+  // A dynamic operand is dropped from `args`; a command that echoes or
+  // diagnoses its operands (`rmdir -v "$TOKEN"`) can print its value.
+  if (leaf.unresolvedValueWords) return true;
   // A code-loading variable (`LD_PRELOAD`, `NODE_OPTIONS`, `PATH`, …) makes the
   // executed program load bytes the grant does not name, so the executable
   // path alone does not prove the command reads nothing.
