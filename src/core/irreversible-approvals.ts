@@ -262,7 +262,8 @@ function dryRunOption(sub: string, arg: string): DryRunStep {
     const valueOpts = sub === "push" ? PUSH_VALUE_OPTIONS : CLEAN_VALUE_OPTIONS;
     return { flag: null, skip: valueOpts.has(arg) };
   }
-  if (arg.length < 2 || !arg.startsWith("-")) return { flag: null, skip: false };
+  if (arg.length < 2 || !arg.startsWith("-"))
+    return { flag: null, skip: false };
   const cluster = arg.slice(1);
   const marker = sub === "push" ? "o" : sub === "clean" ? "e" : null;
   const at = marker === null ? -1 : cluster.indexOf(marker);
@@ -302,10 +303,11 @@ function nextDryRunState(
  */
 function gitDryRun(args: readonly string[], sub: string): boolean {
   if (sub !== "push" && sub !== "clean") return false;
-  return args.reduce(
-    (state, arg) => nextDryRunState(state, arg, sub),
-    { dryRun: false, stopped: false, skip: false },
-  ).dryRun;
+  return args.reduce((state, arg) => nextDryRunState(state, arg, sub), {
+    dryRun: false,
+    stopped: false,
+    skip: false,
+  }).dryRun;
 }
 
 /** What a `git` leaf destroys, or null. */

@@ -301,9 +301,9 @@ describe("irreversibleApprovals — push option values are data", () => {
       ]),
     ).toEqual([]);
     expect(
-      irreversibleApprovals([
-        entry("Bash(git clean -f -enode_modules)"),
-      ]).map((a) => a.kind),
+      irreversibleApprovals([entry("Bash(git clean -f -enode_modules)")]).map(
+        (a) => a.kind,
+      ),
     ).toEqual(["delete-files"]);
   });
 });
