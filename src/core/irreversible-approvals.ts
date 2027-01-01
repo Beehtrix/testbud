@@ -82,7 +82,8 @@ const SQL_HEADS: ReadonlySet<string> = new Set([
 ]);
 
 /** SQL that removes schema or rows for good. */
-const SQL_DESTRUCTIVE = /\b(?:DROP|TRUNCATE)\b/i;
+// `TRUNCATE(X, D)` is a scalar numeric function, not the destructive statement.
+const SQL_DESTRUCTIVE = /\bDROP\b|\bTRUNCATE\b(?!\s*\()/i;
 
 /** SQL client options whose value is a SQL statement the client runs. */
 const SQL_COMMAND_OPTIONS: Readonly<Record<string, ReadonlySet<string>>> = {

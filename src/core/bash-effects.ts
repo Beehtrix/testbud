@@ -559,6 +559,12 @@ export interface NormalizedLeaf {
    */
   readonly unknownOptionWords: boolean;
   /**
+   * True when a removed wrapper can print its environment or assignments to
+   * stderr (`env -v`, `env --debug`). The wrapper is gone from {@link args}, so
+   * this is the only record that unresolved assignments may have been printed.
+   */
+  readonly wrapperEnvOutput: boolean;
+  /**
    * Command-level env-assignments that apply to THIS leaf, keyed by variable
    * name → static value (empty string for a naked `NAME=`). Populated from both
    * the leading `CallExpr.Assigns` (`PIP_INDEX_URL=… pip install …`) AND
@@ -1129,12 +1135,20 @@ interface WrapperLayers {
   readonly chdirs: readonly ChdirAt[];
   /** Indexes of the wrapper heads removed before `at`. */
   readonly wrapperAt: readonly number[];
+  /** True when a removed `env` wrapper prints its environment (`-v`/`--debug`). */
+  readonly wrapperEnvOutput: boolean;
+}
+
+/** Options that make GNU `env` print each processing step, including setenv lines. */
+function verboseEnvOption(arg: string): boolean {
+  return arg === "--debug" || /^-[i0v]*v[i0v]*$/.test(arg);
 }
 
 function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const envAssigns = new Map<string, string | null>();
   const chdirs: ChdirAt[] = [];
   const wrapperAt: number[] = [];
+  let wrapperEnvOutput = false;
   let at = 0;
   for (let guard = 0; guard < 8; guard++) {
     const head = argv[at];
@@ -1151,6 +1165,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         break;
       }
       if (a.length > 1 && a.startsWith("-")) {
+        if (head === "env" && verboseEnvOption(a)) wrapperEnvOutput = true;
         // The chdir value is CAPTURED before it is skipped. It was always read
         // here — reading it is how the loop knows to skip past it — and then
         // discarded, so every relative operand of the wrapped command resolved
@@ -1174,7 +1189,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
     wrapperAt.push(at);
     at = i;
   }
-  return { at, envAssigns, chdirs, wrapperAt };
+  return { at, envAssigns, chdirs, wrapperAt, wrapperEnvOutput };
 }
 
 /**
@@ -1915,6 +1930,7 @@ interface Resolved {
   readonly chdir: string | null;
   readonly chdirWritten: string | null;
   readonly wrapperExecutables: readonly string[];
+  readonly wrapperEnvOutput: boolean;
   readonly executable: string;
 }
 
@@ -1924,7 +1940,8 @@ function pastWrappers(
   raw: readonly KnownWord[],
 ): Resolved {
   const values = words.map((w) => w.value);
-  const { at, envAssigns, chdirs, wrapperAt } = wrapperLayers(values);
+  const { at, envAssigns, chdirs, wrapperAt, wrapperEnvOutput } =
+    wrapperLayers(values);
   const written = words.map((w) => w.written);
   return {
     words: words.slice(at),
@@ -1932,6 +1949,7 @@ function pastWrappers(
     chdir: chdirOf(values, chdirs),
     chdirWritten: chdirOf(written, chdirs),
     wrapperExecutables: wrapperAt.map((i) => raw[i]?.value ?? ""),
+    wrapperEnvOutput,
     executable: raw[at]?.value ?? "",
   };
 }
@@ -1975,6 +1993,7 @@ function normalizeCallExpr(
     chdir,
     chdirWritten,
     wrapperExecutables,
+    wrapperEnvOutput,
     executable,
   } = resolveLeaf(slots, rawSlots);
   const head = programName(words[0]?.value ?? "");
@@ -2003,6 +2022,7 @@ function normalizeCallExpr(
     flags,
     hasFlag: (...names) => names.some((n) => flags.has(n)),
     unknownOptionWords,
+    wrapperEnvOutput,
     assigns,
     hasAssign: (...names) => names.some((n) => assigns.has(n)),
     redirects: normalizeRedirects(redirs),

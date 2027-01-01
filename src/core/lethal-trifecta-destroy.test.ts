@@ -79,3 +79,21 @@ test("project scripts and unresolved words keep the shell legs", () => {
     null,
   );
 });
+
+test("code-loading env overrides and verbose env wrappers keep the shell legs", () => {
+  const dialect = defaultAdapter.dialect;
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(LD_PRELOAD=./reader.so /bin/rm -f missing)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ['Bash(env -v TOKEN="$TOKEN" /bin/rm -f missing)', "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+});

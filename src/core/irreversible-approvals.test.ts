@@ -99,6 +99,10 @@ describe("irreversibleApprovals — silent on safe grants", () => {
       "Bash(sqlite3 db '-- DROP TABLE x; SELECT 1')",
       "Bash(psql -c \"SELECT 'DROP'; SELECT 1\")",
       "Bash(psql -c 'SELECT 1; -- DROP TABLE x')",
+      // Scalar TRUNCATE(X, D) is a numeric function, not a destructive statement.
+      "Bash(mysql -e 'SELECT TRUNCATE(1.234, 2)')",
+      "Bash(psql -c 'SELECT truncate(4.5, 1)')",
+      "Bash(sqlite3 db 'SELECT TRUNCATE(1.2, 0)')",
       "Bash(git clean -fn)",
       "Bash(git clean --dry-run --force)",
       "Bash(git clean -n -f)",
@@ -137,6 +141,7 @@ describe("irreversibleApprovals — exact grants, quotes, SQL and dry-run", () =
       'Bash(sqlite3 db "DROP TABLE x")',
       'Bash(sqlite3 -cmd "DROP TABLE x" db .schema)',
       "Bash(mysql -e 'drop database x')",
+      "Bash(mysql -e 'TRUNCATE TABLE t')",
       "Bash(psql --command='TRUNCATE t')",
     ]) {
       expect(
@@ -327,5 +332,22 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     // Path traversal is resolved by the OS before the prefix check.
     expect(destroysWithoutReading("/usr/bin/../../tmp/rm -rf:*")).toBe(false);
     expect(destroysWithoutReading("/usr/bin/../bin/rm -rf:*")).toBe(false);
+    // Code-loading env overrides make the program run bytes the grant did not name.
+    expect(
+      destroysWithoutReading("LD_PRELOAD=./reader.so /bin/rm -f missing"),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading("env LD_PRELOAD=./reader.so /bin/rm -f missing"),
+    ).toBe(false);
+    expect(destroysWithoutReading("PATH=./scripts /bin/rm -f missing")).toBe(
+      false,
+    );
+    // env -v/--debug prints setenv lines, including unresolved secrets.
+    expect(
+      destroysWithoutReading('env -v TOKEN="$TOKEN" /bin/rm -f missing'),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading('env --debug TOKEN="$TOKEN" /bin/rm -f missing'),
+    ).toBe(false);
   });
 });

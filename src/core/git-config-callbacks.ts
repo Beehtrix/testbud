@@ -3,6 +3,9 @@
  * effective force setting of an exact `git push`.
  */
 import { namesProgram } from "./git-config-programs.js";
+import { HELD_ENV_NAMES } from "./srt-launch.js";
+
+const CODE_LOADING_ENV = new Set(HELD_ENV_NAMES);
 
 const CONFIG_ENV_PREFIX = "--config-env=";
 const ATTACHED_CONFIG = /^-c./;
@@ -116,6 +119,7 @@ interface PrivateReadLeaf {
   readonly args: readonly string[];
   readonly assigns: ReadonlyMap<string, string | null>;
   readonly unknownOptionWords: boolean;
+  readonly wrapperEnvOutput: boolean;
   hasFlag(...names: readonly string[]): boolean;
 }
 
@@ -124,6 +128,14 @@ export function suppliesPrivateRead(
   leaf: PrivateReadLeaf,
   exact: boolean,
 ): boolean {
+  // `env -v`/`--debug` prints each setenv line, including an unresolved
+  // assignment such as `TOKEN="$TOKEN"`, to stderr before the command runs.
+  if (leaf.wrapperEnvOutput) return true;
+  // A code-loading variable (`LD_PRELOAD`, `NODE_OPTIONS`, `PATH`, …) makes the
+  // executed program load bytes the grant does not name, so the executable
+  // path alone does not prove the command reads nothing.
+  for (const name of leaf.assigns.keys())
+    if (CODE_LOADING_ENV.has(name)) return true;
   // A granted git command runs in the user's repository with its hooks and
   // config active (e.g. post-index-change, core.fsmonitor), not under
   // testbud's gitEnv(); implicit callbacks cannot be ruled out from argv.
