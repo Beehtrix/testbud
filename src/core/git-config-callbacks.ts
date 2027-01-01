@@ -147,5 +147,18 @@ export function suppliesPrivateRead(
   if (leaf.head !== "shred") return false;
   // An unresolved option word (`--random-source="$SOURCE"`) is dropped from
   // `args`, so `hasFlag` cannot see it; keep the read leg when one is present.
-  return !exact || leaf.hasFlag("random-source") || leaf.unknownOptionWords;
+  const randomSource = (arg: string) => {
+    const name = arg.split("=", 1)[0] ?? "";
+    return (
+      name.startsWith("--") &&
+      name.length >= 3 &&
+      "--random-source".startsWith(name)
+    );
+  };
+  return (
+    !exact ||
+    leaf.hasFlag("random-source") ||
+    leaf.args.some(randomSource) ||
+    leaf.unknownOptionWords
+  );
 }

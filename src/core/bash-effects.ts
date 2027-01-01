@@ -1528,6 +1528,23 @@ const GROUPING_COMMANDS: ReadonlySet<string> = new Set([
   "CoprocClause",
 ]);
 
+/** True when a leading NAME=value assignment has an expansion that may change state. */
+function hasDynamicAssignment(cmd: Readonly<ShNode>): boolean {
+  return (cmd.Assigns ?? []).some((assignment) => {
+    if (!assignment.Value) return false;
+    let dynamic = false;
+    walk(assignment.Value, (node) => {
+      const kind = nodeType(node);
+      if (kind && !["Word", "Lit", "SglQuoted", "DblQuoted"].includes(kind)) {
+        dynamic = true;
+        return false;
+      }
+      return true;
+    });
+    return dynamic;
+  });
+}
+
 /** True when any statement has a command other than a plain `CallExpr` and the grouping kinds. */
 function hasUnaccountedCommand(file: Readonly<ShNode>): boolean {
   let found = false;
@@ -1541,7 +1558,7 @@ function hasUnaccountedCommand(file: Readonly<ShNode>): boolean {
       // An assignment-only statement (`PATH=./scripts; rm …`) is a CallExpr
       // with no Args: it has no leaf, and its persistent shell state is not
       // modeled, so later leaves cannot be trusted as destroy-only.
-      if (!node.Cmd.Args?.length) {
+      if (!node.Cmd.Args?.length || hasDynamicAssignment(node.Cmd)) {
         found = true;
         return false;
       }
@@ -1675,6 +1692,12 @@ const SHELL_STARTERS: ReadonlySet<string> = new Set([
  * the table dropped; when it dropped none the head is itself a wrapper with no
  * command after it, and its options are all its words.
  */
+function envSplitOption(option: string): boolean {
+  if (/^-[^-]*S/.test(option)) return true;
+  const name = option.split("=", 1)[0] ?? "";
+  return name.startsWith("--") && "--split-string".startsWith(name);
+}
+
 function wrapperHides(probe: readonly string[], at: number): string | null {
   const region = at > 0 ? probe.slice(0, at) : probe;
   const optionsAfter = (name: string): readonly string[] => {
@@ -1682,12 +1705,7 @@ function wrapperHides(probe: readonly string[], at: number): string | null {
     return i < 0 ? [] : region.slice(i + 1).filter((w) => w.startsWith("-"));
   };
   if (at > 0 && region.includes("xargs")) return "xargs";
-  if (
-    optionsAfter("env").some(
-      (o) => /^-[^-]*S/.test(o) || o.startsWith("--split-string"),
-    )
-  )
-    return "env";
+  if (optionsAfter("env").some(envSplitOption)) return "env";
   return optionsAfter("sudo").some(
     (o) =>
       /^-[a-zA-Z]*[siA]/.test(o) ||

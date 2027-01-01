@@ -430,6 +430,37 @@ describe("destroysWithoutReading — unaccounted constructs and sudo editor mode
   });
 });
 
+describe("irreversibleApprovals — remaining parser gaps", () => {
+  it("keeps legs for assignment expansions and abbreviated wrappers", () => {
+    expect(destroysWithoutReading("X=$((PATH=0)) rm -f missing")).toBe(false);
+    expect(destroysWithoutReading("env --split-s='cat .env' rm missing")).toBe(
+      false,
+    );
+    expect(destroysWithoutReading("shred --random-s=.env -n1 -s16 -")).toBe(
+      false,
+    );
+  });
+
+  it("handles git global values, reset modes, sqlite reopen and brackets", () => {
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git -C -- push --force origin main)"),
+      ]).map((a) => a.kind),
+    ).toEqual(["force-push"]);
+    expect(
+      irreversibleApprovals([entry("Bash(git reset --hard --soft HEAD~)")]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(sqlite3 -readonly db '.open db' 'DROP TABLE t')"),
+      ]).map((a) => a.kind),
+    ).toEqual(["drop-database"]);
+    expect(
+      irreversibleApprovals([entry("Bash(sqlite3 db 'SELECT [DROP] FROM t')")]),
+    ).toEqual([]);
+  });
+});
+
 describe("irreversibleApprovals — help and version modes do not delete", () => {
   it("ignores --help and --version on delete commands", () => {
     expect(

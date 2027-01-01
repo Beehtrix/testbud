@@ -176,7 +176,8 @@ function sqlStatements(
 }
 
 /** String literals, quoted identifiers, and comments in SQL. */
-const SQL_NON_EXECUTABLE = /'[^']*'|"[^"]*"|`[^`]*`|--[^\n]*|\/\*[\s\S]*?\*\//g;
+const SQL_NON_EXECUTABLE =
+  /'[^']*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g;
 
 /** SQL with string literals and comments removed, leaving executable code. */
 function executableSql(sql: string): string {
@@ -330,6 +331,23 @@ function subcommandArgs(args: readonly string[]): readonly string[] {
   });
 }
 
+/** True when an exact `git reset` ends in --hard mode. */
+function gitResetHard(args: readonly string[]): boolean {
+  let hard = false;
+  for (const arg of args) {
+    if (arg === "--") break;
+    if (arg === "--hard") hard = true;
+    else if (
+      arg === "--soft" ||
+      arg === "--mixed" ||
+      arg === "--merge" ||
+      arg === "--keep"
+    )
+      hard = false;
+  }
+  return hard;
+}
+
 /** True when `git clean` has an effective force flag outside an -e/--exclude payload. */
 function gitCleanForced(args: readonly string[], exact: boolean): boolean {
   let skip = false;
@@ -389,13 +407,15 @@ function gitKind(
   if (
     rule === undefined ||
     !gitTriggered({
-      args: leaf.args,
+      args: subcommandArgs(leaf.args),
       sub,
       exact,
       flagPresent:
         sub === "clean"
           ? gitCleanForced(subcommandArgs(leaf.args), exact)
-          : leaf.hasFlag(...rule.flags),
+          : sub === "reset" && exact
+            ? gitResetHard(subcommandArgs(leaf.args))
+            : leaf.hasFlag(...rule.flags),
     })
   )
     return null;
@@ -443,12 +463,12 @@ function sqlKind(
   exact: boolean,
 ): IrreversibleKind | null {
   if (!SQL_HEADS.has(leaf.head)) return null;
-  if (leaf.head === "sqlite3" && exact && sqliteReadOnly(leaf.args))
+  const statements = sqlStatements(leaf.head, leaf.args);
+  const reopens = statements.some((sql) => /^\s*\.open(?:\s|$)/i.test(sql));
+  if (leaf.head === "sqlite3" && exact && sqliteReadOnly(leaf.args) && !reopens)
     return null;
   const destructive = (sql: string) => SQL_DESTRUCTIVE.test(executableSql(sql));
-  return sqlStatements(leaf.head, leaf.args).some(destructive)
-    ? "drop-database"
-    : null;
+  return statements.some(destructive) ? "drop-database" : null;
 }
 
 /** What running one leaf destroys, or null when it is not one of the four. */
