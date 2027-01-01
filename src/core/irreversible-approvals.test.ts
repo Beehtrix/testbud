@@ -218,6 +218,11 @@ describe("destroysWithoutReading — the commands that supply no shell leg", () 
     expect(
       destroysWithoutReading("shred --random-source=.env -n1 -s16 -"),
     ).toBe(false);
+    // An unresolved quoted option is dropped from args, but may still be
+    // --random-source: keep the read leg.
+    expect(
+      destroysWithoutReading('shred --random-source="$SOURCE" -n1 -s16 -'),
+    ).toBe(false);
     // An exact in-place shred reads nothing.
     expect(destroysWithoutReading("shred secret.txt")).toBe(true);
     // Program-valued git config can start a program that reads a secret.
@@ -315,5 +320,12 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     expect(destroysWithoutReading("env ./scripts/rm -rf:*")).toBe(false);
     expect(destroysWithoutReading('env TOKEN="$TOKEN" rm -rf:*')).toBe(true);
     expect(destroysWithoutReading("/usr/bin/env rm -rf:*")).toBe(true);
+    // PATH assignments can redirect a bare program name to a project script.
+    expect(destroysWithoutReading("env PATH=./scripts rm -rf:*")).toBe(false);
+    expect(destroysWithoutReading('env PATH="$P" rm -rf:*')).toBe(false);
+    expect(destroysWithoutReading("PATH=./scripts rm -rf:*")).toBe(false);
+    // Path traversal is resolved by the OS before the prefix check.
+    expect(destroysWithoutReading("/usr/bin/../../tmp/rm -rf:*")).toBe(false);
+    expect(destroysWithoutReading("/usr/bin/../bin/rm -rf:*")).toBe(false);
   });
 });

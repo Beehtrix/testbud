@@ -115,6 +115,7 @@ interface PrivateReadLeaf {
   readonly head: string;
   readonly args: readonly string[];
   readonly assigns: ReadonlyMap<string, string | null>;
+  readonly unknownOptionWords: boolean;
   hasFlag(...names: readonly string[]): boolean;
 }
 
@@ -127,5 +128,8 @@ export function suppliesPrivateRead(
   // config active (e.g. post-index-change, core.fsmonitor), not under
   // testbud's gitEnv(); implicit callbacks cannot be ruled out from argv.
   if (leaf.head === "git") return true;
-  return leaf.head === "shred" && (!exact || leaf.hasFlag("random-source"));
+  if (leaf.head !== "shred") return false;
+  // An unresolved option word (`--random-source="$SOURCE"`) is dropped from
+  // `args`, so `hasFlag` cannot see it; keep the read leg when one is present.
+  return !exact || leaf.hasFlag("random-source") || leaf.unknownOptionWords;
 }

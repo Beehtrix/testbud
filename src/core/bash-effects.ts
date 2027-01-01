@@ -552,6 +552,13 @@ export interface NormalizedLeaf {
   /** True iff ANY of `names` is present in {@link flags} (short or long). */
   hasFlag(...names: readonly string[]): boolean;
   /**
+   * True when a command-line word whose value depends on the run starts with
+   * `-`, so it may be an option whose name cannot be read: a quoted
+   * `--random-source="$SOURCE"` was dropped from {@link args} and has no
+   * {@link flags} entry, but the option may still be present.
+   */
+  readonly unknownOptionWords: boolean;
+  /**
    * Command-level env-assignments that apply to THIS leaf, keyed by variable
    * name → static value (empty string for a naked `NAME=`). Populated from both
    * the leading `CallExpr.Assigns` (`PIP_INDEX_URL=… pip install …`) AND
@@ -1982,6 +1989,10 @@ function normalizeCallExpr(
     head,
     words.slice(1).map((w) => w.value),
   );
+  const unknownOptionWords = (node.Args ?? []).some((w) => {
+    const read = readWord(w);
+    return read.kind === "unknown" && read.prefix.startsWith("-");
+  });
   return {
     head,
     executable,
@@ -1991,6 +2002,7 @@ function normalizeCallExpr(
     words: known,
     flags,
     hasFlag: (...names) => names.some((n) => flags.has(n)),
+    unknownOptionWords,
     assigns,
     hasAssign: (...names) => names.some((n) => assigns.has(n)),
     redirects: normalizeRedirects(redirs),

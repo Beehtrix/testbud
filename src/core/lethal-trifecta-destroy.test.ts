@@ -18,7 +18,9 @@ test("a Bash narrowed to a destroy-only command supplies neither leg", () => {
     lethalTrifectaIssues(["Bash(rm -rf:*)", "WebFetch"], dialect),
     null,
   );
-  assert.equal(
+  // Granted git commands run repository hooks and config, so they can read
+  // private data: reset keeps the shell's legs.
+  assert.notEqual(
     lethalTrifectaIssues(["Bash(git reset --hard:*)", "WebFetch"], dialect),
     null,
   );

@@ -330,13 +330,28 @@ function gitKind(
   return rule.kind;
 }
 
-/** A bare name or a system bin path; a project script (`./scripts/rm`) is not trusted. */
-const isTrustedExecutable = (path: string): boolean =>
-  !path.includes("/") || /^\/(?:usr\/)?s?bin\//.test(path);
+/**
+ * A bare name or a system bin path; a project script (`./scripts/rm`) is not
+ * trusted. A bare name follows PATH, so a PATH assignment on the leaf can
+ * redirect it to a project script. Paths with `..` are rejected before the
+ * prefix check because the OS resolves `/usr/bin/../../tmp/rm` to `/tmp/rm`.
+ */
+const isTrustedExecutable = (path: string, pathAssigned: boolean): boolean => {
+  if (path === "") return false;
+  if (!path.includes("/")) return !pathAssigned;
+  if (path.split("/").includes("..")) return false;
+  return /^\/(?:usr\/)?s?bin\//.test(path);
+};
 
-const isSystemExecutable = (leaf: NormalizedLeaf): boolean =>
-  isTrustedExecutable(leaf.executable) &&
-  leaf.wrapperExecutables.every(isTrustedExecutable);
+const isSystemExecutable = (leaf: NormalizedLeaf): boolean => {
+  const pathAssigned = leaf.assigns.has("PATH");
+  return (
+    isTrustedExecutable(leaf.executable, pathAssigned) &&
+    leaf.wrapperExecutables.every((path) =>
+      isTrustedExecutable(path, pathAssigned),
+    )
+  );
+};
 
 function sqlKind(leaf: NormalizedLeaf): IrreversibleKind | null {
   if (!SQL_HEADS.has(leaf.head)) return null;
