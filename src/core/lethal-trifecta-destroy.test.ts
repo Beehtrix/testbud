@@ -97,3 +97,32 @@ test("code-loading env overrides and verbose env wrappers keep the shell legs", 
     null,
   );
 });
+
+test("declaration constructs and sudo editor mode keep the shell legs", () => {
+  const dialect = defaultAdapter.dialect;
+  // `export -p` prints exported state, which the leaf list does not model.
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(export -p; rm -f missing)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+  // `sudo -e` / `--edit` edits the operands instead of running the command.
+  assert.notEqual(
+    lethalTrifectaIssues(["Bash(sudo -e /bin/rm .env)", "WebFetch"], dialect),
+    null,
+  );
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(sudo --edit /bin/rm .env)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+  // A plain destroy-only sudo grant still supplies neither leg.
+  assert.equal(
+    lethalTrifectaIssues(["Bash(sudo rm -rf:*)", "WebFetch"], dialect),
+    null,
+  );
+});

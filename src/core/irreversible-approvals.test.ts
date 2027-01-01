@@ -351,3 +351,21 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     ).toBe(false);
   });
 });
+
+describe("destroysWithoutReading — unaccounted constructs and sudo editor mode", () => {
+  it("keeps the legs for declaration and arithmetic statements", () => {
+    expect(destroysWithoutReading("export -p; rm -f missing")).toBe(false);
+    expect(destroysWithoutReading("declare -p; rm -rf x")).toBe(false);
+    expect(destroysWithoutReading("((x=1)); rm -rf x")).toBe(false);
+    expect(destroysWithoutReading("bash -c 'export -p; rm -f missing'")).toBe(
+      false,
+    );
+  });
+
+  it("keeps the legs for sudo editor mode but not plain sudo", () => {
+    expect(destroysWithoutReading("sudo -e /bin/rm .env")).toBe(false);
+    expect(destroysWithoutReading("sudo --edit /bin/rm .env")).toBe(false);
+    expect(destroysWithoutReading("sudo rm -rf x")).toBe(true);
+    expect(destroysWithoutReading("sudo -u root rm -rf x")).toBe(true);
+  });
+});

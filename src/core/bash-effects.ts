@@ -1441,6 +1441,14 @@ export interface ShellReading {
   readonly inner: readonly string[];
   /** Every place a command was handed on and not read. */
   readonly hidden: readonly HiddenCommand[];
+  /**
+   * True when a statement carries a command construct other than a plain
+   * `CallExpr` (for example a `DeclClause` such as `export -p`) that
+   * {@link stmtEffects} does not turn into a leaf or redirect. Such a
+   * construct can read or print state, so a caller must not treat the visible
+   * leaves as the whole command.
+   */
+  readonly unaccounted: boolean;
 }
 
 /** What one simple command hands on. */
@@ -1472,9 +1480,51 @@ const UNPARSABLE_READING: ShellReading = {
   effects: [],
   inner: [],
   hidden: [{ runner: "", reason: "unparsable" }],
+  unaccounted: false,
 };
 
-const EMPTY_READING: ShellReading = { effects: [], inner: [], hidden: [] };
+const EMPTY_READING: ShellReading = {
+  effects: [],
+  inner: [],
+  hidden: [],
+  unaccounted: false,
+};
+
+/**
+ * Command node kinds that only group or control nested `Stmt` nodes (which
+ * this walk visits separately). Every other non-`CallExpr` command — a
+ * `DeclClause` (`export -p`), `ArithmCmd`, `TestClause`, `FuncDecl`, or a
+ * construct a later parser adds — is an executable node whose effects the
+ * leaf/redirect list does not describe.
+ */
+const GROUPING_COMMANDS: ReadonlySet<string> = new Set([
+  "BinaryCmd",
+  "Subshell",
+  "Block",
+  "IfClause",
+  "WhileClause",
+  "UntilClause",
+  "ForClause",
+  "CaseClause",
+  "TimeClause",
+  "CoprocClause",
+]);
+
+/** True when any statement has a command other than a plain `CallExpr` and the grouping kinds. */
+function hasUnaccountedCommand(file: Readonly<ShNode>): boolean {
+  let found = false;
+  walk(file, (node) => {
+    if (found) return false;
+    if (nodeType(node) !== "Stmt") return true;
+    const cmd = node.Cmd;
+    if (!cmd) return true;
+    const kind = nodeType(cmd);
+    if (kind === "CallExpr" || GROUPING_COMMANDS.has(kind)) return true;
+    found = true;
+    return false;
+  });
+  return found;
+}
 
 function readFile(file: Readonly<ShNode>, depth: number): ShellReading {
   const stmts = statements(file);
@@ -1486,6 +1536,8 @@ function readFile(file: Readonly<ShNode>, depth: number): ShellReading {
     ],
     inner: nested.flatMap((r) => r.inner),
     hidden: nested.flatMap((r) => r.hidden),
+    unaccounted:
+      hasUnaccountedCommand(file) || nested.some((r) => r.unaccounted),
   };
 }
 
@@ -1513,6 +1565,7 @@ function followCarried(stmt: Readonly<ShNode>, depth: number): ShellReading {
       : inner.effects,
     inner: [c.text, ...inner.inner],
     hidden: inner.hidden,
+    unaccounted: inner.unaccounted,
   };
 }
 
@@ -1589,7 +1642,8 @@ const SHELL_STARTERS: ReadonlySet<string> = new Set([
 /**
  * The wrappers that hand on MORE than the argv the wrapper table resolves:
  * `xargs` appends words it reads from stdin, `env -S STR` splits a string into
- * a command, `sudo -s`/`-i` runs one through a shell. `at` is how many words
+ * a command, `sudo -s`/`-i` runs one through a shell and `sudo -e`/`--edit`
+ * opens the operands in an editor instead of running them. `at` is how many words
  * the table dropped; when it dropped none the head is itself a wrapper with no
  * command after it, and its options are all its words.
  */
@@ -1607,7 +1661,12 @@ function wrapperHides(probe: readonly string[], at: number): string | null {
   )
     return "env";
   return optionsAfter("sudo").some(
-    (o) => /^-[a-zA-Z]*[si]/.test(o) || o === "--shell" || o === "--login",
+    (o) =>
+      /^-[a-zA-Z]*[si]/.test(o) ||
+      /^-[a-zA-Z]*e/.test(o) ||
+      o === "--shell" ||
+      o === "--login" ||
+      o === "--edit",
   )
     ? "sudo"
     : null;

@@ -390,9 +390,12 @@ function kindOfCommand(
  */
 export function destroysWithoutReading(pattern: string): boolean {
   const reading = readShell(commandPrefix(pattern));
-  // A hidden hand-off (`env -S`, `xargs`, `sudo -s`) can run anything, so the
-  // visible leaves do not prove the grant is destroy-only.
+  // A hidden hand-off (`env -S`, `xargs`, `sudo -s`, `sudo -e`) can run
+  // anything, so the visible leaves do not prove the grant is destroy-only.
+  // A statement the leaf reader does not model (`export -p`, `declare -p`,
+  // …) can also read or print state, so it keeps the legs too.
   if (reading.hidden.length > 0) return false;
+  if (reading.unaccounted) return false;
   const effects = reading.effects;
   const exact = !hasOpenArguments(pattern);
   if (effects.length === 0) return false;
