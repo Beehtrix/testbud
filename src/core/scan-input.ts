@@ -166,6 +166,32 @@ export interface ScanInput {
       }
     >
   >[];
+  /**
+   * A header that is not valid YAML: `dropped`, the harness reads none of its
+   * fields; `loaded-lenient`, it reads them all and only other tools do not.
+   */
+  readonly malformedFrontmatter: readonly Held<
+    Issue<FindingPlace & { readonly kind: "dropped" | "loaded-lenient" }>
+  >[];
+  /** Each hook line testbud did not write, or wrote and someone edited. */
+  readonly handWrittenHooks: readonly Held<{
+    readonly event: string;
+    readonly command: string;
+    readonly file: string;
+  }>[];
+  /** A description so long that the words that trigger the skill are buried. */
+  readonly descriptionBudgetIssues: readonly Held<
+    Issue<FindingPlace & { readonly name: string }>
+  >[];
+  /**
+   * A subagent that can leak only with what it delegates to. An empty `path`:
+   * two files share its name, and nothing says which of them it is.
+   */
+  readonly delegationRisks: readonly Held<
+    FindingPlace & {
+      readonly finding: { readonly name: string; readonly message: string };
+    }
+  >[];
   /** A SKILL.md with no `name` or no `description`. */
   readonly skillMetaIssues: readonly Held<MissingFields>[];
   readonly pluginLayoutIssues: readonly Held<

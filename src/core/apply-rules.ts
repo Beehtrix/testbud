@@ -36,11 +36,13 @@ import { pickBy } from "remeda";
 
 import type { PriceTable } from "./price.js";
 import { failureText } from "./failure-text.js";
+import { mapNonEmpty, type NonEmpty } from "./harness-evidence.js";
 import type {
   AnyFinding,
   Finding,
   RuleSet,
   RuleSpec,
+  RuleThatRuns,
   ScanInput,
 } from "./rule.js";
 import { pricesOf, type Weight } from "./weight-by-kind.js";
@@ -133,26 +135,50 @@ function weightOf(
   return weight;
 }
 
-/** The one place a finding gets its price, its `⚠` and its ceiling. */
-const weighed =
-  (weights: RuleSpec["weights"]) =>
+/**
+ * The one place a finding gets its price, its `⚠`, its ceiling and, where the
+ * rule named none, its harnesses.
+ */
+export const weighed =
+  (weights: RuleSpec["weights"], loading: (path: string) => NonEmpty<string>) =>
   ({ weighedAs, harnesses, ...said }: Finding<string>): AnyFinding => ({
     ...said,
     ...weightOf(weights, weighedAs),
-    harnesses,
+    harnesses: harnesses ?? loading(said.path),
   });
+
+/** The harnesses a scan was read as. */
+export const harnessesOf = ({
+  harnesses,
+}: Pick<ScanInput, "harnesses">): NonEmpty<string> =>
+  mapNonEmpty(harnesses, (h) => h.name);
+
+/** What a rule asked per plugin needs, to be asked. */
+type AskedPerPlugin = Pick<
+  RuleThatRuns<"per-plugin">,
+  "id" | "findings" | "weights" | "options"
+>;
 
 /** What `rule` finds in `scan`; a rule that throws ends the run, by its name. */
 export function findingsOf(
-  rule: Pick<RuleSpec, "id" | "findings" | "weights">,
+  rule: AskedPerPlugin,
   scan: ScanInput,
 ): readonly AnyFinding[] {
+  const weigh = weighed(rule.weights, () => harnessesOf(scan));
   try {
-    return (rule.findings?.(scan) ?? []).map(weighed(rule.weights));
+    return rule
+      .findings(scan, rule.options?.parse({}))
+      .flatMap((f) =>
+        f.kind === "finding" || f.kind === "note" ? [weigh(f)] : [],
+      );
   } catch (cause) {
     throw new RuleFailedError(rule.id, cause);
   }
 }
+
+/** The rules `audit` asks: those of a plugin, but the ones that opt out. */
+const isAudited = (rule: RuleSpec): rule is RuleThatRuns<"per-plugin"> =>
+  rule.runs === "per-plugin" && rule.inAudit !== false;
 
 /** `scan` with `field` emptied, when that field is a list. */
 function blank<S extends object>(scan: S, field: string): S {
@@ -218,7 +244,7 @@ export function applyRules<S extends ScanInput>(
   const asked = set.rules
     .filter((r) => isOn(r) || isPriced(r))
     .map((rule) => {
-      const all = findingsOf(rule, scan);
+      const all = isAudited(rule) ? findingsOf(rule, scan) : [];
       const fires = (f: AnyFinding): boolean => firesAt(rule, f.path);
       return {
         rule,
@@ -232,7 +258,7 @@ export function applyRules<S extends ScanInput>(
   return {
     ...set.rules.reduce(
       (acc, r) =>
-        r.shown === undefined
+        r.runs !== "per-plugin" || r.shown === undefined
           ? acc
           : { ...acc, ...r.shown(acc, (path) => firesAt(r, path)) },
       blankOff(set.rules, isOn, scan),
@@ -244,7 +270,7 @@ export function applyRules<S extends ScanInput>(
     ungraded: ungradedOf({ ...set, rules: on.map((o) => o.rule) }, shown),
     findings: on
       .map((o) => o.rule)
-      .filter((r) => graded(r) && r.findings !== undefined)
+      .filter((r) => graded(r) && isAudited(r))
       .map(shown),
     notCounted: asked.flatMap(({ rule, silenced }) =>
       leftOutOf(rule, { on: isOn(rule), silenced }),
@@ -262,7 +288,8 @@ function blankOff<S extends object>(
   return rules
     .filter((r) => !isOn(r))
     .reduce(
-      (acc, r) => (r.legacy ? blank(acc, r.legacy.scanField) : acc),
+      (acc, r) =>
+        r.runs === undefined && r.legacy ? blank(acc, r.legacy.scanField) : acc,
       scan,
     );
 }
