@@ -330,9 +330,10 @@ function subcommandArgs(args: readonly string[]): readonly string[] {
   });
 }
 
-/** True when `git clean` has a force flag outside an `-e`/`--exclude` payload. */
-function gitCleanForced(args: readonly string[]): boolean {
+/** True when `git clean` has an effective force flag outside an -e/--exclude payload. */
+function gitCleanForced(args: readonly string[], exact: boolean): boolean {
   let skip = false;
+  let forced = false;
   for (const arg of args) {
     if (skip) {
       skip = false;
@@ -344,14 +345,34 @@ function gitCleanForced(args: readonly string[]): boolean {
       continue;
     }
     if (arg.startsWith("--exclude=")) continue;
-    if (arg === "--force") return true;
+    if (arg === "--no-force") {
+      if (exact) forced = false;
+      continue;
+    }
+    if (arg === "--force") {
+      if (!exact) return true;
+      forced = true;
+      continue;
+    }
     if (arg.length < 2 || !arg.startsWith("-") || arg.startsWith("--"))
       continue;
     const cluster = arg.slice(1);
     const e = cluster.indexOf("e");
     const scanned = e === -1 ? cluster : cluster.slice(0, e);
-    if (scanned.includes("f")) return true;
+    if (scanned.includes("f")) {
+      if (!exact) return true;
+      forced = true;
+    }
     if (e !== -1 && e === cluster.length - 1) skip = true;
+  }
+  return forced;
+}
+
+/** True when --help/--version appears before the option terminator. */
+function deleteHelpOrVersion(leaf: NormalizedLeaf): boolean {
+  for (const arg of leaf.args) {
+    if (arg === "--") break;
+    if (arg === "--help" || arg === "--version") return true;
   }
   return false;
 }
@@ -373,7 +394,7 @@ function gitKind(
       exact,
       flagPresent:
         sub === "clean"
-          ? gitCleanForced(subcommandArgs(leaf.args))
+          ? gitCleanForced(subcommandArgs(leaf.args), exact)
           : leaf.hasFlag(...rule.flags),
     })
   )
@@ -417,7 +438,7 @@ function sqlKind(leaf: NormalizedLeaf): IrreversibleKind | null {
 function leafKind(leaf: NormalizedLeaf, ex: boolean): IrreversibleKind | null {
   if (!isSystemExecutable(leaf)) return null;
   if (DELETE_HEADS.has(leaf.head))
-    return leaf.hasFlag("help", "version") ? null : "delete-files";
+    return deleteHelpOrVersion(leaf) ? null : "delete-files";
   return leaf.head === "git" ? gitKind(leaf, ex) : sqlKind(leaf);
 }
 

@@ -1691,11 +1691,12 @@ function wrapperHides(probe: readonly string[], at: number): string | null {
     return "env";
   return optionsAfter("sudo").some(
     (o) =>
-      /^-[a-zA-Z]*[si]/.test(o) ||
+      /^-[a-zA-Z]*[siA]/.test(o) ||
       /^-[a-zA-Z]*e/.test(o) ||
       o === "--shell" ||
       o === "--login" ||
-      o === "--edit",
+      o === "--edit" ||
+      o === "--askpass",
   )
     ? "sudo"
     : null;

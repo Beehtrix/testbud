@@ -315,6 +315,16 @@ describe("irreversibleApprovals — push option values are data", () => {
         (a) => a.kind,
       ),
     ).toEqual(["delete-files"]);
+    expect(
+      irreversibleApprovals([
+        entry("Bash(git -c clean.requireForce=true clean -f --no-force)"),
+      ]),
+    ).toEqual([]);
+    expect(
+      irreversibleApprovals([entry("Bash(git clean -f --no-force:*)")]).map(
+        (a) => a.kind,
+      ),
+    ).toEqual(["delete-files"]);
   });
 });
 
@@ -341,8 +351,13 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     expect(
       destroysWithoutReading("for PATH in ./scripts; do rm -f missing; done"),
     ).toBe(false);
+    expect(destroysWithoutReading('nice -n "$TOKEN" /bin/rm -f missing')).toBe(
+      false,
+    );
     expect(
-      destroysWithoutReading('nice -n "$TOKEN" /bin/rm -f missing'),
+      destroysWithoutReading(
+        "SUDO_ASKPASS=./reader sudo -A /bin/rm -f missing",
+      ),
     ).toBe(false);
     expect(destroysWithoutReading("PATH=./scripts rm -rf:*")).toBe(false);
     // Path traversal is resolved by the OS before the prefix check.
@@ -410,6 +425,11 @@ describe("irreversibleApprovals — help and version modes do not delete", () =>
     ).toEqual([]);
     expect(
       irreversibleApprovals([entry("Bash(rm -rf /tmp/x)")]).map((a) => a.kind),
+    ).toEqual(["delete-files"]);
+    expect(
+      irreversibleApprovals([entry("Bash(rm -rf /tmp/victim -- --help)")]).map(
+        (a) => a.kind,
+      ),
     ).toEqual(["delete-files"]);
   });
 });
