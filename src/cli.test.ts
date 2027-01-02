@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   writeFileSync,
   readFileSync,
+  realpathSync,
   rmSync,
   existsSync,
   mkdirSync,
@@ -109,13 +110,13 @@ async function run(
 }
 
 /** The rule a hand-written file's broken `testbud:` mark is reported under. */
-const MARK_RULE = RULES.find(
-  (r) => r.detector === "verifyMarkdownModeRules",
-)?.id;
+const MARK_RULE = RULES.find((r) => r.detector === "parseInlineRules")?.id;
 
 /** The parts of a `lint --json` report these tests read. */
 const LintJson = z.object({
-  findings: z.array(z.object({ rule: z.string(), kind: z.string() })),
+  findings: z.array(
+    z.object({ rule: z.string(), kind: z.string(), message: z.string() }),
+  ),
   fatal: z.array(z.object({ message: z.string() })),
 });
 
@@ -501,7 +502,11 @@ describe("CLI: testbud lint", () => {
   });
 
   it("should detect duplicate rules via NCD", async () => {
-    const dupDir = mkdtempSync(join(tmpdir(), "testbud-lint-dup-"));
+    // TODO(#1767): a file named through a linked folder (macOS's own temporary
+    // folder is one) is not checked, so the folder is named for real here.
+    const dupDir = realpathSync(
+      mkdtempSync(join(tmpdir(), "testbud-lint-dup-")),
+    );
     try {
       writeFileSync(
         join(dupDir, "package.json"),
@@ -520,12 +525,16 @@ export default instructionFile({
 });
 `,
       );
-      const { stdout } = await run(`lint ${HARNESS}`, dupDir);
-      // Should detect the two logger rules as near-duplicates
-      assert.ok(
-        stdout.includes("near-duplicate") || stdout.includes("duplicate"),
-        `Expected duplicate detection, got: ${stdout.slice(0, 500)}`,
-      );
+      writeFileSync(join(dupDir, "CLAUDE.md"), "# By hand\n");
+      // Guards: a file named in full or with `./` is the file the run checks.
+      for (const named of ["", "./CLAUDE.md", join(dupDir, "CLAUDE.md")]) {
+        const { stdout } = await run(`lint ${named} ${HARNESS} --json`, dupDir);
+        const { findings } = LintJson.parse(JSON.parse(stdout));
+        const pairs = findings.filter(({ message }) =>
+          message.includes("logger-over-console"),
+        );
+        assert.equal(pairs.length, 1, `${named}: ${stdout.slice(0, 500)}`);
+      }
     } finally {
       rmSync(dupDir, { recursive: true, force: true });
     }
@@ -676,7 +685,7 @@ describe("lint asks a hand-written instruction file for a spec only once opted i
       assert.equal(opted.exitCode, 2, opted.stdout);
       assert.match(
         opted.stdout,
-        /✗ \[require-instructions-spec\] No spec file found for "CLAUDE\.md"/,
+        /✗ \[require-instructions-spec\] CLAUDE\.md:1: No spec file found for "CLAUDE\.md"/,
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -747,9 +756,9 @@ All output goes through logger.ts.
     assert.equal(unseen.exitCode, 0, unseen.stdout);
     assert.match(
       unseen.stdout,
-      /\? \[[a-z-]+\] line 2: could not check.*no eslint config found/,
+      /\? \[[a-z-]+\] CLAUDE\.md:2: could not check.*no eslint config found/,
     );
-    assert.ok(!unseen.stdout.includes("✓ line 2"), unseen.stdout);
+    assert.ok(!unseen.stdout.includes("✓ CLAUDE.md:2"), unseen.stdout);
 
     const config = join(inlineDir, "eslint.config.mjs");
     writeFileSync(
@@ -760,10 +769,10 @@ All output goes through logger.ts.
       const { stdout, exitCode } = await run("lint CLAUDE.md", inlineDir);
       // Guards: absent from a config read whole fails as "not enabled".
       assert.equal(exitCode, 2, stdout);
-      assert.match(stdout, /✓ line 1: eslint\/no-console/);
+      assert.match(stdout, /✓ CLAUDE\.md:1: eslint\/no-console/);
       assert.match(
         stdout,
-        /✗ \[[a-z-]+\] line 2: Rule "eslint\/no-var" exists but is not enabled/,
+        /✗ \[[a-z-]+\] CLAUDE\.md:2: Rule "eslint\/no-var" exists but is not enabled/,
       );
     } finally {
       rmSync(config);
@@ -994,7 +1003,7 @@ testbud:
     // Inline mode (the kept zero-TS on-ramp) reads its rule; the frontmatter
     // copy is inert (mode disabled), so only the inline rule gets a line.
     assert.equal(
-      stdout.match(/ line \d+: .*eslint\/no-console/g)?.length,
+      stdout.match(/ CLAUDE\.md:\d+: .*eslint\/no-console/g)?.length,
       1,
       stdout,
     );
