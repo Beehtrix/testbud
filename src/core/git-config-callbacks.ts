@@ -6,8 +6,8 @@ import { namesProgram } from "./git-config-programs.js";
 import { HELD_ENV_NAMES } from "./srt-launch.js";
 
 const CODE_LOADING_ENV = new Set(HELD_ENV_NAMES);
-/** Loader variables that print diagnostics, including unresolved values. */
-const DIAGNOSTIC_ENV = new Set(["LD_DEBUG"]);
+/** Variables that print diagnostics or prompts, including unresolved values. */
+const DIAGNOSTIC_ENV = new Set(["LD_DEBUG", "SUDO_PROMPT"]);
 
 const CONFIG_ENV_PREFIX = "--config-env=";
 const ATTACHED_CONFIG = /^-c./;

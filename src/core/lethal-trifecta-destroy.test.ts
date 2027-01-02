@@ -117,6 +117,20 @@ test("code-loading env overrides and verbose env wrappers keep the shell legs", 
     ),
     null,
   );
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(env -C {a,./z} /bin/rm -f missing)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ['Bash(env SUDO_PROMPT="$TOKEN" sudo --stdin /bin/rm -f missing)', "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
 });
 
 test("declaration constructs and sudo editor mode keep the shell legs", () => {

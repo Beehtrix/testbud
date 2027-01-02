@@ -398,8 +398,17 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     expect(
       destroysWithoutReading('env --debu TOKEN="$TOKEN" /bin/rm -f missing'),
     ).toBe(false);
-    // A pathname-expanded wrapper value can split into words, including the command.
+    // A pathname- or brace-expanded wrapper value can split into words, including the command.
     expect(destroysWithoutReading("env -C ./* rm -f missing")).toBe(false);
+    expect(destroysWithoutReading("env -C {a,./z} /bin/rm -f missing")).toBe(false);
+    // sudo --stdin prints SUDO_PROMPT, which can hold an unresolved secret.
+    expect(
+      destroysWithoutReading('env SUDO_PROMPT="$TOKEN" sudo --stdin /bin/rm -f missing'),
+    ).toBe(false);
+    // An uninvoked function definition is not a destructive grant.
+    expect(
+      irreversibleApprovals([entry("Bash(cleanup() { rm -rf /tmp/victim; })")]),
+    ).toEqual([]);
   });
 });
 

@@ -506,6 +506,9 @@ function kindOfCommand(
 ): IrreversibleKind | null {
   const reading = readShell(command);
   if (reading.hidden.length > 0) return null;
+  // An unaccounted construct (for example an uninvoked function definition)
+  // means the leaves do not prove what the grant runs; abstain.
+  if (reading.unaccounted) return null;
   const kinds = reading.effects.flatMap((e) =>
     e.kind === "leaf" ? [leafKind(e.leaf, exact)] : [],
   );

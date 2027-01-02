@@ -433,10 +433,10 @@ export function splitsWords(word: Readonly<ShWord>): boolean {
 }
 
 /**
- * Does bash expand this word through pathname matching (an unquoted `*`, `?`
- * or `[`)? Such a word can become zero or more words at run time, so a value
- * read statically is not the whole operand. Quoted globs and escaped glob
- * characters are literal text and do not count.
+ * Does bash expand this word through pathname or brace expansion (an unquoted
+ * `*`, `?`, `[` or brace `{`)? Such a word can become zero or more words at
+ * run time, so a value read statically is not the whole operand. Quoted and
+ * escaped expansion characters are literal text and do not count.
  */
 export function expandsPathname(word: Readonly<ShWord>): boolean {
   return items(at(word, "Parts")).some((part) => {
@@ -448,7 +448,7 @@ export function expandsPathname(word: Readonly<ShWord>): boolean {
         i++;
         continue;
       }
-      if (ch === "*" || ch === "?" || ch === "[") return true;
+      if (ch === "*" || ch === "?" || ch === "[" || ch === "{") return true;
     }
     return false;
   });
