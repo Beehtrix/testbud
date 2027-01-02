@@ -392,6 +392,14 @@ describe("destroysWithoutReading — project scripts and unresolved words", () =
     expect(
       destroysWithoutReading('env --debug TOKEN="$TOKEN" /bin/rm -f missing'),
     ).toBe(false);
+    expect(
+      destroysWithoutReading('env -viC /tmp TOKEN="$TOKEN" /bin/rm -f missing'),
+    ).toBe(false);
+    expect(
+      destroysWithoutReading('env --debu TOKEN="$TOKEN" /bin/rm -f missing'),
+    ).toBe(false);
+    // A pathname-expanded wrapper value can split into words, including the command.
+    expect(destroysWithoutReading("env -C ./* rm -f missing")).toBe(false);
   });
 });
 

@@ -432,6 +432,28 @@ export function splitsWords(word: Readonly<ShWord>): boolean {
   });
 }
 
+/**
+ * Does bash expand this word through pathname matching (an unquoted `*`, `?`
+ * or `[`)? Such a word can become zero or more words at run time, so a value
+ * read statically is not the whole operand. Quoted globs and escaped glob
+ * characters are literal text and do not count.
+ */
+export function expandsPathname(word: Readonly<ShWord>): boolean {
+  return items(at(word, "Parts")).some((part) => {
+    if (at(part, "Type") !== "Lit") return false;
+    const raw = text(at(part, "Value"));
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === "\\") {
+        i++;
+        continue;
+      }
+      if (ch === "*" || ch === "?" || ch === "[") return true;
+    }
+    return false;
+  });
+}
+
 /** `$@` or `${a[@]}`: one word per element, quoted or not. */
 function expandsToMany(part: unknown): boolean {
   if (at(part, "Type") !== "ParamExp") return false;

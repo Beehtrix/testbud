@@ -96,6 +96,27 @@ test("code-loading env overrides and verbose env wrappers keep the shell legs", 
     ),
     null,
   );
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ['Bash(env -viC /tmp TOKEN="$TOKEN" /bin/rm -f missing)', "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ['Bash(env --debu TOKEN="$TOKEN" /bin/rm -f missing)', "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
+  assert.notEqual(
+    lethalTrifectaIssues(
+      ["Bash(env -C ./* rm -f missing)", "WebFetch"],
+      dialect,
+    ),
+    null,
+  );
 });
 
 test("declaration constructs and sudo editor mode keep the shell legs", () => {

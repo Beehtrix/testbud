@@ -2,6 +2,7 @@ import type { Known } from "./future.js";
 import {
   nodeType,
   parseShell,
+  expandsPathname,
   readWord,
   splitsWords,
   walk,
@@ -1100,12 +1101,17 @@ function resolveWords(words: readonly Readonly<ShWord>[]): {
   readonly probe: readonly string[];
   readonly resolved: readonly string[];
   readonly at: number;
+  readonly wrapperPathname: boolean;
 } {
   // A dynamic word stays in place so the wrapper table, which drops words
   // only off the FRONT, keeps the positions of the AST words.
   const probe = slotsOf(words).map((w) => w.value);
-  const { at } = wrapperLayers(probe);
-  return { probe, resolved: probe.slice(at), at };
+  const { at, consumedValueWords } = wrapperLayers(probe);
+  const wrapperPathname = consumedValueWords.some((idx) => {
+    const word = words[idx];
+    return word !== undefined && expandsPathname(word);
+  });
+  return { probe, resolved: probe.slice(at), at, wrapperPathname };
 }
 
 function isAssignmentWord(word: string): boolean {
@@ -1156,6 +1162,8 @@ interface WrapperLayers {
   readonly wrapperEnvOutput: boolean;
   /** True when a wrapper option or positional value depends on the run. */
   readonly unresolvedValueWords: boolean;
+  /** Indexes of option/positional words a wrapper consumed as values. */
+  readonly consumedValueWords: readonly number[];
   /** Indexes of `NAME=value` words consumed by an `env` wrapper. */
   readonly envAssignmentAt: readonly number[];
   /** True when a removed `command` wrapper only inspects its operand (`-v`/`-V`). */
@@ -1215,7 +1223,18 @@ function sudoChrootOption(word: string): boolean {
 
 /** Options that make GNU `env` print each processing step, including setenv lines. */
 function verboseEnvOption(arg: string): boolean {
-  return arg === "--debug" || /^-[i0v]*v[i0v]*$/.test(arg);
+  if (arg.startsWith("--")) {
+    // GNU getopt_long accepts any unambiguous prefix of a long option; `--deb`
+    // and longer spellings name --debug, while `--de` and `--d` are ambiguous.
+    return arg.length >= 5 && "--debug".startsWith(arg);
+  }
+  if (!arg.startsWith("-") || arg === "-") return false;
+  for (const ch of arg.slice(1)) {
+    if (ch === "v") return true;
+    // The rest of the token is the value of this option, not more flags.
+    if (ch === "C" || ch === "S" || ch === "u") return false;
+  }
+  return false;
 }
 
 /**
@@ -1250,6 +1269,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
   const wrapperAt: number[] = [];
   let wrapperEnvOutput = false;
   let unresolvedValueWords = false;
+  const consumedValueWords: number[] = [];
   const envAssignmentAt: number[] = [];
   let wrapperInspectsOnly = false;
   let wrapperChroot = false;
@@ -1287,6 +1307,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
             }
           }
           if (clustered.consumesNext) {
+            consumedValueWords.push(i + 1);
             if (!isKnown(argv[i + 1] ?? "")) unresolvedValueWords = true;
             i++; // skip this option's separate value too
           }
@@ -1294,6 +1315,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         }
         chdirs.push(...chdirAt(a, i, chdirOpts));
         if (valueOpts.has(a)) {
+          consumedValueWords.push(i + 1);
           if (!isKnown(argv[i + 1] ?? "")) unresolvedValueWords = true;
           i++; // skip this option's separate value too
         }
@@ -1306,6 +1328,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
         continue;
       }
       if (positionalsToSkip > 0) {
+        consumedValueWords.push(i);
         if (!isKnown(a)) unresolvedValueWords = true;
         positionalsToSkip--;
         continue;
@@ -1323,6 +1346,7 @@ function wrapperLayers(argv: readonly string[]): WrapperLayers {
     wrapperAt,
     wrapperEnvOutput,
     unresolvedValueWords,
+    consumedValueWords,
     envAssignmentAt,
     wrapperInspectsOnly,
     wrapperChroot,
@@ -1422,7 +1446,9 @@ function stmtEffects(stmt: Readonly<ShNode>): readonly ShellEffect[] {
           {
             kind: "leaf",
             leaf,
-            unknownWords: programArgs(stmt.Cmd?.Args ?? []).some(splitsWords),
+            unknownWords:
+              programArgs(stmt.Cmd?.Args ?? []).some(splitsWords) ||
+              resolveWords(stmt.Cmd?.Args ?? []).wrapperPathname,
             unknownSubcommand: leafSubcommandUnknown(stmt.Cmd?.Args ?? []),
           } as const,
         ]
